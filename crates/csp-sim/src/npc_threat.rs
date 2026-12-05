@@ -154,7 +154,8 @@ pub fn note_crime_known(
     let by = match kind {
         CrimeKind::Killing => THREAT_PER_KILLING,
         CrimeKind::Theft => THREAT_PER_ROBBERY,
-        _ => return,
+        // `CONTEXT.md` (NPC stances: Threat): only a killing or a robbery raises it.
+        CrimeKind::Attack | CrimeKind::TearDown | CrimeKind::Capture => return,
     };
     raise_threat(world, victim_org, culprit_org, by);
 }

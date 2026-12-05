@@ -180,7 +180,7 @@ fn scenario() -> Scenario {
             );
             match found {
                 PathResult::Found { path, .. } => Some(((n.x, n.y), path.len())),
-                _ => None,
+                PathResult::Searching | PathResult::Unreachable => None,
             }
         })
         .filter(|r| r.1 >= FAR)

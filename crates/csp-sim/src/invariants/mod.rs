@@ -250,7 +250,7 @@ pub fn js_json(v: &impl serde::Serialize) -> String {
             },
             Value::Array(a) => Value::Array(a.into_iter().map(whole).collect()),
             Value::Object(o) => Value::Object(o.into_iter().map(|(k, v)| (k, whole(v))).collect()),
-            other => other,
+            other @ (Value::Null | Value::Bool(_) | Value::String(_)) => other,
         }
     }
     serde_json::to_value(v).map(whole).map(|v| v.to_string()).unwrap_or_default()

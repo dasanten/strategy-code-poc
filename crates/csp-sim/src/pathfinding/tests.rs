@@ -30,14 +30,18 @@ fn find(finder: &mut PathFinder, from: Point, to: Point) -> PathResult {
 fn path_of(r: &PathResult) -> &[Point] {
     match r {
         PathResult::Found { path, .. } => path,
-        other => panic!("expected a path, got {other:?}"),
+        other @ (PathResult::Searching | PathResult::Unreachable) => {
+            panic!("expected a path, got {other:?}")
+        }
     }
 }
 
 fn cost_of(r: &PathResult) -> f64 {
     match r {
         PathResult::Found { cost, .. } => *cost,
-        other => panic!("expected a path, got {other:?}"),
+        other @ (PathResult::Searching | PathResult::Unreachable) => {
+            panic!("expected a path, got {other:?}")
+        }
     }
 }
 

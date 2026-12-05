@@ -203,9 +203,10 @@ fn last_punished(world: &WorldState) -> &RealmEventWhat {
 }
 
 fn punished_what(e: &RealmEventWhat) -> PunishedWhat {
-    match e {
-        RealmEventWhat::Punished { what, .. } => *what,
-        _ => panic!("no punished line"),
+    if let RealmEventWhat::Punished { what, .. } = e {
+        *what
+    } else {
+        panic!("no punished line")
     }
 }
 

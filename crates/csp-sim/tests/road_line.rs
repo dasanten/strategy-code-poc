@@ -360,6 +360,8 @@ fn builds_wall_diagonally_tile_by_tile_and_nobody_steps_diagonally_through_it() 
             assert!(path.len() > 1);
             assert!(!path.iter().any(|&(x, y)| wall_at(&world, x, y).is_some()));
         }
-        other => panic!("no way found: {other:?}"),
+        other @ (PathResult::Searching | PathResult::Unreachable) => {
+            panic!("no way found: {other:?}")
+        }
     }
 }

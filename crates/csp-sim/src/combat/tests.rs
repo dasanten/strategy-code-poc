@@ -423,11 +423,12 @@ fn a_fight_goes_in_both_realm_logs_once() {
     let fights: Vec<_> = world
         .events
         .iter()
-        .filter_map(|e| match &e.what {
-            RealmEventWhat::Fight { resident_id, other_id, attacker, .. } => {
+        .filter_map(|e| {
+            if let RealmEventWhat::Fight { resident_id, other_id, attacker, .. } = &e.what {
                 Some((e.user_id, resident_id.as_str(), other_id.as_str(), *attacker))
+            } else {
+                None
             }
-            _ => None,
         })
         .collect();
     assert_eq!(fights, vec![(7, "a1", "b1", true), (8, "b1", "a1", false)]);

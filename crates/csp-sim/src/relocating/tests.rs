@@ -468,11 +468,12 @@ fn moves_them_in_while_room_lasts_on_arrival_the_rest_keep_their_city_with_a_log
     let failed: Vec<(String, Option<String>, String)> = world
         .events
         .iter()
-        .filter_map(|e| match &e.what {
-            RealmEventWhat::RelocateFailed { name, city, reason, .. } => {
+        .filter_map(|e| {
+            if let RealmEventWhat::RelocateFailed { name, city, reason, .. } = &e.what {
                 Some((name.clone(), city.clone(), reason.clone()))
+            } else {
+                None
             }
-            _ => None,
         })
         .collect();
     let expected: Vec<_> = group[1..]

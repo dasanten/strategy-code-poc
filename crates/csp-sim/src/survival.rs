@@ -225,11 +225,13 @@ pub fn awake_alive(world: &WorldState) -> Vec<InvariantViolation> {
     let woke: HashSet<&str> = world
         .events
         .iter()
-        .filter_map(|e| match &e.what {
-            RealmEventWhat::Woke { resident_id, .. } if e.tick + 1 >= world.tick => {
+        .filter(|e| e.tick + 1 >= world.tick)
+        .filter_map(|e| {
+            if let RealmEventWhat::Woke { resident_id, .. } = &e.what {
                 Some(resident_id.as_str())
+            } else {
+                None
             }
-            _ => None,
         })
         .collect();
     let mut out = Vec::new();

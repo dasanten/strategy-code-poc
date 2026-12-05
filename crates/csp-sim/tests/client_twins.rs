@@ -56,6 +56,8 @@ impl Sent {
     }
 
     /// The carriages whose load the realm is sent.
+    // Picks one kind of thing out of what is seen.
+    #[allow(clippy::wildcard_enum_match_arm)]
     fn loads_seen(&self) -> HashSet<&str> {
         self.seen
             .iter()

@@ -4,6 +4,13 @@ How to add a building kind, a good, a vessel or siege machine, and an order (Epi
 of content has one place where it is defined. The compiler, the typechecker and the tests ask for
 the rest. The steps below come from a trial of each, made on a throwaway branch (T121.9, #1577).
 
+Adding a kind is: add the variant, then answer every place the compiler names. No `_ =>` arm
+answers for it silently (Epic 127, `docs/recipes.md`: The checks and the tests), so each place
+is a question about the new kind: give it the answer its rule says, which may be the same as
+another kind's. A trial in T127.4 (#1702): a new `BuildingKind` stops in 8 places, `spec()` and 7 in
+`csp-sim` (the city layouts' quarters, storage contracts, the NPC chain's goods, the workplace
+and wall queries, a wall's strength).
+
 What a new kind *does* is a rule. It is Daniel's call, and it goes into its section file of
 `docs/context/` first (a new term also goes into `CONTEXT.md`). Its numbers are yours to pick
 (`CLAUDE.md`: Balance numbers): list them in the PR.
@@ -35,8 +42,9 @@ Every recipe ends the same way:
 What the checks don't ask for, because it is a rule or prose:
 
 - Whether NPC cities build it. Today they build only what `npc_chain.rs` and the city layouts
-  name. A layout puts any other kind in its workshop quarter (`city_layout.rs`: `quarter_of`), and
-  only the kinds in `STREET_SIDE` get a street.
+  name. Which quarter of a Quarters city it goes in, `city_layout.rs`' `quarter_of` asks (today
+  every kind but houses and storages is a workshop), and only the kinds in `STREET_SIDE` get a
+  street.
 - Its section of the wiki (`apps/web/src/wiki/`). The tables of buildings render from the specs;
   the prose about it doesn't.
 

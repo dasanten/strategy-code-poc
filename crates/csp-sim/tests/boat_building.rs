@@ -299,9 +299,12 @@ mod sight {
 
     fn seen_boat(world: &WorldState, realm: &str) -> Option<csp_shared::protocol::SeenVessel> {
         let index = WorldIndex::new(world, SIZE);
-        entities_in_sight(world, &index, Some(realm), None).iter().find_map(|e| match e {
-            SeenEntity::Vessel(v) => Some(v.clone()),
-            _ => None,
+        entities_in_sight(world, &index, Some(realm), None).iter().find_map(|e| {
+            if let SeenEntity::Vessel(v) = e {
+                Some(v.clone())
+            } else {
+                None
+            }
         })
     }
 

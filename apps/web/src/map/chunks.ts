@@ -6,6 +6,17 @@ import type { TerrainChunk } from '@csp/shared-types'
 /** How many chunk requests (each a batch of chunks) may be in flight at once. */
 const MAX_IN_FLIGHT = 6
 
+/** The chunk requests of every store still on their way, for `chunkLoadsSettled`. */
+const loading = new Set<Promise<unknown>>()
+
+/**
+ * Resolves once no chunk request of any store is on its way any more, so logging out can wait for
+ * them before it ends the session (#1734). Stop the stores first, or new ones keep coming.
+ */
+export async function chunkLoadsSettled(): Promise<void> {
+  while (loading.size > 0) await Promise.allSettled([...loading])
+}
+
 /** Where a `ChunkStore` loads chunks from. */
 export interface ChunkSource {
   /** The most chunks one request asks for. */
@@ -195,8 +206,11 @@ export class ChunkStore {
       if (batch.length === 0) continue
       this.inFlight++
       const across = levelChunksAcross(this.across, level)
-      this.source
-        .load(batch, level)
+      const load = this.source.load(batch, level)
+      loading.add(load)
+      const done = () => loading.delete(load)
+      load.then(done, done)
+      load
         .then((found) => {
           if (this.stopped) return
           for (const [index, bytes] of found) {

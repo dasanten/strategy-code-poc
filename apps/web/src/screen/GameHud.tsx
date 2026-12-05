@@ -3,6 +3,7 @@ import type { Account } from '@csp/shared-types'
 import { api } from '../world/api.js'
 import { clearTerrainCache } from '../map/terrain-cache.js'
 import { toggleTab } from './hud-view.js'
+import { logOut } from './logout.js'
 import { PhoneMenu, RealmBar, TopBar } from './Hud.js'
 
 import type { ClientWorld } from '../world/useWorld.js'
@@ -37,12 +38,13 @@ export function GameHud(props: GameHudProps) {
   const { leader, heirShown } = leadership(world)
   const homeCity = world?.cities.find((c) => c.id === world.home.cityId)
   const pickHeir = () => setOpenTab('residents')
-  async function logout() {
-    await api.logout().catch(() => {})
-    // The explored terrain this browser kept is the Player's alone (ADR 0034).
-    await clearTerrainCache()
-    onLoggedOut()
-  }
+  const logout = () =>
+    logOut({
+      leave: onLoggedOut,
+      endSession: api.logout,
+      // The explored terrain this browser kept is the Player's alone (ADR 0034).
+      clearKept: () => clearTerrainCache(),
+    })
   return (
     <>
       <TopBar
