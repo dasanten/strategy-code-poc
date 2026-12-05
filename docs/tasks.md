@@ -27,7 +27,8 @@ the next one and works it into a PR (`.claude/commands/next-ticket.md`).
   runs `pnpm test`.
 - **Epic PR:** when an epic's last ticket is on its branch, one PR `epic/<n>-…` → `dev` with
   `Closes #<epic>` is merged after the local checks, `pnpm test:slow` and `pnpm test:browser`
-  (both on the epic branch merged with `dev`), without waiting for its CI (`docs/coordination.md`); whoever merges closes the epic by hand.
+  (both on the epic branch merged with `dev`), without waiting for its CI
+  (`docs/coordination.md`); whoever merges closes the epic by hand.
 - **Release:** when Daniel asks, one PR `dev` → `main` lists the epics and bugs it ships, runs CI
   and is merged once green. Only merges into `main` deploy.
 - **Rules vs numbers:** a missing game rule becomes a `needs Daniel` question and lands in
