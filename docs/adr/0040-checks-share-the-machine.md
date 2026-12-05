@@ -43,3 +43,9 @@ numbers.
   timing tests stop failing on load.
 - Left for a later epic if this isn't enough: profiling the tick, sharing runs between slow tests,
   world-generation tests that each make a world, reusing warm worktrees, a Dev Drive.
+- Epic 128 measured the last two (2026-12-05) and kept neither. A warm worktree saves 1 to
+  2 minutes of a ticket's first check (#1704). On the Dev Drive `V:`, with the repo and Cargo,
+  sccache and pnpm caches on it, all of a ticket's checks run about a tenth faster than on `C:`:
+  a fresh worktree's first check and a check after a change in `csp-sim` both drop by 2 to 10 %,
+  mostly in `pnpm install` and lint (#1707). That is under the fifth set as the bar for moving
+  the checkouts.
