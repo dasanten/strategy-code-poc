@@ -46,9 +46,11 @@ Check the PR itself, not just the note.
 4. **Next tickets:** after each merge, look for tickets that just became workable and start them.
 5. **Epic done:** when an epic's last ticket is merged, merge `origin/dev` into the epic branch
    locally and run `pnpm test:slow` (the slow NPC runs without the year runs, about 8 min; ADR
-   0040). Green: open one PR `epic/<n>-…` → `dev` with `Closes #<epic>` and merge it without
-   waiting for CI, then close the epic by hand. The year and season runs (`pnpm test:year`) are
-   no gate: they run each night on `dev`.
+   0040). Beside it run `pnpm test:browser` (the main flows in a real browser, a few minutes; ADR
+   0048; a failure keeps its screenshots under `.browser-test/`). Green: open one PR
+   `epic/<n>-…` → `dev` with `Closes #<epic>` and merge it without waiting for CI, then close the
+   epic by hand. The year and season runs (`pnpm test:year`) are no gate: they run each night on
+   `dev`.
 6. **Bug PR into `dev`:** merge it after the local checks and close the bug with a comment naming
    the PR.
 
