@@ -23,23 +23,101 @@ export const tools = (page: Page) => page.getByRole('navigation', { name: 'Tools
 export const card = (page: Page) => page.getByRole('region', { name: 'Selection' })
 /** The card in the dock: a realm order's, a building's or a tile's. */
 export const dockCard = (page: Page) => page.getByRole('complementary', { name: 'Selection' })
+/** On a phone, the handle of the card's bottom sheet; its name says the sheet's height. */
+export const sheetHandle = (page: Page) => page.getByRole('button', { name: /^Card height: / })
 export const creativeBar = (page: Page) =>
   page.getByRole('toolbar', { name: 'Creative time controls' })
-export const pickBanner = (page: Page) => page.getByRole('status').filter({ hasText: /^Click / })
+/** The banner while an order waits for a place: "Click where …", on a touch screen "Tap where …". */
+export const pickBanner = (page: Page) =>
+  page.getByRole('status').filter({ hasText: /^(Click|Tap) / })
+
+/**
+ * Whether the page has the phone layout (ADR 0012; `PHONE_QUERY` in the client): narrower than a
+ * tablet. The phone flows (T126.3) run at 375 by 812 with touch.
+ */
+export const onPhone = (page: Page) => (page.viewportSize()?.width ?? Infinity) <= 640
+
+/**
+ * What keeps a control from a finger: off the screen (once scrolled to) or under another element
+ * at its middle. Empty when it is in reach.
+ */
+async function outOfReach(page: Page, target: Locator): Promise<string> {
+  const screen = page.viewportSize()
+  const box = await target.boundingBox()
+  if (!box || !screen) return 'not on the screen'
+  const off =
+    box.x < -0.5 ||
+    box.y < -0.5 ||
+    box.x + box.width > screen.width + 0.5 ||
+    box.y + box.height > screen.height + 0.5
+  if (off) {
+    const [x, y, w, h] = [box.x, box.y, box.width, box.height].map(Math.round)
+    return `off the ${screen.width} by ${screen.height} screen: ${w} by ${h} at ${x}, ${y}`
+  }
+  return target.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+    if (!hit || el === hit || el.contains(hit)) return ''
+    const what = hit.getAttribute('aria-label') ?? hit.getAttribute('class') ?? ''
+    return `under another element: ${hit.tagName.toLowerCase()} ${what}`
+  })
+}
+
+/**
+ * Fails unless a control is all on the screen and nothing covers its middle, once scrolled to
+ * (T126.3: nothing a flow needs is off screen or under another element at 375 by 812).
+ */
+export async function expectInReach(page: Page, target: Locator) {
+  await target.scrollIntoViewIfNeeded()
+  // A sheet or a panel may still be sliding into place.
+  await expect.poll(() => outOfReach(page, target), { message: `${target}` }).toBe('')
+}
+
+/** Presses a control as the Player would: a click, on a phone a tap once it is in reach. */
+export async function press(page: Page, target: Locator) {
+  if (!onPhone(page)) return target.click()
+  await expectInReach(page, target)
+  await target.tap()
+}
 
 /** A sidebar tab's button; its name gains ", something new" while it holds something unseen. */
 export const tabButton = (page: Page, name: string) =>
   tools(page).getByRole('button', { name: new RegExp(`^${name}(, something new)?$`) })
 
-/** Opens a sidebar tab, or leaves it open if it is. */
+/** The sidebar tabs' panels that are open (on a phone one fills the screen under the top bar). */
+const openPanels = (page: Page) => sidebar(page).locator('section.side-panel:not([hidden])')
+
+/**
+ * Opens a sidebar tab, or leaves it open if it is. On a phone the strip gives way to the menu
+ * button at the top left (ADR 0012), whose list holds the tabs.
+ */
 export async function openTab(page: Page, name: string) {
+  if (onPhone(page)) {
+    const panel = openPanels(page).and(page.getByRole('region', { name, exact: true }))
+    if ((await panel.count()) > 0) return
+    await press(page, page.getByRole('button', { name: /^Menu(, something new)?$/ }))
+    const menu = page.getByRole('navigation', { name: 'Menu' })
+    await press(page, menu.getByRole('button', { name: new RegExp(`^\\W*${name}$`) }))
+    await expect(menu).toHaveCount(0)
+    await expect(panel).toBeVisible()
+    return
+  }
   const button = tabButton(page, name)
   if ((await button.getAttribute('aria-pressed')) !== 'true') await button.click()
   await expect(button).toHaveAttribute('aria-pressed', 'true')
 }
 
-/** Folds the open sidebar tab, so the map is free again. */
+/**
+ * Folds the open sidebar tab, so the map is free again; on a phone with the open tab's ✕, if it
+ * is still open (picking a resident from Residents folds it there).
+ */
 export async function closeTab(page: Page) {
+  if (onPhone(page)) {
+    const close = openPanels(page).getByRole('button', { name: /^Close / })
+    if ((await close.count()) > 0) await press(page, close.first())
+    await expect(openPanels(page)).toHaveCount(0)
+    return
+  }
   const open = tools(page).getByRole('button', { pressed: true })
   if ((await open.count()) > 0) await open.first().click()
   await expect(tools(page).getByRole('button', { pressed: true })).toHaveCount(0)
@@ -48,7 +126,7 @@ export async function closeTab(page: Page) {
 /** Switches the control mode (ADR 0041). */
 export async function controlMode(page: Page, mode: 'Unit' | 'Realm') {
   const radio = page.getByRole('radio', { name: mode })
-  await radio.click()
+  await press(page, radio)
   await expect(radio).toBeChecked()
 }
 
@@ -69,7 +147,7 @@ export async function pickResident(
   const row = rows.nth(nth)
   const name = /^\S+/.exec(await row.innerText())?.[0] ?? ''
   expect(name).not.toBe('')
-  await row.click()
+  await press(page, row)
   await expect(card(page).getByRole('heading', { level: 2, name })).toBeVisible()
   await closeTab(page)
   return name
@@ -88,7 +166,7 @@ export async function skipAhead(page: Page, amount: number, unit: 'hours' | 'day
   await form.getByLabel('How many').fill(String(amount))
   await form.getByLabel('Unit').selectOption(unit)
   const before = await gameTime(bar).innerText()
-  await form.getByRole('button', { name: 'Skip ahead' }).click()
+  await press(page, form.getByRole('button', { name: 'Skip ahead' }))
   // While it runs the form gives way to its progress; then it comes back, the clock moved on.
   await expect(bar.getByRole('form', { name: 'Skip ahead' })).toBeVisible({ timeout: 120_000 })
   await expect(gameTime(bar)).not.toHaveText(before)
@@ -180,9 +258,16 @@ async function tileAt(page: Page, x: number, y: number) {
 async function showTile(page: Page, tile: { x: number; y: number }): Promise<Spot> {
   const box = await page.getByRole('img', { name: 'World map' }).boundingBox()
   if (!box) throw new Error('The map is not on the screen')
-  // Far out the map draws regions, not buildings: zoom in to the middle tier first.
+  // Far out the map draws regions, not buildings: zoom in to the middle tier first (on a phone,
+  // where zoom is pinch only, with the wheel).
   for (let i = 0; i < 8 && (await page.getByText(/far zoom$/).count()) > 0; i++) {
-    await page.getByRole('button', { name: 'Zoom in' }).click()
+    if (onPhone(page)) {
+      const over = await findSpot(page, () => true, { rings: 6 })
+      await page.mouse.move(over.x, over.y)
+      await page.mouse.wheel(0, -240)
+    } else {
+      await page.getByRole('button', { name: 'Zoom in' }).click()
+    }
   }
   // A point of the map no panel covers, near its middle.
   const free = await findSpot(page, () => true, { rings: 6 })
@@ -220,17 +305,38 @@ async function showTile(page: Page, tile: { x: number; y: number }): Promise<Spo
   throw new Error(`Tile ${tile.x}, ${tile.y} could not be brought under the pointer`)
 }
 
+/**
+ * Clicks a point of the map; on a phone taps it. While an order waits for a place a tap only
+ * previews it (`pickTap` in the client) and Confirm on the pick banner picks it, as a Player's
+ * finger does.
+ */
+async function hitMap(page: Page, x: number, y: number) {
+  if (!onPhone(page)) return page.mouse.click(x, y)
+  const picking = (await pickBanner(page).count()) > 0
+  await page.touchscreen.tap(x, y)
+  if (!picking) return
+  // The tap shows its preview and Confirm; should the page take it for a pointer's click, it
+  // picks at once and the banner goes.
+  const confirm = pickBanner(page).getByRole('button', { name: 'Confirm' })
+  const after = async () =>
+    (await pickBanner(page).count()) === 0 ? 'picked' : (await confirm.isVisible()) ? 'preview' : ''
+  await expect.poll(after).not.toBe('')
+  expect(await after(), 'a tap while picking previews the tile first').toBe('preview')
+  await press(page, confirm)
+  await expect(pickBanner(page)).toHaveCount(0)
+}
+
 /** Clicks a tile, bringing it on the screen first. */
 export async function clickTile(page: Page, tile: { x: number; y: number }) {
   const spot = await showTile(page, tile)
-  await page.mouse.click(spot.x, spot.y)
+  await hitMap(page, spot.x, spot.y)
 }
 
 /** Clicks a spot found just before; the tile under the pointer must still be the one found. */
 export async function clickSpot(page: Page, spot: Spot) {
   const at = await tileAt(page, spot.x, spot.y)
   expect(at).toEqual(spot.tile)
-  await page.mouse.click(spot.x, spot.y)
+  await hitMap(page, spot.x, spot.y)
 }
 
 /** Opens every tab of a tab list in turn; each must show its panel without an error. */

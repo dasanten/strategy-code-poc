@@ -22,4 +22,14 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
   },
+  projects: [
+    { name: 'desktop', testIgnore: /\.phone\.spec\.ts$/ },
+    {
+      // The phone layout (T126.3, ADR 0012): 375 by 812 with touch, so cards are bottom sheets
+      // and the sidebar and the top bar fold into the menu button.
+      name: 'phone',
+      testMatch: /\.phone\.spec\.ts$/,
+      use: { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true },
+    },
+  ],
 })
