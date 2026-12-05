@@ -375,8 +375,9 @@ What the test found, and what changed for it:
 a `queries/` function that is not a twin. `world-rules.ts` (each function there calls the module)
 and tests are left out; so are `goodName` and `kindName` (`wiki/names.ts`), which read the
 generated name tables. Two client functions that only shared a name were renamed:
-`selection-view.ts`'s `armyOf` (the army an order is for) is `orderArmy`, and `plan-step.ts`'s
-`horsesIn` is `ownHorsesIn`, which now asks the module's `horsesIn`.
+`selection-view.ts`'s `armyOf` (the army an order is for; now in `selection/building-lines.ts`)
+is `orderArmy`, and `plan-step.ts`'s `horsesIn` is `ownHorsesIn`, which now asks the module's
+`horsesIn`.
 
 Not checked: client functions outside the old `shared/` named after a `csp-sim` function outside
 `queries/` (`zeal.ts`'s `rallyProblem`, `doing-view.ts`'s `taskOf`, `group-orders.ts`'s
