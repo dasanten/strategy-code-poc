@@ -46,6 +46,11 @@ in `.claude/skills/plan-features/COORDINATE.md`. How tickets, branches and PRs w
     the epic is also filed as a `bug` issue.
   - **A finding that needs a rule** is a `needs Daniel` question. The epic waits for the answer
     only if the code would otherwise do something `docs/context/` does not say.
+- **The nightly report lists missed mutants** (ADR 0048): after the ignored tests,
+  `pnpm nightly:ignored` runs `pnpm mutants` on what reached `dev` since the night before (that
+  commit is kept in `nightly-mutants-base.txt` beside the report), capped at 30 minutes. A missed
+  mutant is not a bug by itself: the coordinator reads each with `docs/recipes.md` ("A missed
+  mutant") and files a ticket where a rule is not held by any test. It blocks nothing.
 - **A bug issue is closed** when its fix is on `dev`, with a comment naming the PR.
 
 ## The merge loop
