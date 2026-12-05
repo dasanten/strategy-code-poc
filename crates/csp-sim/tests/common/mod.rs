@@ -1,8 +1,5 @@
 //! Loading the fixtures under `crates/csp-sim/fixtures/` and comparing JSON.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
 #![allow(dead_code)]
 
 use std::path::PathBuf;
@@ -39,7 +36,7 @@ pub fn normalised(v: &Value) -> Value {
         Value::Object(o) => {
             Value::Object(o.iter().map(|(k, v)| (k.clone(), normalised(v))).collect())
         }
-        other => other.clone(),
+        other @ (Value::Null | Value::Bool(_) | Value::String(_)) => other.clone(),
     }
 }
 
@@ -104,7 +101,9 @@ pub fn without_coal(v: &Value) -> Value {
                 .map(|(k, v)| (k.clone(), without_coal(v)))
                 .collect(),
         ),
-        other => other.clone(),
+        other @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_)) => {
+            other.clone()
+        }
     }
 }
 

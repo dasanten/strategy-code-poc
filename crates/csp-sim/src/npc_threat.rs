@@ -12,10 +12,6 @@
 //! Nothing acts on threat yet; danger places by a way grow the escort a city sends along it
 //! (`danger_escorts`). All of it is the city's own mind: nobody else sees it.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
@@ -158,7 +154,8 @@ pub fn note_crime_known(
     let by = match kind {
         CrimeKind::Killing => THREAT_PER_KILLING,
         CrimeKind::Theft => THREAT_PER_ROBBERY,
-        _ => return,
+        // `CONTEXT.md` (NPC stances: Threat): only a killing or a robbery raises it.
+        CrimeKind::Attack | CrimeKind::TearDown | CrimeKind::Capture => return,
     };
     raise_threat(world, victim_org, culprit_org, by);
 }

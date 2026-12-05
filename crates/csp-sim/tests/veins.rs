@@ -4,10 +4,6 @@
 //! stone never run dry. A Player who saw the node keeps it on their map until they see the tile
 //! again.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 mod build_common;
 mod scripts_common;
 
@@ -70,12 +66,11 @@ fn piled(world: &WorldState, good: Good) -> f64 {
 
 #[test]
 fn every_normal_or_rich_ore_node_comes_into_being_with_its_stock_and_no_other_node_has_one() {
-    for kind in [ResourceKind::IronOre, ResourceKind::GoldOre, ResourceKind::Coal] {
-        let good = match kind {
-            ResourceKind::IronOre => "ironOre",
-            ResourceKind::GoldOre => "goldOre",
-            _ => "coal",
-        };
+    for (kind, good) in [
+        (ResourceKind::IronOre, "ironOre"),
+        (ResourceKind::GoldOre, "goldOre"),
+        (ResourceKind::Coal, "coal"),
+    ] {
         let crew =
             WORKPLACE_MAX_WORKERS.get("mine").unwrap() * WORK_OUTPUT_PER_DAY.get(good).unwrap();
         for (richness, days) in

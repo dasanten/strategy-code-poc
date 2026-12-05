@@ -3,10 +3,6 @@
 //! or never runs dry), never as a number; others see nothing of it. The log of each realm working
 //! it says once when it turns to thinning and once at nearly gone.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 mod build_common;
 
 use build_common::*;
@@ -103,12 +99,13 @@ fn a_worked_mine_goes_from_plenty_to_thinning_to_nearly_gone_and_each_realm_work
     let told: Vec<(u64, VeinWord)> = world
         .events
         .iter()
-        .filter_map(|e| match &e.what {
-            RealmEventWhat::VeinTurned { vein, building_id, node, .. } => {
+        .filter_map(|e| {
+            if let RealmEventWhat::VeinTurned { vein, building_id, node, .. } = &e.what {
                 assert_eq!((building_id.as_str(), *node), ("mine", ResourceKind::IronOre));
                 Some((e.user_id, *vein))
+            } else {
+                None
             }
-            _ => None,
         })
         .collect();
     assert_eq!(

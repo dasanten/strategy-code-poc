@@ -4,10 +4,6 @@
 //! again. The same seed places it on the same tile; the nodes of each kind and richness stay as
 //! many; with no fitting tile anywhere, the node comes back where it was.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 mod build_common;
 
 use std::collections::BTreeMap;
@@ -134,7 +130,7 @@ fn a_dry_node_has_a_new_one_of_its_kind_and_richness_in_another_fitting_region_o
                     "a rich node at {at:?} in {region:?}"
                 );
             }
-            _ => assert_eq!(region, Some(RegionKind::Frontier)),
+            Richness::Poor | Richness::Normal => assert_eq!(region, Some(RegionKind::Frontier)),
         }
         assert_ne!(
             regions.id_at(n.x as i32, n.y as i32),

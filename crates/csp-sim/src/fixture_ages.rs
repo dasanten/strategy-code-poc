@@ -2,10 +2,6 @@
 //! shortened childhood, so a resident the TypeScript made at an age has another `bornAt` now. Only
 //! the fixture comparisons use this.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use csp_shared::world::WorldState;
 
 /// Game days each year of a child's age took in the TypeScript the fixtures were frozen from;
@@ -50,6 +46,9 @@ pub fn json_aged_as_today(v: &mut serde_json::Value, tick: f64) {
             }
         }
         serde_json::Value::Array(a) => a.iter_mut().for_each(|x| json_aged_as_today(x, tick)),
-        _ => {}
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_) => {}
     }
 }

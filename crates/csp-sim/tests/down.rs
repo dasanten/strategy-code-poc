@@ -1,9 +1,5 @@
 //! Residents going Down (`CONTEXT.md`: Down, Reviving).
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use std::sync::Arc;
 
 use csp_shared::balance::{DOWN_DAYS, MAX_HEALTH};
@@ -172,11 +168,12 @@ fn rejected(reply: &OrderReply) -> Option<&str> {
 fn died_events(world: &WorldState, user: u64) -> Vec<(String, DeathCause, bool, Option<String>)> {
     events_for(world, user, 0)
         .into_iter()
-        .filter_map(|e| match &e.what {
-            RealmEventWhat::Died { resident_id, cause, leader, by, .. } => {
+        .filter_map(|e| {
+            if let RealmEventWhat::Died { resident_id, cause, leader, by, .. } = &e.what {
                 Some((resident_id.clone(), *cause, *leader, by.clone()))
+            } else {
+                None
             }
-            _ => None,
         })
         .collect()
 }

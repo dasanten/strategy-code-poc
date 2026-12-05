@@ -4,10 +4,6 @@
 //! same list (`next_project`). The Trade Organization's cities run the same chain for their
 //! warehouses, whose stock floor is their reserve. Queries only: nothing moves.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use csp_shared::balance::{MAP_SIZE, NPC_SURPLUS_CAP, NPC_SURPLUS_PAST_CAP};
 use csp_shared::world::{Building, BuildingKind, City, CityProject, Good, Stock, WorldState};
 
@@ -43,7 +39,24 @@ pub fn processed_by(world: &WorldState, city: &City, good: Good) -> Option<Build
         {
             Some(BuildingKind::Smithy)
         }
-        _ => None,
+        Good::Food
+        | Good::Wood
+        | Good::Stone
+        | Good::IronOre
+        | Good::GoldOre
+        | Good::Spear
+        | Good::Sword
+        | Good::Shield
+        | Good::Armour
+        | Good::Coal
+        | Good::Steel
+        | Good::SteelSword
+        | Good::SteelShield
+        | Good::SteelArmour
+        | Good::Tools
+        | Good::Bow
+        | Good::Crossbow
+        | Good::Arrows => None,
     }
 }
 
@@ -85,7 +98,27 @@ pub fn chain_good(world: &WorldState, b: &Building) -> Option<Good> {
                 Good::Iron
             })
         }
-        _ => workplace_good(world, b, None),
+        BuildingKind::TownHall
+        | BuildingKind::House
+        | BuildingKind::Storage
+        | BuildingKind::Warehouse
+        | BuildingKind::Wall
+        | BuildingKind::Gate
+        | BuildingKind::Tower
+        | BuildingKind::Farm
+        | BuildingKind::Stable
+        | BuildingKind::Mine
+        | BuildingKind::Quarry
+        | BuildingKind::LumberCamp
+        | BuildingKind::Mint
+        | BuildingKind::TrainingGround
+        | BuildingKind::Road
+        | BuildingKind::Carriage
+        | BuildingKind::Haven
+        | BuildingKind::Boat
+        | BuildingKind::Ship
+        | BuildingKind::Ram
+        | BuildingKind::Catapult => workplace_good(world, b, None),
     }
 }
 

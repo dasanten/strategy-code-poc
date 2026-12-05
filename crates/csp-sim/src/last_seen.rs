@@ -2,10 +2,6 @@
 //! out of their sight, brought up to date for each realm once every `LAST_SEEN_EVERY_TICKS`,
 //! staggered by its id (T49.9).
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -143,7 +139,18 @@ fn seen_id(e: &SeenEntity) -> Option<String> {
     match e {
         SeenEntity::Building(b) => Some(b.building.id.clone()),
         SeenEntity::City(c) => Some(c.city.id.clone()),
-        _ => serde_json::to_value(e).ok()?.get("id")?.as_str().map(str::to_owned),
+        SeenEntity::Resident(_)
+        | SeenEntity::Horse(_)
+        | SeenEntity::Carriage(_)
+        | SeenEntity::Pile(_)
+        | SeenEntity::Army(_)
+        | SeenEntity::Caravan(_)
+        | SeenEntity::Trader(_)
+        | SeenEntity::Vessel(_)
+        | SeenEntity::Machine(_)
+        | SeenEntity::Patch(_) => {
+            serde_json::to_value(e).ok()?.get("id")?.as_str().map(str::to_owned)
+        }
     }
 }
 
@@ -345,7 +352,17 @@ fn seen_id_ref(e: &SeenEntity) -> Option<&str> {
     match e {
         SeenEntity::Building(b) => Some(&b.building.id),
         SeenEntity::City(c) => Some(&c.city.id),
-        _ => None,
+        // The rest: by their JSON (`seen_id`).
+        SeenEntity::Resident(_)
+        | SeenEntity::Horse(_)
+        | SeenEntity::Carriage(_)
+        | SeenEntity::Pile(_)
+        | SeenEntity::Army(_)
+        | SeenEntity::Caravan(_)
+        | SeenEntity::Trader(_)
+        | SeenEntity::Vessel(_)
+        | SeenEntity::Machine(_)
+        | SeenEntity::Patch(_) => None,
     }
 }
 

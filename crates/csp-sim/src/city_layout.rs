@@ -2,10 +2,6 @@
 //! to be, and what that says about a tile. Where the next building goes among those is
 //! `house_tile`'s (in `npc_growth`).
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::FRAC_1_SQRT_2;
 
@@ -192,7 +188,7 @@ impl LayoutPlan {
     pub fn rank(&self, kind: BuildingKind, x: i32, y: i32) -> Option<i32> {
         match self.kind {
             PlanKind::MainStreet { .. } => Some(self.back(kind, x, y)),
-            _ => None,
+            PlanKind::Grid | PlanKind::Quarters | PlanKind::Rings { .. } => None,
         }
     }
 
@@ -206,7 +202,7 @@ impl LayoutPlan {
     pub fn spill(&self, kind: BuildingKind, x: i32, y: i32) -> Option<bool> {
         match self.kind {
             PlanKind::Quarters => Some(self.in_row(kind, x, y)),
-            _ => None,
+            PlanKind::Grid | PlanKind::Rings { .. } | PlanKind::MainStreet { .. } => None,
         }
     }
 
@@ -283,7 +279,28 @@ fn quarter_of(kind: BuildingKind) -> Quarter {
     match kind {
         BuildingKind::House => Quarter::Houses,
         BuildingKind::Storage => Quarter::Storages,
-        _ => Quarter::Workshops,
+        // The workshops (smelter, smithy, mint, stable), and what the layout never places.
+        BuildingKind::TownHall
+        | BuildingKind::Warehouse
+        | BuildingKind::Wall
+        | BuildingKind::Gate
+        | BuildingKind::Tower
+        | BuildingKind::Farm
+        | BuildingKind::Stable
+        | BuildingKind::Mine
+        | BuildingKind::Quarry
+        | BuildingKind::LumberCamp
+        | BuildingKind::Smelter
+        | BuildingKind::Mint
+        | BuildingKind::Smithy
+        | BuildingKind::TrainingGround
+        | BuildingKind::Road
+        | BuildingKind::Carriage
+        | BuildingKind::Haven
+        | BuildingKind::Boat
+        | BuildingKind::Ship
+        | BuildingKind::Ram
+        | BuildingKind::Catapult => Quarter::Workshops,
     }
 }
 

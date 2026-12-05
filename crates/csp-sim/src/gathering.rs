@@ -9,10 +9,6 @@
 //! changes from tick to tick; a patch that has grown back full leaves the list at the turn of the
 //! day.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use std::collections::HashSet;
 
 use csp_shared::balance::{GATHER_REACH, PATCH_REGROW_DAYS, PATCH_REST_DAYS, PATCH_SIZE};
@@ -54,7 +50,23 @@ pub fn gathered_on(good: Good) -> Option<(Terrain, SkillName)> {
         Good::Wood => Some((Terrain::Forest, SkillName::Woodcutting)),
         Good::Food => Some((Terrain::Forest, SkillName::Farming)),
         Good::Stone => Some((Terrain::Hills, SkillName::Mining)),
-        _ => None,
+        Good::IronOre
+        | Good::Iron
+        | Good::GoldOre
+        | Good::Coins
+        | Good::Spear
+        | Good::Sword
+        | Good::Shield
+        | Good::Armour
+        | Good::Coal
+        | Good::Steel
+        | Good::SteelSword
+        | Good::SteelShield
+        | Good::SteelArmour
+        | Good::Tools
+        | Good::Bow
+        | Good::Crossbow
+        | Good::Arrows => None,
     }
 }
 

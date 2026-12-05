@@ -10,10 +10,6 @@
 //! buy-offs of the latest tick) is listed with `ledgered` and run with [`Ledgers`]
 //! (`check_with`); without them it finds nothing.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 pub(crate) mod buildings;
 pub(crate) mod carriages;
 pub(crate) mod cities;
@@ -254,7 +250,7 @@ pub fn js_json(v: &impl serde::Serialize) -> String {
             },
             Value::Array(a) => Value::Array(a.into_iter().map(whole).collect()),
             Value::Object(o) => Value::Object(o.into_iter().map(|(k, v)| (k, whole(v))).collect()),
-            other => other,
+            other @ (Value::Null | Value::Bool(_) | Value::String(_)) => other,
         }
     }
     serde_json::to_value(v).map(whole).map(|v| v.to_string()).unwrap_or_default()

@@ -4,10 +4,6 @@
 //! library half (renaming, resetting, following the game's default) is
 //! `crates/csp-server/tests/default_scripts.rs`.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 mod build_common;
 mod scripts_common;
 
@@ -588,10 +584,8 @@ fn steps(task: Task, c: &Case) -> u64 {
         .into_iter()
         .map(|param| ParamWithValue { param, value: None })
         .collect();
-    let memory = match LangValue::from_json(&c.memory) {
-        LangValue::Object(o) => o,
-        _ => Object::new(),
-    };
+    let memory =
+        if let LangValue::Object(o) = LangValue::from_json(&c.memory) { o } else { Object::new() };
     let ctx = ScriptContext {
         world: &world,
         terrain: &terrain,
@@ -623,7 +617,9 @@ fn steps(task: Task, c: &Case) -> u64 {
     let result = run(&program, &mut bound, &options).unwrap();
     match result {
         RunResult::Done { steps } => steps,
-        other => panic!("{task:?}: {other:?}"),
+        other @ (RunResult::OutOfSteps { .. } | RunResult::Error { .. }) => {
+            panic!("{task:?}: {other:?}")
+        }
     }
 }
 

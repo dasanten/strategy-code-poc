@@ -4,10 +4,6 @@
 //! that ends unpaid breaks the contract; at the end the residents walk home. A side is a Player's
 //! realm, the Trade Organization (`TRADE_ORG`) or an NPC city.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
@@ -67,7 +63,28 @@ fn storage_realm(world: &WorldState, storage_id: Option<&str>) -> Option<String>
         BuildingKind::Warehouse if city.is_some_and(|c| c.trade_org.is_some()) => {
             Some(TRADE_ORG.to_string())
         }
-        _ => None,
+        BuildingKind::TownHall
+        | BuildingKind::House
+        | BuildingKind::Warehouse
+        | BuildingKind::Wall
+        | BuildingKind::Gate
+        | BuildingKind::Tower
+        | BuildingKind::Farm
+        | BuildingKind::Stable
+        | BuildingKind::Mine
+        | BuildingKind::Quarry
+        | BuildingKind::LumberCamp
+        | BuildingKind::Smelter
+        | BuildingKind::Mint
+        | BuildingKind::Smithy
+        | BuildingKind::TrainingGround
+        | BuildingKind::Road
+        | BuildingKind::Carriage
+        | BuildingKind::Haven
+        | BuildingKind::Boat
+        | BuildingKind::Ship
+        | BuildingKind::Ram
+        | BuildingKind::Catapult => None,
     }
 }
 

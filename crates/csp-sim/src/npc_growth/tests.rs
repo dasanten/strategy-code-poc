@@ -1,9 +1,5 @@
 //! How an NPC city and an NPC village grow, over the shared village (`npc_test_world`).
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -104,7 +100,7 @@ fn truthy(v: &Value) -> bool {
         Value::Bool(b) => *b,
         Value::Number(n) => n.as_f64().is_some_and(|n| n != 0.0),
         Value::String(s) => !s.is_empty(),
-        _ => true,
+        Value::Array(_) | Value::Object(_) => true,
     }
 }
 

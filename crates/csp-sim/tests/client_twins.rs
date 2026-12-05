@@ -11,10 +11,6 @@
 //! (`csp/no-rule-copy`) refuses a client function named after a `queries/` function that is not
 //! among them.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 mod common;
 
 use std::collections::HashSet;
@@ -60,6 +56,8 @@ impl Sent {
     }
 
     /// The carriages whose load the realm is sent.
+    // Picks one kind of thing out of what is seen.
+    #[allow(clippy::wildcard_enum_match_arm)]
     fn loads_seen(&self) -> HashSet<&str> {
         self.seen
             .iter()

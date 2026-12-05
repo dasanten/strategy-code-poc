@@ -4,10 +4,6 @@
 //! The views are JSON values built by spreading entities into objects (`{ is, ...entity, org }`),
 //! key for key, so the wire shape is stable.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use std::collections::{HashMap, HashSet};
 use ts_rs::TS;
 
@@ -135,7 +131,11 @@ fn admin_script(script: &RunningScript, lookups: &dyn AdminLookups) -> Value {
 fn object(entity: &impl Serialize) -> Map<String, Value> {
     match serde_json::to_value(entity).expect("world data serialises") {
         Value::Object(m) => m,
-        other => panic!("not an object: {other}"),
+        other @ (Value::Null
+        | Value::Bool(_)
+        | Value::Number(_)
+        | Value::String(_)
+        | Value::Array(_)) => panic!("not an object: {other}"),
     }
 }
 

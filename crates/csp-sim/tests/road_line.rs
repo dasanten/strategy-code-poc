@@ -2,10 +2,6 @@
 //! by tile, with every invariant checked after each tick. The restart halfway needs the saves of
 //! `csp-server` and is tested there.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 mod build_common;
 
 use build_common::*;
@@ -364,6 +360,8 @@ fn builds_wall_diagonally_tile_by_tile_and_nobody_steps_diagonally_through_it() 
             assert!(path.len() > 1);
             assert!(!path.iter().any(|&(x, y)| wall_at(&world, x, y).is_some()));
         }
-        other => panic!("no way found: {other:?}"),
+        other @ (PathResult::Searching | PathResult::Unreachable) => {
+            panic!("no way found: {other:?}")
+        }
     }
 }

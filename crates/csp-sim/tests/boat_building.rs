@@ -2,10 +2,6 @@
 //! finished haven that touches the water, finished like any construction site, becomes an empty
 //! boat of the finisher's realm on the nearest free water tile next to it.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 mod build_common;
 
 use build_common::{
@@ -303,9 +299,12 @@ mod sight {
 
     fn seen_boat(world: &WorldState, realm: &str) -> Option<csp_shared::protocol::SeenVessel> {
         let index = WorldIndex::new(world, SIZE);
-        entities_in_sight(world, &index, Some(realm), None).iter().find_map(|e| match e {
-            SeenEntity::Vessel(v) => Some(v.clone()),
-            _ => None,
+        entities_in_sight(world, &index, Some(realm), None).iter().find_map(|e| {
+            if let SeenEntity::Vessel(v) = e {
+                Some(v.clone())
+            } else {
+                None
+            }
         })
     }
 

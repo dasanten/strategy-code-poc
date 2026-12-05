@@ -4,10 +4,6 @@
 //! and the `diplomacyFor` view (T87.6; `contracts_for` is checked instead). A Leader's death goes
 //! through `end_contracts_on_leader_death`, as `dieAll` (T86.3) calls it.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use csp_shared::balance::{STANDING_CONTRACT_BROKEN_LOSS, STANDING_PER_PAID_WEEK};
 use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_DAY;
@@ -419,6 +415,8 @@ fn ends_at_once_when_the_hirers_leader_dies_and_the_mercenaries_walk_home() {
     end_contracts_on_leader_death(&mut world, "r2");
     assert!(world.contracts.is_empty());
     // Ended, not broken, though no week was paid: no standing lost.
+    // Picks one kind of event out of the log.
+    #[allow(clippy::wildcard_enum_match_arm)]
     let ended: Vec<(u64, Option<ContractSide>)> = world
         .events
         .iter()

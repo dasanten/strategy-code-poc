@@ -2,10 +2,6 @@
 //! from their `-0` world by the Rust `step_world`, with an unhurried walking (path searches run to
 //! the end within the tick, as the dumper's `UnhurriedWalking`), compared as parsed JSON.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 mod common;
 
 use std::sync::Arc;
@@ -167,7 +163,10 @@ fn without_tile_regions(v: &mut serde_json::Value) {
             o.values_mut().for_each(without_tile_regions);
         }
         serde_json::Value::Array(a) => a.iter_mut().for_each(without_tile_regions),
-        _ => {}
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_) => {}
     }
 }
 
@@ -185,6 +184,9 @@ fn without_decay(v: &mut serde_json::Value) {
             o.values_mut().for_each(without_decay);
         }
         serde_json::Value::Array(a) => a.iter_mut().for_each(without_decay),
-        _ => {}
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_) => {}
     }
 }

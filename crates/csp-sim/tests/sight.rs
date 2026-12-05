@@ -1,10 +1,6 @@
 //! Sight. The worlds it starts from (`worldWithCity`, two and three Players' starting cities on
 //! `cityTerrain()`) come from `fixtures/sight/`; sight needs only the map's size.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 mod common;
 
 use std::collections::{HashMap, HashSet};
@@ -556,6 +552,8 @@ mod seeing_inside {
     }
 
     #[test]
+    // Checks two kinds of what is seen; the rest carry no hunger or health.
+    #[allow(clippy::wildcard_enum_match_arm)]
     fn shows_its_own_organization_what_is_inside_and_how_its_people_fare() {
         let t = two_realms();
         let seen = t.seen_by(&t.mara);
@@ -576,6 +574,8 @@ mod seeing_inside {
     }
 
     #[test]
+    // Checks two kinds of what is seen; the rest carry no hunger or health.
+    #[allow(clippy::wildcard_enum_match_arm)]
     fn shows_a_stranger_in_sight_only_the_building_how_heavily_a_carriage_is_loaded_and_no_ones_hunger_or_health(
     ) {
         let t = two_realms();
@@ -647,6 +647,8 @@ mod seeing_inside {
         let seen = t.seen_by(&t.tobin);
         assert_eq!(stock(find(&seen, &t.storage)), t.storage_stock());
         assert_eq!(carriage(find(&seen, &t.carriage)).load, Some(food(40.0)));
+        // Picks one kind of thing out of what is seen.
+        #[allow(clippy::wildcard_enum_match_arm)]
         let theirs: Vec<_> = seen
             .iter()
             .filter_map(|e| match e {
@@ -744,9 +746,12 @@ mod seen_script {
         let [worker, builder, stranger] = [0, 1, 2].map(|i| world.residents[i].id.clone());
         let scripts: HashMap<String, SeenScript> = seen(&world, size, &realm)
             .iter()
-            .filter_map(|e| match e {
-                SeenEntity::Resident(r) => r.script.clone().map(|s| (r.id.clone(), s)),
-                _ => None,
+            .filter_map(|e| {
+                if let SeenEntity::Resident(r) = e {
+                    r.script.clone().map(|s| (r.id.clone(), s))
+                } else {
+                    None
+                }
             })
             .collect();
         assert_eq!(

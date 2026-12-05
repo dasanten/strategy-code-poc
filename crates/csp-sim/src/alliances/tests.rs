@@ -3,10 +3,6 @@
 //! the sync); a Leader's death goes through `leave_on_leader_death` and ends the realm by hand, as
 //! `dieAll` (T86.3) does.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use csp_shared::balance::ALLIANCE_LEAVE_DELAY;
 use csp_shared::world::{AllianceLeftWhy, RealmEventWhat, WorldState};
 use serde_json::{json, Value};
@@ -312,9 +308,12 @@ fn takes_a_realm_whose_leader_dies_out_at_once_the_role_passing_on() {
         .events
         .iter()
         .filter(|e| e.user_id == WREN)
-        .filter_map(|e| match &e.what {
-            RealmEventWhat::AllianceLeft { realm_id, why, .. } => Some((realm_id.clone(), *why)),
-            _ => None,
+        .filter_map(|e| {
+            if let RealmEventWhat::AllianceLeft { realm_id, why, .. } = &e.what {
+                Some((realm_id.clone(), *why))
+            } else {
+                None
+            }
         })
         .collect();
     assert_eq!(

@@ -3,10 +3,6 @@
 //! (T86.6) the rest of it: building the `WallMap` from the world (`wallMap`, `wallsKey`) and the
 //! world queries about walls and gates.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use std::collections::HashMap;
 
 use csp_shared::balance::{
@@ -436,7 +432,28 @@ pub fn wall_strength(b: &Building) -> f64 {
     match b.kind {
         BuildingKind::Gate => of.gate,
         BuildingKind::Tower => of.tower,
-        _ => of.wall,
+        // Only walls, gates and towers take damage this way; the rest never ask.
+        BuildingKind::TownHall
+        | BuildingKind::House
+        | BuildingKind::Storage
+        | BuildingKind::Warehouse
+        | BuildingKind::Wall
+        | BuildingKind::Farm
+        | BuildingKind::Stable
+        | BuildingKind::Mine
+        | BuildingKind::Quarry
+        | BuildingKind::LumberCamp
+        | BuildingKind::Smelter
+        | BuildingKind::Mint
+        | BuildingKind::Smithy
+        | BuildingKind::TrainingGround
+        | BuildingKind::Road
+        | BuildingKind::Carriage
+        | BuildingKind::Haven
+        | BuildingKind::Boat
+        | BuildingKind::Ship
+        | BuildingKind::Ram
+        | BuildingKind::Catapult => of.wall,
     }
 }
 
