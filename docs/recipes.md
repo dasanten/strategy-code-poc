@@ -263,8 +263,8 @@ says what each folder holds and how the world reaches the screen.
    browser.
 
 **A new screen** (a panel, a tab, an order) gets a flow in `apps/web/browser/`: a `*.spec.ts`
-that opens it on the creative world and checks that it shows what it should and logs no console
-error, with the helpers in `fixtures.ts` and `play.ts`. Run it with
+that opens it on the creative world and checks what it shows, with `test` from `fixtures.ts`
+(it fails the flow on a console error or a failed request) and the steps in `play.ts`. Run it with
 `pnpm test:browser -- <spec name>`; the coordinator runs every flow before the epic goes into
 `dev` (ADR 0048).
 
