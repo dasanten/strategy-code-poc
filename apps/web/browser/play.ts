@@ -35,7 +35,7 @@ export const pickBanner = (page: Page) =>
  * Whether the page has the phone layout (ADR 0012; `PHONE_QUERY` in the client): narrower than a
  * tablet. The phone flows (T126.3) run at 375 by 812 with touch.
  */
-export const onPhone = (page: Page) => (page.viewportSize()?.width ?? Infinity) <= 640
+const onPhone = (page: Page) => (page.viewportSize()?.width ?? Infinity) <= 640
 
 /**
  * What keeps a control from a finger: off the screen (once scrolled to) or under another element
