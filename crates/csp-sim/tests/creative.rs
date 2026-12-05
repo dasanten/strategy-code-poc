@@ -507,11 +507,16 @@ fn a_reveal_shows_the_whole_world_and_inside_it_and_leaves_the_players_sight_as_
 
     let revealed = entities_revealed(&world, &index, "r1");
     assert_eq!(ids(&revealed), ["w1", "far", "s2"]);
-    let inside = revealed.iter().find_map(|e| match e {
-        SeenEntity::Building(b) => b.building.stock.clone(),
-        _ => None,
+    let inside = revealed.iter().find_map(|e| {
+        if let SeenEntity::Building(b) = e {
+            b.building.stock.clone()
+        } else {
+            None
+        }
     });
     assert_eq!(inside, Some(Stock::from([(Good::Wood, 5.0)])), "inside storages too");
+    // Picks one kind of thing out of what is seen.
+    #[allow(clippy::wildcard_enum_match_arm)]
     let fares = revealed.iter().find_map(|e| match e {
         SeenEntity::Resident(r) if r.id == "far" => r.health,
         _ => None,

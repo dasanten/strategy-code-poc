@@ -463,7 +463,9 @@ mod pathfinding_with_roads {
     fn found(r: PathResult) -> (Vec<(i32, i32)>, f64) {
         match r {
             PathResult::Found { path, cost } => (path, cost),
-            other => panic!("no path: {other:?}"),
+            other @ (PathResult::Searching | PathResult::Unreachable) => {
+                panic!("no path: {other:?}")
+            }
         }
     }
 

@@ -78,7 +78,6 @@ number one above the highest in either table (`docs/coordination.md`: Epic numbe
 | 16  | [Bandits](https://github.com/dasanten/strategy-code-poc/issues/144)                             | scope only              |
 | 125 | [Random orders](https://github.com/dasanten/strategy-code-poc/issues/1688)                      | tickets written         |
 | 126 | [Browser smoke tests](https://github.com/dasanten/strategy-code-poc/issues/1693)                | tickets written         |
-| 127 | [New content can't be missed](https://github.com/dasanten/strategy-code-poc/issues/1698)        | tickets written         |
 | 128 | [Warm worktrees](https://github.com/dasanten/strategy-code-poc/issues/1703)                     | tickets written         |
 | 129 | [Smaller files](https://github.com/dasanten/strategy-code-poc/issues/1708)                      | tickets written         |
 

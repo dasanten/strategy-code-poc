@@ -50,7 +50,23 @@ pub fn gathered_on(good: Good) -> Option<(Terrain, SkillName)> {
         Good::Wood => Some((Terrain::Forest, SkillName::Woodcutting)),
         Good::Food => Some((Terrain::Forest, SkillName::Farming)),
         Good::Stone => Some((Terrain::Hills, SkillName::Mining)),
-        _ => None,
+        Good::IronOre
+        | Good::Iron
+        | Good::GoldOre
+        | Good::Coins
+        | Good::Spear
+        | Good::Sword
+        | Good::Shield
+        | Good::Armour
+        | Good::Coal
+        | Good::Steel
+        | Good::SteelSword
+        | Good::SteelShield
+        | Good::SteelArmour
+        | Good::Tools
+        | Good::Bow
+        | Good::Crossbow
+        | Good::Arrows => None,
     }
 }
 

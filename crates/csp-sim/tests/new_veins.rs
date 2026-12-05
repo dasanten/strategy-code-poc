@@ -130,7 +130,7 @@ fn a_dry_node_has_a_new_one_of_its_kind_and_richness_in_another_fitting_region_o
                     "a rich node at {at:?} in {region:?}"
                 );
             }
-            _ => assert_eq!(region, Some(RegionKind::Frontier)),
+            Richness::Poor | Richness::Normal => assert_eq!(region, Some(RegionKind::Frontier)),
         }
         assert_ne!(
             regions.id_at(n.x as i32, n.y as i32),

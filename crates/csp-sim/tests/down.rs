@@ -168,11 +168,12 @@ fn rejected(reply: &OrderReply) -> Option<&str> {
 fn died_events(world: &WorldState, user: u64) -> Vec<(String, DeathCause, bool, Option<String>)> {
     events_for(world, user, 0)
         .into_iter()
-        .filter_map(|e| match &e.what {
-            RealmEventWhat::Died { resident_id, cause, leader, by, .. } => {
+        .filter_map(|e| {
+            if let RealmEventWhat::Died { resident_id, cause, leader, by, .. } = &e.what {
                 Some((resident_id.clone(), *cause, *leader, by.clone()))
+            } else {
+                None
             }
-            _ => None,
         })
         .collect()
 }

@@ -90,7 +90,7 @@ fn with_material(p: CityProject, material: Option<WallMaterial>) -> CityProject 
         CityProject::Build { building, x, y, .. } if is_stone(building, material) => {
             CityProject::Build { building, x, y, material }
         }
-        p => p,
+        p @ (CityProject::Build { .. } | CityProject::TearDown { .. }) => p,
     }
 }
 

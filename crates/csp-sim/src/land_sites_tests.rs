@@ -75,7 +75,9 @@ fn every_caravan_route_and_trader_loop_has_a_carriage_path_and_one_crosses_a_way
         PathOptions::default(),
     ) {
         PathResult::Found { path, .. } => path,
-        other => panic!("no carriage path from {a:?} to {b:?}: {}", other.status()),
+        other @ (PathResult::Searching | PathResult::Unreachable) => {
+            panic!("no carriage path from {a:?} to {b:?}: {}", other.status())
+        }
     };
     let hq = trade_org_hq(world).expect("an HQ");
     let from = hall(world, hq);

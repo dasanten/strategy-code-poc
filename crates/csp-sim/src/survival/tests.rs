@@ -238,9 +238,12 @@ fn ends_the_realm_making_each_city_self_managed() {
     assert_eq!(c.former_player, Some(FormerPlayer { user_id: realm.user_id, tick: 0.0 }));
     assert!(matches!(world.residents[0].order, Some(ResidentOrder::WalkTo(_))));
     assert!(world.carriages.iter().all(|k| k.city_id.as_deref() == Some(city.as_str())));
-    let became = world.events.iter().find_map(|e| match &e.what {
-        RealmEventWhat::SelfManaged { cities } => Some(cities.clone()),
-        _ => None,
+    let became = world.events.iter().find_map(|e| {
+        if let RealmEventWhat::SelfManaged { cities } = &e.what {
+            Some(cities.clone())
+        } else {
+            None
+        }
     });
     let became = became.expect("a self-managed event");
     assert_eq!(became.len(), 1);

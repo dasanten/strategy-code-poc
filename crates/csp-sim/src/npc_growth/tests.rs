@@ -100,7 +100,7 @@ fn truthy(v: &Value) -> bool {
         Value::Bool(b) => *b,
         Value::Number(n) => n.as_f64().is_some_and(|n| n != 0.0),
         Value::String(s) => !s.is_empty(),
-        _ => true,
+        Value::Array(_) | Value::Object(_) => true,
     }
 }
 

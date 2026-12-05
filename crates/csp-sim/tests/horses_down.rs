@@ -233,6 +233,8 @@ fn is_seen_down_by_anyone_in_sight_how_long_it_has_left_only_by_its_own_realm() 
     starving(&mut world);
     run(&mut world, &terrain, 1, None);
     let index = WorldIndex::new(&world, SIZE);
+    // Picks one kind of thing out of what is seen.
+    #[allow(clippy::wildcard_enum_match_arm)]
     let seen = |realm: &str| {
         entities_in_sight(&world, &index, Some(realm), None)
             .iter()

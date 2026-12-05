@@ -64,7 +64,7 @@ pub fn target_param_of(task: Task) -> Option<&'static str> {
         Task::Breed => "stable",
         Task::FeedStable => "stable",
         Task::Train => "ground",
-        _ => return None,
+        Task::Defend | Task::BuildLine | Task::Explore | Task::Alarm | Task::Gather => return None,
     })
 }
 

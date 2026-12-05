@@ -379,7 +379,11 @@ fn next_transfer(
     // A haul route leaves what is set aside for an offer alone (`CONTEXT.md`: Offer).
     let there: Stock = match spot {
         GoodsSpot::Storage { storage_id } => free_stock(world, storage_id, Some(&held_there)),
-        _ => held_there,
+        GoodsSpot::Ground
+        | GoodsSpot::Site { .. }
+        | GoodsSpot::Carriage { .. }
+        | GoodsSpot::Resident { .. }
+        | GoodsSpot::Vessel { .. } => held_there,
     };
     let tick = world.tick as f64;
     let hands = |g: Good| units_that_fit(r, g, tick);

@@ -327,7 +327,7 @@ impl OrderKind for SetWorkSettingsOrder {
                             ScriptParamValue::Number(n.as_f64().unwrap_or(0.0)),
                         );
                     }
-                    _ => {}
+                    Value::Bool(_) | Value::Array(_) | Value::Object(_) => {}
                 }
             }
         }

@@ -38,7 +38,13 @@ pub fn condition_of(v: Option<&Value>) -> Result<Condition, String> {
         Condition::Hour { hour, .. } if !whole(*hour) || *hour > LAST_HOUR => {
             Err("a condition's hour is a whole number from 0 to 23".into())
         }
-        _ => Ok(c),
+        Condition::Carries { .. }
+        | Condition::Load { .. }
+        | Condition::Stock { .. }
+        | Condition::Need { .. }
+        | Condition::Mounted { .. }
+        | Condition::Aboard { .. }
+        | Condition::Hour { .. } => Ok(c),
     }
 }
 
@@ -54,7 +60,13 @@ pub fn condition_place_problem(
         Condition::Stock { place_id, .. } if place_stock(world, realm_id, place_id).is_none() => {
             Some("not a storage, workplace or site of your realm")
         }
-        _ => None,
+        Condition::Carries { .. }
+        | Condition::Load { .. }
+        | Condition::Stock { .. }
+        | Condition::Need { .. }
+        | Condition::Mounted { .. }
+        | Condition::Aboard { .. }
+        | Condition::Hour { .. } => None,
     }
 }
 

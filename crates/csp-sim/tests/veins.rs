@@ -66,12 +66,11 @@ fn piled(world: &WorldState, good: Good) -> f64 {
 
 #[test]
 fn every_normal_or_rich_ore_node_comes_into_being_with_its_stock_and_no_other_node_has_one() {
-    for kind in [ResourceKind::IronOre, ResourceKind::GoldOre, ResourceKind::Coal] {
-        let good = match kind {
-            ResourceKind::IronOre => "ironOre",
-            ResourceKind::GoldOre => "goldOre",
-            _ => "coal",
-        };
+    for (kind, good) in [
+        (ResourceKind::IronOre, "ironOre"),
+        (ResourceKind::GoldOre, "goldOre"),
+        (ResourceKind::Coal, "coal"),
+    ] {
         let crew =
             WORKPLACE_MAX_WORKERS.get("mine").unwrap() * WORK_OUTPUT_PER_DAY.get(good).unwrap();
         for (richness, days) in

@@ -218,9 +218,12 @@ mod tests {
         let spoiled: Vec<f64> = world
             .events
             .iter()
-            .filter_map(|e| match e.what {
-                RealmEventWhat::FoodSpoiled { units } => Some(units),
-                _ => None,
+            .filter_map(|e| {
+                if let RealmEventWhat::FoodSpoiled { units } = e.what {
+                    Some(units)
+                } else {
+                    None
+                }
             })
             .collect();
         assert_eq!(spoiled.len(), 1);

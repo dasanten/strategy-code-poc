@@ -75,6 +75,8 @@ impl Queued {
         self.game.order(7, json!({ "kind": "queue", "residentId": id, "steps": steps }))
     }
 
+    // Picks one kind of event: every other kind, also one to come, is no skipped step.
+    #[allow(clippy::wildcard_enum_match_arm)]
     fn skips(&self) -> Vec<String> {
         self.game
             .world

@@ -25,6 +25,18 @@ Every recipe ends the same way:
   the client's full suite; CI runs it and `pnpm check:rust`'s steps.
 - `pnpm check:rust`: fmt, clippy with warnings as errors, and `cargo nextest run`. It shares the
   machine with other sessions' checks (ADR 0040) and may say it is waiting for one.
+- Clippy rejects a `_ =>` over an enum, also `other =>` (`wildcard_enum_match_arm`, Epic 127):
+  name the variants, so a new kind of content doesn't compile until the rule says what it does
+  with it. No file allows it whole.
+  - A match that picks one kind out of many (an event out of the log, a thing out of what is
+    seen) is an `if let` or a `let … else`, not a match: there is nothing for a new kind to answer.
+  - A wildcard that truly means "every other kind, also one to come" gets
+    `#[allow(clippy::wildcard_enum_match_arm)]` on its function, or on the `let` statement that
+    holds the match, with the reason in a comment on the line above: what the other kinds have in
+    common, e.g. `// Picks one kind of event out of the log.` An `#[allow]` on the arm itself has
+    no effect.
+  - An enum from outside the game (`serde_json::Value`) is written out too: it is short and never
+    grows.
 - While working, `cargo nextest run -p csp-sim [filter]`, the crate you change: it doesn't
   rebuild `csp-server`.
 - A test over 5 s is a regression to fix, not to tag.
