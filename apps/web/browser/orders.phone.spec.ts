@@ -19,7 +19,6 @@ import {
 
 const plains = ({ readout }: { readout: string }) => readout.startsWith('Plains')
 
-
 test('a resident sent by tap and Confirm', async ({ page }) => {
   await logIn(page)
   await pickResident(page)
