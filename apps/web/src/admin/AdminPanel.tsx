@@ -6,6 +6,7 @@ import {
   MAX_DIRECTIVE_SOLDIERS,
 } from '@csp/shared-types'
 import { describeGoal } from './directive.js'
+import { logOut } from '../screen/logout.js'
 import { goalProgress } from './admin-directives.js'
 import { formatGameTime } from '@csp/lang-wasm'
 import type {
@@ -78,10 +79,8 @@ export function AdminPage({ account, onLoggedOut }: { account: Account; onLogged
     history.replaceState(null, '', adminTabPath('map') + search)
   }, [])
 
-  async function logout() {
-    await api.logout().catch(() => {})
-    onLoggedOut()
-  }
+  // The admin map loads terrain too: it is left before the session ends (#1734).
+  const logout = () => logOut({ leave: onLoggedOut, endSession: api.logout })
 
   return (
     <div className="admin-page">
