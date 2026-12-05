@@ -81,7 +81,6 @@ number one above the highest in either table (`docs/coordination.md`: Epic numbe
 | 127 | [New content can't be missed](https://github.com/dasanten/strategy-code-poc/issues/1698)        | tickets written         |
 | 128 | [Warm worktrees](https://github.com/dasanten/strategy-code-poc/issues/1703)                     | tickets written         |
 | 129 | [Smaller files](https://github.com/dasanten/strategy-code-poc/issues/1708)                      | tickets written         |
-| 130 | [Epic review](https://github.com/dasanten/strategy-code-poc/issues/1714)                        | tickets written         |
 
 Live progress is on each epic (sub-issue progress bar); this table only changes when an epic gets
 its tickets or closes.
