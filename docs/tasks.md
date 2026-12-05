@@ -66,7 +66,8 @@ check that big files only shrink, the five biggest split; after Epic 127 is on `
 (130: a code review before an epic goes into `dev`, a mutation report each night) and Split
 csp-sim (131: measured first, Daniel decides, the move runs alone). None changes a game rule.
 Decided with Daniel on 2026-12-05, from the measurements (ADR 0040, "Measured later"): `csp-sim`
-stays whole and Epic 131 is closed; worktree slots (T128.2) are not built.
+stays whole and Epic 131 is closed; worktree slots (T128.2) are not built; the checkouts stay on
+`C:`, since the Dev Drive is about a tenth faster, under the fifth set as the bar (T128.4).
 Epics 125 to 128, 130 and T131.1 run side by side; 125, 126 and 128 start first.
 
 ## Epics
@@ -78,7 +79,6 @@ number one above the highest in either table (`docs/coordination.md`: Epic numbe
 | --- | ----------------------------------------------------------------------------------------------- | ----------------------- |
 | 16  | [Bandits](https://github.com/dasanten/strategy-code-poc/issues/144)                             | scope only              |
 | 125 | [Random orders](https://github.com/dasanten/strategy-code-poc/issues/1688)                      | tickets written         |
-| 128 | [Warm worktrees](https://github.com/dasanten/strategy-code-poc/issues/1703)                     | tickets written         |
 | 129 | [Smaller files](https://github.com/dasanten/strategy-code-poc/issues/1708)                      | tickets written         |
 
 Live progress is on each epic (sub-issue progress bar); this table only changes when an epic gets

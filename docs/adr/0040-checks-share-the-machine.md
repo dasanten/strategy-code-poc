@@ -42,7 +42,7 @@ numbers.
 - A session's check can wait for another's. The wait is shorter than the slowdown it replaces, and
   timing tests stop failing on load.
 - Left for a later epic if this isn't enough: profiling the tick, sharing runs between slow tests,
-  world-generation tests that each make a world, a Dev Drive (being measured, T128.4, #1707).
+  world-generation tests that each make a world, a Dev Drive (measured below, not done).
 
 ## Measured later (2026-12-05, Epics 128 and 131)
 
@@ -51,6 +51,12 @@ numbers.
   today, since the app already keeps and reuses worktree folders. Slots would cost about 13 GB
   each, growing about 3 GB per ticket, and a slot table the coordinator keeps. `target/` is still
   deleted at merge.
+- **The checkouts on a Dev Drive: not done** (#1707). With the repo and the Cargo, sccache and
+  pnpm caches on the Dev Drive `V:`, a ticket's checks run about a tenth faster than on `C:`:
+  2 % for a fresh worktree's first checks, 10 % for the checks after a change in `csp-sim`. The
+  Rust build is bound by the CPU; what gains is the file-heavy pnpm work (`pnpm install` from 4
+  to 12 s down to 2 s). That is under the fifth set as the bar for moving, which would mean a
+  new clone, new worktree paths for every session and caches moved by hand.
 - **Splitting `csp-sim`: not done** (#1719; Daniel, 2026-12-05: "Leave it whole"). With the NPC
   modules as a crate of their own, a rebuild after a one-line change drops from 85 s to 24 s for
   an NPC module, but only by 6 to 9 s for anything else, and a full build is 11 s slower. The cost
