@@ -4,7 +4,7 @@ import { ageInYears, stockWeight } from '@csp/lang-wasm'
 import { bestWeapon, wornProtection } from './stats.js'
 import type { Resident, SkillName, StatName } from '@csp/shared-types'
 import { GOOD_LABELS } from '../ui/goods-grid.js'
-import { SKILL_LABELS } from './Residents.js'
+import { SKILL_LABELS } from './resident-labels.js'
 import { carryLine, goodsShort, type ResidentGroup } from './residents-view.js'
 
 /** A row's height in the full Residents list, in pixels: rows are this tall so only those in view are drawn. */

@@ -5,7 +5,7 @@ import { ageInYears, stockWeight } from '@csp/lang-wasm'
 import { bestWeapon, isArmed } from './stats.js'
 import type { Resident, SkillName, Weapon } from '@csp/shared-types'
 import { GOOD_LABELS } from '../ui/goods-grid.js'
-import { SKILL_LABELS, STAT_LABELS } from './Residents.js'
+import { SKILL_LABELS, STAT_LABELS } from './resident-labels.js'
 import { gearLine, learnedSkills, type ListedResident } from './residents-list-view.js'
 import { isIdle, type ResidentGroup } from './residents-view.js'
 
