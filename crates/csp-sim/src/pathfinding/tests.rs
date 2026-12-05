@@ -1,9 +1,5 @@
 //! Path finding tests, and the path fixtures.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -34,14 +30,18 @@ fn find(finder: &mut PathFinder, from: Point, to: Point) -> PathResult {
 fn path_of(r: &PathResult) -> &[Point] {
     match r {
         PathResult::Found { path, .. } => path,
-        other => panic!("expected a path, got {other:?}"),
+        other @ (PathResult::Searching | PathResult::Unreachable) => {
+            panic!("expected a path, got {other:?}")
+        }
     }
 }
 
 fn cost_of(r: &PathResult) -> f64 {
     match r {
         PathResult::Found { cost, .. } => *cost,
-        other => panic!("expected a path, got {other:?}"),
+        other @ (PathResult::Searching | PathResult::Unreachable) => {
+            panic!("expected a path, got {other:?}")
+        }
     }
 }
 

@@ -6,10 +6,6 @@
 //! this in its planning pass and keeps the project in its plan; each tick it only gives its
 //! builders their part in it (`take_part`).
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::f64::consts::PI;
@@ -94,7 +90,7 @@ fn with_material(p: CityProject, material: Option<WallMaterial>) -> CityProject 
         CityProject::Build { building, x, y, .. } if is_stone(building, material) => {
             CityProject::Build { building, x, y, material }
         }
-        p => p,
+        p @ (CityProject::Build { .. } | CityProject::TearDown { .. }) => p,
     }
 }
 

@@ -1,10 +1,6 @@
 //! Occupying and capturing, where the conflict phases run it (`test_world::step` for `stepWorld`);
 //! refilling and the trading posts step the whole world.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use csp_shared::balance::{MAX_HEALTH, MAX_HUNGER, OCCUPATION_GAME_DAYS};
 use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_DAY;
@@ -311,6 +307,8 @@ fn nobody_occupies_a_city_whose_town_hall_is_gone() {
 }
 
 /// The occupation events in the world's logs, as (Player, kind, other, occupier).
+// Picks two kinds of event out of the log: every other kind is not one of them.
+#[allow(clippy::wildcard_enum_match_arm)]
 fn logged(world: &WorldState) -> Vec<(u64, &'static str, Option<String>, bool)> {
     world
         .events
@@ -501,11 +499,12 @@ fn takes_a_players_city_with_its_horses_and_carriages_and_both_realm_logs_show_i
     let logs: Vec<_> = world
         .events
         .iter()
-        .filter_map(|e| match &e.what {
-            RealmEventWhat::CityCaptured { other, captor, residents, .. } => {
+        .filter_map(|e| {
+            if let RealmEventWhat::CityCaptured { other, captor, residents, .. } = &e.what {
                 Some((e.user_id, other.clone(), *captor, *residents))
+            } else {
+                None
             }
-            _ => None,
         })
         .collect();
     assert_eq!(logs, vec![(7, Some("b1".into()), true, 2.0), (8, Some("a1".into()), false, 2.0)]);

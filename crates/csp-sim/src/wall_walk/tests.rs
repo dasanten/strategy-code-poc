@@ -2,10 +2,6 @@
 //! wall's side gets up, down only to the side they came from, paths count the time and go up only
 //! when sent there; the step that keeps being up true to the walls, and its invariants.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use std::sync::Arc;
 
 use csp_shared::balance::{FALL_DAMAGE, MAX_HEALTH, WALK_TICKS_PER_TILE, WALL_WALK_TICKS};
@@ -322,6 +318,8 @@ fn a_fall_kills_a_resident_low_on_health_and_their_goods_drop_as_loot() {
     assert!(world.residents.iter().all(|r| r.id != "a1"), "the fall killed a1");
     let loot = world.piles.iter().find(|p| (p.x, p.y) == (8.0, 6.0)).expect("a pile inside");
     assert_eq!(loot.goods.get(&Good::Stone), Some(&3.0));
+    // Picks one kind of event out of the log.
+    #[allow(clippy::wildcard_enum_match_arm)]
     let died = world.events.iter().find_map(|e| match &e.what {
         RealmEventWhat::Died { resident_id, cause, .. } if resident_id == "a1" => Some(*cause),
         _ => None,

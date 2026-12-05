@@ -2,10 +2,6 @@
 //! resident's hands from the patch of the Forest or Hills tile they stand on, at a pace between a
 //! poor node's and a normal one's; the patch runs out and grows back.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 mod build_common;
 
 use build_common::*;
@@ -277,9 +273,12 @@ fn a_player_sees_the_patches_in_sight_that_arent_full_and_none_out_of_it() {
     let seen = entities_in_sight(&world, &index, Some("r1"), None);
     let patches: Vec<_> = seen
         .iter()
-        .filter_map(|e| match e {
-            SeenEntity::Patch(p) => Some((p.id.clone(), p.x, p.y, p.left, p.at)),
-            _ => None,
+        .filter_map(|e| {
+            if let SeenEntity::Patch(p) = e {
+                Some((p.id.clone(), p.x, p.y, p.left, p.at))
+            } else {
+                None
+            }
         })
         .collect();
     assert_eq!(patches, [("patch:3,3".to_string(), 3, 3, 4.0, 2)]);

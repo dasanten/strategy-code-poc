@@ -3,10 +3,6 @@
 //! sends its army through its normal rules until the goals are met, an admin lifts it, or the
 //! target buys it off where the admin allows it.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use std::collections::HashSet;
 use ts_rs::TS;
 
@@ -538,7 +534,7 @@ pub fn step_directives(world: &mut WorldState) {
                     .iter()
                     .find(|c| c.id == *city_id)
                     .is_none_or(|c| !orgs.iter().any(|o| o == city_org(c))),
-                _ => false,
+                DirectiveGoal::City { met: true, .. } | DirectiveGoal::Soldiers { .. } => false,
             })
             .collect();
         for (g, gone) in world.directives[i].goals.iter_mut().zip(gone) {

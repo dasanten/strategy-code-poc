@@ -1,9 +1,5 @@
 //! Tests of survival; each test left out says why and which ticket brings it.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use super::*;
 use csp_shared::balance::{
     ticks_for_age, ADULT_AGE, HUNGER_ENDURANCE_LIMIT, START_FOOD, TERRAIN_FOOD,
@@ -242,9 +238,12 @@ fn ends_the_realm_making_each_city_self_managed() {
     assert_eq!(c.former_player, Some(FormerPlayer { user_id: realm.user_id, tick: 0.0 }));
     assert!(matches!(world.residents[0].order, Some(ResidentOrder::WalkTo(_))));
     assert!(world.carriages.iter().all(|k| k.city_id.as_deref() == Some(city.as_str())));
-    let became = world.events.iter().find_map(|e| match &e.what {
-        RealmEventWhat::SelfManaged { cities } => Some(cities.clone()),
-        _ => None,
+    let became = world.events.iter().find_map(|e| {
+        if let RealmEventWhat::SelfManaged { cities } = &e.what {
+            Some(cities.clone())
+        } else {
+            None
+        }
     });
     let became = became.expect("a self-managed event");
     assert_eq!(became.len(), 1);

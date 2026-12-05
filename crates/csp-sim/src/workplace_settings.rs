@@ -3,10 +3,6 @@
 //! building's card (`WorldState.workplaceSettings`). Other realms never see them; NPC cities keep
 //! none.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use std::sync::Arc;
 
 use csp_lang::{script_params, ParamType};
@@ -331,7 +327,7 @@ impl OrderKind for SetWorkSettingsOrder {
                             ScriptParamValue::Number(n.as_f64().unwrap_or(0.0)),
                         );
                     }
-                    _ => {}
+                    Value::Bool(_) | Value::Array(_) | Value::Object(_) => {}
                 }
             }
         }

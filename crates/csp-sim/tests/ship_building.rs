@@ -2,10 +2,6 @@
 //! a finished haven that touches Sea, finished like any construction site, becomes an empty ship
 //! of the finisher's realm on the nearest free Sea tile next to it, never on a Lake.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 mod build_common;
 
 use build_common::{
@@ -283,9 +279,12 @@ mod sight {
         let index = WorldIndex::new(&world, SIZE);
         for realm in ["r1", "r2"] {
             let seen = entities_in_sight(&world, &index, Some(realm), None);
-            let ship = seen.iter().find_map(|e| match e {
-                SeenEntity::Vessel(v) => Some(v.clone()),
-                _ => None,
+            let ship = seen.iter().find_map(|e| {
+                if let SeenEntity::Vessel(v) = e {
+                    Some(v.clone())
+                } else {
+                    None
+                }
             });
             assert_eq!(ship.map(|s| (s.kind, s.x, s.y)), Some((VesselKind::Ship, 20.0, 7.0)));
         }

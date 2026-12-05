@@ -3,10 +3,6 @@
 //! city keeps soldiers by its size and closes its gates while armed outsiders are near. Only
 //! orders a Player could give (ADR 0002), or opening and closing its own gates as a realm does.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -733,10 +729,12 @@ fn spare(carried: &Stock) -> Stock {
         .iter()
         .filter(|(g, n)| **n > 0.0 && **g != Good::Food && **g != Good::Coins)
         .map(|(g, n)| {
-            let kept = match *g {
-                Good::Arrows if archer => NPC_ARCHER_ARROWS,
-                g if keep.contains(&g) => 1.0,
-                _ => 0.0,
+            let kept = if *g == Good::Arrows && archer {
+                NPC_ARCHER_ARROWS
+            } else if keep.contains(g) {
+                1.0
+            } else {
+                0.0
             };
             (*g, n - kept)
         })

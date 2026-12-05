@@ -1,10 +1,6 @@
 //! The Hitch order (T86.17; `CONTEXT.md`: Hitched horse): the horse a resident chooses pulls the
 //! carriage.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 mod build_common;
 
 use build_common::*;
@@ -343,11 +339,12 @@ mod as_a_queue_step {
         world
             .events
             .iter()
-            .filter_map(|e| match &e.what {
-                RealmEventWhat::QueueStepSkipped { order, reason, .. } => {
+            .filter_map(|e| {
+                if let RealmEventWhat::QueueStepSkipped { order, reason, .. } = &e.what {
                     Some((order.clone(), reason.clone()))
+                } else {
+                    None
                 }
-                _ => None,
             })
             .collect()
     }

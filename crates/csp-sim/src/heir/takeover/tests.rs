@@ -2,10 +2,6 @@
 //! what stays with the realm, what goes self-managed, the realm log, the invariant, and that
 //! without an heir, or with one dying with the Leader, the realm ends as before.
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use csp_shared::balance::FORMER_PLAYER_STANDING;
 use csp_shared::world::{
     Alliance, DeathCause, MercenaryContract, RealmEventWhat, ResidentOrder, Standing, WorldState,
@@ -182,11 +178,12 @@ fn the_heir_leads_the_realm_on_with_only_the_city_they_live_in() {
     assert!(events.iter().any(|e| matches!(e,
         RealmEventWhat::Died { name, leader: true, heir: Some(h), .. }
             if *name == leader_name && *h == heir_name)));
-    let took = events.iter().find_map(|e| match e {
-        RealmEventWhat::HeirTookOver { heir_id, city_id, cities, .. } => {
+    let took = events.iter().find_map(|e| {
+        if let RealmEventWhat::HeirTookOver { heir_id, city_id, cities, .. } = e {
             Some((heir_id.clone(), city_id.clone(), cities.clone()))
+        } else {
+            None
         }
-        _ => None,
     });
     let (took_heir, took_city, others) = took.expect("no heirTookOver line");
     assert_eq!((took_heir, took_city), (heir.clone(), second.clone()));

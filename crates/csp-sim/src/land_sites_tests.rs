@@ -1,9 +1,5 @@
 //! The Trade Organization and the NPC cities on the new land (T100.5; ADR 0004).
 
-// Epic 127: this file still has `_ =>` arms over enums; its tickets name each variant or say
-// why the wildcard is right, then remove this line.
-#![allow(clippy::wildcard_enum_match_arm)]
-
 use std::sync::{Arc, OnceLock};
 
 use csp_shared::balance::{MAP_SIZE, NPC_STARTING_SITE_CLEARANCE, NPC_VILLAGE};
@@ -79,7 +75,9 @@ fn every_caravan_route_and_trader_loop_has_a_carriage_path_and_one_crosses_a_way
         PathOptions::default(),
     ) {
         PathResult::Found { path, .. } => path,
-        other => panic!("no carriage path from {a:?} to {b:?}: {}", other.status()),
+        other @ (PathResult::Searching | PathResult::Unreachable) => {
+            panic!("no carriage path from {a:?} to {b:?}: {}", other.status())
+        }
     };
     let hq = trade_org_hq(world).expect("an HQ");
     let from = hall(world, hq);
