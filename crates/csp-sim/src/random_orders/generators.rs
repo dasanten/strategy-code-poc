@@ -915,7 +915,15 @@ pub static GENERATORS: &[(&str, Make)] = &[
     // The realm and its people.
     ("handOver", |g| {
         let leader = g.leader();
-        let to = g.mine_where(|g, r| g.grown(r) && Some(r.id.as_str()) != leader.map(|l| l.id.as_str()) && r.city_id.is_some());
+        // Someone grown standing in the city area of the Leader's city.
+        let city = leader.and_then(|l| l.city_id.clone());
+        let in_area = |g: &Gen, r: &Resident| {
+            let (x, y) = r_tile(r);
+            city.as_deref().is_some_and(|c| crate::queries::city::in_city_area(g.world, c, x, y, g.size()))
+        };
+        let to = g.mine_where(|g, r| {
+            g.grown(r) && Some(r.id.as_str()) != leader.map(|l| l.id.as_str()) && r.city_id.is_some() && in_area(g, r)
+        });
         g.for_r(leader, json!({ "newLeaderId": to.map(|r| r.id.as_str()) }))
     }),
     ("nameHeir", |g| {
@@ -1089,7 +1097,7 @@ fn siege(g: &mut Gen, kind: Option<SiegeMachineKind>) -> Map<String, Value> {
         fields["x"] = json!(to.0);
         fields["y"] = json!(to.1);
     } else {
-        let reach = if kind == Some(SiegeMachineKind::Ram) { 2 } else { 20 };
+        let reach = if kind == Some(SiegeMachineKind::Ram) { 1 } else { 20 };
         let walls: Vec<&Building> = g
             .foreign_walls()
             .into_iter()

@@ -68,6 +68,7 @@ pub fn play(
         for r in &mut world.residents {
             r.hunger = MAX_HUNGER;
         }
+        keep_asking(world);
         for (user_id, order) in requests(world, at) {
             let sender = OrderSender::player(user_id, &format!("Player {user_id}"));
             let reply = catch_unwind(AssertUnwindSafe(|| {
@@ -102,6 +103,32 @@ pub fn play(
         }
     }
     Ok(given)
+}
+
+/// What one answer would end for the rest of the run is asked again, so every answer to it is
+/// tried: a declined join request of a city still of no realm stands again, and a Player's realm
+/// in no alliance is invited again by an alliance a Player's realm leads.
+fn keep_asking(world: &mut WorldState) {
+    let of_no_realm: Vec<String> =
+        world.cities.iter().filter(|c| c.realm_id.is_none()).map(|c| c.id.clone()).collect();
+    for j in &mut world.join_requests {
+        if j.declined && of_no_realm.contains(&j.city_id) {
+            j.declined = false;
+        }
+    }
+    let players: Vec<String> = world.realms.iter().map(|r| r.id.clone()).collect();
+    let allied: Vec<String> =
+        world.alliances.iter().flat_map(|a| a.members.iter().map(|m| m.realm_id.clone())).collect();
+    for a in &mut world.alliances {
+        if !players.contains(&a.leader_id) {
+            continue;
+        }
+        for p in &players {
+            if !allied.contains(p) && !a.invites.contains(p) {
+                a.invites.push(p.clone());
+            }
+        }
+    }
 }
 
 fn panic_text(p: &(dyn std::any::Any + Send)) -> String {

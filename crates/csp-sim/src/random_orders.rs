@@ -297,6 +297,14 @@ fn first_requests(world: &WorldState) -> Vec<(u64, Value)> {
             });
             out.push((realm.user_id, o));
         }
+        // A directive against the realm bars its trade with the other realm (carried offers):
+        // its trader, at the trading post, buys it off.
+        let trader = format!("{}trader-{}", world::PLACED, realm.id);
+        let against = world.directives.iter().find(|d| d.target == realm.id);
+        if let Some(d) = against.filter(|_| world.residents.iter().any(|r| r.id == trader)) {
+            let o = json!({ "kind": "buyOff", "residentId": trader, "directiveId": d.id });
+            out.push((realm.user_id, o));
+        }
     }
     out
 }
