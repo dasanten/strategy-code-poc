@@ -8,9 +8,11 @@
 set -u
 HERE=$(cd "$(dirname "$0")" && git rev-parse --show-toplevel)
 REPO=$(cd "$HERE" && git rev-parse --path-format=absolute --git-common-dir)/..
-WT=$REPO/.claude/worktrees/m1704-$2
+TAG=${TAG:-m1704} # T128.4 (#1707): m1707-c on C:, m1707-v in the clone on V:
+WT=$REPO/.claude/worktrees/$TAG-$2
+TIP=${TIP:-origin/dev} # T128.4 pins 07979e68, the tip T128.1 measured
 OLD=${OLD:-e290d85e} # dev on 2026-11-25, two days behind the tip when measured
-LOG=${LOG:-$REPO/.claude/worktrees/m1704-logs}
+LOG=${LOG:-$REPO/.claude/worktrees/$TAG-logs}
 mkdir -p "$LOG"
 RES=$LOG/results.tsv
 cd "$HERE" && eval "$(fnm env --shell bash)" && fnm use >/dev/null
@@ -27,9 +29,9 @@ step() { # step <label> <command...>
   st=$?
   t1=$(date +%s.%N)
   l1=$(load | tr -d '')
-  printf '%s\t%s\t%s\t%.0f\t%s\t%s\t%s\n' "$(date +%H:%M:%S)" "run$N" "$label" "$(awk "BEGIN{print $t1-$t0}")" "$st" "procs=$l0/$l1" "cpu=$c0%" | tee -a "$RES"
+  printf '%s\t%s\t%s\t%.0f\t%s\t%s\t%s\n' "$(date +%H:%M:%S)" "$TAG-run$N" "$label" "$(awk "BEGIN{print $t1-$t0}")" "$st" "procs=$l0/$l1" "cpu=$c0%" | tee -a "$RES"
 }
-size() { printf '%s\trun%s\t%s\ttarget=%s\tnode_modules=%s\n' "$(date +%H:%M:%S)" "$N" "$1" \
+size() { printf '%s\t%s-run%s\t%s\ttarget=%s\tnode_modules=%s\n' "$(date +%H:%M:%S)" "$TAG" "$N" "$1" \
   "$(du -sm "$WT/target" 2>/dev/null | cut -f1)MB" "$(du -sm "$WT/node_modules" 2>/dev/null | cut -f1)MB" | tee -a "$RES"; }
 
 N=$2
@@ -41,7 +43,7 @@ x() { "$@"; } # gives step a second word for the log name
 case $1 in
   fresh)
     git fetch -q origin
-    step worktree-add x git worktree add -q -b m1704-a-$N "$WT" origin/dev
+    step worktree-add x git worktree add -q -b $TAG-a-$N "$WT" $TIP
     cd "$WT" || exit 1
     step a-install x inst
     step a-check-rust x rust
@@ -49,14 +51,14 @@ case $1 in
     size a ;;
   age) # untimed: build the same worktree on an older dev commit, as a slot left by a past ticket
     cd "$WT" || exit 1
-    git switch -q -c m1704-old-$N $OLD
+    git switch -q -c $TAG-old-$N $OLD
     step age-install x inst
     step age-check-rust x rust
     size age ;;
   reuse)
     cd "$WT" || exit 1
     git fetch -q origin
-    step switch x git switch -q -c m1704-b-$N origin/dev
+    step switch x git switch -q -c $TAG-b-$N $TIP
     step b-install x inst
     step b-check-rust x rust
     step b-check x chk
