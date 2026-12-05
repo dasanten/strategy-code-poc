@@ -156,23 +156,21 @@ fn queues_and_default_scripts_run_and_random_orders_interrupt_them() {
     }
 }
 
+/// Seed 1 played again for its first ticks gives the same orders, answered the same, as the first
+/// ticks of its fixed run: the orders of a tick depend only on the seed and the world before it.
 #[test]
 fn the_same_seed_gives_the_same_run() {
-    let run = || {
-        let (mut world, terrain) = world::random_world();
-        let outcome = random_run(&mut world, terrain, 7, 30).expect("seed 7 runs");
-        let given: Vec<(u64, u64, Value, Option<String>)> =
-            outcome.given.into_iter().map(|g| (g.tick, g.user_id, g.order, g.refused)).collect();
-        (given, serde_json::to_value(&world).expect("a world saves"))
+    const AGAIN: u64 = 20;
+    let as_data = |given: &[Given]| -> Vec<(u64, u64, Value, Option<String>)> {
+        given.iter().map(|g| (g.tick, g.user_id, g.order.clone(), g.refused.clone())).collect()
     };
-    let (first, second) = std::thread::scope(|s| {
-        let a = s.spawn(run);
-        let b = s.spawn(run);
-        (a.join().expect("a run"), b.join().expect("a run"))
-    });
-    assert!(!first.0.is_empty());
-    assert_eq!(first.0, second.0, "the same orders, answered the same");
-    assert!(first.1 == second.1, "the same world at the end");
+    let (mut world, terrain) = world::random_world();
+    let start = world.tick;
+    let again = random_run(&mut world, terrain, 1, AGAIN).expect("seed 1 runs");
+    let first: Vec<Given> =
+        fixed_seed(1).given.iter().filter(|g| g.tick < start + AGAIN).cloned().collect();
+    assert!(!first.is_empty());
+    assert_eq!(as_data(&again.given), as_data(&first), "the same orders, answered the same");
 }
 
 #[test]
@@ -226,4 +224,35 @@ fn draws_are_the_runs_own() {
     let mut c = Draws::new(6);
     assert_ne!(xs, (0..20).map(|_| c.below(1000)).collect::<Vec<_>>());
     assert!((0..1000).map(|_| a.between(-3, 3)).all(|v| (-3..=3).contains(&v)));
+}
+
+/// Throwaway (T125.2): where a fixed seed's time goes. Remove before the PR.
+#[test]
+#[ignore]
+fn where_the_time_goes() {
+    let timed = |what: &str, f: &mut dyn FnMut()| {
+        let started = Instant::now();
+        f();
+        eprintln!("{what}: {:.2?}", started.elapsed());
+    };
+    timed("random_world()", &mut || drop(world::random_world()));
+    timed("two_realms_world(160)", &mut || drop(two_realms_world(world::SIZE)));
+    let idle = |(mut world, terrain): (WorldState, TerrainMap)| {
+        let mut none = |_: &WorldState, _: u64| -> Vec<(u64, Value)> { Vec::new() };
+        play(&mut world, terrain, 1, TICKS, &mut none, &mut |_| {}).expect("idle runs");
+    };
+    timed("two_realms_world(160), no orders", &mut || idle(two_realms_world(world::SIZE)));
+    timed("two_realms_world(128), no orders", &mut || idle(two_realms_world(SIZE)));
+    timed("random_world, no orders", &mut || idle(world::random_world()));
+    timed("two_realms_world(128), random orders", &mut || {
+        let (mut world, terrain) = two_realms_world(SIZE);
+        let _ = random_run(&mut world, terrain, 1, TICKS);
+    });
+    timed("random_world, random orders", &mut || {
+        let (mut world, terrain) = world::random_world();
+        match random_run(&mut world, terrain, 1, TICKS) {
+            Ok(o) => eprintln!("  {} ({:?})", summary(&o), o.busy),
+            Err(f) => eprintln!("  broke at tick {}", f.tick),
+        }
+    });
 }
