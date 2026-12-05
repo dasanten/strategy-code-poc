@@ -34,6 +34,8 @@ in `.claude/skills/plan-features/COORDINATE.md`. How tickets, branches and PRs w
   NPC simulation couples rules that look unrelated: an epic once moved workers' places, and so who
   went home hungry, and a town stopped arming its soldiers. The season and year runs
   (`pnpm test:year`) are no gate: they run each night on `dev` and report a regression as a bug.
+  Beside it `pnpm test:browser` plays the main flows in a real browser on a small creative world
+  (ADR 0048, a few minutes); CI runs it again only on the release PR.
 - **An epic is reviewed before it goes into `dev`** (ADR 0048): a ticket PR merges on green checks
   without anyone reading it, and its tests are written by the session that wrote its code. When
   the last ticket is on the epic branch, the coordinator runs `/code-review` on the epic's diff

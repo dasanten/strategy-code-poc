@@ -26,10 +26,11 @@ the next one and works it into a PR (`.claude/commands/next-ticket.md`).
   `pnpm check` skips them, even when affected, and says how many; `pnpm test` runs them, and CI
   runs `pnpm test`.
 - **Epic PR:** when an epic's last ticket is on its branch, one PR `epic/<n>-…` → `dev` with
-  `Closes #<epic>` is merged after the local checks, `pnpm test:slow` and a code review of the
-  epic's diff against `dev`, without waiting for its CI (`docs/coordination.md`, ADR 0048). A bug
-  the review confirms is fixed on the epic branch first; the other findings go into the PR body
-  under "Review: not fixed". Whoever merges closes the epic by hand.
+  `Closes #<epic>` is merged after the local checks, `pnpm test:slow` and `pnpm test:browser`
+  (both on the epic branch merged with `dev`) and a code review of the epic's diff against
+  `dev`, without waiting for its CI (`docs/coordination.md`, ADR 0048). A bug the review
+  confirms is fixed on the epic branch first; the other findings go into the PR body under
+  "Review: not fixed". Whoever merges closes the epic by hand.
 - **Release:** when Daniel asks, one PR `dev` → `main` lists the epics and bugs it ships, runs CI
   and is merged once green. Only merges into `main` deploy.
 - **Rules vs numbers:** a missing game rule becomes a `needs Daniel` question and lands in
@@ -77,7 +78,6 @@ number one above the highest in either table (`docs/coordination.md`: Epic numbe
 | --- | ----------------------------------------------------------------------------------------------- | ----------------------- |
 | 16  | [Bandits](https://github.com/dasanten/strategy-code-poc/issues/144)                             | scope only              |
 | 125 | [Random orders](https://github.com/dasanten/strategy-code-poc/issues/1688)                      | tickets written         |
-| 126 | [Browser smoke tests](https://github.com/dasanten/strategy-code-poc/issues/1693)                | tickets written         |
 | 128 | [Warm worktrees](https://github.com/dasanten/strategy-code-poc/issues/1703)                     | tickets written         |
 | 129 | [Smaller files](https://github.com/dasanten/strategy-code-poc/issues/1708)                      | tickets written         |
 
