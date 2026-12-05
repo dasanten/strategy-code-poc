@@ -186,6 +186,8 @@ mod ordering_a_delivery {
             (DeliveryKind::Delivery, Good::Iron, 4.0, q.fee)
         );
         assert_eq!(owed_by(&s.world, &s.w().id, Good::Iron), 4.0);
+        // Picks one kind out of all: every other kind, also a later one, is not it.
+        #[allow(clippy::wildcard_enum_match_arm)]
         let ordered: Vec<_> = s
             .world
             .events
@@ -292,6 +294,8 @@ mod caravans_carrying_out_deliveries {
         let before = held_in(s.storage().stock.as_ref(), Good::Iron);
         run_until(&mut s, |w| w.deliveries.is_empty(), 20_000);
         assert_eq!(held_in(s.storage().stock.as_ref(), Good::Iron), before + 6.0);
+        // Picks one kind out of all: every other kind, also a later one, is not it.
+        #[allow(clippy::wildcard_enum_match_arm)]
         let delivered: Vec<_> = s
             .world
             .events

@@ -3,6 +3,15 @@
 // of the tests that failed and how long it took. The scheduled task `nightly-year-run` calls it after
 // the year run, in its worktree on `origin/dev`.
 //
+// Then (ADR 0048, T130.3) it runs `pnpm mutants` on what reached this commit since the last night's
+// commit, which it keeps in `nightly-mutants-base.txt` beside the report, and appends that section
+// too: the count and the missed mutants, "no Rust change" on a night without one, and how far it got
+// when it stopped at its 30 min cap. The first night, with no file yet, starts from the commit of 24
+// hours before. The base moves on only once `pnpm mutants` wrote its section (a run the cap stopped
+// too); a night it wrote none (cargo-mutants missing, a crash) keeps it, so those commits are tested
+// the next night. `--skip-mutants` leaves it out. It blocks nothing: the exit code is the ignored
+// tests', also when the mutation section throws (its error is then the section).
+//
 // The report defaults to `.claude/worktrees/nightly-year-report.md` of the main checkout (found from
 // git, so it is the same file from any worktree). The whole nextest output goes to
 // `nightly-ignored.log` beside it.
@@ -11,7 +20,10 @@ import console from 'node:console'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
+import { fileURLToPath } from 'node:url'
+import { nextMutantsBase } from './mutants-parts.mjs'
 
+const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const git = (...args) => spawnSync('git', args, { encoding: 'utf8' }).stdout.trim()
 
 function reportPath() {
@@ -46,6 +58,9 @@ function summary(output) {
   const match = /Summary \[[^\]]*\]\s+(\d+) tests? run: (\d+) passed/.exec(output)
   return match ? { run: Number(match[1]), passed: Number(match[2]) } : null
 }
+
+/** Now, as `2026-12-05 03:14`. */
+const stampNow = () => new Date().toLocaleString('sv-SE', { hour12: false }).slice(0, 16)
 
 const minutes = (ms) => {
   const s = Math.round(ms / 1000)
@@ -88,7 +103,7 @@ fs.writeFileSync(log, output)
 const counts = summary(output)
 const failed = failedTests(output)
 const passed = code === 0 && counts !== null
-const stamp = new Date().toLocaleString('sv-SE', { hour12: false }).slice(0, 16)
+const stamp = stampNow()
 const lines = [
   `## ${stamp} — ${label}: ignored tests`,
   passed
@@ -97,11 +112,66 @@ const lines = [
   ...failed.map((name) => `  - failed: \`${name}\``),
   `- duration: ${minutes(took)} (exit ${code}; log: ${path.basename(log)})`,
 ]
-if (!fs.existsSync(report)) fs.writeFileSync(report, '# Nightly year run on dev\n')
-const before = fs.readFileSync(report, 'utf8')
-fs.appendFileSync(
-  report,
-  `${before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n'}${lines.join('\n')}\n`,
-)
+appendSection(lines.join('\n'))
 console.log(`\n${lines.join('\n')}\n→ ${report}`)
+if (!process.argv.includes('--skip-mutants')) {
+  try {
+    await mutationReport()
+  } catch (error) {
+    console.error(error)
+    try {
+      appendSection(`## ${stampNow()} — ${label}: mutants\n- the mutation section failed: ${error.message}`)
+    } catch {
+      // The report cannot be written either; the error is in the log above.
+    }
+  }
+}
 process.exit(code ?? 1)
+
+/** Appends a section to the report, a blank line before it. */
+function appendSection(text) {
+  if (!fs.existsSync(report)) fs.writeFileSync(report, '# Nightly year run on dev\n')
+  const before = fs.readFileSync(report, 'utf8')
+  fs.appendFileSync(
+    report,
+    `${before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n'}${text.trimEnd()}\n`,
+  )
+}
+
+/**
+ * `pnpm mutants` against the last night's commit, its section appended to the report. The commit it
+ * ran on becomes the next night's base once it wrote that section, also after a run the cap stopped:
+ * the report says how far that one got, and the next night starts at what is new. When it wrote none
+ * the base stays (`nextMutantsBase`).
+ */
+async function mutationReport() {
+  const baseFile = path.join(path.dirname(report), 'nightly-mutants-base.txt')
+  const head = git('rev-parse', 'HEAD')
+  const kept = fs.existsSync(baseFile) ? fs.readFileSync(baseFile, 'utf8').trim() : ''
+  const base =
+    kept && git('cat-file', '-t', kept) === 'commit'
+      ? kept
+      : git('rev-list', '-1', '--before=24 hours ago', 'HEAD')
+  const heading = `## ${stampNow()} — ${label}: mutants`
+  let reported = false
+  if (!base || base === head) {
+    appendSection(`${heading}\n- no new commit since last night${base ? '' : ' (no base found)'}`)
+  } else {
+    const section = path.join(path.dirname(report), 'nightly-mutants.md')
+    fs.rmSync(section, { force: true })
+    const run = spawn(
+      process.execPath,
+      [path.join(scriptDir, 'mutants.mjs'), base, '--report', section],
+      { stdio: 'inherit' },
+    )
+    const status = await new Promise((resolve) => run.on('close', resolve))
+    reported = fs.existsSync(section)
+    appendSection(
+      reported
+        ? fs.readFileSync(section, 'utf8').replace(/^## Mutants: /, `${heading}, `)
+        : `${heading}\n- pnpm mutants wrote no report (exit ${status}); ` +
+            `the next night starts from ${base.slice(0, 8)} again`,
+    )
+  }
+  fs.writeFileSync(baseFile, `${nextMutantsBase({ base, head, reported })}\n`)
+}

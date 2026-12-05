@@ -63,6 +63,36 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo nextest run --workspace
 
+  # The browser smoke tests (ADR 0048), only on the release PR dev -> main: `pnpm test:browser`
+  # builds the server and the client, makes a small creative world and plays the main flows. The
+  # runner's installed Chrome is the browser (`channel: 'chrome'`), so there is nothing to download;
+  # the cargo build is cached. A failing flow's screenshots, traces and server log are an artifact.
+  browser:
+    if: github.base_ref == 'main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: pnpm test:browser
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test
+          path: .browser-test/
+          retention-days: 14
+
   # Builds the production image for release PRs into main, so a broken Dockerfile shows up before
   # main. On main it is pushed to GHCR and deployed (ADR 0007). PRs into dev skip it.
   image:

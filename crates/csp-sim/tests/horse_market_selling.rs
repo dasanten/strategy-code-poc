@@ -175,6 +175,8 @@ impl Setup {
             .collect()
     }
 
+    // Picks one kind out of all: every other kind, also a later one, is not it.
+    #[allow(clippy::wildcard_enum_match_arm)]
     fn seen_city_horses(&self) -> Option<Vec<csp_shared::world::horse_market::NpcHorseOffer>> {
         let index = WorldIndex::new(&self.world, SIZE);
         let seen = entities_in_sight(&self.world, &index, Some("r1"), None);

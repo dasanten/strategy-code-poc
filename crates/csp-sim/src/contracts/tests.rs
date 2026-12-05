@@ -415,6 +415,8 @@ fn ends_at_once_when_the_hirers_leader_dies_and_the_mercenaries_walk_home() {
     end_contracts_on_leader_death(&mut world, "r2");
     assert!(world.contracts.is_empty());
     // Ended, not broken, though no week was paid: no standing lost.
+    // Picks one kind of event out of the log.
+    #[allow(clippy::wildcard_enum_match_arm)]
     let ended: Vec<(u64, Option<ContractSide>)> = world
         .events
         .iter()

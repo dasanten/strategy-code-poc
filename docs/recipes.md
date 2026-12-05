@@ -25,6 +25,18 @@ Every recipe ends the same way:
   the client's full suite; CI runs it and `pnpm check:rust`'s steps.
 - `pnpm check:rust`: fmt, clippy with warnings as errors, and `cargo nextest run`. It shares the
   machine with other sessions' checks (ADR 0040) and may say it is waiting for one.
+- Clippy rejects a `_ =>` over an enum, also `other =>` (`wildcard_enum_match_arm`, Epic 127):
+  name the variants, so a new kind of content doesn't compile until the rule says what it does
+  with it. No file allows it whole.
+  - A match that picks one kind out of many (an event out of the log, a thing out of what is
+    seen) is an `if let` or a `let … else`, not a match: there is nothing for a new kind to answer.
+  - A wildcard that truly means "every other kind, also one to come" gets
+    `#[allow(clippy::wildcard_enum_match_arm)]` on its function, or on the `let` statement that
+    holds the match, with the reason in a comment on the line above: what the other kinds have in
+    common, e.g. `// Picks one kind of event out of the log.` An `#[allow]` on the arm itself has
+    no effect.
+  - An enum from outside the game (`serde_json::Value`) is written out too: it is short and never
+    grows.
 - While working, `cargo nextest run -p csp-sim [filter]`, the crate you change: it doesn't
   rebuild `csp-server`.
 - A test over 5 s is a regression to fix, not to tag.
@@ -34,6 +46,27 @@ Every recipe ends the same way:
 - The client's types are generated from the crates (`ts-rs`): after changing a type the client
   sees, `pnpm types:rust`, and commit `packages/shared-types/src/generated/` (a Rust test fails
   when it is stale; `docs/architecture/generated.md`).
+
+## A missed mutant
+
+`pnpm mutants <base>` (ADR 0048) runs `cargo mutants` on the Rust lines changed since `<base>`:
+each mutant changes one line (a `<` to `<=`, a `+` to `-`, a function's body to a default value)
+and runs the tests of its crate (and `csp-sim`'s for `csp-shared`). It never fails; it writes
+`target/mutants/report.md` and stops at a 30 min cap (`--minutes <n>` for another). Tests,
+the bench binaries, logging, messages and balance numbers are left out (`.cargo/mutants.toml`).
+
+A missed mutant is a line whose change no test noticed. Read the line and the change:
+
+1. **A rule no test holds**: the change would play differently (a fight lost instead of won, a good
+   not consumed). Write the test that fails with the mutant, in the rule's test file, and run
+   `cargo mutants -f <file> --re '<the mutant's name>'` to see it caught.
+2. **A line that does nothing**: the change gives the same results, because the case cannot happen
+   or another line already covers it (a `>` to `>=` where the two are never equal, a guard the
+   caller already made). Simplify the line, or leave it if it reads better; no test.
+3. **Only felt in time or text**: a cache, a fast path, a message. Leave it.
+
+"Unviable" mutants did not build and say nothing; "timed out" ones made a loop never end, which a
+test caught by its time limit.
 
 ## A new rule in the simulation
 
@@ -261,6 +294,12 @@ says what each folder holds and how the world reaches the screen.
 4. If it shows at some zoom tiers only, ask `zoomTier` (ADR 0008); if the legend names it,
    `map/legend.ts`. Typecheck and the tests ask for none of this: the layer is only seen in the
    browser.
+
+**A new screen** (a panel, a tab, an order) gets a flow in `apps/web/browser/`: a `*.spec.ts`
+that opens it on the creative world and checks what it shows, with `test` from `fixtures.ts`
+(it fails the flow on a console error or a failed request) and the steps in `play.ts`. Run it with
+`pnpm test:browser -- <spec name>`; the coordinator runs every flow before the epic goes into
+`dev` (ADR 0048).
 
 Then `pnpm check <base>` runs lint, typecheck and the tests your change affects. A change you can
 see goes into the browser before the PR: run the app on a copy of a world (`world.db` copied to a

@@ -38,7 +38,10 @@ fn add_node(
 ) {
     let t = match kind {
         ResourceKind::Forest => Terrain::Forest,
-        _ => Terrain::Hills,
+        ResourceKind::Stone
+        | ResourceKind::IronOre
+        | ResourceKind::GoldOre
+        | ResourceKind::Coal => Terrain::Hills,
     };
     terrain.tiles[tile_index(terrain.size, x, y)] = t as u8;
     world.nodes.push(ResourceNode {

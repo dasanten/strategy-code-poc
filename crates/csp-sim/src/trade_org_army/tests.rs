@@ -283,9 +283,12 @@ fn hires_out_its_spare_soldiers_at_its_price_paid_at_a_warehouse() {
         .world
         .events
         .iter()
-        .filter_map(|e| match &e.what {
-            RealmEventWhat::Contract { what, .. } => Some(*what),
-            _ => None,
+        .filter_map(|e| {
+            if let RealmEventWhat::Contract { what, .. } = &e.what {
+                Some(*what)
+            } else {
+                None
+            }
         })
         .collect();
     assert_eq!(log, vec![ContractWhat::Started, ContractWhat::Paid]);

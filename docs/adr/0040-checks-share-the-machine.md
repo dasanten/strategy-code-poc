@@ -42,10 +42,28 @@ numbers.
 - A session's check can wait for another's. The wait is shorter than the slowdown it replaces, and
   timing tests stop failing on load.
 - Left for a later epic if this isn't enough: profiling the tick, sharing runs between slow tests,
-  world-generation tests that each make a world, reusing warm worktrees, a Dev Drive.
-- Epic 128 measured the last two (2026-12-05) and kept neither. A warm worktree saves 1 to
-  2 minutes of a ticket's first check (#1704). On the Dev Drive `V:`, with the repo and Cargo,
-  sccache and pnpm caches on it, all of a ticket's checks run about a tenth faster than on `C:`:
-  a fresh worktree's first check and a check after a change in `csp-sim` both drop by 2 to 10 %,
-  mostly in `pnpm install` and lint (#1707). That is under the fifth set as the bar for moving
-  the checkouts.
+  world-generation tests that each make a world, a Dev Drive (measured below, not done).
+
+## Measured later (2026-12-05, Epics 128 and 131)
+
+- **Reused warm worktrees: not done** (#1704). A worktree built on a `dev` 1.7 days older saves
+  about 2 of 9 minutes on a ticket's first checks, about 1 minute against how sessions start
+  today, since the app already keeps and reuses worktree folders. Slots would cost about 13 GB
+  each, growing about 3 GB per ticket, and a slot table the coordinator keeps. `target/` is still
+  deleted at merge.
+- **The checkouts on a Dev Drive: not done** (#1707). With the repo and the Cargo, sccache and
+  pnpm caches on the Dev Drive `V:`, a ticket's checks run about a tenth faster than on `C:`:
+  2 % for a fresh worktree's first checks, 10 % for the checks after a change in `csp-sim`. The
+  Rust build is bound by the CPU; what gains is the file-heavy pnpm work (`pnpm install` from 4
+  to 12 s down to 2 s). That is under the fifth set as the bar for moving, which would mean a
+  new clone, new worktree paths for every session and caches moved by hand.
+- **Splitting `csp-sim`: not done** (#1719; Daniel, 2026-12-05: "Leave it whole"). With the NPC
+  modules as a crate of their own, a rebuild after a one-line change drops from 85 s to 24 s for
+  an NPC module, but only by 6 to 9 s for anything else, and a full build is 11 s slower. The cost
+  was 90 files moved, 45 hooks called from 37 core files and about 600 core tests to move.
+- **What the same measurements point at instead,** neither with a ticket yet:
+  - The tests inside `src/` make every production edit compile the production code a second time
+    (the lib-test unit: 66 s against 31 s for the lib). Moving them to `tests/` is estimated, not
+    measured, to bring a leaf change from 66 s to 35 to 45 s.
+  - After a change in the crates, `pnpm check` takes 380 to 390 s, most of it regeneration
+    (`pnpm generate`, the wasm build), against 100 to 126 s for `pnpm check:rust`.

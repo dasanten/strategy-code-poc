@@ -874,7 +874,8 @@ impl Walking {
                     *going.path =
                         Some(path.into_iter().map(|(x, y)| (f64::from(x), f64::from(y))).collect());
                 }
-                _ => end_order(world, i, Some("no way".into())),
+                PathResult::Unreachable => end_order(world, i, Some("no way".into())),
+                PathResult::Searching => unreachable!("a search still running is skipped above"),
             }
         }
     }

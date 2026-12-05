@@ -318,6 +318,8 @@ fn a_fall_kills_a_resident_low_on_health_and_their_goods_drop_as_loot() {
     assert!(world.residents.iter().all(|r| r.id != "a1"), "the fall killed a1");
     let loot = world.piles.iter().find(|p| (p.x, p.y) == (8.0, 6.0)).expect("a pile inside");
     assert_eq!(loot.goods.get(&Good::Stone), Some(&3.0));
+    // Picks one kind of event out of the log.
+    #[allow(clippy::wildcard_enum_match_arm)]
     let died = world.events.iter().find_map(|e| match &e.what {
         RealmEventWhat::Died { resident_id, cause, .. } if resident_id == "a1" => Some(*cause),
         _ => None,
