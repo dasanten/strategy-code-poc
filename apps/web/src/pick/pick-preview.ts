@@ -4,7 +4,7 @@ import { ROAD_LINE_MAX_TILES } from '@csp/balance'
 import type { Terrain } from '../world/terrain.js'
 import { aboutTime } from '../residents/estimates.js'
 import { SHARES_A_TILE, roadLine } from '../building/building.js'
-import type { BuildingKind, KnownNode, ScriptParamType } from '@csp/shared-types'
+import type { BuildingKind, KnownNode, ResidentOrder, ScriptParamType } from '@csp/shared-types'
 import { BUILDING_NAMES, TERRAIN_NAMES } from '../map/palette.js'
 import { previewPath, type Goer, type Point } from '../map/path-preview.js'
 import { nextPick, planPickAt, type Plan, type PlanPick, type PlanWorld } from '../queue/plan-step.js'
@@ -119,6 +119,21 @@ export interface Goes {
   from: Tile
   /** About how many ticks the way takes them (`arrivalTicks`), if that can be told. */
   ticks?: (path: readonly Point[], goer: Goer) => number | undefined
+}
+
+/**
+ * The walk or drive whose arrival a preview estimates (`arrivalTicks`): to the tile's `x` and `y`
+ * only, since the rules module refuses any other field, such as the `tapped` of a tile tapped on
+ * a touch screen (#1738).
+ */
+export function previewOrder(
+  at: Tile,
+  path: readonly Point[],
+  carriageId?: string,
+): Extract<ResidentOrder, { kind: 'walkTo' | 'drive' }> {
+  const target = { x: at.x, y: at.y }
+  const way = { target, path: path.map(([x, y]) => [x, y] as [number, number]), progress: 0 }
+  return carriageId ? { kind: 'drive', carriageId, ...way } : { kind: 'walkTo', ...way }
 }
 
 /** How many of a group's ways the preview draws, from the first of them. */

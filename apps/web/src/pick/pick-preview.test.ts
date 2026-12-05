@@ -1,15 +1,23 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { FOOTPRINT } from '../building/footprint.js'
-import { ROAD_LINE_MAX_TILES } from '@csp/balance'
+import {
+  ROAD_LINE_MAX_TILES,
+  TERRAIN_SPEED,
+  TICKS_PER_GAME_YEAR,
+  WALK_TICKS_PER_TILE,
+} from '@csp/balance'
 import { Terrain } from '../world/terrain.js'
 import type { Building } from '@csp/shared-types'
 import {
   pickPreview,
+  previewOrder,
   previewPickOf,
   whatIsAt,
   type PreviewPick,
   type PreviewWorld,
 } from './pick-preview.js'
+import { arrivalOf } from '../residents/doing-view.js'
+import { mirrorOf } from '../world/test-mirror.js'
 
 const SIZE = 512
 
@@ -199,6 +207,48 @@ describe('the preview of a realm order’s line', () => {
       kind: 'line',
       building: 'wall',
       from,
+    })
+  })
+})
+
+describe('previewOrder', () => {
+  const stat = { base: 10, trained: 0 }
+  const ada = {
+    id: 'r1',
+    owner: 'me',
+    stats: { strength: stat, endurance: stat, agility: stat, intellect: stat },
+    bornAt: -30 * TICKS_PER_GAME_YEAR,
+    order: null,
+  }
+  afterEach(() => mirrorOf())
+
+  it('estimates the walk to a tile tapped on a touch screen, without its `tapped` (#1738)', () => {
+    mirrorOf({ size: 64, residents: [ada], buildings: [] })
+    const tapped = { x: 2, y: 0, tapped: true }
+    const order = previewOrder(tapped, [
+      [1, 0],
+      [2, 0],
+    ])
+    expect(order).toEqual({
+      kind: 'walkTo',
+      target: { x: 2, y: 0 },
+      path: [
+        [1, 0],
+        [2, 0],
+      ],
+      progress: 0,
+    })
+    const ticks = arrivalOf({ size: 64, buildings: [] }, () => Terrain.Plains)(ada, order)
+    expect(ticks).toBeCloseTo((2 * WALK_TICKS_PER_TILE) / TERRAIN_SPEED[Terrain.Plains])
+  })
+
+  it('drives when a carriage is given', () => {
+    expect(previewOrder({ x: 3, y: 4 }, [[3, 4]], 'k1')).toEqual({
+      kind: 'drive',
+      carriageId: 'k1',
+      target: { x: 3, y: 4 },
+      path: [[3, 4]],
+      progress: 0,
     })
   })
 })
