@@ -47,7 +47,8 @@ test('a card is a bottom sheet with three heights and every tab', async ({ page 
   // The command bar's orders: an order with a panel opens it under the order, in the sheet.
   await press(page, tabs.getByRole('tab', { name: 'Orders' }))
   await press(page, card(page).getByRole('button', { name: 'Run script…' }))
-  const run = card(page).getByRole('region', { name: 'Run script' })
+  // The order's panel, under the order (the card's own Run script section is another).
+  const run = card(page).locator('section.opanel-inline').and(page.getByLabel('Run script'))
   await expect(run).toBeVisible()
   await expectInReach(page, run.getByRole('combobox', { name: 'Script to run' }))
 
@@ -96,7 +97,7 @@ test('the menu holds every sidebar tab, each full-screen', async ({ page }) => {
       continue
     }
     const panel = sidebar(page).getByRole('region', { name, exact: true }).first()
-    await expect(panel.getByRole('heading', { level: 2, name })).toBeVisible()
+    await expect(panel.getByRole('heading', { level: 2, name, exact: true })).toBeVisible()
     // It fills the screen under the top bar, and its ✕ folds it.
     const box = await panel.boundingBox()
     expect(box?.width, `${name} fills the screen's width`).toBeGreaterThanOrEqual(370)

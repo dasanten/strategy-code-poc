@@ -271,12 +271,28 @@ async function showTile(page: Page, tile: { x: number; y: number }): Promise<Spo
   }
   // A point of the map no panel covers, near its middle.
   const free = await findSpot(page, () => true, { rings: 6 })
+  // The tile's width on the screen, from a second uncovered point beside the free one (on a phone
+  // little of the map is uncovered).
   const a = await tileAt(page, free.x, free.y)
-  const b = await tileAt(page, free.x + 96, free.y)
-  const scale = 96 / Math.max(1, b.x - a.x)
+  let side = 96
+  for (const s of [96, -96, 48, -48]) {
+    if (await mapAt(page, free.x + s, free.y)) {
+      side = s
+      break
+    }
+  }
+  const b = await tileAt(page, free.x + side, free.y)
+  const scale = side / (b.x - a.x || Math.sign(side))
   let x = free.x
   let y = free.y
-  for (let tries = 0; tries < 8; tries++) {
+  let drags = 0
+  for (let tries = 0; tries < 10; tries++) {
+    // A step that went under a panel reads nothing there: back to the free point, and drag.
+    const covered = !(await mapAt(page, x, y))
+    if (covered) {
+      x = free.x
+      y = free.y
+    }
     const at = await tileAt(page, x, y)
     if (at.x === tile.x && at.y === tile.y) {
       const readout = (await readTile(page))?.readout ?? ''
@@ -284,7 +300,8 @@ async function showTile(page: Page, tile: { x: number; y: number }): Promise<Spo
     }
     const dx = (tile.x - at.x) * scale
     const dy = (tile.y - at.y) * scale
-    if (tries < 3 && Math.hypot(dx, dy) > scale * 2) {
+    if (drags < 4 && (covered || Math.hypot(dx, dy) > scale * 2)) {
+      drags++
       // Far: drag the map so the tile comes to the free point (a drag pans in unit mode).
       const to = { x: x - dx, y: y - dy }
       const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
