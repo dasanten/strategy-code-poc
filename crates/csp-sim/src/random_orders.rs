@@ -12,22 +12,26 @@
 pub mod generators;
 pub mod world;
 
+use std::collections::HashSet;
 use std::fmt::Write as _;
-use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
-use csp_shared::balance::MAX_HUNGER;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{Building, BuildingKind, Resident, WorldState};
 use serde_json::{json, Map, Value};
 
 use crate::invariants::InvariantViolation;
 use crate::order_sender::OrderSender;
-use crate::orders::{OrderQueue, OrderReply};
 use crate::script_runner::default_host::DefaultScripts;
-use crate::tick::{run_tick, Scratch, ScriptErrorWhere, TickHealth, TickOptions, TickReporter};
-use crate::walking::Walking;
 use generators::GENERATORS;
+
+mod play;
+mod replay;
+mod shrink;
+
+pub use play::play;
+pub use replay::{replay, Broken, Replay, Step};
+pub use shrink::report;
 
 /// The run's own random numbers (splitmix64), seeded by the run's seed.
 pub struct Draws(u64);
@@ -134,7 +138,6 @@ pub struct Outcome {
     pub busy: Busy,
 }
 
-
 /// How busy the residents were with orders that come from elsewhere than the run's requests.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Busy {
@@ -174,26 +177,6 @@ impl Outcome {
     }
 }
 
-/// What the tick reports, kept to be looked at once it is over.
-#[derive(Default)]
-struct Kept {
-    violations: Vec<InvariantViolation>,
-    errors: Vec<String>,
-}
-
-impl TickReporter for Kept {
-    fn invariant_violations(&mut self, _: &WorldState, violations: &[InvariantViolation]) {
-        self.violations.extend_from_slice(violations);
-    }
-    fn tick_health(&mut self, _: &WorldState, _: &TickHealth) {}
-    fn tick_error(&mut self, _: &WorldState, error: &str) {
-        self.errors.push(format!("tick panicked: {error}"));
-    }
-    fn script_error(&mut self, _: &WorldState, error: &str, _: &ScriptErrorWhere) {
-        self.errors.push(format!("script error: {error}"));
-    }
-}
-
 /// Requests given each tick, each for a Player's resident drawn at random.
 const REQUESTS_PER_TICK: usize = 6;
 /// How often, against an idle one, a resident running a queue or a script is drawn: random
@@ -213,7 +196,7 @@ const NONSENSE: f64 = 0.03;
 const SOMEONE_ELSE: f64 = 0.02;
 
 /// The order kinds the run gives, with the script orders a host adds (here the game's default
-/// scripts, as `DefaultScripts` runs them), and the runner of the residents' scripts.
+/// scripts, as `DefaultScripts` runs them), and the runner of the residents' scripts and queues.
 pub fn run_kinds(terrain: Arc<TerrainMap>, users: &[u64]) -> DefaultScripts {
     let senders: Vec<OrderSender> =
         users.iter().map(|u| OrderSender::player(*u, &format!("Player {u}"))).collect();
@@ -222,77 +205,59 @@ pub fn run_kinds(terrain: Arc<TerrainMap>, users: &[u64]) -> DefaultScripts {
 
 /// Runs `ticks` ticks of random orders on `world` from `seed`. Every world invariant
 /// (`check_all`'s, with the tick's ledgers, as the game runs them) is checked after every tick;
-/// the first tick that breaks one, or panics, ends the run as a [`Failure`]. The first tick's
-/// requests give some residents of each realm a looping queue and some a task, which their
-/// default script carries out, so that orders also come from the queues and the scripts.
+/// the first tick that breaks one, or panics, ends the run as a [`Failure`]: [`report`] shrinks
+/// it to a replay file. The first tick's requests give some residents of each realm a looping
+/// queue and some a task, which their default script carries out, so that orders also come from
+/// the queues and the scripts.
 pub fn random_run(
     world: &mut WorldState,
     terrain: TerrainMap,
     seed: u64,
     ticks: u64,
 ) -> Result<Outcome, Box<Failure>> {
-    let terrain = Arc::new(terrain);
-    let users: Vec<u64> = world.realms.iter().map(|r| r.user_id).collect();
-    let mut scripts = run_kinds(terrain.clone(), &users);
-    let mut queues = scripts.queue_runner(Some(terrain.clone()));
-    let mut queue = OrderQueue::new(scripts.kinds.clone(), Some(terrain.clone()));
-    let mut walking = Walking::without_budget(terrain.clone());
-    let mut scratch = Scratch::default();
+    random_run_with(world, terrain, seed, ticks, &mut |_| {})
+}
+
+/// [`random_run`] with `rule` run on the world before every tick, as a rule of the simulation
+/// would: a rule broken on purpose, for the tests of the shrinking.
+pub fn random_run_with(
+    world: &mut WorldState,
+    terrain: TerrainMap,
+    seed: u64,
+    ticks: u64,
+    rule: &mut dyn FnMut(&mut WorldState),
+) -> Result<Outcome, Box<Failure>> {
     let mut draws = Draws::new(seed);
-    let mut given: Vec<Given> = Vec::new();
+    let users: Vec<u64> = world.realms.iter().map(|r| r.user_id).collect();
     let mut busy = Busy::default();
-    let fail = |tick, broke, given: &Vec<Given>| {
-        Box::new(Failure { seed, tick, broke, given: given.clone() })
-    };
-    for tick in 0..ticks {
-        // Kept fed, so the run is about orders, not hunger.
-        for r in &mut world.residents {
-            r.hunger = MAX_HUNGER;
-        }
-        let requests = if tick == 0 {
-            first_requests(world)
-        } else {
-            requests(&mut draws, world, &terrain, &users)
-        };
-        for r in &world.residents {
-            busy.queued += u64::from(r.queue.is_some());
-            busy.scripted += u64::from(r.script.is_some());
-        }
-        for (user_id, order) in requests {
-            let sender = OrderSender::player(user_id, &format!("Player {user_id}"));
-            let reply = catch_unwind(AssertUnwindSafe(|| {
-                queue.receive(world, &sender, &json!("random"), &order)
-            }));
-            let refused = match reply {
-                Ok(OrderReply::Ack { .. }) => None,
-                Ok(OrderReply::Rejected { reason, .. }) => Some(reason),
-                Err(p) => {
-                    given.push(Given { tick: world.tick, user_id, order, refused: None });
-                    return Err(fail(world.tick, Broke::Panic(panic_text(p.as_ref())), &given));
-                }
-            };
-            if refused.is_none() && order["residentId"].as_str().is_some_and(|id| busy_now(world, id)) {
-                busy.interrupted += 1;
+    // The residents each tick's requests were for while they ran a queue or a script.
+    let mut busy_when_asked: HashSet<(u64, String)> = HashSet::new();
+    let given = {
+        let mut requests = |world: &WorldState, at: u64| {
+            for r in &world.residents {
+                busy.queued += u64::from(r.queue.is_some());
+                busy.scripted += u64::from(r.script.is_some());
             }
-            given.push(Given { tick: world.tick, user_id, order, refused });
-        }
-        let mut kept = Kept::default();
-        let mut every_tick = || 0.0;
-        let mut opts = TickOptions::new(&mut kept, 1.0, f64::INFINITY);
-        opts.walking = Some(&mut walking);
-        opts.orders = Some(&mut queue);
-        opts.queues = Some(&mut queues);
-        opts.scripts = Some(&mut scripts.runner);
-        opts.now = Some(Box::new(|| 0.0));
-        opts.rand = Some(&mut every_tick);
-        run_tick(world, &terrain, &mut scratch, opts);
-        if let Some(e) = kept.errors.first() {
-            return Err(fail(world.tick, Broke::Panic(e.clone()), &given));
-        }
-        if !kept.violations.is_empty() {
-            return Err(fail(world.tick, Broke::Invariants(kept.violations), &given));
-        }
-    }
+            let requests = if at == 0 {
+                first_requests(world)
+            } else {
+                requests(&mut draws, world, &terrain, &users)
+            };
+            for (_, order) in &requests {
+                if let Some(id) = order["residentId"].as_str().filter(|id| busy_now(world, id)) {
+                    busy_when_asked.insert((world.tick, id.to_string()));
+                }
+            }
+            requests
+        };
+        play(world, terrain.clone(), seed, ticks, &mut requests, rule)?
+    };
+    busy.interrupted = given
+        .iter()
+        .filter(|g| g.refused.is_none())
+        .filter_map(|g| Some((g.tick, g.order["residentId"].as_str()?.to_string())))
+        .filter(|k| busy_when_asked.contains(k))
+        .count() as u64;
     Ok(Outcome { seed, given, busy })
 }
 
@@ -366,11 +331,21 @@ fn requests(
         };
         let kind =
             if draws.chance(WALKS) { "walkTo" } else { draws.pick(GENERATORS).expect("kinds").0 };
-        let mut g = generators::Gen { draws: std::cell::RefCell::new(&mut *draws), world, terrain, me, realm, user };
+        let mut g = generators::Gen {
+            draws: std::cell::RefCell::new(&mut *draws),
+            world,
+            terrain,
+            me,
+            realm,
+            user,
+        };
         let mut fields = generators::make(&mut g, kind);
         spoil(draws, world, &mut fields);
-        fields.insert("kind".into(), json!(kind));
-        out.push((user, Value::Object(fields)));
+        // The kind first, as a client writes it (and as a replay file reads best).
+        let mut order = Map::new();
+        order.insert("kind".into(), json!(kind));
+        order.extend(fields);
+        out.push((user, Value::Object(order)));
     }
     out
 }
@@ -393,13 +368,6 @@ fn spoil(draws: &mut Draws, world: &WorldState, fields: &mut Map<String, Value>)
         let all: Vec<&str> = world.residents.iter().map(|r| r.id.as_str()).collect();
         fields.insert("residentId".into(), json!(draws.pick(&all).copied().unwrap_or("nobody")));
     }
-}
-
-fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
-    p.downcast_ref::<&str>()
-        .map(|s| s.to_string())
-        .or_else(|| p.downcast_ref::<String>().cloned())
-        .unwrap_or_else(|| "a panic".into())
 }
 
 /// What a training ground teaches.

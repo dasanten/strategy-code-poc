@@ -1,11 +1,13 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
+use std::time::{Duration, Instant};
 
 use super::*;
 use crate::order_meta::ORDER_METAS;
 use crate::test_world::two_realms_world;
 
-/// The map's side of the small world of the tests that need no random world.
+/// The map's side of the small world of the tests that need no random world: large enough that
+/// no city's control box is wider than the map (bug #1724).
 const SIZE: i32 = 128;
 /// Ticks per fixed seed: the four, run side by side, stay well under 5 s (ADR 0030).
 const TICKS: u64 = 75;
@@ -14,15 +16,18 @@ const SEEDS: [u64; 4] = [1, 2, 3, 4];
 /// A generator whose requests are nearly all refused tests little: at least this share is accepted.
 const LEAST_ACCEPTED: f64 = 0.1;
 
-/// The runs of the fixed seeds on the random world, side by side, once for all the tests here.
-static RUNS: LazyLock<Vec<Result<Outcome, Box<Failure>>>> = LazyLock::new(|| {
+/// The runs of the fixed seeds on the random world, side by side, once for all the tests here,
+/// each with how long it took.
+static RUNS: LazyLock<Vec<(Result<Outcome, Box<Failure>>, Duration)>> = LazyLock::new(|| {
     std::thread::scope(|s| {
         let runs: Vec<_> = SEEDS
             .iter()
             .map(|&seed| {
                 s.spawn(move || {
+                    let started = Instant::now();
                     let (mut world, terrain) = world::random_world();
-                    random_run(&mut world, terrain, seed, TICKS)
+                    let run = random_run(&mut world, terrain, seed, TICKS);
+                    (run, started.elapsed())
                 })
             })
             .collect();
@@ -30,11 +35,13 @@ static RUNS: LazyLock<Vec<Result<Outcome, Box<Failure>>>> = LazyLock::new(|| {
     })
 });
 
-/// The run of a fixed seed, failing with its seed, tick and orders when it broke.
+/// The run of a fixed seed; one that broke fails with its seed, tick and orders (its
+/// `seed_<n>_keeps_the_invariants` test also shrinks it to a replay file).
 fn fixed_seed(seed: u64) -> &'static Outcome {
     let i = SEEDS.iter().position(|s| *s == seed).expect("a fixed seed");
-    let outcome = RUNS[i].as_ref().unwrap_or_else(|f| panic!("{f}"));
-    eprintln!("{} ({:?})", summary(outcome), outcome.busy);
+    let (run, took) = &RUNS[i];
+    let outcome = run.as_ref().unwrap_or_else(|f| panic!("{f}"));
+    eprintln!("{} in {took:.1?} ({:?})", summary(outcome), outcome.busy);
     let share = outcome.accepted() as f64 / outcome.given.len().max(1) as f64;
     assert!(
         share >= LEAST_ACCEPTED,
@@ -45,24 +52,33 @@ fn fixed_seed(seed: u64) -> &'static Outcome {
     outcome
 }
 
+/// A fixed seed keeps every invariant; one that broke is shrunk to a replay file.
+fn keeps_the_invariants(seed: u64) {
+    let i = SEEDS.iter().position(|s| *s == seed).expect("a fixed seed");
+    if let Err(f) = &RUNS[i].0 {
+        panic!("{}", report(f, "random", world::SIZE, &mut |_| {}));
+    }
+    fixed_seed(seed);
+}
+
 #[test]
 fn seed_1_keeps_the_invariants() {
-    fixed_seed(1);
+    keeps_the_invariants(1);
 }
 
 #[test]
 fn seed_2_keeps_the_invariants() {
-    fixed_seed(2);
+    keeps_the_invariants(2);
 }
 
 #[test]
 fn seed_3_keeps_the_invariants() {
-    fixed_seed(3);
+    keeps_the_invariants(3);
 }
 
 #[test]
 fn seed_4_keeps_the_invariants() {
-    fixed_seed(4);
+    keeps_the_invariants(4);
 }
 
 /// The order kinds of the run's registry: the game's (`order_kinds`) and the script orders its
