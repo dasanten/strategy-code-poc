@@ -2,7 +2,8 @@
 // the Rust lines changed since `<base>`. Each mutant changes one line (a `<` to `<=`, a return value
 // to a default) and runs the tests; one no test notices is "missed": a test to write, or a line that
 // does nothing (`docs/recipes.md`). It writes the missed mutants to a report and prints the count.
-// It never fails: it exits 0 whatever it finds, and says so when it stopped at its time cap.
+// It never fails on what it finds: it exits 0, and says so when it stopped at its time cap (it exits 1
+// only on a bad argument, with the usage line).
 //
 // cargo-mutants builds in a scratch copy of the tree (without `target/`, so the worktree's build is
 // not disturbed): `JOBS` copies, each building and testing one mutant at a time with cargo and
@@ -11,6 +12,10 @@
 // run of the unchanged tree: run it on a tree whose tests pass, as `dev` and a checked branch are. What it leaves out is in `.cargo/mutants.toml`. A mutant runs the tests of
 // its own crate; one in `csp-shared` also those of `csp-sim`, which hold the shared crate's rules.
 // So it runs twice: the shared crate's mutants, then the rest's, both inside one time cap.
+//
+// The cap stops cargo-mutants and everything under it: on Windows with `taskkill /T`, elsewhere by
+// killing its process group. The scratch copies it leaves are removed; one that cannot be (a file
+// still locked) is named in the report.
 //
 // Its own output goes to `target/mutants/<run>/mutants.out/`; the report defaults to
 // `target/mutants/report.md`.
@@ -21,6 +26,12 @@ import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { clearTimeout, setTimeout } from 'node:timers'
+import {
+  countListed,
+  parseMinutes,
+  removeScratchCopies,
+  shortRef,
+} from './mutants-parts.mjs'
 
 const CAP_MINUTES = 30
 const JOBS = 2
@@ -42,20 +53,27 @@ function flag(name) {
   return at !== -1 ? process.argv[at + 1] : undefined
 }
 
+const USAGE = 'usage: pnpm mutants <base> [--minutes <n>] [--report <file>]'
 const base = process.argv[2]
 if (!base || base.startsWith('--')) {
-  console.log('usage: pnpm mutants <base> [--minutes <n>] [--report <file>]')
+  console.log(USAGE)
   process.exit(0)
 }
-const capMinutes = Number(flag('--minutes') ?? CAP_MINUTES)
+const capMinutes = parseMinutes(process.argv, CAP_MINUTES)
+const reportFlag = flag('--report')
+const badReport = process.argv.includes('--report') && (!reportFlag || reportFlag.startsWith('--'))
+if (capMinutes === null || badReport) {
+  console.log(USAGE)
+  process.exit(1)
+}
 const root = git('rev-parse', '--show-toplevel').trim()
 const outDir = path.join(root, 'target', 'mutants')
-const report = path.resolve(flag('--report') ?? path.join(outDir, 'report.md'))
+const report = path.resolve(reportFlag ?? path.join(outDir, 'report.md'))
 fs.rmSync(outDir, { recursive: true, force: true })
 fs.mkdirSync(outDir, { recursive: true })
 
 const head = git('rev-parse', '--short=8', 'HEAD').trim()
-const title = `## Mutants: ${head} against ${base}`
+const title = `## Mutants: ${head} against ${shortRef(base)}`
 
 function writeReport(lines) {
   fs.mkdirSync(path.dirname(report), { recursive: true })
@@ -92,6 +110,8 @@ const started = Date.now()
 const deadline = started + capMinutes * 60 * 1000
 let capped = false
 const failures = []
+/** Scratch copies that could not be removed. */
+const leftCopies = []
 
 function runMutants(run, dir) {
   const args = [
@@ -113,7 +133,13 @@ function runMutants(run, dir) {
     ...(run.tests ?? []).flatMap((name) => ['--test-package', name]),
   ]
   console.log(`pnpm mutants: cargo ${args.join(' ')}`)
-  const child = spawn('cargo', args, { cwd: root, env, stdio: 'inherit' })
+  // Off Windows in its own process group, so the cap can stop cargo's children too.
+  const child = spawn('cargo', args, {
+    cwd: root,
+    env,
+    stdio: 'inherit',
+    detached: process.platform !== 'win32',
+  })
   const timer = setTimeout(
     () => {
       capped = true
@@ -122,7 +148,11 @@ function runMutants(run, dir) {
       if (process.platform === 'win32') {
         spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
       } else {
-        child.kill('SIGTERM')
+        try {
+          process.kill(-child.pid, 'SIGTERM')
+        } catch {
+          child.kill('SIGTERM')
+        }
       }
     },
     Math.max(0, deadline - Date.now()),
@@ -140,17 +170,11 @@ const read = (dir, name) => {
   return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean) : []
 }
 /**
- * The scratch copies this run made (`cargo-mutants-<tree>-*.tmp`, about 7 GB each). cargo-mutants
- * removes its own when it finishes, but not when the cap stopped it.
+ * Removes the scratch copies this run made (`cargo-mutants-<tree>-*.tmp`, about 7 GB each).
+ * cargo-mutants removes its own when it finishes, but not when the cap stopped it.
  */
-function removeScratchCopies() {
-  const prefix = `cargo-mutants-${path.basename(root)}-`
-  for (const entry of fs.readdirSync(os.tmpdir(), { withFileTypes: true })) {
-    if (!entry.isDirectory() || !entry.name.startsWith(prefix)) continue
-    const dir = path.join(os.tmpdir(), entry.name)
-    if (fs.statSync(dir).birthtimeMs < started) continue
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
-  }
+function removeOwnScratchCopies() {
+  leftCopies.push(...removeScratchCopies(os.tmpdir(), path.basename(root), started))
 }
 
 const sum = { total: 0, missed: [], caught: 0, timeouts: 0, unviable: 0 }
@@ -158,11 +182,13 @@ for (const run of runs) {
   if (capped) break
   const dir = path.join(outDir, run.name)
   const code = await runMutants(run, dir)
-  removeScratchCopies()
+  removeOwnScratchCopies()
   // cargo-mutants exits 2 when it found missed mutants and 3 on timeouts: findings, not failures.
   if (!capped && ![0, 2, 3].includes(code)) failures.push(`${run.name} exited ${code}`)
   const listed = path.join(dir, 'mutants.out', 'mutants.json')
-  if (fs.existsSync(listed)) sum.total += JSON.parse(fs.readFileSync(listed, 'utf8')).length
+  const count = countListed(listed)
+  if (count === null) failures.push(`${run.name}: mutants.json unreadable (cut short?)`)
+  else sum.total += count
   sum.missed.push(...read(dir, 'missed.txt'))
   sum.caught += read(dir, 'caught.txt').length
   sum.timeouts += read(dir, 'timeout.txt').length
@@ -178,5 +204,6 @@ writeReport([
   `- duration: ${minutes(took)}` +
     (capped ? `, stopped at the ${capMinutes} min cap after ${done} mutants` : ''),
   ...failures.map((f) => `- cargo mutants ${f} (its mutants.out/debug.log says why)`),
+  ...leftCopies.map((dir) => `- scratch copy not removed: ${dir}`),
   ...sum.missed.map((line) => `  - missed: \`${line}\``),
 ])
