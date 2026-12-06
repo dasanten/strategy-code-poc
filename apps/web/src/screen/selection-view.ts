@@ -8,19 +8,15 @@ export {
   ORDER_GROUP_LABELS,
   orderGroupOf,
   rowGroups,
-  groupOrders,
   keepRows,
   actionForKey,
   escapeStep,
   type ActionId,
   type CardAction,
   type OrderGroup,
-  type EscapeStep,
 } from './selection/actions.js'
 export {
   residentActions,
-  HORSE_DOWN_NO_DRIVE,
-  HAUL_STARTS_ASHORE,
   commandedCarriages,
   strangersCarriage,
   DOWN_NO_ORDERS,
@@ -47,7 +43,6 @@ export {
   strangersOnTile,
 } from './selection/tile-lists.js'
 export { describeTile } from './selection/describe-tile.js'
-export { gatherLine } from './selection/vehicles-and-sites.js'
 export { tradesHere, feedTargets, feedTargetLabel } from './selection/building-lines.js'
 export {
   tileActions,
