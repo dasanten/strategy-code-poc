@@ -196,6 +196,17 @@ To turn it into the fix's regression test:
 only (`walkers_leave_a_stray_hall` in `random_orders/shrink/tests.rs`): with that rule it breaks
 `cities-from-buildings` again, without it it holds.
 
+**The long run each night** (`random_orders/long_run.rs`, T125.4): fresh seeds from the clock for
+about ten minutes, 150 ticks each, on the generator's world (`generated_world`: `csp-admin
+new-world`'s smallest map, with NPC cities and the Trade Organization). Ignored for time, it is
+part of `pnpm test:ignored`, and the nightly report has a "random orders" section: the night's
+seeds and each seed that broke. A seed that breaks does not stop the run: the first of each way
+of breaking is shrunk (for at most two minutes, its note says when it stopped there) and the
+report shows its replay file and shrunk orders; later ones that break the same way give only
+their seed. File each way of breaking as a bug, as above. `pnpm test:random <seed>` plays one
+seed again and shrinks it as far as it goes; `pnpm test:random` alone is the ten minutes
+(`RANDOM_ORDERS_MINUTES` sets another length).
+
 ## A script function or table entry
 
 Everything a script reads or asks for goes through the game API (ADR 0002). The tables are in

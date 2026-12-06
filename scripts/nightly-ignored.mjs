@@ -3,6 +3,11 @@
 // of the tests that failed and how long it took. The scheduled task `nightly-year-run` calls it after
 // the year run, in its worktree on `origin/dev`.
 //
+// The long random run (ADR 0048, T125.4: `random_orders::long_run`, about 10 minutes of fresh
+// seeds) is one of those tests. It writes its summary to `nightly-random-orders.json` beside the
+// report (`RANDOM_ORDERS_SUMMARY`), which this turns into a section of its own: the night's seeds,
+// and each seed that broke with its replay file and shrunk order list, to be filed as a bug.
+//
 // Then (ADR 0048, T130.3) it runs `pnpm mutants` on what reached this commit since the last night's
 // commit, which it keeps in `nightly-mutants-base.txt` beside the report, and appends that section
 // too: the count and the missed mutants, "no Rust change" on a night without one, and how far it got
@@ -22,6 +27,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { nextMutantsBase } from './mutants-parts.mjs'
+import { randomOrdersSection } from './random-orders-report.mjs'
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const git = (...args) => spawnSync('git', args, { encoding: 'utf8' }).stdout.trim()
@@ -70,6 +76,9 @@ const minutes = (ms) => {
 const report = reportPath()
 const log = path.join(path.dirname(report), 'nightly-ignored.log')
 const label = commitLabel()
+const randomSummary = path.join(path.dirname(report), 'nightly-random-orders.json')
+fs.mkdirSync(path.dirname(report), { recursive: true })
+fs.rmSync(randomSummary, { force: true })
 const started = Date.now()
 
 const child = spawn(
@@ -85,7 +94,10 @@ const child = spawn(
     '--run-ignored',
     'only',
   ],
-  { stdio: ['ignore', 'pipe', 'pipe'] },
+  {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, RANDOM_ORDERS_SUMMARY: randomSummary },
+  },
 )
 let output = ''
 for (const stream of [child.stdout, child.stderr]) {
@@ -97,7 +109,6 @@ for (const stream of [child.stdout, child.stderr]) {
 const code = await new Promise((resolve) => child.on('close', resolve))
 const took = Date.now() - started
 
-fs.mkdirSync(path.dirname(report), { recursive: true })
 fs.writeFileSync(log, output)
 
 const counts = summary(output)
@@ -114,6 +125,7 @@ const lines = [
 ]
 appendSection(lines.join('\n'))
 console.log(`\n${lines.join('\n')}\n→ ${report}`)
+randomOrdersReport()
 if (!process.argv.includes('--skip-mutants')) {
   try {
     await mutationReport()
@@ -136,6 +148,25 @@ function appendSection(text) {
     report,
     `${before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n'}${text.trimEnd()}\n`,
   )
+}
+
+/**
+ * The long random run's section, from the summary it wrote (none when it did not run). It blocks
+ * nothing: an error reading it becomes the section.
+ */
+function randomOrdersReport() {
+  const heading = `## ${stampNow()} — ${label}: random orders`
+  try {
+    const written = fs.existsSync(randomSummary)
+      ? JSON.parse(fs.readFileSync(randomSummary, 'utf8'))
+      : null
+    const section = randomOrdersSection(written, heading).join('\n')
+    appendSection(section)
+    console.log(section)
+  } catch (error) {
+    console.error(error)
+    appendSection(`${heading}\n- the random-order section failed: ${error.message}`)
+  }
 }
 
 /**

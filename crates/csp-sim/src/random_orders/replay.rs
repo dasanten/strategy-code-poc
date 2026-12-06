@@ -4,15 +4,19 @@
 //! the random-order run") says how a failure becomes one.
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::WorldState;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::world::random_world;
+use super::world::{generated_world, random_world, GENERATED_SIZE};
 use super::{play, Broke, Failure, Given};
 use crate::test_world::two_realms_world;
+
+/// The generated world, made once: a shrink plays it again many times.
+static GENERATED: OnceLock<(WorldState, TerrainMap)> = OnceLock::new();
 
 /// A run to play again.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -22,7 +26,8 @@ pub struct Replay {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// The world it starts from, by its maker's name: `twoRealms` ([`two_realms_world`]) or
-    /// `random` ([`random_world`], whose side is always its own).
+    /// `random` ([`random_world`], whose side is always its own) or `generated` ([`generated_world`],
+    /// the long run's, of [`GENERATED_SIZE`]).
     pub world: String,
     /// The map's side, in tiles.
     pub size: i32,
@@ -92,6 +97,11 @@ impl Replay {
         match self.world.as_str() {
             "twoRealms" => two_realms_world(self.size),
             "random" => random_world(),
+            "generated" => {
+                assert_eq!(self.size, GENERATED_SIZE, "the generated world has its own side");
+                let made = GENERATED.get_or_init(generated_world);
+                (made.0.clone(), made.1.clone())
+            }
             other => panic!("a replay of the world {other:?}, which no maker makes"),
         }
     }
@@ -107,16 +117,22 @@ impl Replay {
     /// Writes the replay to `random-orders/seed-<seed>.json` in the build's target directory,
     /// returning where.
     pub fn write(&self) -> PathBuf {
-        let target = std::env::var_os("CARGO_TARGET_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target")));
-        let dir = target.join("random-orders");
-        std::fs::create_dir_all(&dir).expect("the target directory is writable");
-        let path = dir.join(format!("seed-{}.json", self.seed));
+        let path = out_dir().join(format!("seed-{}.json", self.seed));
         let text = serde_json::to_string_pretty(self).expect("a replay is data");
         std::fs::write(&path, text + "\n").expect("the replay is written");
         path
     }
+}
+
+/// `random-orders/` in the build's target directory, made if it is not there: where the run
+/// writes its replay files and the long run its summary.
+pub fn out_dir() -> PathBuf {
+    let target = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target")));
+    let dir = target.join("random-orders");
+    std::fs::create_dir_all(&dir).expect("the target directory is writable");
+    dir
 }
 
 /// Plays `replay` again from its world, with `rule` run before every tick (a rule broken on
