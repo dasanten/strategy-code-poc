@@ -297,9 +297,10 @@ says what each folder holds and how the world reaches the screen.
 2. What it draws in a file of its own in `map/` (`map/plans.ts` and `map/places.ts` are small
    examples): a pure function that works out what to draw, tested in `map/<name>.test.ts`, and one
    that draws it onto a Pixi `Graphics` with the camera (`map/camera.ts`).
-3. Its call in `draw` or `drawOverlay` in `screen/MapView.tsx`: onto `under` (below the tokens: grid,
-   city areas, roads) or `overlay` (above them), or a container of its own added to the stage in
-   its order (`app.stage.addChild(...)`). Colours from `map/palette.ts`.
+3. Its call in `drawOverlay` (`map/overlay-draw.ts`, at the zoom tiers) or `draw` in
+   `screen/MapView.tsx`: onto `under` (below the tokens: grid, city areas, roads) or `over` (above
+   them), or a container of its own added to the stage in its order (`app.stage.addChild(...)` in
+   `MapView`). Colours from `map/palette.ts`.
 4. If it shows at some zoom tiers only, ask `zoomTier` (ADR 0008); if the legend names it,
    `map/legend.ts`. Typecheck and the tests ask for none of this: the layer is only seen in the
    browser.

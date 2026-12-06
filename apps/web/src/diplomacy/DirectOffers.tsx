@@ -18,7 +18,7 @@ import type {
   SeenResident,
 } from '@csp/shared-types'
 import { onTheWay, onTheWayLine, sendable, tradersAt } from '../city/city-view.js'
-import { Sending } from '../city/CityInspector.js'
+import { Sending } from '../city/Trading.js'
 import { GroupHead } from './diplomacy-parts.js'
 import { PanelHead } from '../ui/panel-head.js'
 import { GOOD_LABELS } from '../ui/goods-grid.js'
