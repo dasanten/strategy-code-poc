@@ -178,11 +178,12 @@ fn the_heir_leads_the_realm_on_with_only_the_city_they_live_in() {
     assert!(events.iter().any(|e| matches!(e,
         RealmEventWhat::Died { name, leader: true, heir: Some(h), .. }
             if *name == leader_name && *h == heir_name)));
-    let took = events.iter().find_map(|e| match e {
-        RealmEventWhat::HeirTookOver { heir_id, city_id, cities, .. } => {
+    let took = events.iter().find_map(|e| {
+        if let RealmEventWhat::HeirTookOver { heir_id, city_id, cities, .. } = e {
             Some((heir_id.clone(), city_id.clone(), cities.clone()))
+        } else {
+            None
         }
-        _ => None,
     });
     let (took_heir, took_city, others) = took.expect("no heirTookOver line");
     assert_eq!((took_heir, took_city), (heir.clone(), second.clone()));

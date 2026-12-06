@@ -1205,7 +1205,11 @@ fn spot_of(e: &SeenEntity) -> Option<Spot> {
         SeenEntity::Pile(p) => Some(Spot { x: p.x, y: p.y }),
         SeenEntity::Patch(p) => Some(Spot { x: f64::from(p.x), y: f64::from(p.y) }),
         SeenEntity::Building(b) => Some(Spot { x: b.building.x, y: b.building.y }),
-        _ => None,
+        // Seen by their buildings or their members, not at one spot.
+        SeenEntity::City(_)
+        | SeenEntity::Army(_)
+        | SeenEntity::Caravan(_)
+        | SeenEntity::Trader(_) => None,
     }
 }
 
@@ -1233,7 +1237,13 @@ pub fn sent_out_of_sight(
                 !caravan_seen(world, &t.carriage_id, t.driver_id.as_deref(), &t.escort_ids, &eyes)
             }
             SeenEntity::Building(b) => !eyes.building_seen(placed(&b.building)),
-            other => !eyes.sees(spot_of(other).expect("a spot")),
+            other @ (SeenEntity::Resident(_)
+            | SeenEntity::Horse(_)
+            | SeenEntity::Carriage(_)
+            | SeenEntity::Pile(_)
+            | SeenEntity::Vessel(_)
+            | SeenEntity::Machine(_)
+            | SeenEntity::Patch(_)) => !eyes.sees(spot_of(other).expect("a spot")),
         })
         .map(|e| InvariantViolation {
             invariant: "sent-only-in-sight".into(),
@@ -1300,7 +1310,12 @@ pub fn sent_inside_unseen(
                 v.load.is_some()
                     && !it.is_some_and(|it| insight.ours(world, it.realm_id.as_deref(), None))
             }
-            _ => false,
+            // Nothing of theirs is seen only from inside.
+            SeenEntity::Pile(_)
+            | SeenEntity::Army(_)
+            | SeenEntity::Caravan(_)
+            | SeenEntity::Machine(_)
+            | SeenEntity::Patch(_) => false,
         })
         .map(|e| InvariantViolation {
             invariant: "sent-only-what-is-seen-inside".into(),

@@ -279,9 +279,12 @@ mod sight {
         let index = WorldIndex::new(&world, SIZE);
         for realm in ["r1", "r2"] {
             let seen = entities_in_sight(&world, &index, Some(realm), None);
-            let ship = seen.iter().find_map(|e| match e {
-                SeenEntity::Vessel(v) => Some(v.clone()),
-                _ => None,
+            let ship = seen.iter().find_map(|e| {
+                if let SeenEntity::Vessel(v) = e {
+                    Some(v.clone())
+                } else {
+                    None
+                }
             });
             assert_eq!(ship.map(|s| (s.kind, s.x, s.y)), Some((VesselKind::Ship, 20.0, 7.0)));
         }

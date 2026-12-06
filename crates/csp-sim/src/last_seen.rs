@@ -139,7 +139,18 @@ fn seen_id(e: &SeenEntity) -> Option<String> {
     match e {
         SeenEntity::Building(b) => Some(b.building.id.clone()),
         SeenEntity::City(c) => Some(c.city.id.clone()),
-        _ => serde_json::to_value(e).ok()?.get("id")?.as_str().map(str::to_owned),
+        SeenEntity::Resident(_)
+        | SeenEntity::Horse(_)
+        | SeenEntity::Carriage(_)
+        | SeenEntity::Pile(_)
+        | SeenEntity::Army(_)
+        | SeenEntity::Caravan(_)
+        | SeenEntity::Trader(_)
+        | SeenEntity::Vessel(_)
+        | SeenEntity::Machine(_)
+        | SeenEntity::Patch(_) => {
+            serde_json::to_value(e).ok()?.get("id")?.as_str().map(str::to_owned)
+        }
     }
 }
 
@@ -341,7 +352,17 @@ fn seen_id_ref(e: &SeenEntity) -> Option<&str> {
     match e {
         SeenEntity::Building(b) => Some(&b.building.id),
         SeenEntity::City(c) => Some(&c.city.id),
-        _ => None,
+        // The rest: by their JSON (`seen_id`).
+        SeenEntity::Resident(_)
+        | SeenEntity::Horse(_)
+        | SeenEntity::Carriage(_)
+        | SeenEntity::Pile(_)
+        | SeenEntity::Army(_)
+        | SeenEntity::Caravan(_)
+        | SeenEntity::Trader(_)
+        | SeenEntity::Vessel(_)
+        | SeenEntity::Machine(_)
+        | SeenEntity::Patch(_) => None,
     }
 }
 

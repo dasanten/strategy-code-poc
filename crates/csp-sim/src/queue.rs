@@ -417,6 +417,8 @@ pub fn queue_steps_problem(items: Option<&Value>) -> Option<String> {
 }
 
 /// `String(v)` for what a request sent as an order's kind.
+// A JSON value: in a list every shape but null, also one to come, is written as on its own.
+#[allow(clippy::wildcard_enum_match_arm)]
 pub(crate) fn js_string_of(v: Option<&Value>) -> String {
     match v {
         None => "undefined".into(),

@@ -131,7 +131,11 @@ fn admin_script(script: &RunningScript, lookups: &dyn AdminLookups) -> Value {
 fn object(entity: &impl Serialize) -> Map<String, Value> {
     match serde_json::to_value(entity).expect("world data serialises") {
         Value::Object(m) => m,
-        other => panic!("not an object: {other}"),
+        other @ (Value::Null
+        | Value::Bool(_)
+        | Value::Number(_)
+        | Value::String(_)
+        | Value::Array(_)) => panic!("not an object: {other}"),
     }
 }
 

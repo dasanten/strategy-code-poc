@@ -308,9 +308,12 @@ fn takes_a_realm_whose_leader_dies_out_at_once_the_role_passing_on() {
         .events
         .iter()
         .filter(|e| e.user_id == WREN)
-        .filter_map(|e| match &e.what {
-            RealmEventWhat::AllianceLeft { realm_id, why, .. } => Some((realm_id.clone(), *why)),
-            _ => None,
+        .filter_map(|e| {
+            if let RealmEventWhat::AllianceLeft { realm_id, why, .. } = &e.what {
+                Some((realm_id.clone(), *why))
+            } else {
+                None
+            }
         })
         .collect();
     assert_eq!(

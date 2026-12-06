@@ -66,7 +66,7 @@ fn path(
     };
     match finder.find_path(from, to, &WALKING_COSTS, options) {
         PathResult::Found { path, .. } => Some(path),
-        _ => None,
+        PathResult::Searching | PathResult::Unreachable => None,
     }
 }
 

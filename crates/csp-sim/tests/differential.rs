@@ -163,7 +163,10 @@ fn without_tile_regions(v: &mut serde_json::Value) {
             o.values_mut().for_each(without_tile_regions);
         }
         serde_json::Value::Array(a) => a.iter_mut().for_each(without_tile_regions),
-        _ => {}
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_) => {}
     }
 }
 
@@ -181,6 +184,9 @@ fn without_decay(v: &mut serde_json::Value) {
             o.values_mut().for_each(without_decay);
         }
         serde_json::Value::Array(a) => a.iter_mut().for_each(without_decay),
-        _ => {}
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_) => {}
     }
 }

@@ -39,7 +39,24 @@ pub fn processed_by(world: &WorldState, city: &City, good: Good) -> Option<Build
         {
             Some(BuildingKind::Smithy)
         }
-        _ => None,
+        Good::Food
+        | Good::Wood
+        | Good::Stone
+        | Good::IronOre
+        | Good::GoldOre
+        | Good::Spear
+        | Good::Sword
+        | Good::Shield
+        | Good::Armour
+        | Good::Coal
+        | Good::Steel
+        | Good::SteelSword
+        | Good::SteelShield
+        | Good::SteelArmour
+        | Good::Tools
+        | Good::Bow
+        | Good::Crossbow
+        | Good::Arrows => None,
     }
 }
 
@@ -81,7 +98,27 @@ pub fn chain_good(world: &WorldState, b: &Building) -> Option<Good> {
                 Good::Iron
             })
         }
-        _ => workplace_good(world, b, None),
+        BuildingKind::TownHall
+        | BuildingKind::House
+        | BuildingKind::Storage
+        | BuildingKind::Warehouse
+        | BuildingKind::Wall
+        | BuildingKind::Gate
+        | BuildingKind::Tower
+        | BuildingKind::Farm
+        | BuildingKind::Stable
+        | BuildingKind::Mine
+        | BuildingKind::Quarry
+        | BuildingKind::LumberCamp
+        | BuildingKind::Mint
+        | BuildingKind::TrainingGround
+        | BuildingKind::Road
+        | BuildingKind::Carriage
+        | BuildingKind::Haven
+        | BuildingKind::Boat
+        | BuildingKind::Ship
+        | BuildingKind::Ram
+        | BuildingKind::Catapult => workplace_good(world, b, None),
     }
 }
 

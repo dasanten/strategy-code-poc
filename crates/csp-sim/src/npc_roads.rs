@@ -332,7 +332,7 @@ fn plan_roads(
         let tiles = match found {
             PathResult::Searching => return None,
             PathResult::Found { path, .. } if path.len() as f64 <= NPC_ROAD_LONGEST => path,
-            _ => Vec::new(),
+            PathResult::Found { .. } | PathResult::Unreachable => Vec::new(),
         };
         Some(CityRoad {
             to: to.to_string(),

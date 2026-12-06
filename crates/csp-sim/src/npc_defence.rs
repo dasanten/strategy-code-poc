@@ -729,10 +729,12 @@ fn spare(carried: &Stock) -> Stock {
         .iter()
         .filter(|(g, n)| **n > 0.0 && **g != Good::Food && **g != Good::Coins)
         .map(|(g, n)| {
-            let kept = match *g {
-                Good::Arrows if archer => NPC_ARCHER_ARROWS,
-                g if keep.contains(&g) => 1.0,
-                _ => 0.0,
+            let kept = if *g == Good::Arrows && archer {
+                NPC_ARCHER_ARROWS
+            } else if keep.contains(g) {
+                1.0
+            } else {
+                0.0
             };
             (*g, n - kept)
         })

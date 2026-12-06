@@ -31,7 +31,7 @@ import {
   type PickTarget,
   type RealmVehiclePick,
 } from './pick-mode.js'
-import { pickPreview, previewPickOf, type PreviewWorld } from './pick-preview.js'
+import { pickPreview, previewOrder, previewPickOf, type PreviewWorld } from './pick-preview.js'
 
 type World = NonNullable<ReturnType<typeof useWorld>['world']>
 type Tile = { x: number; y: number }
@@ -447,13 +447,8 @@ export function usePick({ world, group, own, formPick, realm, actions }: PickInp
       .map((r) => ({
         from: r,
         ticks: (path: readonly (readonly [number, number])[], goer: 'foot' | 'carriage') => {
-          const way = { target: pickAt, path: path.map(([x, y]) => [x, y] as [number, number]) }
-          const carriage = carriageAt(r)
-          const order =
-            goer === 'carriage' && carriage
-              ? { kind: 'drive' as const, carriageId: carriage.id, ...way, progress: 0 }
-              : { kind: 'walkTo' as const, ...way, progress: 0 }
-          return arrivesIn?.(r, order)
+          const carriage = goer === 'carriage' ? carriageAt(r) : undefined
+          return arrivesIn?.(r, previewOrder(pickAt, path, carriage?.id))
         },
       }))
     return pickPreview(what, pickAt, seen(), goers)

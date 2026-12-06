@@ -188,6 +188,8 @@ impl Setup {
         assert_eq!(queues_sound(&self.world, &terrain), vec![]);
     }
 
+    // Picks one kind of event: every other kind, also one to come, is no skipped step.
+    #[allow(clippy::wildcard_enum_match_arm)]
     fn skips(&self) -> Vec<(f64, String, String, Option<bool>)> {
         self.world
             .events
@@ -837,6 +839,8 @@ fn a_wait_until_already_true_ends_the_tick_after_it_started() {
 }
 
 #[test]
+// Picks one kind of event: every other kind, also one to come, is no note of a place gone.
+#[allow(clippy::wildcard_enum_match_arm)]
 fn a_wait_on_a_place_gone_waits_on_and_notes_it_once() {
     let mut s = setup();
     storages(&mut s, 5.0);
