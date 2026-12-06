@@ -240,12 +240,20 @@ impl OrderQueue {
         let req = OrderRequest { kind: name.to_string(), fields: rest };
         let kind = self.kinds.get(name).expect("checked above");
         let reason = down_problem(world, &req)
-            .or_else(|| kind.validate(world, sender, &req, self.terrain.as_deref()));
+            .or_else(|| kind.validate(world, sender, &req, self.terrain.as_deref()))
+            .or_else(|| self.waiting_problem(&req).map(str::to_string));
         if let Some(reason) = reason {
             return OrderReply::Rejected { request_id: id, reason };
         }
         self.pending.push(Pending { sender: sender.clone(), order: req });
         OrderReply::Ack { request_id: id }
+    }
+
+    /// Why `req` can't join the orders of its kind already waiting (#1759): `validate` only sees
+    /// the world, not what the next tick will apply.
+    fn waiting_problem(&self, req: &OrderRequest) -> Option<&'static str> {
+        let check = meta_of(&req.kind)?.against_waiting?;
+        self.pending.iter().filter(|p| p.order.kind == req.kind).find_map(|p| check(req, &p.order))
     }
 
     /// Applies the waiting orders in the order they came (`applyAll`). A resident in an army who

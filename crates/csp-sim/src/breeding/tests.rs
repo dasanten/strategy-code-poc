@@ -318,3 +318,39 @@ fn gives_a_foal_stats_near_its_parents_average_whole_and_at_least_1() {
 
 // `keptBreedingsSound` and `breedOrdersSound` are `invariants.ts`'s: T86.13. The Breed horses
 // task runs the default scripts: T86.12. NPC cities breeding: T86.10.
+
+#[test]
+fn two_breed_orders_for_the_same_horses_in_one_tick_only_the_first_is_taken() {
+    use crate::orders::{order_kinds, OrderQueue, OrderReply};
+    use serde_json::json;
+    // #1759: the second order's check didn't see the first, only waiting for the next tick.
+    let mut world = setup();
+    resident(&mut world, "w2", Some("r1"), 8.0, 9.0);
+    resident(&mut world, "w3", Some("r1"), 10.0, 9.0);
+    let mut queue = OrderQueue::new(order_kinds(), None);
+    let mut send = |id: &str, ids: &[&str]| {
+        let order = json!({ "kind": "breed", "stableId": "s1", "horseIds": ids, "residentId": id });
+        queue.receive(&world, &ME, &json!(id), &order)
+    };
+    assert!(matches!(send("w1", &["h1", "h2"]), OrderReply::Ack { .. }));
+    let refused = send("w2", &["h2", "h1"]);
+    let OrderReply::Rejected { reason, .. } = refused else { panic!("{refused:?}") };
+    assert_eq!(reason, crate::queries::breeding::ALREADY_BRED);
+    // The same resident's later order replaces their own, so it is taken.
+    assert!(matches!(send("w1", &["h1", "h2"]), OrderReply::Ack { .. }));
+    queue.apply_all(&mut world);
+    let breeders = |w: &WorldState| {
+        w.residents
+            .iter()
+            .filter(|r| matches!(r.order, Some(csp_shared::world::ResidentOrder::Breed(_))))
+            .map(|r| r.id.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(breeders(&world), ["w1"]);
+    // Once the first is applied, the world shows it, as before.
+    let mut queue = OrderQueue::new(order_kinds(), None);
+    let order =
+        json!({ "kind": "breed", "stableId": "s1", "horseIds": ["h1", "h2"], "residentId": "w3" });
+    let refused = queue.receive(&world, &ME, &json!("q"), &order);
+    assert!(matches!(refused, OrderReply::Rejected { .. }), "{refused:?}");
+}
