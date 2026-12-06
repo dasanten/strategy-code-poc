@@ -17,10 +17,12 @@ const TICKS: u64 = 75;
 const SEEDS: [u64; 4] = [7, 10, 15, 21];
 /// A generator whose requests are nearly all refused tests little: at least this share is accepted.
 const LEAST_ACCEPTED: f64 = 0.1;
+/// A fixed seed's run, and how long it took.
+type Run = (Result<Outcome, Box<Failure>>, Duration);
 
 /// The runs of the fixed seeds on the random world, side by side, once for all the tests here,
 /// each with how long it took.
-static RUNS: LazyLock<Vec<(Result<Outcome, Box<Failure>>, Duration)>> = LazyLock::new(|| {
+static RUNS: LazyLock<Vec<Run>> = LazyLock::new(|| {
     std::thread::scope(|s| {
         let runs: Vec<_> = SEEDS
             .iter()
