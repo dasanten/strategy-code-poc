@@ -397,3 +397,28 @@ fn hands_soldiers_over_to_the_alliance_army_and_takes_them_back_on_a_recall() {
     pass(&mut world, ALLIANCE_RECALL_DELAY);
     assert!(world.alliances.iter().find(|a| a.id == id).expect("North").army.is_empty());
 }
+
+/// Bug #1758: a soldier struck (or alarmed) has their work kept aside in `interrupted` while their
+/// defence or Alarm script runs. Handed over, they stop: the defence script ends and what it
+/// interrupted with it, as for any order the Player gives meanwhile (`CONTEXT.md`: Defence
+/// script), so nothing stays kept aside without a defence script to come back from.
+#[test]
+fn a_soldier_handed_over_while_defending_drops_what_the_defence_interrupted() {
+    use csp_shared::world::Good;
+    let (mut world, _) = allied_world();
+    let mut soldier = crate::realm_test_world::resident("s1", Some(&realm(TOBIN)), 3.0, 3.0);
+    soldier.carried.insert(Good::Sword, 1.0);
+    soldier.script = Some(
+        serde_json::from_value(json!({"scriptId": 0, "task": "defend", "memory": {}}))
+            .expect("a defence script"),
+    );
+    soldier.interrupted = Some(serde_json::from_value(json!({"order": null})).expect("kept"));
+    world.residents.push(soldier);
+    assert!(crate::defence::interrupted_sound(&world).is_empty());
+    let o = json!({"kind": "handOverToAlliance", "residentIds": ["s1"], "carriageIds": []});
+    assert_eq!(order(&mut world, TOBIN, o), "ok");
+    let s1 = world.residents.iter().find(|r| r.id == "s1").expect("s1");
+    assert!(s1.script.is_none());
+    assert!(s1.interrupted.is_none());
+    assert!(crate::defence::interrupted_sound(&world).is_empty());
+}

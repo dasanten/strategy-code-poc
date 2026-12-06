@@ -523,7 +523,8 @@ fn owner_of_part<'w>(world: &'w WorldState, part: &AllianceArmyPart) -> Option<O
 }
 
 /// The residents and carriages `ids` now take another realm's orders (`changedCommand`): the
-/// residents stop what they did and leave their army; a driver who no longer commands their
+/// residents stop what they did, what their defence or Alarm script interrupted too, and leave
+/// their army; a driver who no longer commands their
 /// carriage stops driving.
 fn changed_command(world: &mut WorldState, ids: &[String]) {
     let changed: HashSet<String> = ids.iter().cloned().collect();
@@ -539,9 +540,13 @@ fn changed_command(world: &mut WorldState, ids: &[String]) {
             stop.push(i);
         }
     }
+    // Stopping ends a defence or Alarm script and what it interrupted with it, as any order the
+    // Player gives meanwhile does (`CONTEXT.md`: Defence script; bug #1758).
     for i in stop {
-        world.residents[i].order = None;
-        world.residents[i].script = None;
+        let r = &mut world.residents[i];
+        r.order = None;
+        r.script = None;
+        r.interrupted = None;
     }
     leave_armies(world, &changed);
 }
