@@ -3,8 +3,8 @@
 //! haven, a ship and a boat for each realm, a training ground, woods and hills to gather on, a
 //! worn building to repair, a ram and a catapult at the other's walls, an NPC village with a
 //! stable of horses and another that asks to join, a trading post and a Trade Org HQ, a debt, a
-//! directive, an alliance inviting the other realm, houses with room to spare and someone of no
-//! city.
+//! directive, an alliance inviting the other realm, a mercenary contract offered, houses with room
+//! to spare, someone of no city and someone Down.
 //!
 //! Residents placed where a kind is given (on a warehouse, at a stable, aboard a ship, crewing a
 //! machine) have ids starting with [`PLACED`]; the run gives them no order of its own drawing, only
@@ -12,12 +12,12 @@
 
 use std::collections::HashSet;
 
-use csp_shared::balance::MAX_HUNGER;
+use csp_shared::balance::{LIFESPAN_MIN, MAX_HUNGER};
 use csp_shared::footprint::FOOTPRINT;
 use csp_shared::terrain::{Terrain, TerrainMap};
 use csp_shared::world::{
-    Alliance, AllianceMember, Building, BuildingKind, City, Directive, Good, JoinRequest, Resident, SiegeMachine,
-    SiegeMachineKind, Standing, Vessel, VesselKind, WorldState,
+    Alliance, AllianceMember, Building, BuildingKind, City, Directive, Good, JoinRequest, Resident,
+    SiegeMachine, SiegeMachineKind, Standing, Vessel, VesselKind, WorldState,
 };
 use serde_json::json;
 
@@ -37,7 +37,7 @@ fn side(kind: BuildingKind) -> i32 {
     FOOTPRINT.get(name.as_str().expect("a name")).expect("a footprint")
 }
 
-/// The tiles taken: under a building, a node, a vessel or machine, or not Plains.
+/// The tiles taken: under a building, a node, a pile, a vessel or machine, or not Plains.
 struct Land<'t> {
     terrain: &'t mut TerrainMap,
     taken: HashSet<(i32, i32)>,
@@ -51,6 +51,9 @@ impl Land<'_> {
         }
         for n in &world.nodes {
             land.take(n.x as i32, n.y as i32, 2, 1);
+        }
+        for p in &world.piles {
+            land.take(p.x as i32, p.y as i32, 1, 0);
         }
         land
     }
@@ -78,6 +81,17 @@ impl Land<'_> {
 
     /// The free w×h rectangle nearest (x, y), ring by ring; taken, with a margin of 1.
     fn place(&mut self, near: (i32, i32), w: i32, h: i32) -> (i32, i32) {
+        self.place_where(near, w, h, |_, _| true)
+    }
+
+    /// [`Land::place`], at the nearest free rectangle `ok` also takes.
+    fn place_where(
+        &mut self,
+        near: (i32, i32),
+        w: i32,
+        h: i32,
+        ok: impl Fn(i32, i32) -> bool,
+    ) -> (i32, i32) {
         for r in 0..self.terrain.size {
             for dy in -r..=r {
                 for dx in -r..=r {
@@ -85,7 +99,7 @@ impl Land<'_> {
                         continue;
                     }
                     let (x, y) = (near.0 + dx, near.1 + dy);
-                    if self.free(x, y, w, h) {
+                    if self.free(x, y, w, h) && ok(x, y) {
                         for ty in y - 1..y + h + 1 {
                             for tx in x - 1..x + w + 1 {
                                 self.taken.insert((tx, ty));
@@ -115,18 +129,19 @@ fn finished(id: String, kind: BuildingKind, city: Option<&str>, x: i32, y: i32) 
     b
 }
 
-/// A resident of `realm`, living in `city`, placed at (x, y) carrying `carried`.
+/// A resident of `realm`, placed at (x, y) carrying `carried`. They live in no city: counted in
+/// their realm's city, they would make its control reach wider than the map (bug #1724).
 fn placed(
     world: &mut WorldState,
     name: &str,
     realm: &str,
-    city: &str,
     at: (i32, i32),
     carried: &[(Good, f64)],
 ) -> String {
     let id = format!("{PLACED}{name}-{realm}");
     let mut r: Resident = resident(&id, Some(realm), f64::from(at.0), f64::from(at.1));
-    r.city_id = Some(city.into());
+    r.name = format!("{name} of {realm}");
+    r.lifespan = LIFESPAN_MIN;
     r.carried = carried.iter().copied().collect();
     world.residents.push(r);
     id
@@ -141,11 +156,8 @@ fn tile(b: &Building) -> (i32, i32) {
 pub fn random_world() -> (WorldState, TerrainMap) {
     let (mut world, mut terrain) = crate::test_world::two_realms_world(SIZE);
     let mut rand = Mulberry32::new(125.0);
-    let realms: Vec<(String, String)> = world
-        .cities
-        .iter()
-        .filter_map(|c| Some((c.realm_id.clone()?, c.id.clone())))
-        .collect();
+    let realms: Vec<(String, String)> =
+        world.cities.iter().filter_map(|c| Some((c.realm_id.clone()?, c.id.clone()))).collect();
     let hall = |world: &WorldState, city: &str| {
         let c = world.cities.iter().find(|c| c.id == city).expect("a city");
         tile(world.buildings.iter().find(|b| b.id == c.town_hall_id).expect("a hall"))
@@ -169,8 +181,19 @@ pub fn random_world() -> (WorldState, TerrainMap) {
     let stable_side = side(BuildingKind::Stable);
     let stable_at = land.place((vx, vy), stable_side, stable_side);
     let id = crate::goods_deps::new_id(&mut world, "b");
-    world.buildings.push(finished(id, BuildingKind::Stable, Some(&village), stable_at.0, stable_at.1));
+    world.buildings.push(finished(
+        id,
+        BuildingKind::Stable,
+        Some(&village),
+        stable_at.0,
+        stable_at.1,
+    ));
+    let piles = world.piles.len();
     crate::npc_cities::give_npc_horses(&mut world, land.terrain, &village);
+    // Their Food goes on the stable's own pile tile, not inside it (bug #1755).
+    for p in &mut world.piles[piles..] {
+        (p.x, p.y) = (f64::from(stable_at.0), f64::from(stable_at.1));
+    }
     // One more on its stable, to buy: it keeps more than it sells and wants more than it has, so
     // Buy horse and Sell horse are both accepted; and the coins to buy with.
     let mut h = horse("npc-horse-0", None, 0.0, 0.0);
@@ -226,25 +249,25 @@ pub fn random_world() -> (WorldState, TerrainMap) {
         let mut crew = Vec::new();
         // One more than a ship needs to sail, so a sailor drawn away leaves it sailing.
         for c in 0..5 {
-            let id = placed(&mut world, &format!("sailor{c}"), realm, city, at_sea, &[]);
+            let id = placed(&mut world, &format!("sailor{c}"), realm, at_sea, &[]);
             world.residents.last_mut().expect("placed").aboard = Some(ship.clone());
             crew.push(id);
         }
         world.vessels.iter_mut().find(|v| v.id == ship).expect("the ship").crew_ids = crew;
-        placed(&mut world, "haven", realm, city, (x + 1, y), &[(Good::Food, 2.0)]);
-        placed(&mut world, "rower", realm, city, (boat_at.0, boat_at.1 - 1), &[]);
+        placed(&mut world, "haven", realm, (x + 1, y), &[(Good::Food, 2.0)]);
+        placed(&mut world, "rower", realm, (boat_at.0, boat_at.1 - 1), &[]);
 
         let ground = side(BuildingKind::TrainingGround);
         let (gx, gy) = land.place(h, ground, ground);
         let id = crate::goods_deps::new_id(&mut world, "b");
         world.buildings.push(finished(id, BuildingKind::TrainingGround, Some(city), gx, gy));
-        placed(&mut world, "trainer", realm, city, (gx, gy), &[]);
+        placed(&mut world, "trainer", realm, (gx, gy), &[]);
 
         let (fx, fy) = land.place(h, 4, 8);
         land.paint(fx, fy, 4, 4, Terrain::Forest);
         land.paint(fx, fy + 4, 4, 4, Terrain::Hills);
-        placed(&mut world, "woods", realm, city, (fx + 1, fy + 1), &[]);
-        placed(&mut world, "hills", realm, city, (fx + 1, fy + 5), &[]);
+        placed(&mut world, "woods", realm, (fx + 1, fy + 1), &[]);
+        placed(&mut world, "hills", realm, (fx + 1, fy + 5), &[]);
 
         if let Some(house) = world
             .buildings
@@ -253,7 +276,7 @@ pub fn random_world() -> (WorldState, TerrainMap) {
         {
             house.decay = Some(0.5);
             let at = tile(house);
-            placed(&mut world, "mender", realm, city, at, &[(Good::Wood, 5.0)]);
+            placed(&mut world, "mender", realm, at, &[(Good::Wood, 5.0)]);
         }
 
         // Standing on their own storage with coins, on their own stable with two horses there,
@@ -266,13 +289,16 @@ pub fn random_world() -> (WorldState, TerrainMap) {
                 .map(tile)
         };
         if let Some(at) = of_city(&world, BuildingKind::Storage, city) {
-            placed(&mut world, "storage", realm, city, at, &[(Good::Coins, 60.0), (Good::Wood, 5.0)]);
+            placed(&mut world, "storage", realm, at, &[(Good::Coins, 60.0), (Good::Wood, 5.0)]);
         }
         if let Some(at) = of_city(&world, BuildingKind::Stable, city) {
-            placed(&mut world, "stable", realm, city, at, &[(Good::Food, 4.0)]);
+            placed(&mut world, "stable", realm, at, &[(Good::Food, 4.0)]);
+            // Someone Down beside them, to Feed.
+            placed(&mut world, "down", realm, at, &[]);
+            let down = world.residents.len() - 1;
+            crate::survival::go_down(&mut world, down);
             for k in 0..2 {
                 let mut h = horse(&format!("horse{k}-{realm}"), Some(realm), 0.0, 0.0);
-                h.city_id = Some(city.clone());
                 (h.x, h.y) = (f64::from(at.0 + k), f64::from(at.1));
                 h.hunger = MAX_HUNGER / 2.0;
                 world.horses.push(h);
@@ -285,24 +311,27 @@ pub fn random_world() -> (WorldState, TerrainMap) {
             .map(|c| (c.x as i32, c.y as i32))
             .collect();
         for (k, at) in carts.into_iter().enumerate() {
-            placed(&mut world, &format!("driver{k}"), realm, city, at, &[(Good::Wood, 4.0)]);
+            placed(&mut world, &format!("driver{k}"), realm, at, &[(Good::Wood, 4.0)]);
         }
         for (name, warehouse_of) in [("trader", &post), ("hq", &hq)] {
             if let Some(at) = of_city(&world, BuildingKind::Warehouse, warehouse_of) {
                 let goods = [(Good::Coins, 200.0), (Good::Wood, 10.0), (Good::Iron, 2.0)];
-                placed(&mut world, name, realm, city, at, &goods);
+                placed(&mut world, name, realm, at, &goods);
             }
         }
         let npc_stable = stable_at;
-        placed(&mut world, "horsebuyer", realm, city, npc_stable, &[(Good::Coins, 400.0)]);
+        placed(&mut world, "horsebuyer", realm, npc_stable, &[(Good::Coins, 400.0)]);
         let mut h = horse(&format!("horse-to-sell-{realm}"), Some(realm), 0.0, 0.0);
-        h.city_id = Some(city.clone());
         (h.x, h.y) = (f64::from(npc_stable.0 + 1), f64::from(npc_stable.1 + 1));
         world.horses.push(h);
-        placed(&mut world, "horseseller", realm, city, (npc_stable.0 + 1, npc_stable.1 + 1), &[]);
+        placed(&mut world, "horseseller", realm, (npc_stable.0 + 1, npc_stable.1 + 1), &[]);
         if n == 0 {
             let v_hall = hall(&world, &joining);
-            placed(&mut world, "buyer", realm, city, v_hall, &[(Good::Coins, 6000.0)]);
+            // Two, as one can carry fewer coins than the village costs.
+            for b in 0..2 {
+                let coins = [(Good::Coins, 1500.0)];
+                placed(&mut world, &format!("buyer{b}"), realm, v_hall, &coins);
+            }
         }
         // Everyone else carries a sword and armour as well as their spear, to equip.
         for r in world.residents.iter_mut().filter(|r| r.owner.as_deref() == Some(realm)) {
@@ -345,7 +374,7 @@ pub fn random_world() -> (WorldState, TerrainMap) {
             .filter(|&(x, y)| open(x, y))
             .max_by_key(|&(x, y)| (x - far.0).abs() + (y - far.1).abs())
             .unwrap_or_else(|| land.place(target, 1, 1));
-        placed(&mut world, "climber", realm, city, outside, &[]);
+        placed(&mut world, "climber", realm, outside, &[]);
         // Someone of theirs on the other realm's storage, with what its offers and contracts
         // ask for.
         if let Some(storage) = world
@@ -354,8 +383,9 @@ pub fn random_world() -> (WorldState, TerrainMap) {
             .find(|b| b.kind == BuildingKind::Storage && b.city_id.as_deref() == Some(other))
             .map(tile)
         {
-            let goods = [(Good::Coins, 100.0), (Good::Wood, 20.0), (Good::Food, 20.0), (Good::Stone, 20.0)];
-            placed(&mut world, "atother", realm, city, storage, &goods);
+            let goods =
+                [(Good::Coins, 100.0), (Good::Wood, 20.0), (Good::Food, 20.0), (Good::Stone, 20.0)];
+            placed(&mut world, "atother", realm, storage, &goods);
         }
         // One more than the crew it needs, so a crew member drawn away leaves it working.
         let (kind, crew, stone) = if n == 0 {
@@ -367,7 +397,13 @@ pub fn random_world() -> (WorldState, TerrainMap) {
         let at = if n == 0 { outside } else { land.place(target, 1, 1) };
         let mut crew_ids = Vec::new();
         for c in 0..crew {
-            crew_ids.push(placed(&mut world, &format!("crew{c}"), realm, city, at, &[(Good::Stone, stone)]));
+            crew_ids.push(placed(
+                &mut world,
+                &format!("crew{c}"),
+                realm,
+                at,
+                &[(Good::Stone, stone)],
+            ));
         }
         world.siege_machines.push(SiegeMachine {
             id: machine,
@@ -384,9 +420,12 @@ pub fn random_world() -> (WorldState, TerrainMap) {
     // What only the world's history gives: they know of each other, the village asks the first
     // to take it in, the first owes the Trade Org, the second has a directive against it.
     let (first, second) = (&realms[0].0, &realms[1].0);
-    for (of, toward, value) in
-        [(first, second, 10.0), (second, first, 10.0), (&village, first, 60.0), (&joining, first, 60.0)]
-    {
+    for (of, toward, value) in [
+        (first, second, 10.0),
+        (second, first, 10.0),
+        (&village, first, 60.0),
+        (&joining, first, 60.0),
+    ] {
         world.standings.push(Standing { of: of.clone(), toward: toward.clone(), value });
     }
     world.join_requests.push(JoinRequest {
@@ -395,9 +434,7 @@ pub fn random_world() -> (WorldState, TerrainMap) {
         at: 0.0,
         declined: false,
     });
-    world.debts.push(
-        serde_json::from_value(json!({ "org": first, "coins": 30 })).expect("a debt"),
-    );
+    world.debts.push(serde_json::from_value(json!({ "org": first, "coins": 30 })).expect("a debt"));
     world.directives.push(Directive {
         id: "directive-1".into(),
         target: second.clone(),
@@ -409,6 +446,36 @@ pub fn random_world() -> (WorldState, TerrainMap) {
         soldiers_killed: 0.0,
         price: Some(40.0),
     });
+    // The second offers the first one of its residents as a mercenary, paid at the second's
+    // storage (where the first's resident stands with coins): the run accepts it first thing, so
+    // Pay has a contract in force.
+    let leader = |realm: &str| world.realms.iter().find(|r| r.id == realm).map(|r| &r.leader_id);
+    let lent = world
+        .residents
+        .iter()
+        .rev()
+        .find(|r| {
+            r.owner.as_ref() == Some(second)
+                && !r.id.starts_with(PLACED)
+                && Some(&r.id) != leader(second)
+        })
+        .map(|r| r.id.clone());
+    let storage = world
+        .buildings
+        .iter()
+        .find(|b| b.kind == BuildingKind::Storage && b.city_id.as_ref() == Some(&realms[1].1))
+        .map(|b| b.id.clone());
+    if let (Some(lent), Some(storage)) = (lent, storage) {
+        let id = crate::random::new_id("contract", &mut world.next_id);
+        world.contracts.push(
+            serde_json::from_value(json!({
+                "id": id, "lenderId": second, "hirerId": first, "offeredBy": "lender",
+                "residentIds": [lent], "days": 14, "pricePerWeek": 10, "storageId": storage,
+                "startedAt": null, "paidWeeks": 0,
+            }))
+            .expect("a contract"),
+        );
+    }
     // The first leads an alliance that has invited the second.
     let id = crate::random::new_id("alliance", &mut world.next_id);
     world.alliances.push(Alliance {
@@ -430,7 +497,8 @@ pub fn random_world() -> (WorldState, TerrainMap) {
         };
         let farm = world.buildings.iter().find(|b| of_city(b, BuildingKind::Farm)).map(tile);
         let Some(farm) = farm else { continue };
-        let living = world.residents.iter().filter(|r| r.city_id.as_deref() == Some(city.as_str())).count();
+        let living =
+            world.residents.iter().filter(|r| r.city_id.as_deref() == Some(city.as_str())).count();
         let mut houses = world.buildings.iter().filter(|b| of_city(b, BuildingKind::House)).count();
         while (houses as f64) * room < living as f64 + 2.0 {
             let (x, y) = land.place(farm, house, house);
@@ -439,8 +507,7 @@ pub fn random_world() -> (WorldState, TerrainMap) {
             houses += 1;
         }
         let at = hall(&world, city);
-        placed(&mut world, "homeless", realm, city, (at.0 - 2, at.1 - 2), &[]);
-        world.residents.last_mut().expect("placed").city_id = None;
+        placed(&mut world, "homeless", realm, (at.0 - 2, at.1 - 2), &[]);
     }
     drop(land);
     (world, terrain)
@@ -466,11 +533,30 @@ fn trade_org_hq(world: &mut WorldState, land: &mut Land, near: (i32, i32)) -> St
     let (cx, cy) = crate::queries::warehouse::HQ_COIN_WAREHOUSE;
     let (cx, cy) = (cx as i32, cy as i32);
     let w = (hall_side.max(cx + wh) + wh + 2).max(14);
-    let (x, y) = land.place(near, w, -cy + hall_side + 2);
+    // Where no wall stands on the tiles of its first outer ring: the HQ counts the rings it has
+    // by any wall on them, and on this small map every ring further out crosses some city's wall,
+    // so it would count without end (bug #1752).
+    let size = land.terrain.size;
+    let by_tile = crate::hq_growth::buildings_by_tile(world, size);
+    let ring_clear = |x: i32, y: i32| {
+        let hall = finished(String::new(), BuildingKind::TownHall, None, x, y - cy);
+        crate::hq_growth::hq_ring_tiles(&hall, 1, size).iter().all(|t| {
+            by_tile.get(&(t.x, t.y)).is_none_or(|&i| {
+                !matches!(world.buildings[i].kind, BuildingKind::Wall | BuildingKind::Gate)
+            })
+        })
+    };
+    let (x, y) = land.place_where(near, w, -cy + hall_side + 2, ring_clear);
     let hall_at = (x, y - cy);
     let id = crate::random::new_id("city", &mut world.next_id);
     let hall_id = crate::goods_deps::new_id(world, "b");
-    world.buildings.push(finished(hall_id.clone(), BuildingKind::TownHall, Some(&id), hall_at.0, hall_at.1));
+    world.buildings.push(finished(
+        hall_id.clone(),
+        BuildingKind::TownHall,
+        Some(&id),
+        hall_at.0,
+        hall_at.1,
+    ));
     let city: City = serde_json::from_value(json!({
         "id": id, "name": "Market", "realmId": null, "townHallId": hall_id, "occupation": null,
         "tradeOrg": "hq",
@@ -478,14 +564,13 @@ fn trade_org_hq(world: &mut WorldState, land: &mut Land, near: (i32, i32)) -> St
     .expect("an HQ");
     world.cities.push(city);
     let coins_id = crate::goods_deps::new_id(world, "b");
-    let mut coins = finished(coins_id, BuildingKind::Warehouse, Some(&id), hall_at.0 + cx, hall_at.1 + cy);
+    let mut coins =
+        finished(coins_id, BuildingKind::Warehouse, Some(&id), hall_at.0 + cx, hall_at.1 + cy);
     coins.stock = Some([(Good::Coins, 5000.0)].into_iter().collect());
     world.buildings.push(coins);
     let goods_id = crate::goods_deps::new_id(world, "b");
     let mut goods = finished(goods_id, BuildingKind::Warehouse, Some(&id), x + w - wh, hall_at.1);
-    goods.stock = Some(
-        csp_shared::goods::PRICED_GOODS.iter().map(|g| (*g, 200.0)).collect(),
-    );
+    goods.stock = Some(csp_shared::goods::PRICED_GOODS.iter().map(|g| (*g, 200.0)).collect());
     world.buildings.push(goods);
     id
 }

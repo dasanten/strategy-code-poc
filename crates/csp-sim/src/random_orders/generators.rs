@@ -11,8 +11,7 @@
 use csp_shared::footprint::covers;
 use csp_shared::terrain::{Terrain, TerrainMap};
 use csp_shared::world::{
-    Building, BuildingKind, ContractSide, Good, Resident, SiegeMachineKind, VesselKind,
-    WorldState,
+    Building, BuildingKind, ContractSide, Good, Resident, SiegeMachineKind, VesselKind, WorldState,
 };
 use serde_json::{json, Map, Value};
 
@@ -190,13 +189,8 @@ impl<'a> Gen<'a> {
 
     /// Another Player's realm.
     fn other_realm(&self) -> Option<&'a str> {
-        let others: Vec<&'a str> = self
-            .world
-            .realms
-            .iter()
-            .map(|r| r.id.as_str())
-            .filter(|r| *r != self.realm)
-            .collect();
+        let others: Vec<&'a str> =
+            self.world.realms.iter().map(|r| r.id.as_str()).filter(|r| *r != self.realm).collect();
         self.pick(&others)
     }
 
@@ -250,14 +244,21 @@ impl<'a> Gen<'a> {
             .buildings
             .iter()
             .filter(|b| b.kind == BuildingKind::Warehouse && b.site.is_none())
-            .filter(|b| crate::queries::warehouse_trade::trading_warehouse_at(self.world, b.x, b.y).is_some())
+            .filter(|b| {
+                crate::queries::warehouse_trade::trading_warehouse_at(self.world, b.x, b.y)
+                    .is_some()
+            })
             .collect()
     }
 
     /// A good `r` carries, but food when other goods are there.
     fn carried_good(&self, r: &Resident, but: &[Good]) -> Good {
-        let goods: Vec<Good> =
-            r.carried.iter().filter(|(g, n)| **n >= 1.0 && !but.contains(g)).map(|(g, _)| *g).collect();
+        let goods: Vec<Good> = r
+            .carried
+            .iter()
+            .filter(|(g, n)| **n >= 1.0 && !but.contains(g))
+            .map(|(g, _)| *g)
+            .collect();
         self.pick(&goods).unwrap_or(Good::Wood)
     }
 
@@ -306,8 +307,13 @@ impl<'a> Gen<'a> {
 
     fn army(&self) -> Value {
         let realm = self.realm;
-        let armies: Vec<&str> =
-            self.world.armies.iter().filter(|a| a.realm_id == realm).map(|a| a.id.as_str()).collect();
+        let armies: Vec<&str> = self
+            .world
+            .armies
+            .iter()
+            .filter(|a| a.realm_id == realm)
+            .map(|a| a.id.as_str())
+            .collect();
         json!(self.pick(&armies).unwrap_or("no-army"))
     }
 
@@ -415,7 +421,9 @@ pub static GENERATORS: &[(&str, Make)] = &[
         let realm = g.realm;
         let r = g.mine_where(|g, r| {
             g.grown(r)
-                && carts.iter().any(|c| c.realm_id.as_deref() == Some(realm) && tile(c.x, c.y) == r_tile(r))
+                && carts
+                    .iter()
+                    .any(|c| c.realm_id.as_deref() == Some(realm) && tile(c.x, c.y) == r_tile(r))
         });
         let cart = r.and_then(|r| carts.iter().find(|c| tile(c.x, c.y) == r_tile(r)));
         let to = g.near(r.map_or(g.me_tile(), r_tile), 5);
@@ -432,7 +440,13 @@ pub static GENERATORS: &[(&str, Make)] = &[
             .mine()
             .into_iter()
             .filter(|r| r.riding.is_none())
-            .filter_map(|r| horses.iter().filter(free).find(|h| tile(h.x, h.y) == r_tile(r)).map(|h| (r, h.id.as_str())))
+            .filter_map(|r| {
+                horses
+                    .iter()
+                    .filter(free)
+                    .find(|h| tile(h.x, h.y) == r_tile(r))
+                    .map(|h| (r, h.id.as_str()))
+            })
             .collect();
         let pair = g.pick(&pairs);
         g.for_r(pair.map(|p| p.0), json!({ "horseId": pair.map(|p| p.1) }))
@@ -446,7 +460,9 @@ pub static GENERATORS: &[(&str, Make)] = &[
         let realm = g.realm;
         let on = |r: &Resident| {
             carts.iter().find(|c| {
-                c.realm_id.as_deref() == Some(realm) && c.horse_id.is_some() && tile(c.x, c.y) == r_tile(r)
+                c.realm_id.as_deref() == Some(realm)
+                    && c.horse_id.is_some()
+                    && tile(c.x, c.y) == r_tile(r)
             })
         };
         let r = g.mine_where(|g, r| g.grown(r) && on(r).is_some());
@@ -457,7 +473,9 @@ pub static GENERATORS: &[(&str, Make)] = &[
         let realm = g.realm;
         let pair = |r: &Resident| {
             let c = w.carriages.iter().find(|c| {
-                c.realm_id.as_deref() == Some(realm) && c.horse_id.is_none() && tile(c.x, c.y) == r_tile(r)
+                c.realm_id.as_deref() == Some(realm)
+                    && c.horse_id.is_none()
+                    && tile(c.x, c.y) == r_tile(r)
             })?;
             let h = w.horses.iter().find(|h| {
                 h.realm_id == c.realm_id
@@ -478,7 +496,11 @@ pub static GENERATORS: &[(&str, Make)] = &[
             if r.aboard.is_some() || r.riding.is_some() {
                 return None;
             }
-            if let Some(c) = w.carriages.iter().find(|c| c.realm_id.as_deref() == Some(realm) && tile(c.x, c.y) == r_tile(r)) {
+            if let Some(c) = w
+                .carriages
+                .iter()
+                .find(|c| c.realm_id.as_deref() == Some(realm) && tile(c.x, c.y) == r_tile(r))
+            {
                 return Some(json!({ "carriageId": c.id }));
             }
             w.vessels.iter().filter(|v| v.realm_id.as_deref() == Some(realm)).find_map(|v| {
@@ -486,7 +508,9 @@ pub static GENERATORS: &[(&str, Make)] = &[
                 match v.kind {
                     VesselKind::Boat if near8(at, r_tile(r)) => Some(json!({ "vesselId": v.id })),
                     VesselKind::Ship
-                        if w.buildings.iter().any(|b| b.kind == BuildingKind::Haven && g.covers(b, r_tile(r))) =>
+                        if w.buildings
+                            .iter()
+                            .any(|b| b.kind == BuildingKind::Haven && g.covers(b, r_tile(r))) =>
                     {
                         Some(json!({ "vesselId": v.id, "asCrew": true }))
                     }
@@ -503,17 +527,28 @@ pub static GENERATORS: &[(&str, Make)] = &[
         g.for_r(r, json!({}))
     }),
     ("load", |g| {
-        let havens: Vec<&Building> = g.world.buildings.iter().filter(|b| b.kind == BuildingKind::Haven).collect();
+        let havens: Vec<&Building> =
+            g.world.buildings.iter().filter(|b| b.kind == BuildingKind::Haven).collect();
         let (r, haven) = g.on_one_of(&havens);
-        let ship = g.world.vessels.iter().find(|v| v.kind == VesselKind::Ship && v.realm_id.as_deref() == Some(g.realm));
+        let ship = g
+            .world
+            .vessels
+            .iter()
+            .find(|v| v.kind == VesselKind::Ship && v.realm_id.as_deref() == Some(g.realm));
         let unload = ship.is_some_and(|s| !s.load.is_empty()) && g.chance(0.4);
         let good = if unload {
             ship.and_then(|s| s.load.keys().next().copied()).unwrap_or(Good::Wood)
         } else {
-            haven.and_then(|h| h.stock.as_ref()).and_then(|s| s.keys().next().copied()).unwrap_or(Good::Wood)
+            haven
+                .and_then(|h| h.stock.as_ref())
+                .and_then(|s| s.keys().next().copied())
+                .unwrap_or(Good::Wood)
         };
         let goods = json!({ name_of(good).as_str().unwrap_or("wood"): g.between(1, 4) });
-        g.for_r(r, json!({ "vesselId": ship.map(|s| s.id.as_str()), "goods": goods, "unload": unload }))
+        g.for_r(
+            r,
+            json!({ "vesselId": ship.map(|s| s.id.as_str()), "goods": goods, "unload": unload }),
+        )
     }),
     ("row", |g| {
         let w = g.world;
@@ -522,7 +557,8 @@ pub static GENERATORS: &[(&str, Make)] = &[
             w.vessels.iter().find(|v| {
                 v.kind == VesselKind::Boat
                     && v.realm_id.as_deref() == Some(realm)
-                    && (r.aboard.as_deref() == Some(v.id.as_str()) || (r.aboard.is_none() && near8(tile(v.x, v.y), r_tile(r))))
+                    && (r.aboard.as_deref() == Some(v.id.as_str())
+                        || (r.aboard.is_none() && near8(tile(v.x, v.y), r_tile(r))))
             })
         };
         let r = g.mine_where(|g, r| g.grown(r) && boat(r).is_some());
@@ -533,7 +569,11 @@ pub static GENERATORS: &[(&str, Make)] = &[
     ("sail", |g| {
         let w = g.world;
         let ship = |r: &Resident| {
-            w.vessels.iter().find(|v| v.kind == VesselKind::Ship && r.aboard.as_deref() == Some(v.id.as_str()) && v.crew_ids.contains(&r.id))
+            w.vessels.iter().find(|v| {
+                v.kind == VesselKind::Ship
+                    && r.aboard.as_deref() == Some(v.id.as_str())
+                    && v.crew_ids.contains(&r.id)
+            })
         };
         let r = g.mine_where(|_, r| ship(r).is_some());
         let s = r.and_then(ship);
@@ -543,7 +583,13 @@ pub static GENERATORS: &[(&str, Make)] = &[
     // Siege machines.
     ("crew", |g| {
         let realm = g.realm;
-        let machines: Vec<&str> = g.world.siege_machines.iter().filter(|m| m.realm_id.as_deref() == Some(realm)).map(|m| m.id.as_str()).collect();
+        let machines: Vec<&str> = g
+            .world
+            .siege_machines
+            .iter()
+            .filter(|m| m.realm_id.as_deref() == Some(realm))
+            .map(|m| m.id.as_str())
+            .collect();
         let r = g.mine_where(|g, r| g.grown(r) && !r.id.starts_with(PLACED));
         let m = g.pick(&machines);
         g.for_r(r, json!({ "machineId": m }))
@@ -556,16 +602,22 @@ pub static GENERATORS: &[(&str, Make)] = &[
         let carts = &g.world.carriages;
         let realm = g.realm;
         let r = g.mine_where(|g, r| {
-            g.grown(r) && r.carrying.is_none()
-                && carts.iter().any(|c| c.realm_id.as_deref() == Some(realm) && tile(c.x, c.y) == r_tile(r))
+            g.grown(r)
+                && r.carrying.is_none()
+                && carts
+                    .iter()
+                    .any(|c| c.realm_id.as_deref() == Some(realm) && tile(c.x, c.y) == r_tile(r))
         });
         let cart = r.and_then(|r| carts.iter().find(|c| tile(c.x, c.y) == r_tile(r)));
         let to = g.near(r.map_or(g.me_tile(), r_tile), 6);
         let good = g.pick(&[Good::Wood, Good::Food, Good::Stone]).unwrap_or(Good::Wood);
-        g.for_r(r, json!({
-            "carriageId": cart.map(|c| c.id.as_str()), "x": to.0, "y": to.1,
-            "goods": [name_of(good)], "keepFood": g.between(0, 2),
-        }))
+        g.for_r(
+            r,
+            json!({
+                "carriageId": cart.map(|c| c.id.as_str()), "x": to.0, "y": to.1,
+                "goods": [name_of(good)], "keepFood": g.between(0, 2),
+            }),
+        )
     }),
     ("stop", |g| g.for_r(None, json!({}))),
     ("pickUp", |g| {
@@ -573,18 +625,27 @@ pub static GENERATORS: &[(&str, Make)] = &[
         let keeps: Vec<&Building> = w
             .buildings
             .iter()
-            .filter(|b| csp_shared::building_spec::KEEPS_GOODS.contains(&b.kind) && b.stock.as_ref().is_some_and(|s| !s.is_empty()))
+            .filter(|b| {
+                csp_shared::building_spec::KEEPS_GOODS.contains(&b.kind)
+                    && b.stock.as_ref().is_some_and(|s| !s.is_empty())
+            })
             .collect();
-        let on_pile = |r: &Resident| w.piles.iter().find(|p| tile(p.x, p.y) == r_tile(r) && !p.goods.is_empty());
+        let on_pile = |r: &Resident| {
+            w.piles.iter().find(|p| tile(p.x, p.y) == r_tile(r) && !p.goods.is_empty())
+        };
         if g.chance(0.4) {
             if let Some(r) = g.mine_where(|_, r| on_pile(r).is_some()) {
-                let good = on_pile(r).and_then(|p| p.goods.keys().next().copied()).unwrap_or(Good::Wood);
+                let good =
+                    on_pile(r).and_then(|p| p.goods.keys().next().copied()).unwrap_or(Good::Wood);
                 let goods = json!({ name_of(good).as_str().unwrap_or("wood"): 1 });
                 return g.for_r(Some(r), json!({ "spot": { "kind": "ground" }, "goods": goods }));
             }
         }
         let (r, b) = g.on_one_of(&keeps);
-        let good = b.and_then(|b| b.stock.as_ref()).and_then(|s| s.keys().next().copied()).unwrap_or(Good::Wood);
+        let good = b
+            .and_then(|b| b.stock.as_ref())
+            .and_then(|s| s.keys().next().copied())
+            .unwrap_or(Good::Wood);
         let goods = json!({ name_of(good).as_str().unwrap_or("wood"): g.between(1, 3) });
         g.for_r(r, json!({ "spot": { "kind": "storage", "storageId": b.map(|b| b.id.as_str()) }, "goods": goods }))
     }),
@@ -604,7 +665,8 @@ pub static GENERATORS: &[(&str, Make)] = &[
         g.for_r(r, fields)
     }),
     ("fetch", |g| {
-        let good = g.pick(&[Good::Wood, Good::Food, Good::Stone, Good::Coins]).unwrap_or(Good::Wood);
+        let good =
+            g.pick(&[Good::Wood, Good::Food, Good::Stone, Good::Coins]).unwrap_or(Good::Wood);
         let r = g.mine_where(|g, r| g.grown(r) && r.carrying.is_none());
         let mut fields = json!({ "goods": [name_of(good)] });
         if g.chance(0.4) {
@@ -613,8 +675,11 @@ pub static GENERATORS: &[(&str, Make)] = &[
         g.for_r(r, fields)
     }),
     ("equip", |g| {
-        let r = g.mine_where(|_, r| GEAR.iter().filter(|k| r.carried.get(*k).is_some_and(|n| *n >= 1.0)).count() >= 2);
-        let carried: Vec<Good> = GEAR.iter().copied().filter(|k| r.unwrap_or(g.me).carried.contains_key(k)).collect();
+        let r = g.mine_where(|_, r| {
+            GEAR.iter().filter(|k| r.carried.get(*k).is_some_and(|n| *n >= 1.0)).count() >= 2
+        });
+        let carried: Vec<Good> =
+            GEAR.iter().copied().filter(|k| r.unwrap_or(g.me).carried.contains_key(k)).collect();
         let good = g.pick(&carried).unwrap_or(Good::Spear);
         g.for_r(r, json!({ "good": name_of(good) }))
     }),
@@ -631,19 +696,31 @@ pub static GENERATORS: &[(&str, Make)] = &[
                 .map(|h| h.id.as_str())
                 .chain(w.residents.iter().filter(|r| is_down(r.down_until)).map(|r| r.id.as_str()))
                 .find(|id| {
-                    let p = w.horses.iter().find(|h| h.id == *id).map(|h| tile(h.x, h.y))
+                    let p = w
+                        .horses
+                        .iter()
+                        .find(|h| h.id == *id)
+                        .map(|h| tile(h.x, h.y))
                         .or_else(|| w.residents.iter().find(|r| r.id == *id).map(r_tile));
                     p.is_some_and(|p| p == at || near8(p, at))
                 })
         };
-        let r = g.mine_where(|g, r| g.grown(r) && r.carried.get(&Good::Food).is_some_and(|n| *n >= 1.0) && hungry(r_tile(r)).is_some());
+        let r = g.mine_where(|g, r| {
+            g.grown(r)
+                && r.carried.get(&Good::Food).is_some_and(|n| *n >= 1.0)
+                && hungry(r_tile(r)).is_some()
+        });
         let target = r.and_then(|r| hungry(r_tile(r)));
         g.for_r(r, json!({ "targetId": target, "units": g.between(1, 2) }))
     }),
     // Building and work.
     ("build", |g| {
         let kind = g.pick(&["road", "road", "wall", "storage", "house"]).unwrap_or("road");
-        let r = g.mine_where(|g, r| g.grown(r) && r.carrying.is_none() && !g.world.buildings.iter().any(|b| g.covers(b, r_tile(r))));
+        let r = g.mine_where(|g, r| {
+            g.grown(r)
+                && r.carrying.is_none()
+                && !g.world.buildings.iter().any(|b| g.covers(b, r_tile(r)))
+        });
         let mut fields = json!({ "building": kind });
         if kind == "wall" {
             fields["material"] = json!(g.pick(&["wood", "stone"]));
@@ -665,7 +742,9 @@ pub static GENERATORS: &[(&str, Make)] = &[
     ("repair", |g| {
         let w = g.world;
         let worn = |g: &Gen, r: &Resident| {
-            w.buildings.iter().find(|b| b.decay.is_some_and(|d| d >= 0.25) && g.covers(b, r_tile(r)))
+            w.buildings
+                .iter()
+                .find(|b| b.decay.is_some_and(|d| d >= 0.25) && g.covers(b, r_tile(r)))
         };
         let r = g.mine_where(|g, r| g.grown(r) && worn(g, r).is_some());
         let b = r.and_then(|r| worn(g, r));
@@ -704,21 +783,35 @@ pub static GENERATORS: &[(&str, Make)] = &[
     ("breed", |g| {
         let w = g.world;
         let realm = g.realm;
-        let stables: Vec<&Building> = w.buildings.iter().filter(|b| b.kind == BuildingKind::Stable && b.site.is_none()).collect();
+        let stables: Vec<&Building> = w
+            .buildings
+            .iter()
+            .filter(|b| b.kind == BuildingKind::Stable && b.site.is_none())
+            .collect();
         let (r, stable) = g.on_one_of(&stables);
         let horses: Vec<&str> = w
             .horses
             .iter()
-            .filter(|h| h.realm_id.as_deref() == Some(realm) && stable.is_some_and(|s| g.covers(s, tile(h.x, h.y))))
+            .filter(|h| {
+                h.realm_id.as_deref() == Some(realm)
+                    && stable.is_some_and(|s| g.covers(s, tile(h.x, h.y)))
+            })
             .map(|h| h.id.as_str())
             .collect();
         g.for_r(r, json!({ "stableId": stable.map(|s| s.id.as_str()), "horseIds": horses.iter().take(2).collect::<Vec<_>>() }))
     }),
     ("pair", |g| {
         let mine = g.mine();
-        let fit: Vec<&Resident> = mine.into_iter().filter(|r| g.grown(r) && r.city_id.is_some() && r.carrying.is_none()).collect();
+        let fit: Vec<&Resident> = mine
+            .into_iter()
+            .filter(|r| g.grown(r) && r.city_id.is_some() && r.carrying.is_none())
+            .collect();
         let a = g.pick(&fit);
-        let partners: Vec<&Resident> = fit.iter().copied().filter(|p| a.is_some_and(|a| a.id != p.id && a.city_id == p.city_id)).collect();
+        let partners: Vec<&Resident> = fit
+            .iter()
+            .copied()
+            .filter(|p| a.is_some_and(|a| a.id != p.id && a.city_id == p.city_id))
+            .collect();
         let b = g.pick(&partners);
         g.for_r(a, json!({ "partnerId": b.map(|b| b.id.as_str()) }))
     }),
@@ -767,25 +860,35 @@ pub static GENERATORS: &[(&str, Make)] = &[
     }),
     // Scripts, as the game's default scripts (`random_orders` runs them with `DefaultScripts`).
     ("runScript", |g| {
-        let task = g.pick(&[csp_shared::world::Task::Explore, csp_shared::world::Task::Defend]).expect("a task");
+        let task = g
+            .pick(&[csp_shared::world::Task::Explore, csp_shared::world::Task::Defend])
+            .expect("a task");
         let id = crate::script_runner::default_host::default_script_id(g.user, task);
         let r = g.mine_where(|g, r| g.grown(r) && !r.id.starts_with(PLACED));
         g.for_r(r, json!({ "scriptId": id }))
     }),
     ("setDefenceScript", |g| {
-        let id = crate::script_runner::default_host::default_script_id(g.user, csp_shared::world::Task::Defend);
+        let id = crate::script_runner::default_host::default_script_id(
+            g.user,
+            csp_shared::world::Task::Defend,
+        );
         let script = if g.chance(0.2) { Value::Null } else { json!(id) };
         g.for_r(None, json!({ "scriptId": script }))
     }),
     ("setAlarmScript", |g| {
-        let id = crate::script_runner::default_host::default_script_id(g.user, csp_shared::world::Task::Alarm);
+        let id = crate::script_runner::default_host::default_script_id(
+            g.user,
+            csp_shared::world::Task::Alarm,
+        );
         let script = if g.chance(0.2) { json!("none") } else { json!(id) };
         g.for_r(None, json!({ "scriptId": script }))
     }),
     ("task", |g| {
         let w = g.world;
         let farm = |g: &Gen, r: &Resident| {
-            w.buildings.iter().find(|b| b.kind == BuildingKind::Farm && b.site.is_none() && g.covers(b, r_tile(r)))
+            w.buildings.iter().find(|b| {
+                b.kind == BuildingKind::Farm && b.site.is_none() && g.covers(b, r_tile(r))
+            })
         };
         if g.chance(0.6) {
             let r = g.mine_where(|g, r| g.grown(r) && r.carrying.is_none() && farm(g, r).is_some());
@@ -828,7 +931,10 @@ pub static GENERATORS: &[(&str, Make)] = &[
         let mine: Vec<&csp_shared::world::Horse> = w
             .horses
             .iter()
-            .filter(|h| h.realm_id.as_deref() == Some(realm) && stables.iter().any(|s| g.covers(s, tile(h.x, h.y))))
+            .filter(|h| {
+                h.realm_id.as_deref() == Some(realm)
+                    && stables.iter().any(|s| g.covers(s, tile(h.x, h.y)))
+            })
             .collect();
         let h = g.pick(&mine);
         let r = g.mine_where(|_, r| h.is_some_and(|h| tile(h.x, h.y) == r_tile(r)));
@@ -836,7 +942,15 @@ pub static GENERATORS: &[(&str, Make)] = &[
     }),
     ("buyCity", |g| {
         let npc = g.npc_cities();
-        let halls: Vec<&Building> = g.world.buildings.iter().filter(|b| b.kind == BuildingKind::TownHall && b.city_id.as_deref().is_some_and(|c| npc.contains(&c))).collect();
+        let halls: Vec<&Building> = g
+            .world
+            .buildings
+            .iter()
+            .filter(|b| {
+                b.kind == BuildingKind::TownHall
+                    && b.city_id.as_deref().is_some_and(|c| npc.contains(&c))
+            })
+            .collect();
         let (r, hall) = g.on_one_of(&halls);
         g.for_r(r, json!({ "cityId": hall.and_then(|h| h.city_id.as_deref()) }))
     }),
@@ -844,11 +958,16 @@ pub static GENERATORS: &[(&str, Make)] = &[
         let warehouses = g.warehouses();
         let (r, _) = g.on_one_of(&warehouses);
         let good = g.carried_good(r.unwrap_or(g.me), &[Good::Coins]);
-        g.for_r(r, json!({ "good": name_of(good), "units": g.between(1, 2), "toCityId": g.other_city() }))
+        g.for_r(
+            r,
+            json!({ "good": name_of(good), "units": g.between(1, 2), "toCityId": g.other_city() }),
+        )
     }),
     ("transfer", |g| {
         let good = g.pick(&[Good::Wood, Good::Food, Good::Stone]).unwrap_or(Good::Wood);
-        obj(json!({ "fromCityId": g.my_city(), "good": name_of(good), "units": g.between(1, 3), "toCityId": g.other_city() }))
+        obj(
+            json!({ "fromCityId": g.my_city(), "good": name_of(good), "units": g.between(1, 3), "toCityId": g.other_city() }),
+        )
     }),
     ("buyOff", |g| {
         let realm = g.realm;
@@ -872,13 +991,21 @@ pub static GENERATORS: &[(&str, Make)] = &[
     }),
     ("takeDownOffer", |g| {
         let realm = g.realm;
-        let offers: Vec<&str> = g.world.offers.iter().filter(|o| o.realm_id == realm).map(|o| o.id.as_str()).collect();
+        let offers: Vec<&str> =
+            g.world.offers.iter().filter(|o| o.realm_id == realm).map(|o| o.id.as_str()).collect();
         obj(json!({ "offerId": g.pick(&offers) }))
     }),
     ("acceptOffer", |g| {
         let w = g.world;
         let realm = g.realm;
-        let open: Vec<&csp_shared::world::Offer> = w.offers.iter().filter(|o| o.realm_id != realm && o.direct.as_ref().is_none_or(|d| d.to_id == realm && d.carried.is_none())).collect();
+        let open: Vec<&csp_shared::world::Offer> = w
+            .offers
+            .iter()
+            .filter(|o| {
+                o.realm_id != realm
+                    && o.direct.as_ref().is_none_or(|d| d.to_id == realm && d.carried.is_none())
+            })
+            .collect();
         let at = |g: &Gen, r: &Resident| {
             open.iter().copied().find(|o| {
                 w.buildings.iter().any(|b| b.id == o.storage_id && g.covers(b, r_tile(r)))
@@ -919,16 +1046,21 @@ pub static GENERATORS: &[(&str, Make)] = &[
         let city = leader.and_then(|l| l.city_id.clone());
         let in_area = |g: &Gen, r: &Resident| {
             let (x, y) = r_tile(r);
-            city.as_deref().is_some_and(|c| crate::queries::city::in_city_area(g.world, c, x, y, g.size()))
+            city.as_deref()
+                .is_some_and(|c| crate::queries::city::in_city_area(g.world, c, x, y, g.size()))
         };
         let to = g.mine_where(|g, r| {
-            g.grown(r) && Some(r.id.as_str()) != leader.map(|l| l.id.as_str()) && r.city_id.is_some() && in_area(g, r)
+            g.grown(r)
+                && Some(r.id.as_str()) != leader.map(|l| l.id.as_str())
+                && r.city_id.is_some()
+                && in_area(g, r)
         });
         g.for_r(leader, json!({ "newLeaderId": to.map(|r| r.id.as_str()) }))
     }),
     ("nameHeir", |g| {
         let leader = g.leader().map(|l| l.id.clone());
-        let heir = g.mine_where(|g, r| g.grown(r) && Some(&r.id) != leader.as_ref() && r.city_id.is_some());
+        let heir = g
+            .mine_where(|g, r| g.grown(r) && Some(&r.id) != leader.as_ref() && r.city_id.is_some());
         g.for_r(None, json!({ "heirId": heir.map(|r| r.id.as_str()) }))
     }),
     ("clearHeir", |g| g.for_r(None, json!({}))),
@@ -944,7 +1076,13 @@ pub static GENERATORS: &[(&str, Make)] = &[
     ("renameCity", |g| g.for_r(None, json!({ "cityId": g.my_city(), "name": g.name() }))),
     ("renameHorse", |g| {
         let realm = g.realm;
-        let horses: Vec<&str> = g.world.horses.iter().filter(|h| h.realm_id.as_deref() == Some(realm)).map(|h| h.id.as_str()).collect();
+        let horses: Vec<&str> = g
+            .world
+            .horses
+            .iter()
+            .filter(|h| h.realm_id.as_deref() == Some(realm))
+            .map(|h| h.id.as_str())
+            .collect();
         g.for_r(None, json!({ "horseId": g.pick(&horses), "name": g.name() }))
     }),
     ("relocate", |g| {
@@ -960,9 +1098,12 @@ pub static GENERATORS: &[(&str, Make)] = &[
     ("pay", |g| {
         let w = g.world;
         let realm = g.realm;
-        let in_force: Vec<&csp_shared::world::MercenaryContract> = w.contracts.iter().filter(|c| c.hirer_id == realm && c.started_at.is_some()).collect();
+        let in_force: Vec<&csp_shared::world::MercenaryContract> =
+            w.contracts.iter().filter(|c| c.hirer_id == realm && c.started_at.is_some()).collect();
         let at = |g: &Gen, r: &Resident| {
-            in_force.iter().copied().find(|c| w.buildings.iter().any(|b| b.id == c.storage_id && g.covers(b, r_tile(r))))
+            in_force.iter().copied().find(|c| {
+                w.buildings.iter().any(|b| b.id == c.storage_id && g.covers(b, r_tile(r)))
+            })
         };
         let r = g.mine_where(|g, r| at(g, r).is_some());
         let c = r.and_then(|r| at(g, r)).or_else(|| in_force.first().copied());
@@ -972,7 +1113,9 @@ pub static GENERATORS: &[(&str, Make)] = &[
     ("sendDemand", |g| {
         let to = g.other_realm();
         let goods = json!({ "coins": g.between(1, 5) });
-        obj(json!({ "realmId": to, "terms": { "kind": "goods", "goods": goods }, "note": "pay up", "days": g.between(1, 10) }))
+        obj(
+            json!({ "realmId": to, "terms": { "kind": "goods", "goods": goods }, "note": "pay up", "days": g.between(1, 10) }),
+        )
     }),
     ("acceptDemand", |g| {
         let realm = g.realm;
@@ -1008,14 +1151,24 @@ pub static GENERATORS: &[(&str, Make)] = &[
     ("leaveAlliance", |_| Map::new()),
     ("removeFromAlliance", |g| {
         let realm = g.realm;
-        let members: Vec<String> = g.alliance_of(realm).map(|a| a.members.iter().map(|m| m.realm_id.clone()).filter(|m| m != realm).collect()).unwrap_or_default();
+        let members: Vec<String> = g
+            .alliance_of(realm)
+            .map(|a| a.members.iter().map(|m| m.realm_id.clone()).filter(|m| m != realm).collect())
+            .unwrap_or_default();
         obj(json!({ "realmId": g.pick(&members) }))
     }),
     ("handOverToAlliance", |g| {
         let soldiers = g.some_soldiers();
         let realm = g.realm;
-        let carts: Vec<&str> = g.world.carriages.iter().filter(|c| c.realm_id.as_deref() == Some(realm)).map(|c| c.id.as_str()).collect();
-        let carts: Vec<&str> = if g.chance(0.3) { g.pick(&carts).into_iter().collect() } else { Vec::new() };
+        let carts: Vec<&str> = g
+            .world
+            .carriages
+            .iter()
+            .filter(|c| c.realm_id.as_deref() == Some(realm))
+            .map(|c| c.id.as_str())
+            .collect();
+        let carts: Vec<&str> =
+            if g.chance(0.3) { g.pick(&carts).into_iter().collect() } else { Vec::new() };
         obj(json!({ "residentIds": soldiers, "carriageIds": carts }))
     }),
     ("recallFromAlliance", |g| {
@@ -1028,8 +1181,12 @@ pub static GENERATORS: &[(&str, Make)] = &[
                     .iter()
                     .filter(|p| p.recall_at.is_none())
                     .filter(|p| {
-                        w.residents.iter().any(|r| r.id == p.id && r.owner.as_deref() == Some(realm))
-                            || w.carriages.iter().any(|c| c.id == p.id && c.realm_id.as_deref() == Some(realm))
+                        w.residents
+                            .iter()
+                            .any(|r| r.id == p.id && r.owner.as_deref() == Some(realm))
+                            || w.carriages
+                                .iter()
+                                .any(|c| c.id == p.id && c.realm_id.as_deref() == Some(realm))
                     })
                     .map(|p| p.id.clone())
                     .collect()
@@ -1068,7 +1225,11 @@ pub static GENERATORS: &[(&str, Make)] = &[
         obj(json!({ "armyId": g.army(), "targetId": target }))
     }),
     ("armyFollow", |g| {
-        let target = if g.chance(0.5) { g.foreign_resident().map(|r| r.id.clone()) } else { Some(g.me.id.clone()) };
+        let target = if g.chance(0.5) {
+            g.foreign_resident().map(|r| r.id.clone())
+        } else {
+            Some(g.me.id.clone())
+        };
         obj(json!({ "armyId": g.army(), "targetId": target }))
     }),
     // NPC cities asking to join.
@@ -1165,22 +1326,33 @@ fn directed(g: &mut Gen, carried: bool) -> Map<String, Value> {
         .world
         .offers
         .iter()
-        .filter(|o| o.direct.as_ref().is_some_and(|d| d.to_id == realm && (!carried || d.carried.is_some())))
+        .filter(|o| {
+            o.direct.as_ref().is_some_and(|d| d.to_id == realm && (!carried || d.carried.is_some()))
+        })
         .map(|o| o.id.as_str())
         .collect();
     obj(json!({ "offerId": g.pick(&offers) }))
 }
 
 fn waypoint(g: &mut Gen) -> Value {
-    let ids: Vec<String> =
-        g.world.waypoints.get(&g.user).map(|w| w.iter().map(|w| w.id.clone()).collect()).unwrap_or_default();
+    let ids: Vec<String> = g
+        .world
+        .waypoints
+        .get(&g.user)
+        .map(|w| w.iter().map(|w| w.id.clone()).collect())
+        .unwrap_or_default();
     json!(g.pick(&ids))
 }
 
 fn invite(g: &mut Gen) -> Map<String, Value> {
     let realm = g.realm;
-    let a: Vec<&str> =
-        g.world.alliances.iter().filter(|a| a.invites.iter().any(|i| i == realm)).map(|a| a.id.as_str()).collect();
+    let a: Vec<&str> = g
+        .world
+        .alliances
+        .iter()
+        .filter(|a| a.invites.iter().any(|i| i == realm))
+        .map(|a| a.id.as_str())
+        .collect();
     obj(json!({ "allianceId": g.pick(&a) }))
 }
 
@@ -1211,7 +1383,12 @@ fn contract(g: &mut Gen, accept: bool) -> Map<String, Value> {
 
 fn join(g: &mut Gen) -> Map<String, Value> {
     let realm = g.realm;
-    let cities: Vec<&str> =
-        g.world.join_requests.iter().filter(|j| j.realm_id == realm).map(|j| j.city_id.as_str()).collect();
+    let cities: Vec<&str> = g
+        .world
+        .join_requests
+        .iter()
+        .filter(|j| j.realm_id == realm)
+        .map(|j| j.city_id.as_str())
+        .collect();
     obj(json!({ "cityId": g.pick(&cities) }))
 }

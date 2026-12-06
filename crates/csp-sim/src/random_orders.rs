@@ -17,7 +17,7 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use csp_shared::terrain::TerrainMap;
-use csp_shared::world::{Building, BuildingKind, Resident, WorldState};
+use csp_shared::world::{Building, BuildingKind, ContractSide, Resident, WorldState};
 use serde_json::{json, Map, Value};
 
 use crate::invariants::InvariantViolation;
@@ -263,7 +263,8 @@ pub fn random_run_with(
 
 /// What starts the run: in each realm two residents walk a looping queue between their town hall
 /// and their storage, and two more are given Work at their farm, which their default script
-/// carries out.
+/// carries out; and the answers given once that would otherwise seldom be drawn in time: the
+/// directive bought off, the invitation declined, the contract accepted and an army formed.
 fn first_requests(world: &WorldState) -> Vec<(u64, Value)> {
     let mut out = Vec::new();
     for realm in &world.realms {
@@ -282,9 +283,7 @@ fn first_requests(world: &WorldState) -> Vec<(u64, Value)> {
             .filter(|r| r.owner.as_deref() == Some(realm.id.as_str()))
             .filter(|r| !r.id.starts_with(world::PLACED) && r.id != realm.leader_id)
             .collect();
-        let walk = |b: &Building| {
-            json!({ "order": { "kind": "walkTo", "x": b.x as i64, "y": b.y as i64 }, "minutes": 2 })
-        };
+        let walk = |b: &Building| json!({ "order": { "kind": "walkTo", "x": b.x as i64, "y": b.y as i64 }, "minutes": 2 });
         for r in own.iter().take(2) {
             let steps = json!([walk(hall), walk(storage)]);
             let q = json!({ "kind": "queue", "residentId": r.id, "steps": steps, "loop": true });
@@ -304,6 +303,30 @@ fn first_requests(world: &WorldState) -> Vec<(u64, Value)> {
         if let Some(d) = against.filter(|_| world.residents.iter().any(|r| r.id == trader)) {
             let o = json!({ "kind": "buyOff", "residentId": trader, "directiveId": d.id });
             out.push((realm.user_id, o));
+        }
+        // An army of two, so the army orders have one from the start (Disband army may end it).
+        let soldiers: Vec<&str> = own.iter().skip(4).take(2).map(|r| r.id.as_str()).collect();
+        if !soldiers.is_empty() {
+            let name = format!("Army of {}", realm.id);
+            let o = json!({ "kind": "formArmy", "name": name, "residentIds": soldiers });
+            out.push((realm.user_id, o));
+        }
+        // An invitation it holds is declined once: the run invites it again (`keep_asking`), but
+        // would seldom draw Decline invite while it holds one, before Accept invite ends it.
+        for a in world.alliances.iter().filter(|a| a.invites.contains(&realm.id)) {
+            let o = json!({ "kind": "declineInvite", "allianceId": a.id });
+            out.push((realm.user_id, o));
+        }
+        // A contract offered to it is accepted, so Pay has one in force all along.
+        for c in world.contracts.iter().filter(|c| c.started_at.is_none()) {
+            let to = match c.offered_by {
+                ContractSide::Lender => &c.hirer_id,
+                ContractSide::Hirer => &c.lender_id,
+            };
+            if *to == realm.id {
+                let o = json!({ "kind": "acceptContract", "contractId": c.id });
+                out.push((realm.user_id, o));
+            }
         }
     }
     out
