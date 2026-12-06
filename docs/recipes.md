@@ -305,6 +305,12 @@ says what each folder holds and how the world reaches the screen.
    `map/legend.ts`. Typecheck and the tests ask for none of this: the layer is only seen in the
    browser.
 
+**A new screen** (a panel, a tab, an order) gets a flow in `apps/web/browser/`: a `*.spec.ts`
+that opens it on the creative world and checks what it shows, with `test` from `fixtures.ts`
+(it fails the flow on a console error or a failed request) and the steps in `play.ts`. Run it with
+`pnpm test:browser -- <spec name>`; the coordinator runs every flow before the epic goes into
+`dev` (ADR 0048).
+
 Then `pnpm check <base>` runs lint, typecheck and the tests your change affects. A change you can
 see goes into the browser before the PR: run the app on a copy of a world (`world.db` copied to a
 scratch `DB_PATH`, a `.claude/launch.json` entry on free ports), since a fresh world takes over

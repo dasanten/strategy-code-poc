@@ -440,3 +440,56 @@ fn reports_a_wall_off_its_rings_and_a_house_outside_them() {
         ]
     );
 }
+
+// the HQ's rings on a small, crowded map (#1752)
+
+/// A small map with the HQ in the middle and a row of walls of `owner` (a city id) right across
+/// it, through the HQ's ring 1 and so through every ring past it, round the map.
+fn crowded(owner: Option<&str>) -> (WorldState, TerrainMap, String) {
+    let terrain = plains(160);
+    let mut world = create_world(&terrain, 1);
+    let mut m = Mulberry32::new(7.0);
+    let hq = found_trade_org_hq(&mut world, &terrain, 80, 80, &mut || m.next());
+    add_city(&mut world, "c1", None, 80.0, 140.0, None);
+    let owner = owner.unwrap_or(hq.as_str()).to_string();
+    let y = 80 + hq_ring_radius(1) as i32;
+    for x in 0..terrain.size {
+        world.buildings.push(building(
+            json!({ "id": format!("row{x}"), "kind": "wall", "cityId": owner, "x": x, "y": y }),
+        ));
+    }
+    (world, terrain, hq)
+}
+
+/// `hq_rings` in a thread, failing the test if it has not ended in a few seconds.
+fn rings_in_time(world: WorldState, terrain: TerrainMap, hq: String) -> HqRings {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let city = world.cities.iter().find(|c| c.id == hq).unwrap();
+        let hall = town_hall_of(&world, city).unwrap();
+        let _ = tx.send(hq_rings(&world, hall, &terrain, None));
+    });
+    rx.recv_timeout(std::time::Duration::from_secs(3)).expect("hq_rings never ended")
+}
+
+#[test]
+fn another_citys_wall_on_its_next_ring_is_none_of_its_rings() {
+    let (world, terrain, hq) = crowded(Some("c1"));
+    assert_eq!(rings_in_time(world, terrain, hq), HqRings { outermost: 0, building: None });
+}
+
+#[test]
+fn counts_no_ring_past_the_last_that_fits_on_the_map() {
+    let (world, terrain, hq) = crowded(None);
+    let last = hq_last_ring(terrain.size);
+    assert!(hq_ring_radius(last) < 80.0 && hq_ring_radius(last + 1) >= 80.0);
+    let rings = rings_in_time(world.clone(), terrain.clone(), hq.clone());
+    assert_eq!(rings, HqRings { outermost: last - 1, building: Some(last) });
+    // Nor does it plan one.
+    let city = world.cities.iter().find(|c| c.id == hq).unwrap();
+    if let Some(CityProject::Build { x, y, .. }) = hq_project(&world, city, &terrain) {
+        let d = f64::from(wrap_delta(80, x as i32, 160))
+            .hypot(f64::from(wrap_delta(80, y as i32, 160)));
+        assert!(d <= hq_ring_radius(last) + 0.5, "builds at ({x}, {y})");
+    }
+}

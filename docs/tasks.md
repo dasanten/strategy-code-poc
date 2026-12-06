@@ -26,10 +26,11 @@ the next one and works it into a PR (`.claude/commands/next-ticket.md`).
   `pnpm check` skips them, even when affected, and says how many; `pnpm test` runs them, and CI
   runs `pnpm test`.
 - **Epic PR:** when an epic's last ticket is on its branch, one PR `epic/<n>-…` → `dev` with
-  `Closes #<epic>` is merged after the local checks, `pnpm test:slow` and a code review of the
-  epic's diff against `dev`, without waiting for its CI (`docs/coordination.md`, ADR 0048). A bug
-  the review confirms is fixed on the epic branch first; the other findings go into the PR body
-  under "Review: not fixed". Whoever merges closes the epic by hand.
+  `Closes #<epic>` is merged after the local checks, `pnpm test:slow` and `pnpm test:browser`
+  (both on the epic branch merged with `dev`) and a code review of the epic's diff against
+  `dev`, without waiting for its CI (`docs/coordination.md`, ADR 0048). A bug the review
+  confirms is fixed on the epic branch first; the other findings go into the PR body under
+  "Review: not fixed". Whoever merges closes the epic by hand.
 - **Release:** when Daniel asks, one PR `dev` → `main` lists the epics and bugs it ships, runs CI
   and is merged once green. Only merges into `main` deploy.
 - **Rules vs numbers:** a missing game rule becomes a `needs Daniel` question and lands in
@@ -65,7 +66,8 @@ check that big files only shrink, the five biggest split; after Epic 127 is on `
 (130: a code review before an epic goes into `dev`, a mutation report each night) and Split
 csp-sim (131: measured first, Daniel decides, the move runs alone). None changes a game rule.
 Decided with Daniel on 2026-12-05, from the measurements (ADR 0040, "Measured later"): `csp-sim`
-stays whole and Epic 131 is closed; worktree slots (T128.2) are not built.
+stays whole and Epic 131 is closed; worktree slots (T128.2) are not built; the checkouts stay on
+`C:`, since the Dev Drive is about a tenth faster, under the fifth set as the bar (T128.4).
 Epics 125 to 128, 130 and T131.1 run side by side; 125, 126 and 128 start first.
 
 ## Epics
@@ -77,8 +79,6 @@ number one above the highest in either table (`docs/coordination.md`: Epic numbe
 | --- | ----------------------------------------------------------------------------------------------- | ----------------------- |
 | 16  | [Bandits](https://github.com/dasanten/strategy-code-poc/issues/144)                             | scope only              |
 | 125 | [Random orders](https://github.com/dasanten/strategy-code-poc/issues/1688)                      | tickets written         |
-| 126 | [Browser smoke tests](https://github.com/dasanten/strategy-code-poc/issues/1693)                | tickets written         |
-| 128 | [Warm worktrees](https://github.com/dasanten/strategy-code-poc/issues/1703)                     | tickets written         |
 | 129 | [Smaller files](https://github.com/dasanten/strategy-code-poc/issues/1708)                      | tickets written         |
 
 Live progress is on each epic (sub-issue progress bar); this table only changes when an epic gets
