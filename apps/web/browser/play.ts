@@ -246,8 +246,15 @@ async function tileAt(page: Page, x: number, y: number) {
   await page.mouse.move(x - 2, y)
   await page.mouse.move(x, y)
   const tile = await readTile(page)
-  if (!tile) throw new Error(`No tile under ${x}, ${y}`)
+  if (!tile) throw new NoTile(x, y)
   return tile.tile
+}
+
+/** The pointer is on no tile: a panel has come over that point of the map since it was found. */
+class NoTile extends Error {
+  constructor(x: number, y: number) {
+    super(`No tile under ${x}, ${y}`)
+  }
 }
 
 /**
@@ -256,6 +263,19 @@ async function tileAt(page: Page, x: number, y: number) {
  * the readout names the tile. Returns where it now is on the screen.
  */
 async function showTile(page: Page, tile: { x: number; y: number }): Promise<Spot> {
+  // A banner that arrives with the new game day (the Horse offer) pushes the cards down over the
+  // point just found free: look for a free point again, a few times.
+  for (let tries = 0; ; tries++) {
+    try {
+      return await showTileOnce(page, tile)
+    } catch (error) {
+      if (!(error instanceof NoTile) || tries >= 3) throw error
+      await page.waitForTimeout(250)
+    }
+  }
+}
+
+async function showTileOnce(page: Page, tile: { x: number; y: number }): Promise<Spot> {
   const box = await page.getByRole('img', { name: 'World map' }).boundingBox()
   if (!box) throw new Error('The map is not on the screen')
   // Far out the map draws regions, not buildings: zoom in to the middle tier first (on a phone,
