@@ -207,8 +207,11 @@ mode's actions, ADR 0043).
 **Orders, queues and scripts.** `orders` (kinds, queue, apply), `order_meta` (what a kind says
 of itself), `order_sender` (who may order whom), `running` (what a running order answers),
 `queue`, `queue_tree` and `queues` (queues, ADR 0032), `conditions` (Wait until, If, Repeat
-until), `scripts` (a script that can run), `script_runner`, `script_bindings` (the API bound for
-a run), `script_api` (the API's names and step costs), `script_actions`, `script_tables` (what a
+until), `scripts` (a script that can run), `script_runner` (by subject: `orders` that start a
+script, the `task` order, `waiting`, `run` (every script once a tick), `npc` (NPC cities' default
+scripts), `invariants`), `script_bindings` (the API bound for a run, by the area of the API it
+serves: `values` (answers through their views), `args`, `seen`, `query`, `resident_query`,
+`actions`, `globals`, `irregular`), `script_api` (the API's names and step costs), `script_actions`, `script_tables` (what a
 script sees, one module per table), `script_views` (ADR 0011), `script_check`, `script_params`,
 `script_log`, `script_deps` (stand-ins for rules not ported yet), `default_scripts`.
 

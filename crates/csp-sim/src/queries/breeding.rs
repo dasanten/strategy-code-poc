@@ -10,6 +10,9 @@ use csp_shared::world::{
 use super::horses::{horses_in, owns_horse, HorseOwner};
 use super::names::placed;
 
+/// Why a resident can't breed horses another resident breeds, or was just ordered to.
+pub const ALREADY_BRED: &str = "those horses are already being bred";
+
 /// The residents breeding at a stable (`breedersAt`).
 pub fn breeders_at<'w>(residents: &'w [Resident], stable: &Building) -> Vec<&'w Resident> {
     residents
@@ -66,7 +69,7 @@ pub fn breed_problem(
             && matches!(&r.order, Some(ResidentOrder::Breed(o)) if o.horse_ids.iter().any(|id| ids.contains(id)))
     });
     if taken {
-        return Some("those horses are already being bred");
+        return Some(ALREADY_BRED);
     }
     None
 }

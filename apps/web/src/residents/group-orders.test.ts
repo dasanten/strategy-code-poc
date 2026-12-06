@@ -19,7 +19,7 @@ import {
   type GroupSeen,
   type ResidentOrderId,
 } from './group-orders.js'
-import { GroupCard } from './Residents.js'
+import { GroupCard } from './GroupCard.js'
 import {
   ACTION_KEYS,
   ORDER_GROUP_LABELS,

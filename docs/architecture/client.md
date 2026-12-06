@@ -57,7 +57,11 @@ screen together. `env.d.ts` declares Vite's imports.
    through `api.ts`.
 4. **The map.** `GameMap.tsx` hands `MapView.tsx` a `MapWorld` (`map/map-world.ts`). `MapView`
    draws on request, one frame at a time: terrain, coarse terrain zoomed out, territory, then the
-   overlay (structures, units, paths, marks), the labels and the minimap.
+   overlay (structures, units, paths, marks), the labels and the minimap: territory in
+   `map/region-layer.ts`, the overlay in `map/overlay-draw.ts` (what stands on the land in
+   `map/structures-draw.ts`), the minimap in `map/minimap-draw.ts`, pointer input in
+   `map/map-input.ts` (what a click picks in `map/map-picks.ts`), and the dock with the legend in
+   `screen/MapDock.tsx`.
 
 The map's terrain is loaded apart from the socket, and kept in three caches (ADR 0034):
 
@@ -84,8 +88,8 @@ The land (regions, passes, land bridges) comes from `LAND_PATH` through `useLand
   Numbers come from `@csp/balance` (worked out in `wiki-view.ts`), never typed into the text.
 - **A map layer.** What it needs of the world in `MapWorld` (`map/map-world.ts`, filled in
   `GameMap.tsx`), its geometry and choices as a tested module in `map/`, and its drawing as a
-  `draw…` function in `screen/MapView.tsx`, called from `draw` or `drawOverlay` at the zoom tiers
-  it shows in (`zoomTier`, ADR 0008).
+  `draw…` function called from `drawOverlay` (`map/overlay-draw.ts`) at the zoom tiers it shows
+  in (`zoomTier`, ADR 0008), or from `draw` in `screen/MapView.tsx`.
 
 ## How the server serves the client
 

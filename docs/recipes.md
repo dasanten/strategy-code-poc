@@ -23,6 +23,15 @@ Every recipe ends the same way:
   the crates), runs lint, `pnpm knip` (no unused export, file or dependency; `knip.jsonc`),
   typecheck and only the client tests the change affects, and says what it ran. `pnpm test` is
   the client's full suite; CI runs it and `pnpm check:rust`'s steps.
+- Big source files only shrink (`scripts/check-file-size.mjs`, Epic 129; `pnpm check` and CI run
+  it). A `.rs`, `.ts` or `.tsx` file has at most 800 lines, a test file (`*.test.ts`, a crate's
+  `tests/`, a `tests.rs` or `*_tests.rs` module) 1,500; generated files and fixtures don't count.
+  A file over its limit must be in `scripts/big-files.json` with its line count, and may not grow
+  past it.
+  - It fails because a file grew: split the file by subject, into parts that each say one thing
+    (a folder module, a second component). Never raise its count, never list a new file.
+  - It fails because a listed file shrank: `node scripts/check-file-size.mjs --lower` lowers its
+    count, or drops it once it is under the limit. Commit the list with the change.
 - `pnpm check:rust`: fmt, clippy with warnings as errors, and `cargo nextest run`. It shares the
   machine with other sessions' checks (ADR 0040) and may say it is waiting for one.
 - Clippy rejects a `_ =>` over an enum, also `other =>` (`wildcard_enum_match_arm`, Epic 127):
@@ -329,9 +338,10 @@ says what each folder holds and how the world reaches the screen.
 2. What it draws in a file of its own in `map/` (`map/plans.ts` and `map/places.ts` are small
    examples): a pure function that works out what to draw, tested in `map/<name>.test.ts`, and one
    that draws it onto a Pixi `Graphics` with the camera (`map/camera.ts`).
-3. Its call in `draw` or `drawOverlay` in `screen/MapView.tsx`: onto `under` (below the tokens: grid,
-   city areas, roads) or `overlay` (above them), or a container of its own added to the stage in
-   its order (`app.stage.addChild(...)`). Colours from `map/palette.ts`.
+3. Its call in `drawOverlay` (`map/overlay-draw.ts`, at the zoom tiers) or `draw` in
+   `screen/MapView.tsx`: onto `under` (below the tokens: grid, city areas, roads) or `over` (above
+   them), or a container of its own added to the stage in its order (`app.stage.addChild(...)` in
+   `MapView`). Colours from `map/palette.ts`.
 4. If it shows at some zoom tiers only, ask `zoomTier` (ADR 0008); if the legend names it,
    `map/legend.ts`. Typecheck and the tests ask for none of this: the layer is only seen in the
    browser.
