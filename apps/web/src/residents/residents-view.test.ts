@@ -20,7 +20,7 @@ import {
   rememberedTab,
   type ResidentGroup,
 } from './residents-view.js'
-import { GOOD_LABELS } from './Residents.js'
+import { GOOD_LABELS } from '../ui/goods-grid.js'
 
 const r = (id: string, cityId: string | null) => ({ id, cityId })
 const cities = [
