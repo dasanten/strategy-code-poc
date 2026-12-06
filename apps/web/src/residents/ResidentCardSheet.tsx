@@ -13,7 +13,7 @@ import { besideVessel, vesselOfResident, vesselRoom } from '../transport/vessels
 import { storeAll } from '../queue/queue-view.js'
 import { InsertPointContext } from '../queue/step-palette-view.js'
 import { nextPick } from '../queue/plan-step.js'
-import { ResidentCard } from './Residents.js'
+import { ResidentCard } from './ResidentCard.js'
 import { CardSheet } from '../screen/SelectionCard.js'
 import { barBesideTile } from '../screen/dock-view.js'
 import { hitchChoice, makeLeaderProblem, nameHeirProblem } from '../screen/selection-view.js'

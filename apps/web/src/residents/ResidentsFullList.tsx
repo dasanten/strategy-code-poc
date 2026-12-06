@@ -39,7 +39,7 @@ import {
   type ResidentRow,
 } from './residents-list-view.js'
 import { residentsCount, yearsLine, type ResidentGroup } from './residents-view.js'
-import { meterClass, pct } from './Residents.js'
+import { meterClass, pct } from './resident-labels.js'
 import { browserStorage } from './saved-groups.js'
 
 /** What the table's headings show, where a column's whole name doesn't fit. */
