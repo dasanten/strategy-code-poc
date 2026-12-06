@@ -10,6 +10,7 @@ use csp_shared::world::WorldState;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::world::random_world;
 use super::{play, Broke, Failure, Given};
 use crate::test_world::two_realms_world;
 
@@ -20,7 +21,8 @@ pub struct Replay {
     /// What it is, for a reader: the bug it is the regression test of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
-    /// The world it starts from, by its maker's name: `twoRealms` ([`two_realms_world`]).
+    /// The world it starts from, by its maker's name: `twoRealms` ([`two_realms_world`]) or
+    /// `random` ([`random_world`], whose side is always its own).
     pub world: String,
     /// The map's side, in tiles.
     pub size: i32,
@@ -89,6 +91,7 @@ impl Replay {
     pub fn start(&self) -> (WorldState, TerrainMap) {
         match self.world.as_str() {
             "twoRealms" => two_realms_world(self.size),
+            "random" => random_world(),
             other => panic!("a replay of the world {other:?}, which no maker makes"),
         }
     }

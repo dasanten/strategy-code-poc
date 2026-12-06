@@ -4,17 +4,26 @@
 //!
 //! The run's random numbers are its own ([`Draws`]), never the simulation's: the same seed gives
 //! the same orders, and the simulation, being deterministic, the same run.
+//!
+//! Every order kind is given: [`generators::GENERATORS`] makes each kind's requests, and the world
+//! ([`world::random_world`]) has what the kinds need. Residents also run queues and the default
+//! scripts, so orders come from the queue runner and the scripts too.
 
+pub mod generators;
+pub mod world;
+
+use std::collections::HashSet;
 use std::fmt::Write as _;
+use std::sync::Arc;
 
 use csp_shared::terrain::TerrainMap;
-use csp_shared::world::{BuildingKind, Good, WorldState};
+use csp_shared::world::{Building, BuildingKind, ContractSide, Resident, WorldState};
 use serde_json::{json, Map, Value};
 
 use crate::invariants::InvariantViolation;
-use crate::order_meta::ORDER_METAS;
-use crate::orders::order_kinds;
-use crate::script_actions::Request;
+use crate::order_sender::OrderSender;
+use crate::script_runner::default_host::DefaultScripts;
+use generators::GENERATORS;
 
 mod play;
 mod replay;
@@ -126,6 +135,23 @@ impl std::fmt::Display for Failure {
 pub struct Outcome {
     pub seed: u64,
     pub given: Vec<Given>,
+    pub busy: Busy,
+}
+
+/// How busy the residents were with orders that come from elsewhere than the run's requests.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Busy {
+    /// Resident-ticks with a queue, whose steps the queue runner gives.
+    pub queued: u64,
+    /// Resident-ticks with a running script, whose orders the script runner gives.
+    pub scripted: u64,
+    /// Requests accepted for a resident that had a queue or a script then.
+    pub interrupted: u64,
+}
+
+/// Whether the resident runs a queue or a script.
+fn busy_now(world: &WorldState, id: &str) -> bool {
+    world.residents.iter().any(|r| r.id == id && (r.queue.is_some() || r.script.is_some()))
 }
 
 impl Outcome {
@@ -151,21 +177,38 @@ impl Outcome {
     }
 }
 
-/// The share of a Player's residents given a random order each tick.
-const ORDERS_PER_RESIDENT: f64 = 0.15;
+/// Requests given each tick, each for a Player's resident drawn at random.
+const REQUESTS_PER_TICK: usize = 6;
+/// How often, against an idle one, a resident running a queue or a script is drawn: random
+/// orders interrupt them now and then, not at once.
+const BUSY_WEIGHT: usize = 1;
+const IDLE_WEIGHT: usize = 4;
 /// The share of requests that walk the resident to something in the world, so that residents
 /// spread out and stand where other orders need them.
-const WALKS: f64 = 0.2;
+const WALKS: f64 = 0.15;
 /// The share of requests sent by another Player than the resident's own.
-const FROM_ANOTHER_PLAYER: f64 = 0.1;
-/// The share of fields left out of a request.
-const FIELD_LEFT_OUT: f64 = 0.1;
-/// The share of field values that are nonsense of the wrong type.
-const NONSENSE: f64 = 0.05;
+const FROM_ANOTHER_PLAYER: f64 = 0.05;
+/// The share of requests with a field left out.
+const FIELD_LEFT_OUT: f64 = 0.05;
+/// The share of requests with a field of nonsense of the wrong type.
+const NONSENSE: f64 = 0.03;
+/// The share of requests about another resident of the world than the entry chose.
+const SOMEONE_ELSE: f64 = 0.02;
 
-/// Runs `ticks` ticks of random orders on `world` from `seed`. Every world invariant (`check_all`'s, with the
-/// tick's ledgers, as the game runs them) is checked after every tick; the first tick that breaks
-/// one, or panics, ends the run as a [`Failure`]: [`report`] shrinks it to a replay file.
+/// The order kinds the run gives, with the script orders a host adds (here the game's default
+/// scripts, as `DefaultScripts` runs them), and the runner of the residents' scripts and queues.
+pub fn run_kinds(terrain: Arc<TerrainMap>, users: &[u64]) -> DefaultScripts {
+    let senders: Vec<OrderSender> =
+        users.iter().map(|u| OrderSender::player(*u, &format!("Player {u}"))).collect();
+    DefaultScripts::new(terrain, &senders)
+}
+
+/// Runs `ticks` ticks of random orders on `world` from `seed`. Every world invariant
+/// (`check_all`'s, with the tick's ledgers, as the game runs them) is checked after every tick;
+/// the first tick that breaks one, or panics, ends the run as a [`Failure`]: [`report`] shrinks
+/// it to a replay file. The first tick's requests give some residents of each realm a looping
+/// queue and some a task, which their default script carries out, so that orders also come from
+/// the queues and the scripts.
 pub fn random_run(
     world: &mut WorldState,
     terrain: TerrainMap,
@@ -184,229 +227,178 @@ pub fn random_run_with(
     ticks: u64,
     rule: &mut dyn FnMut(&mut WorldState),
 ) -> Result<Outcome, Box<Failure>> {
-    let size = terrain.size;
-    let kinds = order_kinds();
-    let names: Vec<&'static str> =
-        ORDER_METAS.iter().map(|m| m.kind).filter(|k| kinds.contains(k)).collect();
     let mut draws = Draws::new(seed);
     let users: Vec<u64> = world.realms.iter().map(|r| r.user_id).collect();
-    let mut requests = |world: &WorldState, _: u64| {
-        let mut requests = Vec::new();
-        let pool = Pool::of(world, size);
-        for owner in pool.player_residents(world) {
-            if !draws.chance(ORDERS_PER_RESIDENT) {
-                continue;
+    let mut busy = Busy::default();
+    // The residents each tick's requests were for while they ran a queue or a script.
+    let mut busy_when_asked: HashSet<(u64, String)> = HashSet::new();
+    let given = {
+        let mut requests = |world: &WorldState, at: u64| {
+            for r in &world.residents {
+                busy.queued += u64::from(r.queue.is_some());
+                busy.scripted += u64::from(r.script.is_some());
             }
-            let (resident_id, realm_id) = owner;
-            let own_user = world.realms.iter().find(|r| r.id == realm_id).map_or(0, |r| r.user_id);
-            let user_id = if draws.chance(FROM_ANOTHER_PLAYER) {
-                *draws.pick(&users).unwrap_or(&own_user)
+            let requests = if at == 0 {
+                first_requests(world)
             } else {
-                own_user
+                requests(&mut draws, world, &terrain, &users)
             };
-            let order = if draws.chance(WALKS) {
-                let (x, y) = draws.pick(&pool.tiles).copied().unwrap_or((0, 0));
-                json!({ "kind": "walkTo", "residentId": resident_id, "x": x, "y": y })
-            } else {
-                let kind = *draws.pick(&names).expect("order kinds");
-                random_order(&mut draws, &pool, kind, &resident_id)
-            };
-            requests.push((user_id, order));
-        }
-        requests
-    };
-    let given = play(world, terrain, seed, ticks, &mut requests, rule)?;
-    Ok(Outcome { seed, given })
-}
-
-/// What a request can name: the ids of everything in the world, by the list it is in, and the
-/// tiles where things are.
-struct Pool {
-    /// The ids of each list of the world (`residents`, `buildings`, `offers`, ...).
-    ids: Map<String, Value>,
-    /// Where each id with a place is.
-    at: std::collections::HashMap<String, (i64, i64)>,
-    tiles: Vec<(i64, i64)>,
-    size: i64,
-}
-
-impl Pool {
-    /// Everything the world has an id for, read from its saved form so a new list is in it
-    /// without an edit here.
-    fn of(world: &WorldState, size: i32) -> Pool {
-        let saved = serde_json::to_value(world).expect("a world saves");
-        let mut ids = Map::new();
-        let mut tiles = Vec::new();
-        let mut at = std::collections::HashMap::new();
-        for (list, items) in saved.as_object().expect("a world is an object") {
-            let Some(items) = items.as_array() else { continue };
-            let of_list: Vec<Value> = items
-                .iter()
-                .filter_map(|it| it.get("id").filter(|id| id.is_string()).cloned())
-                .collect();
-            for it in items {
-                if let (Some(x), Some(y)) =
-                    (it.get("x").and_then(Value::as_f64), it.get("y").and_then(Value::as_f64))
-                {
-                    let tile = (x.floor() as i64, y.floor() as i64);
-                    tiles.push(tile);
-                    if let Some(id) = it.get("id").and_then(Value::as_str) {
-                        at.insert(id.to_string(), tile);
-                    }
+            for (_, order) in &requests {
+                if let Some(id) = order["residentId"].as_str().filter(|id| busy_now(world, id)) {
+                    busy_when_asked.insert((world.tick, id.to_string()));
                 }
             }
-            if !of_list.is_empty() {
-                ids.insert(list.clone(), Value::Array(of_list));
-            }
-        }
-        Pool { ids, at, tiles, size: size as i64 }
-    }
+            requests
+        };
+        play(world, terrain.clone(), seed, ticks, &mut requests, rule)?
+    };
+    busy.interrupted = given
+        .iter()
+        .filter(|g| g.refused.is_none())
+        .filter_map(|g| Some((g.tick, g.order["residentId"].as_str()?.to_string())))
+        .filter(|k| busy_when_asked.contains(k))
+        .count() as u64;
+    Ok(Outcome { seed, given, busy })
+}
 
-    /// Each resident a Player's realm owns, with that realm.
-    fn player_residents(&self, world: &WorldState) -> Vec<(String, String)> {
-        world
+/// What starts the run: in each realm two residents walk a looping queue between their town hall
+/// and their storage, and two more are given Work at their farm, which their default script
+/// carries out; and the answers given once that would otherwise seldom be drawn in time: the
+/// directive bought off, the invitation declined, the contract accepted and an army formed.
+fn first_requests(world: &WorldState) -> Vec<(u64, Value)> {
+    let mut out = Vec::new();
+    for realm in &world.realms {
+        let city = world.cities.iter().find(|c| c.realm_id.as_deref() == Some(realm.id.as_str()));
+        let Some(city) = city else { continue };
+        let of = |kind: BuildingKind| {
+            world.buildings.iter().find(|b| b.kind == kind && b.city_id.as_ref() == Some(&city.id))
+        };
+        let (Some(hall), Some(storage)) = (of(BuildingKind::TownHall), of(BuildingKind::Storage))
+        else {
+            continue;
+        };
+        let own: Vec<&Resident> = world
             .residents
             .iter()
-            .filter_map(|r| {
-                let realm = r.owner.as_deref()?;
-                world.realms.iter().any(|x| x.id == realm).then(|| (r.id.clone(), realm.into()))
-            })
-            .collect()
-    }
-
-    /// An id from the world lists `lists`, or from any list when they have none; half the time
-    /// one near `near` when there is one, since most orders need their target close by.
-    fn id(&self, draws: &mut Draws, lists: &[&str], near: (i64, i64)) -> Value {
-        let mut candidates: Vec<&Value> = Vec::new();
-        for l in lists {
-            if let Some(Value::Array(a)) = self.ids.get(*l) {
-                candidates.extend(a);
+            .filter(|r| r.owner.as_deref() == Some(realm.id.as_str()))
+            .filter(|r| !r.id.starts_with(world::PLACED) && r.id != realm.leader_id)
+            .collect();
+        let walk = |b: &Building| json!({ "order": { "kind": "walkTo", "x": b.x as i64, "y": b.y as i64 }, "minutes": 2 });
+        for r in own.iter().take(2) {
+            let steps = json!([walk(hall), walk(storage)]);
+            let q = json!({ "kind": "queue", "residentId": r.id, "steps": steps, "loop": true });
+            out.push((realm.user_id, q));
+        }
+        let farm = of(BuildingKind::Farm).map(|b| b.id.as_str());
+        for r in own.iter().skip(2).take(2) {
+            let o = json!({
+                "kind": "task", "task": "work", "residentId": r.id, "workplaceId": farm,
+            });
+            out.push((realm.user_id, o));
+        }
+        // A directive against the realm bars its trade with the other realm (carried offers):
+        // its trader, at the trading post, buys it off.
+        let trader = format!("{}trader-{}", world::PLACED, realm.id);
+        let against = world.directives.iter().find(|d| d.target == realm.id);
+        if let Some(d) = against.filter(|_| world.residents.iter().any(|r| r.id == trader)) {
+            let o = json!({ "kind": "buyOff", "residentId": trader, "directiveId": d.id });
+            out.push((realm.user_id, o));
+        }
+        // An army of two, so the army orders have one from the start (Disband army may end it).
+        let soldiers: Vec<&str> = own.iter().skip(4).take(2).map(|r| r.id.as_str()).collect();
+        if !soldiers.is_empty() {
+            let name = format!("Army of {}", realm.id);
+            let o = json!({ "kind": "formArmy", "name": name, "residentIds": soldiers });
+            out.push((realm.user_id, o));
+        }
+        // An invitation it holds is declined once: the run invites it again (`keep_asking`), but
+        // would seldom draw Decline invite while it holds one, before Accept invite ends it.
+        for a in world.alliances.iter().filter(|a| a.invites.contains(&realm.id)) {
+            let o = json!({ "kind": "declineInvite", "allianceId": a.id });
+            out.push((realm.user_id, o));
+        }
+        // A contract offered to it is accepted, so Pay has one in force all along.
+        for c in world.contracts.iter().filter(|c| c.started_at.is_none()) {
+            let to = match c.offered_by {
+                ContractSide::Lender => &c.hirer_id,
+                ContractSide::Hirer => &c.lender_id,
+            };
+            if *to == realm.id {
+                let o = json!({ "kind": "acceptContract", "contractId": c.id });
+                out.push((realm.user_id, o));
             }
         }
-        if candidates.is_empty() {
-            candidates = self.ids.values().filter_map(Value::as_array).flatten().collect();
-        }
-        if draws.chance(0.5) {
-            let close: Vec<&Value> = candidates
-                .iter()
-                .copied()
-                .filter(|v| {
-                    let p = v.as_str().and_then(|id| self.at.get(id));
-                    p.is_some_and(|p| (p.0 - near.0).abs() <= 2 && (p.1 - near.1).abs() <= 2)
-                })
-                .collect();
-            if !close.is_empty() {
-                candidates = close;
-            }
-        }
-        draws.pick(&candidates).map_or(json!("nobody"), |v| (*v).clone())
     }
-
-    /// A tile at or next to something in the world, half the time to `near`.
-    fn tile(&self, draws: &mut Draws, near: (i64, i64)) -> (i64, i64) {
-        let (x, y) = if draws.chance(0.5) {
-            near
-        } else {
-            draws.pick(&self.tiles).copied().unwrap_or((0, 0))
-        };
-        let wrap = |v: i64| v.rem_euclid(self.size);
-        (wrap(x + draws.between(-3, 3)), wrap(y + draws.between(-3, 3)))
-    }
+    out
 }
 
-/// The fields a request of `kind` has, as its script actions name them; for a kind no script
-/// action asks for, every field any action names (and those only such kinds read), each half
-/// the time: a field a kind doesn't read is left alone.
-fn fields_of(kind: &str, draws: &mut Draws) -> Vec<&'static str> {
-    let field = |name: &'static str| name.trim_end_matches('?');
-    let named = |m: &crate::order_meta::OrderMeta| -> Vec<&'static str> {
-        m.script
-            .iter()
-            .flat_map(|a| match a.request {
-                Request::Fields(args) => args.iter().map(|x| field(x.field)).collect::<Vec<_>>(),
-                Request::ByHand(params) => params.iter().map(|p| field(p)).collect(),
-            })
-            .collect()
-    };
-    let meta = ORDER_METAS.iter().find(|m| m.kind == kind).expect("a declared kind");
-    let mut fields = named(meta);
-    if fields.is_empty() {
-        let mut every: Vec<&'static str> = ORDER_METAS.iter().flat_map(|m| named(m)).collect();
-        every.extend(ONLY_REQUESTED);
-        every.sort();
-        every.dedup();
-        fields = every.into_iter().filter(|_| draws.chance(0.5)).collect();
-    }
-    fields.sort();
-    fields.dedup();
-    fields
-}
-
-/// Fields read by kinds no script action asks for, so no action names them.
-const ONLY_REQUESTED: &[&str] = &[
-    "open",
-    "name",
-    "gateId",
-    "armyId",
-    "residentIds",
-    "realmId",
-    "residents",
-    "soldiers",
-    "days",
-    "pricePerWeek",
-    "contractId",
-    "weeks",
-    "allianceId",
-    "realmName",
-    "steps",
-    "waypointId",
-];
-
-/// A random request of `kind` about resident `resident_id`, its fields filled from the world.
-fn random_order(draws: &mut Draws, pool: &Pool, kind: &str, resident_id: &str) -> Value {
-    let mut order = Map::new();
-    order.insert("kind".into(), json!(kind));
-    order.insert("residentId".into(), json!(resident_id));
-    let near = pool.at.get(resident_id).copied().unwrap_or((0, 0));
-    let (x, y) = pool.tile(draws, near);
-    for name in fields_of(kind, draws) {
-        if name == "kind" || draws.chance(FIELD_LEFT_OUT) {
+/// A tick's random requests: each for a Player's resident drawn at random (one running a queue or
+/// a script less often), of a kind drawn at random, made by its entry and then perhaps spoiled.
+fn requests(
+    draws: &mut Draws,
+    world: &WorldState,
+    terrain: &TerrainMap,
+    users: &[u64],
+) -> Vec<(u64, Value)> {
+    let mut drawn: Vec<&Resident> = Vec::new();
+    for r in &world.residents {
+        let Some(realm) = r.owner.as_deref() else { continue };
+        if r.id.starts_with(world::PLACED) || !world.realms.iter().any(|x| x.id == realm) {
             continue;
         }
-        let value = if draws.chance(NONSENSE) {
-            nonsense(draws)
+        let busy = r.queue.is_some() || r.script.is_some();
+        let weight = if busy { BUSY_WEIGHT } else { IDLE_WEIGHT };
+        drawn.extend(std::iter::repeat_n(r, weight));
+    }
+    let mut out = Vec::new();
+    for _ in 0..REQUESTS_PER_TICK {
+        let Some(me) = draws.pick(&drawn).copied() else { break };
+        let realm = me.owner.as_deref().expect("a Player's resident");
+        let own_user = world.realms.iter().find(|r| r.id == realm).map_or(0, |r| r.user_id);
+        let user = if draws.chance(FROM_ANOTHER_PLAYER) {
+            *draws.pick(users).unwrap_or(&own_user)
         } else {
-            match name {
-                "x" => json!(x),
-                "y" => json!(y),
-                "steps" => queue_steps(draws, pool, resident_id),
-                _ => value_for(draws, pool, name, (x, y), near),
-            }
+            own_user
         };
-        order.insert(name.into(), value);
+        let kind =
+            if draws.chance(WALKS) { "walkTo" } else { draws.pick(GENERATORS).expect("kinds").0 };
+        let mut g = generators::Gen {
+            draws: std::cell::RefCell::new(&mut *draws),
+            world,
+            terrain,
+            me,
+            realm,
+            user,
+        };
+        let mut fields = generators::make(&mut g, kind);
+        spoil(draws, world, &mut fields);
+        // The kind first, as a client writes it (and as a replay file reads best).
+        let mut order = Map::new();
+        order.insert("kind".into(), json!(kind));
+        order.extend(fields);
+        out.push((user, Value::Object(order)));
     }
-    // Now and then about someone else of the world.
-    if draws.chance(0.05) {
-        order.insert("residentId".into(), pool.id(draws, &["residents"], near));
-    }
-    Value::Object(order)
+    out
 }
 
-/// The steps of a queue: one to three random requests of kinds a queue can hold.
-fn queue_steps(draws: &mut Draws, pool: &Pool, resident_id: &str) -> Value {
-    let kinds: Vec<&str> = ORDER_METAS.iter().filter(|m| m.queue_step).map(|m| m.kind).collect();
-    let n = draws.between(1, 3);
-    let steps: Vec<Value> = (0..n)
-        .map(|_| {
-            let kind = *draws.pick(&kinds).unwrap_or(&"walkTo");
-            let mut order = random_order(draws, pool, kind, resident_id);
-            if let Some(o) = order.as_object_mut() {
-                o.remove("residentId");
-            }
-            json!({ "order": order })
-        })
-        .collect();
-    json!(steps)
+/// Now and then a field left out, a field of nonsense, or another resident of the world.
+fn spoil(draws: &mut Draws, world: &WorldState, fields: &mut Map<String, Value>) {
+    let names: Vec<String> = fields.keys().cloned().collect();
+    if draws.chance(FIELD_LEFT_OUT) {
+        if let Some(name) = draws.pick(&names) {
+            fields.remove(name);
+        }
+    }
+    if draws.chance(NONSENSE) {
+        if let Some(name) = draws.pick(&names) {
+            let value = nonsense(draws);
+            fields.insert(name.clone(), value);
+        }
+    }
+    if draws.chance(SOMEONE_ELSE) && fields.contains_key("residentId") {
+        let all: Vec<&str> = world.residents.iter().map(|r| r.id.as_str()).collect();
+        fields.insert("residentId".into(), json!(draws.pick(&all).copied().unwrap_or("nobody")));
+    }
 }
 
 /// What a training ground teaches.
@@ -430,104 +422,6 @@ fn nonsense(draws: &mut Draws) -> Value {
     let choices =
         [json!(null), json!(-1), json!(1.5), json!("nope"), json!(true), json!([]), json!({})];
     draws.pick(&choices).cloned().unwrap_or(Value::Null)
-}
-
-/// A good's name.
-fn good(draws: &mut Draws) -> Value {
-    serde_json::to_value(draws.pick(Good::ALL).expect("goods")).expect("a good")
-}
-
-/// A value for the field `name` of a request, guessed from its name and taken from the world.
-fn value_for(
-    draws: &mut Draws,
-    pool: &Pool,
-    name: &str,
-    at: (i64, i64),
-    near: (i64, i64),
-) -> Value {
-    let tile = |draws: &mut Draws| {
-        let (x, y) = pool.tile(draws, at);
-        json!({ "x": x, "y": y })
-    };
-    match name {
-        "material" if draws.chance(0.8) => json!(if draws.chance(0.5) { "wood" } else { "stone" }),
-        "good" | "gives" | "wants" | "makes" | "material" | "food" => good(draws),
-        "slot" => json!(draws.pick(&["weapon", "shield", "armour"]).copied().unwrap_or("weapon")),
-        "subject" => json!(draws.pick(SUBJECTS).copied().unwrap_or("strength")),
-        "building" | "buildingKind" => {
-            serde_json::to_value(draws.pick(BuildingKind::ALL).expect("kinds")).expect("a kind")
-        }
-        "goods" => {
-            let mut m = Map::new();
-            m.insert(good(draws).as_str().unwrap_or("food").into(), json!(draws.between(1, 10)));
-            Value::Object(m)
-        }
-        "from" | "to" | "at" | "tile" => {
-            if draws.chance(0.6) {
-                tile(draws)
-            } else {
-                pool.id(draws, &["buildings", "carriages"], near)
-            }
-        }
-        "open" | "unload" | "asCrew" | "shoot" | "loop" | "ownFood" | "keep" => {
-            json!(draws.chance(0.5))
-        }
-        "name" | "realmName" | "note" | "cityName" => {
-            json!(draws.pick(&["Ash", "Brook", "Cole", ""]).copied().unwrap_or("Ash"))
-        }
-        _ if name.ends_with("Ids") || name == "group" => {
-            let n = draws.between(1, 3);
-            json!((0..n).map(|_| pool.id(draws, &lists_for(name), near)).collect::<Vec<_>>())
-        }
-        _ if name.ends_with("Id") || name == "target" => pool.id(draws, &lists_for(name), near),
-        _ if is_count(name) => json!(draws.between(0, 12)),
-        _ => nonsense(draws),
-    }
-}
-
-/// Whether a field is a count of something.
-fn is_count(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    [
-        "units",
-        "times",
-        "count",
-        "amount",
-        "days",
-        "weeks",
-        "soldiers",
-        "residents",
-        "price",
-        "n",
-        "load",
-    ]
-    .iter()
-    .any(|w| lower.ends_with(w))
-}
-
-/// The world lists an id field names a thing of, by the field's name; none means any list.
-fn lists_for(name: &str) -> Vec<&'static str> {
-    let base = name.trim_end_matches("Ids").trim_end_matches("Id").to_ascii_lowercase();
-    let lists: &[&str] = match base.as_str() {
-        "resident" | "partner" | "heir" | "newleader" | "leader" | "member" | "residents" => {
-            &["residents"]
-        }
-        "building" | "storage" | "stable" | "wall" | "gate" | "workplace" | "home" | "haven"
-        | "site" | "warehouse" => &["buildings"],
-        "city" | "fromcity" | "tocity" => &["cities"],
-        "realm" | "to" => &["realms"],
-        "horse" | "horses" => &["horses"],
-        "carriage" | "vessel" | "machine" | "boat" => &["carriages"],
-        "army" => &["armies"],
-        "offer" => &["offers"],
-        "contract" => &["contracts"],
-        "alliance" => &["alliances"],
-        "directive" => &["directives"],
-        "demand" => &["demands"],
-        "target" => &["residents", "buildings", "horses", "carriages"],
-        _ => &[],
-    };
-    lists.to_vec()
 }
 
 /// A run's counts, one line, for the PR and the test's output.

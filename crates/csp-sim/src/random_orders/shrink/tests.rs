@@ -19,7 +19,8 @@ fn example() -> PathBuf {
     replays().join("example-stray-hall.json")
 }
 
-/// A rule broken on purpose, in the tests only: while residents of two realms both walk, a
+/// A rule broken on purpose, in the tests only: while residents of two realms both walk by a walk
+/// order of their own (not a queue's or a script's, which the run starts on its first tick), a
 /// town hall of no city appears (`cities-from-buildings`: "makes no city"). Two orders break it, of
 /// residents of each realm.
 fn walkers_leave_a_stray_hall(world: &mut WorldState) {
@@ -27,6 +28,7 @@ fn walkers_leave_a_stray_hall(world: &mut WorldState) {
         .residents
         .iter()
         .filter(|r| matches!(r.order, Some(ResidentOrder::WalkTo(_))))
+        .filter(|r| r.queue.is_none() && r.script.is_none())
         .filter_map(|r| r.owner.as_deref())
         .collect();
     walking_realms.sort_unstable();

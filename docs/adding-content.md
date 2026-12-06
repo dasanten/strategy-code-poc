@@ -117,6 +117,13 @@ a third machine without an error. They now read `MACHINE_SPECS` (T121.9).
    `pick-preview.ts`, `selection-view.ts`), if it has any. This is real per-order behaviour and
    stays hand-written.
 7. Run `pnpm script-data:rust`. A new script action adds an entry to `script-data.json`.
+8. Its entry in the random-order run (ADR 0048), which `every_order_kind_has_a_generator_entry`
+   asks for: one line in `GENERATORS` (`crates/csp-sim/src/random_orders/generators.rs`) that makes
+   a request of the kind which can be accepted: who it is for and what its fields name, drawn from
+   the world as it stands (see the entries of kinds like it). If the kind needs something the run's
+   world lacks (a building, a vessel, a resident standing somewhere), add it to `random_world` in
+   `random_orders/world.rs`. `every_order_kind_is_accepted` fails, with the kind's refusal reasons,
+   when none of its requests is accepted over the fixed seeds.
 
 Trial: Stroll, a walk with a `stroll(x, y)` action, 9 files edited by hand (one of them new)
 and 4 regenerated. The epic measured about 25 before (Sail: 15 in the sim, 10 on the client).

@@ -59,6 +59,10 @@ tests;`), as `rally.rs` and `rally/tests.rs` do.
    them with their titles.
 8. A rule that changes what NPC cities do: also "An NPC behaviour".
 9. A rule that changes what a save holds: also "A change to the shape of the world state".
+10. A rule that changes when an order is accepted: the random-order run gives every order kind
+    (`crates/csp-sim/src/random_orders/generators.rs`) and checks that each is accepted over its
+    fixed seeds. If its entry's requests are now all refused, aim the entry at what the rule needs,
+    or add that to the run's world (`random_orders/world.rs`).
 
 The fixture comparisons (`differential`, `npc_chain`, `npc_stepped`, `residents_stepped`,
 `sight_fixtures` and the rest in `crates/csp-sim/tests/`) are frozen TypeScript output. A rule that changes what they
@@ -150,7 +154,7 @@ To turn it into the fix's regression test:
    (`1234-what-breaks.json`), and set its `"note"` to the bug's number and what breaks.
 3. `every_replay_keeps_the_invariants` replays every file there: it fails until the fix is in,
    with the replay's failure. Fix the rule; the test passes, and keeps the bug from coming back.
-4. The orders name the world's ids, so a change to the random run's world (`two_realms_world`)
+4. The orders name the world's ids, so a change to the random run's world (`random_world`)
    can make a replay's orders refused and the file pass without testing anything. Such a change
    writes its replays again from their seeds, or adds a world maker to `Replay::start` that keeps
    the old world.
