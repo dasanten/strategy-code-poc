@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -20,30 +20,34 @@ const LEAST_ACCEPTED: f64 = 0.1;
 /// A fixed seed's run, and how long it took.
 type Run = (Result<Outcome, Box<Failure>>, Duration);
 
-/// The runs of the fixed seeds on the random world, side by side, once for all the tests here,
-/// each with how long it took.
-static RUNS: LazyLock<Vec<Run>> = LazyLock::new(|| {
-    std::thread::scope(|s| {
-        let runs: Vec<_> = SEEDS
-            .iter()
-            .map(|&seed| {
-                s.spawn(move || {
-                    let started = Instant::now();
-                    let (mut world, terrain) = world::random_world();
-                    let run = random_run(&mut world, terrain, seed, TICKS);
-                    (run, started.elapsed())
-                })
-            })
-            .collect();
-        runs.into_iter().map(|r| r.join().expect("a run")).collect()
+/// The runs of the fixed seeds on the random world, each made once for all the tests here, when
+/// first asked for: a test of one seed (each test is its own process under nextest) runs only it.
+static RUNS: [OnceLock<Run>; SEEDS.len()] = [const { OnceLock::new() }; SEEDS.len()];
+
+/// The run of a fixed seed, made now if it is not yet.
+fn run_of(seed: u64) -> &'static Run {
+    let i = SEEDS.iter().position(|s| *s == seed).expect("a fixed seed");
+    RUNS[i].get_or_init(|| {
+        let started = Instant::now();
+        let (mut world, terrain) = world::random_world();
+        let run = random_run(&mut world, terrain, seed, TICKS);
+        (run, started.elapsed())
     })
-});
+}
+
+/// The runs of all the fixed seeds, made side by side.
+fn all_runs() {
+    std::thread::scope(|s| {
+        for seed in SEEDS {
+            s.spawn(move || run_of(seed));
+        }
+    });
+}
 
 /// The run of a fixed seed; one that broke fails with its seed, tick and orders (its
 /// `seed_<n>_keeps_the_invariants` test also shrinks it to a replay file).
 fn fixed_seed(seed: u64) -> &'static Outcome {
-    let i = SEEDS.iter().position(|s| *s == seed).expect("a fixed seed");
-    let (run, took) = &RUNS[i];
+    let (run, took) = run_of(seed);
     let outcome = run.as_ref().unwrap_or_else(|f| panic!("{f}"));
     eprintln!("{} in {took:.1?} ({:?})", summary(outcome), outcome.busy);
     let share = outcome.accepted() as f64 / outcome.given.len().max(1) as f64;
@@ -58,8 +62,7 @@ fn fixed_seed(seed: u64) -> &'static Outcome {
 
 /// A fixed seed keeps every invariant; one that broke is shrunk to a replay file.
 fn keeps_the_invariants(seed: u64) {
-    let i = SEEDS.iter().position(|s| *s == seed).expect("a fixed seed");
-    if let Err(f) = &RUNS[i].0 {
+    if let Err(f) = &run_of(seed).0 {
         panic!("{}", report(f, "random", world::SIZE, &mut |_| {}));
     }
     fixed_seed(seed);
@@ -120,6 +123,7 @@ fn every_order_kind_has_a_generator_entry() {
 fn every_order_kind_is_accepted() {
     let mut reasons: BTreeMap<&str, BTreeMap<String, usize>> = BTreeMap::new();
     let mut accepted: Vec<String> = Vec::new();
+    all_runs();
     for seed in SEEDS {
         let outcome = fixed_seed(seed);
         accepted.extend(outcome.kinds_accepted());
@@ -152,6 +156,7 @@ fn every_order_kind_is_accepted() {
 
 #[test]
 fn queues_and_default_scripts_run_and_random_orders_interrupt_them() {
+    all_runs();
     for seed in SEEDS {
         let busy = fixed_seed(seed).busy;
         assert!(busy.queued > 0, "seed {seed}: nobody ran a queue: {busy:?}");
