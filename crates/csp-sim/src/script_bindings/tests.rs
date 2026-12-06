@@ -4,17 +4,25 @@
 //! can't hold an undeclared field, and the horse, carriage and trader cases come with T86.14's
 //! fixture worlds.
 
+use super::values::{as_view, order_value, resident_data, resident_view, to_json};
 use super::*;
 use crate::queues::tests::resident;
+use crate::regions::RegionKind;
+use crate::script_api::binding;
+use crate::script_views::ScriptType;
 use crate::script_views::{script_value_problems, SCRIPT_VIEWS};
 use crate::sight::{entities_in_sight, sight_of};
 use crate::world::create_world;
 use csp_lang::interpreter::run;
+use csp_lang::plain_value;
 use csp_lang::{parse, Object};
 use csp_shared::balance::{SCRIPT_MAX_CALL_DEPTH, SCRIPT_VALUE_LIMITS};
+use csp_shared::terrain::Terrain;
 use csp_shared::time::TICKS_PER_GAME_YEAR;
 use csp_shared::world::{City, Directive, Pile, Realm, ResourceNode};
+use csp_shared::world::{Resident, ResidentOrder, Waypoint};
 use serde_json::json;
+use serde_json::Map;
 
 const SIZE: i32 = 256;
 

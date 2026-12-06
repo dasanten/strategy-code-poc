@@ -21,7 +21,8 @@ import type {
 } from '@csp/shared-types'
 import { BUILDING_NAMES } from '../city/city-view.js'
 import { selectedWay } from '../map/way.js'
-import { GOOD_LABELS, orderDoing } from './Residents.js'
+import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { orderDoing } from './order-doing.js'
 
 /** What the Doing line is worked out from: the resident's order and the script they run. */
 export interface DoingOf {
