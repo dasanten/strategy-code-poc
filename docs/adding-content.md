@@ -122,7 +122,7 @@ a third machine without an error. They now read `MACHINE_SPECS` (T121.9).
 5. A queue step, which the tests ask for: its plan step (`PlanStepId`, `PLAN_STEPS` and the
    `planOrder` case in `plan-step.ts`) and its queue row text (`stepLabel` in `queue-view.ts`).
 6. Its own picks on the map, previews and availability on cards (`App.tsx`, `pick-mode.ts`,
-   `pick-preview.ts`, `selection-view.ts`), if it has any. This is real per-order behaviour and
+   `pick-preview.ts`, `screen/selection/`), if it has any. This is real per-order behaviour and
    stays hand-written.
 7. Run `pnpm script-data:rust`. A new script action adds an entry to `script-data.json`.
 
