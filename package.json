@@ -14,6 +14,7 @@
     "dev:web": "pnpm --filter @csp/web dev",
     "start": "cargo run --release -p csp-server --bin csp-server",
     "test": "node scripts/wasm-build.mjs && vitest run",
+    "test:browser": "node scripts/test-browser.mjs",
     "check": "node scripts/check.mjs",
     "generate": "pnpm types:rust && pnpm balance:rust && pnpm script-data:rust",
     "types:rust": "cargo run -q -p csp-server --bin export-types",
@@ -25,7 +26,9 @@
     "test:slow": "cargo nextest run --cargo-profile slow --profile slow -p csp-sim --lib --run-ignored only -E \"test(/npc_slow::/) and not test(/game_year/)\"",
     "test:year": "cargo nextest run --cargo-profile slow --profile slow -p csp-sim --lib --run-ignored only -E \"test(/npc_slow::game_year::/)\"",
     "test:ignored": "cargo nextest run --cargo-profile slow --profile ignored --workspace --run-ignored only",
+    "test:random": "node scripts/test-random.mjs",
     "nightly:ignored": "node scripts/nightly-ignored.mjs",
+    "mutants": "node scripts/mutants.mjs",
     "lint": "eslint .",
     "knip": "knip --no-progress",
     "format": "prettier --write ."

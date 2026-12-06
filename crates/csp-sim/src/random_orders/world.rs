@@ -574,3 +574,23 @@ fn trade_org_hq(world: &mut WorldState, land: &mut Land, near: (i32, i32)) -> St
     world.buildings.push(goods);
     id
 }
+
+/// The side of the long run's world ([`generated_world`]): the smallest the generator places the
+/// Trade Organization and NPC cities on (`SMALL_WORLD_MIN_SIZE`, `csp-admin new-world`'s least).
+pub const GENERATED_SIZE: i32 = csp_shared::balance::SMALL_WORLD_MIN_SIZE;
+
+/// The generator's seed of the long run's world: one whose map has room for the Trade Org HQ, a
+/// trading post and NPC cities (`generated_world_has_what_the_long_run_needs`).
+pub const GENERATED_SEED: i64 = 1;
+
+/// The long run's world (T125.4): a map of [`GENERATED_SIZE`] made by the generator the live game
+/// and `csp-admin new-world` use, with its NPC cities, the Trade Organization and its posts, and
+/// Players 1 and 2's starting cities founded on it as a joining Player's is.
+pub fn generated_world() -> (WorldState, TerrainMap) {
+    let terrain = crate::terrain_gen::generate_terrain(GENERATED_SEED, GENERATED_SIZE);
+    let mut world = crate::world::generate_world(&terrain, GENERATED_SEED);
+    for user in [1, 2] {
+        crate::starting_city::found_starting_city(&mut world, &terrain, user, None);
+    }
+    (world, terrain)
+}

@@ -208,6 +208,8 @@ mod seen {
         world
     }
 
+    // Picks one kind out of all: every other kind, also a later one, is not it.
+    #[allow(clippy::wildcard_enum_match_arm)]
     fn seen_w1(world: &WorldState, side: &str) -> Option<SeenResident> {
         let index = WorldIndex::new(world, WIDE);
         let sent = entities_in_sight(world, &index, Some(side), None);

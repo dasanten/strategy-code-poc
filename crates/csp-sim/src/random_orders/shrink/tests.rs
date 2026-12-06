@@ -139,3 +139,17 @@ fn a_replay_file_reads_back_as_written() {
     assert!(text.contains(r#""userId":2"#) && text.contains(r#""broke":{"panic""#), "{text}");
     assert_eq!(serde_json::from_str::<Replay>(&text).expect("reads back"), r);
 }
+
+/// A shrink past its deadline tries no drop: the replay keeps every accepted order, still breaks
+/// the same way, and its note says it was cut short (the long run's two minutes, T125.4).
+#[test]
+fn a_shrink_past_its_deadline_keeps_the_orders_and_says_so() {
+    let failure = broken_run(1);
+    let rule = &mut walkers_leave_a_stray_hall;
+    let cut = shrink(&failure, "twoRealms", SIZE, rule, Some(std::time::Instant::now()));
+    assert_eq!(cut.note.as_deref(), Some(CUT_SHORT));
+    let accepted = failure.given.iter().filter(|g| g.refused.is_none()).count();
+    assert_eq!(cut.orders.len(), accepted, "no order dropped");
+    let again = replay(&cut, rule).expect_err("it still breaks");
+    assert!(cut.broke.is_broken_by(&again), "{again}");
+}

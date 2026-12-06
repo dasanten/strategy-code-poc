@@ -228,6 +228,23 @@ fn a_boat_nobody_rows_stays_put_and_walking_never_uses_it() {
     assert_eq!((v1(&game).x, v1(&game).y), (2.0, 4.0), "never drifts");
 }
 
+/// #1756: a rower who gets off while rowing leaves the oars and the row order with them, and the
+/// boat, with nobody rowing it, stays where it is (`CONTEXT.md`: Rowing).
+#[test]
+fn a_rower_who_gets_off_stops_rowing_and_the_boat_stays_put() {
+    let mut game = game();
+    assert_eq!(row(&mut game, "w1", 12, 4), "ack");
+    game.tick();
+    let at = (v1(&game).x, v1(&game).y);
+    assert_eq!(game.order(7, json!({"kind": "getOff", "residentId": "w1"})), "ack");
+    // Every invariant is checked after each tick (`paths-are-steps`, `vessel-passengers`).
+    game.run(40);
+    assert!(game.r("w1").aboard.is_none());
+    assert!(game.r("w1").order.is_none(), "no longer rowing: {:?}", game.r("w1").order);
+    assert_eq!(v1(&game).rower_id, None);
+    assert_eq!((v1(&game).x, v1(&game).y), at, "nobody rows it: it stays put");
+}
+
 #[test]
 fn those_aboard_eat_as_on_plains_and_take_meals_from_the_boat() {
     let mut game = game();

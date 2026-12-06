@@ -97,7 +97,8 @@ mod tests {
             match t {
                 ScriptType::View(v) => out.push(v),
                 ScriptType::List(of) => views(*of, out),
-                _ => {}
+                ScriptType::Number | ScriptType::String | ScriptType::Boolean | ScriptType::Any => {
+                }
             }
         }
         let mut named = Vec::new();

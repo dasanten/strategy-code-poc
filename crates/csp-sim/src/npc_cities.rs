@@ -360,16 +360,19 @@ pub fn place_npc_cities(world: &mut WorldState, terrain: &TerrainMap) -> Vec<Str
 }
 
 /// An NPC city's first horses (`giveNpcHorses`, `CONTEXT.md`: NPC horses): `NPC_START_HORSES` new
-/// ones of the city and their Food on the ground by them, in its stable if it has one, else where
-/// one fits far from its home. A city's horses are drawn from its own seed.
+/// ones of the city, in its stable if it has one, else where one fits far from its home. Their Food
+/// goes into the stable's storage; while the stable is still being built, on its own pile tile (its
+/// north-west one); with no stable, on the ground by them. A city's horses are drawn from its own
+/// seed.
 pub fn give_npc_horses(world: &mut WorldState, terrain: &TerrainMap, city_id: &str) {
     let Some(city) = world.cities.iter().find(|c| c.id == city_id).cloned() else { return };
     let stable = world
         .buildings
         .iter()
         .find(|b| b.kind == BuildingKind::Stable && b.city_id.as_deref() == Some(city_id));
-    let spot = match stable {
-        Some(s) => Some((s.x as i32, s.y as i32)),
+    let stable = stable.map(|s| (s.id.clone(), s.site.is_none(), (s.x, s.y)));
+    let spot = match &stable {
+        Some((_, _, (x, y))) => Some((*x as i32, *y as i32)),
         None => npc_home(world, city_id)
             .cloned()
             .and_then(|home| far_stable_spot(world, &city, &home, terrain)),
@@ -391,7 +394,15 @@ pub fn give_npc_horses(world: &mut WorldState, terrain: &TerrainMap, city_id: &s
         world.horses.push(new_horse(&mut || m.next(), fields));
     }
     let food = (NPC_START_HORSES * NPC_START_HORSE_FOOD_DAYS * HORSE_FOOD_PER_DAY).ceil();
-    let (fx, fy) = (f64::from(x), f64::from(y));
+    let (fx, fy) = match stable {
+        Some((id, true, _)) => {
+            let b = world.buildings.iter_mut().find(|b| b.id == id).expect("the stable");
+            *b.stock.get_or_insert_with(Stock::new).entry(Good::Food).or_insert(0.0) += food;
+            return;
+        }
+        Some((_, false, at)) => at,
+        None => (f64::from(x), f64::from(y)),
+    };
     if let Some(p) = world.piles.iter_mut().find(|p| p.x == fx && p.y == fy) {
         *p.goods.entry(Good::Food).or_insert(0.0) += food;
     } else {

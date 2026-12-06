@@ -25,6 +25,8 @@ use crate::order_sender::OrderSender;
 use crate::script_runner::default_host::DefaultScripts;
 use generators::GENERATORS;
 
+#[cfg(test)]
+mod long_run;
 mod play;
 mod replay;
 mod shrink;

@@ -18,6 +18,7 @@ use crate::queries::vessels::{
     across_docked_ship, between_vessels, board_vessel_problem, landing_tile, shore_problem,
     vessel_aboard, vessel_by_id, vessel_of_resident,
 };
+use crate::running::{moving, By};
 use crate::script_actions::{arg, arg_as, ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
 use crate::walking::WalkTo;
@@ -338,13 +339,23 @@ fn no_shore(v: &Vessel) -> String {
 }
 
 /// Puts the resident at `i` off whatever they are aboard, onto `tile`; one of a ship's crew is
-/// its crew no more (`CONTEXT.md`: Crew).
+/// its crew no more (`CONTEXT.md`: Crew). One rowing or sailing it leaves the oars or helm and
+/// that order with them, so it stops where it is: a boat nobody rows stays put (`CONTEXT.md`:
+/// Rowing; #1756).
 fn land(world: &mut WorldState, i: usize, tile: (i32, i32), size: i32) {
     let id = world.residents[i].id.clone();
     for v in &mut world.vessels {
         v.crew_ids.retain(|c| *c != id);
+        if v.rower_id.as_deref() == Some(id.as_str()) {
+            v.rower_id = None;
+        }
     }
     let r = &mut world.residents[i];
+    let steers =
+        moving(r.order.as_ref()).is_some_and(|g| matches!(g.by, By::Oars(_) | By::Sails(_)));
+    if steers {
+        r.order = None;
+    }
     r.aboard = None;
     r.x = f64::from(csp_shared::terrain::wrap(tile.0, size));
     r.y = f64::from(csp_shared::terrain::wrap(tile.1, size));

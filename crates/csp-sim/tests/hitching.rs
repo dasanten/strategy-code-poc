@@ -339,11 +339,12 @@ mod as_a_queue_step {
         world
             .events
             .iter()
-            .filter_map(|e| match &e.what {
-                RealmEventWhat::QueueStepSkipped { order, reason, .. } => {
+            .filter_map(|e| {
+                if let RealmEventWhat::QueueStepSkipped { order, reason, .. } = &e.what {
                     Some((order.clone(), reason.clone()))
+                } else {
+                    None
                 }
-                _ => None,
             })
             .collect()
     }

@@ -108,7 +108,7 @@ impl<'a> Given<'a> {
     fn text(self) -> Option<&'a str> {
         match self {
             Given::Text(s) => Some(s),
-            _ => None,
+            Given::Missing | Given::NotText => None,
         }
     }
 }

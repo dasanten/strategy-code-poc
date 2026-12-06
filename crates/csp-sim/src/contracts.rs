@@ -63,7 +63,28 @@ fn storage_realm(world: &WorldState, storage_id: Option<&str>) -> Option<String>
         BuildingKind::Warehouse if city.is_some_and(|c| c.trade_org.is_some()) => {
             Some(TRADE_ORG.to_string())
         }
-        _ => None,
+        BuildingKind::TownHall
+        | BuildingKind::House
+        | BuildingKind::Warehouse
+        | BuildingKind::Wall
+        | BuildingKind::Gate
+        | BuildingKind::Tower
+        | BuildingKind::Farm
+        | BuildingKind::Stable
+        | BuildingKind::Mine
+        | BuildingKind::Quarry
+        | BuildingKind::LumberCamp
+        | BuildingKind::Smelter
+        | BuildingKind::Mint
+        | BuildingKind::Smithy
+        | BuildingKind::TrainingGround
+        | BuildingKind::Road
+        | BuildingKind::Carriage
+        | BuildingKind::Haven
+        | BuildingKind::Boat
+        | BuildingKind::Ship
+        | BuildingKind::Ram
+        | BuildingKind::Catapult => None,
     }
 }
 

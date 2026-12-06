@@ -228,6 +228,8 @@ fn value_problem(
 }
 
 /// A picked value as it is kept: an id or word, or a number.
+// A JSON value: every other shape, also one to come, is kept as nothing.
+#[allow(clippy::wildcard_enum_match_arm)]
 fn kept_value(value: &Value) -> Option<ScriptParamValue> {
     match value {
         Value::String(s) => Some(ScriptParamValue::Id(s.clone())),
@@ -381,8 +383,12 @@ impl OrderKind for SetScriptParamOrder {
                 }
                 Some(_) => Some("takes a word, not a pick".into()),
             },
-            _ if value.is_some() => Some("takes no number or word".into()),
-            _ => value_problem(world, &realm.id, param, target.unwrap_or(&Value::Null)),
+            ParamType::Building | ParamType::Storage | ParamType::Waypoint if value.is_some() => {
+                Some("takes no number or word".into())
+            }
+            ParamType::Building | ParamType::Storage | ParamType::Waypoint => {
+                value_problem(world, &realm.id, param, target.unwrap_or(&Value::Null))
+            }
         }
     }
 

@@ -19,7 +19,9 @@ fn checked(t: ScriptType) -> CheckedType {
     match t {
         ScriptType::View(v) => CheckedType::shape(v),
         ScriptType::List(of) => CheckedType::list(checked(*of)),
-        _ => CheckedType::Unknown,
+        ScriptType::Number | ScriptType::String | ScriptType::Boolean | ScriptType::Any => {
+            CheckedType::Unknown
+        }
     }
 }
 

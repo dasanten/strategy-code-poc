@@ -152,7 +152,7 @@ pub fn as_numbers(v: &serde_json::Value) -> serde_json::Value {
         Value::Object(o) => {
             Value::Object(o.iter().map(|(k, v)| (k.clone(), as_numbers(v))).collect())
         }
-        other => other.clone(),
+        other @ (Value::Null | Value::Bool(_) | Value::String(_)) => other.clone(),
     }
 }
 

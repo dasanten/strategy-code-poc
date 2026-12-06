@@ -397,10 +397,7 @@ mod seen {
         let seen = entities_in_sight(&game.world, &index, Some("r2"), None);
         let m = seen
             .iter()
-            .find_map(|e| match e {
-                SeenEntity::Machine(m) => Some(m.clone()),
-                _ => None,
-            })
+            .find_map(|e| if let SeenEntity::Machine(m) = e { Some(m.clone()) } else { None })
             .expect("r2 sees the ram");
         assert_eq!(
             (m.kind, m.realm_id.as_deref(), m.crew_ids.len()),

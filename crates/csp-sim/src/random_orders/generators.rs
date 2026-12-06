@@ -51,9 +51,10 @@ fn near8(a: (i32, i32), b: (i32, i32)) -> bool {
 }
 
 fn obj(v: Value) -> Map<String, Value> {
-    match v {
-        Value::Object(m) => m,
-        _ => Map::new(),
+    if let Value::Object(m) = v {
+        m
+    } else {
+        Map::new()
     }
 }
 
@@ -514,7 +515,7 @@ pub static GENERATORS: &[(&str, Make)] = &[
                     {
                         Some(json!({ "vesselId": v.id, "asCrew": true }))
                     }
-                    _ => None,
+                    VesselKind::Boat | VesselKind::Ship => None,
                 }
             })
         };

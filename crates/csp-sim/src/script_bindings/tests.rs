@@ -94,6 +94,8 @@ fn setup() -> (WorldState, TerrainMap) {
 }
 
 /// What each expression in `calls` answers in one run of a1's script.
+// A JSON value: every shape but an object, also one to come, fails the test.
+#[allow(clippy::wildcard_enum_match_arm)]
 fn answers(calls: &[(&str, &str)], prepare: impl FnOnce(&mut WorldState)) -> Map<String, Json> {
     let (mut world, terrain) = setup();
     prepare(&mut world);

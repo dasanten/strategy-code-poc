@@ -106,7 +106,7 @@ fn known_city(
             realm_id: c.realm_id.clone(),
             trade_org: c.trade_org.is_some(),
         }),
-        _ => None,
+        Remembered::City(_) | Remembered::Building(_) => None,
     })
 }
 

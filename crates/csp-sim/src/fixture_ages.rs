@@ -46,6 +46,9 @@ pub fn json_aged_as_today(v: &mut serde_json::Value, tick: f64) {
             }
         }
         serde_json::Value::Array(a) => a.iter_mut().for_each(|x| json_aged_as_today(x, tick)),
-        _ => {}
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_) => {}
     }
 }
