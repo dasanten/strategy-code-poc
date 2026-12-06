@@ -10,7 +10,9 @@ import {
   type Camera,
   type Size,
 } from './camera.js'
-import { EMBLEM_RADIUS, MARKER_RADIUS, farMarkers } from './far.js'
+import { artStyle } from './art-style.js'
+import { MARKER_RADIUS, emblemRadius, farMarkers, type CityEmblem } from './far.js'
+import { pixelCity, pixelTint } from './pixel-art.js'
 import type { LabelLayer } from './labels.js'
 import type { LandLabel } from './land.js'
 import { workSway, type Motion } from './motion.js'
@@ -31,7 +33,6 @@ import {
   relationshipColor,
   type BadgeLayer,
   type TokenLayer,
-  type Tone,
 } from './tokens.js'
 import { drawUnits, type Spot } from './unit-tokens.js'
 import { cityAt, pickUnder, type PickScene } from './map-picks.js'
@@ -160,11 +161,12 @@ function drawFar({ under, tokens, labels, over: g }: OverlayLayers, frame: Overl
     ...lastSeenEmblemsOf(world).map((e) => ({ ...e, fade: LAST_SEEN_FADE })),
     ...emblemsOf(world).map((e) => ({ ...e, fade: 1 })),
   ]
+  const pixel = artStyle() === 'pixel'
   for (const e of emblems) {
     const [sx, sy] = tileToScreen(cam, view, mapSize, e.x + 0.5, e.y + 0.5)
-    const r = EMBLEM_RADIUS[e.size]
+    const r = emblemRadius(e.size, pixel)
     if (sx < -r * 8 || sy < -r * 4 || sx > view.width + r * 8 || sy > view.height + r * 4) continue
-    drawEmblem(tokens, sx, sy, r, e.rel, e.fade)
+    drawEmblem(tokens, sx, sy, r, e, e.fade, pixel)
     labels.place(e.name, sx, sy + r + 12)
     if (e.id === frame.selectedCity)
       g.circle(sx, sy, r + 6).stroke({ width: 2.5, color: PAPER_COLOR })
@@ -173,7 +175,7 @@ function drawFar({ under, tokens, labels, over: g }: OverlayLayers, frame: Overl
   const hovered = frame.pointer && cityAt(frame, frame.pointer)
   if (hovered) {
     const [sx, sy] = tileToScreen(cam, view, mapSize, hovered.x + 0.5, hovered.y + 0.5)
-    g.circle(sx, sy, EMBLEM_RADIUS[hovered.size] + 10).stroke({
+    g.circle(sx, sy, emblemRadius(hovered.size, pixel) + 10).stroke({
       width: 2,
       color: relationshipColor(hovered.rel),
     })
@@ -451,8 +453,25 @@ function drawFarRoads(
   if (dots) under.fill(ROAD_COLOR)
   if (lines) under.stroke({ width: FAR_ROAD_WIDTH, color: ROAD_COLOR, cap: 'round' })
 }
-/** A city's emblem in the far tier (ADR 0008): a castle on a dark hex badge with a wide ring. */
-function drawEmblem(tokens: TokenLayer, x: number, y: number, r: number, rel: Tone, alpha = 1) {
+/**
+ * A city's emblem in the far tier (ADR 0008): a castle on a dark hex badge with a wide ring, or
+ * in the Pixel art style its picture, the frame on its tint layer in the relationship colour.
+ */
+function drawEmblem(
+  tokens: TokenLayer,
+  x: number,
+  y: number,
+  r: number,
+  { size, hq, rel }: Pick<CityEmblem, 'size' | 'hq' | 'rel'>,
+  alpha: number,
+  pixel: boolean,
+) {
+  const art = pixelCity(size, hq ?? false)
+  if (pixel && tokens.has(art)) {
+    tokens.place(art, x, y, r * 2, 0xffffff, alpha)
+    tokens.place(pixelTint(art), x, y, r * 2, relationshipColor(rel), alpha)
+    return
+  }
   const base = (r * 1.08 * 24) / 11
   tokens.place(BASE_ART.hex, x, y, base, 0xffffff, alpha)
   tokens.place(CITY_ART.ring, x, y, base, relationshipColor(rel), alpha)

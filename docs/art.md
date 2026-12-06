@@ -199,6 +199,9 @@ layer. Each asset is a **named slice** (Slice tool, Shift+C); the name is what t
   every piece. Keep the shading the same from every side, since pieces are turned.
 - **Gates** are drawn four times per material: closed and open, in an east–west and a
   north–south wall. They are not turned.
+- **City emblems** (`city-village`, `city-town`, `city-large-town`, `city-trade-org-hq`) are what
+  the far zoom tier shows for a city, at their own 32×32 whatever the zoom; the frame goes on
+  `tint` and takes the relationship colour.
 - **Gear on the resident:** a layer named after the good (`sword`, `shield`, `armour`, `spear`,
   `bow`, `crossbow`), and `steel-…` for a steel one that should look different. Steel without a
   layer of its own shows the iron layer; gear with no layer at all keeps its small mark.
