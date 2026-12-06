@@ -19,6 +19,9 @@ use crate::script_actions::ScriptAction;
 pub type Validate =
     fn(&WorldState, &OrderSender, &OrderRequest, Option<&TerrainMap>) -> Option<String>;
 pub type Apply = fn(&mut WorldState, &OrderSender, &OrderRequest, Option<&TerrainMap>);
+/// Why a new request can't join one of the same kind already waiting for the next tick, which the
+/// world doesn't show yet (#1759).
+pub type AgainstWaiting = fn(&OrderRequest, &OrderRequest) -> Option<&'static str>;
 
 /// An order kind from a pair of functions.
 #[derive(Clone, Copy)]
@@ -103,6 +106,8 @@ pub struct OrderMeta {
     pub goes_on_until_stopped: bool,
     /// The actions a resident's script asks for it with; none for an order a script can't give.
     pub script: &'static [ScriptAction],
+    /// Request: checked against each waiting request of its kind once `validate` passes.
+    pub against_waiting: Option<AgainstWaiting>,
 }
 
 impl OrderMeta {
@@ -121,6 +126,7 @@ impl OrderMeta {
             blocked_carrying_child: false,
             goes_on_until_stopped: false,
             script: &[],
+            against_waiting: None,
         }
     }
 
@@ -175,6 +181,9 @@ impl OrderMeta {
 
     pub const fn script(self, script: &'static [ScriptAction]) -> Self {
         OrderMeta { script, ..self }
+    }
+    pub const fn against_waiting(self, check: AgainstWaiting) -> Self {
+        OrderMeta { against_waiting: Some(check), ..self }
     }
 
     /// The order kind for the registry, if this one is in it without a host.

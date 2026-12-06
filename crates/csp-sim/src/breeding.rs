@@ -17,7 +17,7 @@ use crate::horses::horse_name;
 use crate::order_meta::OrderMeta;
 use crate::order_sender::{ordered_resident, OrderSender};
 use crate::orders::{ids_field, text_field};
-use crate::queries::breeding::{breed_problem, kept_breeding};
+use crate::queries::breeding::{breed_problem, kept_breeding, ALREADY_BRED};
 use crate::queries::horses::{horses_in, HorseOwner};
 use crate::queries::js_round;
 use crate::queries::names::placed;
@@ -115,6 +115,17 @@ fn breed_request(o: &OrderRequest) -> BreedRequest {
     }
 }
 
+/// A breed order waiting for the next tick takes its horses as a running one does (#1759): another
+/// resident's order for either of them at that stable is turned down. The same resident's later
+/// order replaces theirs, so it is not.
+fn breed_against_waiting(new: &OrderRequest, waiting: &OrderRequest) -> Option<&'static str> {
+    let (new, waiting) = (breed_request(new), breed_request(waiting));
+    let ids = new.horse_ids.unwrap_or_default();
+    let shared = waiting.horse_ids.unwrap_or_default().iter().any(|id| ids.contains(id));
+    (new.stable_id == waiting.stable_id && new.resident_id != waiting.resident_id && shared)
+        .then_some(ALREADY_BRED)
+}
+
 pub(crate) static BREED_META: OrderMeta = OrderMeta::fns(
     "breed",
     |w, s, o, _| validate_breed(w, s, &breed_request(o)).map(str::to_string),
@@ -124,6 +135,7 @@ pub(crate) static BREED_META: OrderMeta = OrderMeta::fns(
 .adults_only()
 .npc_city()
 .blocked_carrying_child()
+.against_waiting(breed_against_waiting)
 .script(&[BREED_ACTION]);
 
 const BREED_ACTION: ScriptAction = ScriptAction {
