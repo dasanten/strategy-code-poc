@@ -191,3 +191,34 @@ fn fresh_seeds_keep_the_invariants() {
         broke.join("\n")
     );
 }
+
+/// A seed that breaks as an earlier seed of the night did is not shrunk again: it names that seed.
+#[test]
+fn a_seed_that_breaks_as_one_before_names_it() {
+    use super::{Broke, Given};
+    use crate::invariants::InvariantViolation;
+    let broke = |message: &str| {
+        Broke::Invariants(vec![InvariantViolation {
+            invariant: "down-do-nothing".into(),
+            message: message.into(),
+            entity_ids: vec![],
+        }])
+    };
+    let given = vec![Given { tick: 3, user_id: 1, order: serde_json::json!({}), refused: None }];
+    let first = Failure { seed: 7, tick: 9, broke: broke("r1 walks"), given: given.clone() };
+    let earlier = vec![Finding {
+        seed: 7,
+        tick: 9,
+        broke: Broken::of(&first),
+        same_as: None,
+        replay: Some("seed-7.json".into()),
+        note: None,
+        orders: vec!["tick 3 player 1: {}".into()],
+    }];
+    let later = Failure { seed: 8, tick: 12, broke: broke("r2 walks"), given };
+    let f = finding(&later, &earlier, None);
+    assert_eq!((f.seed, f.same_as, f.replay.as_deref()), (8, Some(7), None));
+    assert!(f.orders.is_empty());
+    let json = serde_json::to_value(&f).expect("data");
+    assert_eq!(json["sameAs"], 7, "the nightly report reads it as sameAs: {json}");
+}
