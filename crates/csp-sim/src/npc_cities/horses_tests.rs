@@ -10,8 +10,8 @@ use csp_shared::balance::{
 use csp_shared::footprint::is_at;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{
-    Building, BuildingKind, City, CityProject, Good, Horse, Realm, Resident, Stock, Task,
-    TradeOrgCity, WorldState,
+    Building, BuildingKind, City, CityProject, ConstructionSite, Good, Horse, Realm, Resident,
+    Stock, Task, TradeOrgCity, WorldState,
 };
 use csp_shared::{footprint::Placed, terrain::TerrainMap};
 use serde_json::json;
@@ -186,6 +186,44 @@ mod with_horses {
         let in_stable = horses_in(&v.world.horses, building(&v.world, &stable));
         assert_eq!(in_stable.len() as f64, NPC_START_HORSES);
         assert_eq!(own.len() as f64, NPC_START_HORSES);
+    }
+
+    /// Bug #1755: their Food went on a pile in the middle of the stable, which broke
+    /// goods-in-place. A finished stable keeps it in its storage.
+    #[test]
+    fn puts_their_food_in_the_stables_storage_not_on_its_footprint() {
+        let (mut v, stable) = stabled();
+        let city = v.city.clone();
+        v.world.horses.retain(|h| !owns_horse(HorseOwner::City(&city), h));
+        v.world.piles.clear();
+        building_mut(&mut v.world, &stable).stock = Some(stock(&[(Good::Food, 7.0)]));
+        give_npc_horses(&mut v.world, &v.terrain, &city);
+        let food = (NPC_START_HORSES * NPC_START_HORSE_FOOD_DAYS * HORSE_FOOD_PER_DAY).ceil();
+        let held = building(&v.world, &stable).stock.as_ref().and_then(|s| s.get(&Good::Food));
+        assert_eq!(held.copied(), Some(7.0 + food));
+        assert!(v.world.piles.is_empty());
+        assert_eq!(check_all(&v.world, &v.terrain), []);
+    }
+
+    /// A stable still being built holds no goods: the Food lies on its own pile tile.
+    #[test]
+    fn puts_their_food_on_a_stable_sites_north_west_tile() {
+        let (mut v, stable) = stabled();
+        let city = v.city.clone();
+        v.world.horses.retain(|h| !owns_horse(HorseOwner::City(&city), h));
+        v.world.piles.clear();
+        let b = building_mut(&mut v.world, &stable);
+        b.stock = None;
+        b.site = Some(ConstructionSite { delivered: Stock::new(), work: 0.0 });
+        let (x, y) = (b.x, b.y);
+        give_npc_horses(&mut v.world, &v.terrain, &city);
+        assert_eq!(v.world.piles.len(), 1);
+        assert_eq!((v.world.piles[0].x, v.world.piles[0].y), (x, y));
+        let misplaced: Vec<_> = check_all(&v.world, &v.terrain)
+            .into_iter()
+            .filter(|f| f.invariant == "goods-in-place")
+            .collect();
+        assert_eq!(misplaced, []);
     }
 }
 
