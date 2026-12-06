@@ -221,4 +221,8 @@ script sees, one module per table), `script_views` (ADR 0011), `script_check`, `
 **Tests and fixtures.** `fixture_ages` (fixtures aged by today's rules), `goods_deps` (what the
 goods rules call in other modules), and, test-only, `test_support`, `test_world`,
 `game_test_world`, `movement_test_world`, `realm_test_world`, `npc_test_world`, `npc_slow` (the
-slow NPC runs), `poc_tests`, `stone_upgrade_tests`.
+slow NPC runs), `random_orders` (the random-order run: a request of every order kind, made in
+`generators.rs`, to `world.rs`'s world with what each kind needs, some residents running queues
+and default scripts, every invariant after every tick, a failure shrunk to a replay file of its
+fewest orders, `replays/` the replays kept as regression tests; ADR 0048),
+`poc_tests`, `stone_upgrade_tests`.

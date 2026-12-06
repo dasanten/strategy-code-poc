@@ -288,6 +288,7 @@ Every epic below is closed. The State column is what `docs/tasks.md` said when t
 | 122 | [One copy of the rules](https://github.com/dasanten/strategy-code-poc/issues/1579) | done |
 | 123 | [Client tidy](https://github.com/dasanten/strategy-code-poc/issues/1588) | done |
 | 124 | [Agent docs](https://github.com/dasanten/strategy-code-poc/issues/1595) | done |
+| 125 | [Random orders](https://github.com/dasanten/strategy-code-poc/issues/1688) | done |
 | 126 | [Browser smoke tests](https://github.com/dasanten/strategy-code-poc/issues/1693) | done |
 | 127 | [New content can't be missed](https://github.com/dasanten/strategy-code-poc/issues/1698) | done |
 | 128 | [Warm worktrees](https://github.com/dasanten/strategy-code-poc/issues/1703) | closed: measured, neither slots nor the Dev Drive kept (ADR 0040) |

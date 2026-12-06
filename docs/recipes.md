@@ -101,6 +101,10 @@ tests;`), as `rally.rs` and `rally/tests.rs` do.
    them with their titles.
 8. A rule that changes what NPC cities do: also "An NPC behaviour".
 9. A rule that changes what a save holds: also "A change to the shape of the world state".
+10. A rule that changes when an order is accepted: the random-order run gives every order kind
+    (`crates/csp-sim/src/random_orders/generators.rs`) and checks that each is accepted over its
+    fixed seeds. If its entry's requests are now all refused, aim the entry at what the rule needs,
+    or add that to the run's world (`random_orders/world.rs`).
 
 The fixture comparisons (`differential`, `npc_chain`, `npc_stepped`, `residents_stepped`,
 `sight_fixtures` and the rest in `crates/csp-sim/tests/`) are frozen TypeScript output. A rule that changes what they
@@ -174,6 +178,43 @@ The world is never reset (ADR 0006): a save written by today's server loads into
    (`INVARIANT_SAMPLE_RATE`, `LIVE_INVARIANT_SAMPLE_RATE` in `crates/csp-server/src/config.rs`)
    live, and reports a violation to Sentry (`crates/csp-server/src/monitoring.rs`), grouped by the
    invariant's name. A violation crashes nothing.
+
+## A failure of the random-order run
+
+The random-order run (`crates/csp-sim/src/random_orders.rs`, ADR 0048) gives random orders to a
+small world and checks every invariant after every tick. When a seed breaks one, the test does
+not print the run's thousands of orders: `report` shrinks it first (`random_orders/shrink.rs`),
+dropping orders, then ticks, while the same invariant (or the same panic) still breaks, and
+prints what is left and the replay file it wrote, `target/random-orders/seed-<seed>.json` (under
+`CARGO_TARGET_DIR` when it is set). The file is plain data: the world's maker and size, the
+ticks, what broke, and each order with the tick of the run it is given before.
+
+To turn it into the fix's regression test:
+
+1. Open a bug issue with the seed and the printed orders (the run finds bugs; it changes no rule).
+2. Copy the file into `crates/csp-sim/src/random_orders/replays/`, named after the bug
+   (`1234-what-breaks.json`), and set its `"note"` to the bug's number and what breaks.
+3. `every_replay_keeps_the_invariants` replays every file there: it fails until the fix is in,
+   with the replay's failure. Fix the rule; the test passes, and keeps the bug from coming back.
+4. The orders name the world's ids, so a change to the random run's world (`random_world`)
+   can make a replay's orders refused and the file pass without testing anything. Such a change
+   writes its replays again from their seeds, or adds a world maker to `Replay::start` that keeps
+   the old world.
+
+`example-stray-hall.json` there is an example, made from a rule broken on purpose in its test
+only (`walkers_leave_a_stray_hall` in `random_orders/shrink/tests.rs`): with that rule it breaks
+`cities-from-buildings` again, without it it holds.
+
+**The long run each night** (`random_orders/long_run.rs`, T125.4): fresh seeds from the clock for
+about ten minutes, 150 ticks each, on the generator's world (`generated_world`: `csp-admin
+new-world`'s smallest map, with NPC cities and the Trade Organization). Ignored for time, it is
+part of `pnpm test:ignored`, and the nightly report has a "random orders" section: the night's
+seeds and each seed that broke. A seed that breaks does not stop the run: the first of each way
+of breaking is shrunk (for at most two minutes, its note says when it stopped there) and the
+report shows its replay file and shrunk orders; later ones that break the same way give only
+their seed. File each way of breaking as a bug, as above. `pnpm test:random <seed>` plays one
+seed again and shrinks it as far as it goes; `pnpm test:random` alone is the ten minutes
+(`RANDOM_ORDERS_MINUTES` sets another length).
 
 ## A script function or table entry
 
