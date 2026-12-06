@@ -6,7 +6,7 @@ import { MAX_HEALTH, MAX_HUNGER, TICKS_PER_GAME_YEAR } from '@csp/balance'
 import type { Building, GoodsSpot, Horse, Resident, SeenResident, Stock } from '@csp/shared-types'
 import { describeTile } from './selection-view.js'
 import { GOOD_LABELS, TileGoods } from '../residents/Residents.js'
-import { TileCard } from './SelectionCard.js'
+import { TileCard } from './selection/TileCard.js'
 import { PriceList } from '../city/Trading.js'
 
 const stable: Building = { id: 'b-stable', kind: 'stable', cityId: 'c-me', x: 5, y: 5 }
