@@ -25,6 +25,16 @@ pub fn hq_ring_radius(k: usize) -> f64 {
     TRADE_ORG_HQ.outer_radius + k as f64 * TRADE_ORG_HQ.ring_step
 }
 
+/// The HQ's farthest possible outer ring on a map of `size` tiles: the last whose radius is under
+/// half the map, so it does not wrap round onto itself. Counting and growing rings stop there.
+pub fn hq_last_ring(size: i32) -> usize {
+    let mut k = 0;
+    while hq_ring_radius(k + 1) < f64::from(size) / 2.0 {
+        k += 1;
+    }
+    k
+}
+
 /// A tile of one of the HQ's outer rings, and what stands there (`RingTile`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RingTile {
@@ -74,14 +84,18 @@ pub fn buildings_by_tile(world: &WorldState, size: i32) -> HashMap<Tile, usize> 
     out
 }
 
-/// The wall or gate on a tile, finished or begun, if one stands there (`wallAt`).
+/// The HQ's own wall or gate on a tile, finished or begun, if one stands there (`wallAt`): its
+/// rings are of its own walls (`CONTEXT.md`: Trade Org HQ), so another city's wall there is none
+/// of them, only something in the way.
 fn wall_at<'w>(
     world: &'w WorldState,
+    hall: &Building,
     by_tile: &HashMap<Tile, usize>,
     t: &RingTile,
 ) -> Option<&'w Building> {
     let b = &world.buildings[*by_tile.get(&(t.x, t.y))?];
-    matches!(b.kind, BuildingKind::Wall | BuildingKind::Gate).then_some(b)
+    (matches!(b.kind, BuildingKind::Wall | BuildingKind::Gate) && b.city_id == hall.city_id)
+        .then_some(b)
 }
 
 /// The HQ's outer rings (`HqRings`): the farthest that stands, and the one it is putting up beyond
@@ -92,8 +106,8 @@ pub struct HqRings {
     pub building: Option<usize>,
 }
 
-/// The HQ's outer rings round its town hall (`hqRings`): the farthest ring with a wall or gate on
-/// it, begun or finished, is the one it is putting up until every tile of it that can take one has
+/// The HQ's outer rings round its town hall (`hqRings`): the farthest ring with one of its walls
+/// or gates on it, begun or finished, no farther than `hq_last_ring`, is the one it is putting up until every tile of it that can take one has
 /// a finished wall or gate. `by_tile` is `buildings_by_tile`, made here when not given.
 pub fn hq_rings(
     world: &WorldState,
@@ -109,21 +123,24 @@ pub fn hq_rings(
             &made
         }
     };
+    let last = hq_last_ring(terrain.size);
     let mut k = 0;
-    while hq_ring_tiles(hall, k + 1, terrain.size)
-        .iter()
-        .any(|t| wall_at(world, by_tile, t).is_some())
+    while k < last
+        && hq_ring_tiles(hall, k + 1, terrain.size)
+            .iter()
+            .any(|t| wall_at(world, hall, by_tile, t).is_some())
     {
         k += 1;
     }
     if k == 0 {
         return HqRings { outermost: 0, building: None };
     }
-    let done =
-        hq_ring_tiles(hall, k, terrain.size).iter().all(|t| match wall_at(world, by_tile, t) {
+    let done = hq_ring_tiles(hall, k, terrain.size).iter().all(|t| {
+        match wall_at(world, hall, by_tile, t) {
             Some(b) => b.site.is_none(),
             None => build_problem(world, t.x, t.y, t.kind, Some(terrain)).is_some(),
-        });
+        }
+    });
     if done {
         HqRings { outermost: k, building: None }
     } else {
@@ -204,7 +221,9 @@ pub fn hq_project(world: &WorldState, hq: &City, terrain: &TerrainMap) -> Option
     let size = terrain.size;
     let by_tile = buildings_by_tile(world, size);
     let rings = hq_rings(world, hall, terrain, Some(&by_tile));
-    let ring = hq_ring_tiles(hall, rings.building.unwrap_or(rings.outermost + 1), size);
+    let next = rings.building.unwrap_or(rings.outermost + 1);
+    // No ring past the last that fits on the map.
+    let ring = if next <= hq_last_ring(size) { hq_ring_tiles(hall, next, size) } else { vec![] };
     let begun = world
         .buildings
         .iter()
@@ -214,13 +233,13 @@ pub fn hq_project(world: &WorldState, hq: &City, terrain: &TerrainMap) -> Option
                 && in_city_area(world, &hq.id, b.x as i32, b.y as i32, size)
         })
         .or_else(|| {
-            ring.iter().filter_map(|t| wall_at(world, &by_tile, t)).find(|b| b.site.is_some())
+            ring.iter().filter_map(|t| wall_at(world, hall, &by_tile, t)).find(|b| b.site.is_some())
         });
     if let Some(b) = begun {
         return Some(build(b.kind, b.x as i32, b.y as i32));
     }
     let next_of_ring = ring.iter().find(|t| {
-        wall_at(world, &by_tile, t).is_none()
+        wall_at(world, hall, &by_tile, t).is_none()
             && build_problem(world, t.x, t.y, t.kind, Some(terrain)).is_none()
     });
     if has_food_surplus(world, hq) && free_housing(world, &hq.id) <= 0.0 {
