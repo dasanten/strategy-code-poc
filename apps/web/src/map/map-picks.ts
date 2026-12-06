@@ -1,6 +1,7 @@
 import { wrap } from '../world/terrain.js'
 import { controlPickAt, type ControlMode } from '../realm/control-mode.js'
 import { screenToTile, tileToScreen, zoomTier, type Camera, type Size } from './camera.js'
+import { artStyle } from './art-style.js'
 import { emblemAt, type CityEmblem } from './far.js'
 import type { MapWorld } from './map-world.js'
 import { pinAt } from './pins.js'
@@ -50,7 +51,7 @@ export function pickUnder(scene: PickScene, p: Point): MapPick {
  */
 export function cityAt({ cam, view, mapSize, world }: PickScene, p: Point): CityEmblem | undefined {
   const emblems = [...emblemsOf(world), ...lastSeenEmblemsOf(world)]
-  return emblemAt(emblems, cam, view, mapSize, p.x, p.y)
+  return emblemAt(emblems, cam, view, mapSize, p.x, p.y, artStyle() === 'pixel')
 }
 
 /**

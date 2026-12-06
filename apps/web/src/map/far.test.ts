@@ -4,6 +4,7 @@ import { CLOSE_SCALE, FAR_SCALE, tileToScreen, zoomTier } from './camera.js'
 import {
   EMBLEM_RADIUS,
   LARGE_TOWN_HOUSES,
+  PIXEL_EMBLEM_RADIUS,
   TOWN_HOUSES,
   cityEmblems,
   citySize,
@@ -138,6 +139,25 @@ describe('emblemAt', () => {
     expect(emblemAt(emblems, cam, view, size, ax + 3, ay - 3)?.id).toBe('a')
     const [bx, by] = tileToScreen(cam, view, size, 60.5, 10.5)
     expect(emblemAt(emblems, cam, view, size, bx, by + EMBLEM_RADIUS.largeTown)?.id).toBe('b')
+  })
+
+  it('picks a pixel art emblem anywhere on its picture, whatever the city’s size', () => {
+    const [ax, ay] = tileToScreen(cam, view, size, 50.5, 10.5)
+    const at = EMBLEM_RADIUS.village + 6
+    expect(at).toBeLessThan(PIXEL_EMBLEM_RADIUS)
+    expect(emblemAt(emblems, cam, view, size, ax + at, ay)).toBeUndefined()
+    expect(emblemAt(emblems, cam, view, size, ax + at, ay, true)?.id).toBe('a')
+  })
+
+  it('marks the Trade Org HQ, which has an emblem of its own', () => {
+    const cities = [
+      { ...city('hq', null, 'a-hall'), tradeOrg: 'hq' as const },
+      city('b', null, 'b-hall'),
+    ]
+    const buildings = [...withHouses('a', 50, 0), ...withHouses('b', 60, 0)]
+    const [hq, other] = cityEmblems({ cities, buildings }, viewer, size)
+    expect(hq).toMatchObject({ id: 'hq', hq: true, rel: 'trade' })
+    expect(other!.hq).toBeUndefined()
   })
 
   it('picks nothing on empty ground', () => {

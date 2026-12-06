@@ -125,7 +125,15 @@ export function adminMapWorld(data: AdminMapData): MapWorld {
     else {
       world.cities.push(e)
       const rel = cityRelationship(e, ADMIN_VIEWER)!
-      emblems.push({ id: e.id, name: e.name, x: e.x, y: e.y, size: citySize(e.houses), rel })
+      emblems.push({
+        id: e.id,
+        name: e.name,
+        x: e.x,
+        y: e.y,
+        size: citySize(e.houses),
+        rel,
+        ...(e.tradeOrg === 'hq' ? { hq: true } : {}),
+      })
     }
   }
   const places = data.places

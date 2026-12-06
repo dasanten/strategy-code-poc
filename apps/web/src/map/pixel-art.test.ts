@@ -14,6 +14,7 @@ import {
   packSlices,
   pixelArt,
   pixelBuilding,
+  pixelCity,
   pixelGate,
   pixelNode,
   pixelRoad,
@@ -112,6 +113,16 @@ describe('pixel art registry', () => {
       }
     }
     expect(pixelBuilding('tower', false, true)).toBe(pixelArt('buildings', 'tower-stone'))
+  })
+
+  it('has an emblem for a city of every size, and the Trade Org HQ’s own', () => {
+    const keys = (['village', 'town', 'largeTown'] as const).flatMap((s) => [
+      pixelCity(s, false),
+      pixelCity(s, true),
+    ])
+    for (const key of keys) expect(exported(key), key).toBe(true)
+    expect(new Set(keys).size).toBe(4)
+    expect(pixelCity('village', true)).toBe(pixelArt('buildings', 'city-trade-org-hq'))
   })
 
   it('has a slice for every node, the pile and every good but tools', () => {
