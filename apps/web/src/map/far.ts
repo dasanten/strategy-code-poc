@@ -21,6 +21,16 @@ export const LARGE_TOWN_HOUSES = 8
 /** An emblem's radius on screen, in pixels, by city size; it keeps its size at every far zoom. */
 export const EMBLEM_RADIUS: Record<CitySize, number> = { village: 9, town: 12, largeTown: 15 }
 
+/**
+ * A pixel art emblem's radius on screen: the art at its own size, since its picture tells the
+ * city's size (`docs/art.md`: Pixel art).
+ */
+export const PIXEL_EMBLEM_RADIUS = 16
+
+/** An emblem's radius on screen: by the city's size, or the pixel art's own. */
+export const emblemRadius = (size: CitySize, pixel: boolean): number =>
+  pixel ? PIXEL_EMBLEM_RADIUS : EMBLEM_RADIUS[size]
+
 /** An army's or caravan's marker radius on screen, in pixels. */
 export const MARKER_RADIUS = 4
 
@@ -36,6 +46,8 @@ export interface CityEmblem {
   y: number
   size: CitySize
   rel: Tone
+  /** The Trade Org's HQ (`CONTEXT.md`: Trade Organization), which has an emblem of its own. */
+  hq?: boolean
 }
 
 /** One emblem per city whose town hall is in sight, sized by its houses in sight. */
@@ -89,6 +101,7 @@ function emblemPlaces(
         x: hall.x,
         y: hall.y,
         size: citySize(houses.get(c.id) ?? 0),
+        ...(c.tradeOrg === 'hq' ? { hq: true } : {}),
       },
     ]
   })
@@ -129,7 +142,10 @@ export function farMarkers(world: {
   return out
 }
 
-/** The emblem under a screen point, if any: the nearest one the point falls on. */
+/**
+ * The emblem under a screen point, if any: the nearest one the point falls on. `pixel` when the
+ * emblems are drawn in pixel art, which are all one size.
+ */
 export function emblemAt(
   emblems: readonly CityEmblem[],
   cam: Camera,
@@ -137,12 +153,13 @@ export function emblemAt(
   mapSize: number,
   sx: number,
   sy: number,
+  pixel = false,
 ): CityEmblem | undefined {
   let best: { e: CityEmblem; d: number } | undefined
   for (const e of emblems) {
     const [ex, ey] = tileToScreen(cam, view, mapSize, e.x + 0.5, e.y + 0.5)
     const d = Math.hypot(ex - sx, ey - sy)
-    if (d <= EMBLEM_RADIUS[e.size] + 4 && (!best || d < best.d)) best = { e, d }
+    if (d <= emblemRadius(e.size, pixel) + 4 && (!best || d < best.d)) best = { e, d }
   }
   return best?.e
 }

@@ -1,5 +1,6 @@
 import type { BuildingKind, Good, ResourceKind } from '@csp/shared-types'
 import { FOOTPRINT } from '../building/footprint.js'
+import type { CitySize } from './far.js'
 import type { GearMarks } from './figures.js'
 import { PIXEL_SLICES } from './pixel-slices.js'
 
@@ -74,6 +75,16 @@ export function pixelBuilding(
   const slice = BUILDING_SLICE[kind]
   return slice === undefined ? undefined : pixelArt('buildings', slice)
 }
+
+const CITY_SLICE: Record<CitySize, string> = {
+  village: 'city-village',
+  town: 'city-town',
+  largeTown: 'city-large-town',
+}
+
+/** A city's emblem in the far zoom tier: by its size, or the Trade Org HQ's own. */
+export const pixelCity = (size: CitySize, hq: boolean) =>
+  pixelArt('buildings', hq ? 'city-trade-org-hq' : CITY_SLICE[size])
 
 /** Which sides of a wall or road tile touch another of its kind. */
 export interface Sides {
