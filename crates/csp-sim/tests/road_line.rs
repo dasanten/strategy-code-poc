@@ -283,6 +283,24 @@ fn waits_on_a_site_for_materials_it_doesnt_carry() {
     assert!(site.delivered.is_empty());
 }
 
+/// Bug #1771: the line's order ends in the tick its site is torn down, as a build order on it
+/// does, rather than naming the gone site until the next tick's work.
+#[test]
+fn ends_in_the_tick_its_site_is_torn_down() {
+    let map = open();
+    let (mut world, mut orders) = setup(&map, 1.0, 1.0, 0.0);
+    world.residents.push(new_resident("w2", Some("r1"), 1.0, 1.0));
+    road_order(&mut world, &mut orders, &map, (1, 1), (2, 1)).unwrap();
+    run_walking(&mut world, &map, 3000, |w| order_json(w)["phase"] == "building");
+    let site_id = road_at(&world, 1, 1).unwrap().id.clone();
+    let tear = json!({ "kind": "tearDown", "residentId": "w2", "buildingId": site_id });
+    assert_eq!(orders.receive(&world, &player(7), tear, &map), Ok(()));
+    orders.apply_all(&mut world, &map);
+    run_walking(&mut world, &map, 3000, |w| road_at(w, 1, 1).is_none());
+    assert!(road_at(&world, 1, 1).is_none());
+    assert!(world.residents[0].order.is_none());
+}
+
 #[test]
 fn lays_out_and_builds_every_tile_of_a_line_across_mountain() {
     let mut rows = vec![".".repeat(10); 10];

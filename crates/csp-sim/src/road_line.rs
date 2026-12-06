@@ -24,7 +24,7 @@ use crate::queries::names::{held, kind_name};
 use crate::queries::residents::can_work;
 use crate::queue::field_str as str_field;
 use crate::running::{
-    same_when_equal, Arrival, By, Going, GoingMut, RunningOrder, Ties, TiesMut, To,
+    same_when_equal, Arrival, By, Going, GoingMut, On, RunningOrder, Ties, TiesMut, To,
 };
 use crate::script_actions::{ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
@@ -236,8 +236,10 @@ impl RunningOrder for LineOrder {
         true
     }
     same_when_equal!();
+    /// Building, it works on its tile's site: torn down or fallen to ruin, the order ends in that
+    /// tick, as a build order on it does (bug #1771).
     fn ties(&self) -> Ties<'_> {
-        Ties::NONE
+        Ties { on: self.site_id.as_deref().map_or(On::Nothing, On::Site), ..Ties::NONE }
     }
     fn ties_mut(&mut self) -> TiesMut<'_> {
         TiesMut { place: self.site_id.as_mut(), ..TiesMut::none() }
