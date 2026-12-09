@@ -14,6 +14,7 @@ export const NOTICE_ORDER = [
   'incoming',
   'demand',
   'firstDay',
+  'cityAlarm',
   'traderVisit',
   'groupReport',
   'cityViewEnded',

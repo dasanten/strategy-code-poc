@@ -143,10 +143,16 @@
   browser. Tapping a row opens that resident. **Pick these** picks everyone listed, or those ticked,
   as a Group on the map. Only the UI: nothing new is kept in the world. It works on a phone.
 - **Notices:** what the HUD tells the Player unasked (the Horse offer, a Direct offer or demand sent
-  to them, the pick banner, a group order's report, the first-day card, a wandering trader at one of their cities) shows in one lane under the top bar, over the map and never
+  to them, the pick banner, a group order's report, the first-day card, a wandering trader at one of their cities,
+  an alarm in one of their cities or an ally's) shows in one lane under the top bar, over the map and never
   over the sidebar, the dock or the command bar. While the pick banner shows it replaces the others; they come back after.
+  A notice about a city has a way into its City view: Enter on an attack or any other alarm there
+  (Alarm; the same ones the emblem warns of), Show on a Direct offer, at the storage it stands at,
+  and on a trader. An alarm's notice goes when the alarm ends, the Player puts it away or is in
+  that city's view.
 - **First day:** a new realm's HUD shows a checklist card: claim the Horse offer, pick a
-  resident, give them an order, open the Wiki. Each line is ticked when the game sees it done;
+  resident, give them an order, open the Wiki. Pressing one of the first three shows where it is done
+  in the starting city's view: the town hall the horses come to, a resident. Each line is ticked when the game sees it done;
   the card goes for good once all are ticked or the Player dismisses it. Kept per Player, not per
   realm: a Player who dismissed it never sees it again, also after a Leader death.
 - **Goods in the top bar:** the top bar shows the Food, Wood, Stone, Coal, Steel and Coins held in storages, for

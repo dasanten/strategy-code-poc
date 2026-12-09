@@ -234,15 +234,16 @@ export function ControlsSection() {
       </p>
       <p>
         To see a city itself, go into its <b>city view</b>: press Enter on its row on the Cities
-        tab, or click its emblem a second time once its card is open there. Picking a resident or a
-        horse in the sidebar, or showing a place a notice or the realm log names, takes you into the
-        view of the city it lies in. There the map draws the buildings, residents and goods of that
-        city and its workplaces in reach, and stays with them; everything on their cards works as
-        ever, in both control modes. Leave, Escape with nothing else open, or zooming out past the
-        far edge brings you back to the land where you were. You can always enter your own cities
-        and your allies’, any other only while you see it: one you only remember says so on its
-        card. A new realm starts in its city’s view, and reloading the page keeps you in the view
-        you were in.
+        tab, or click its emblem a second time once its card is open there (on a phone a tap on the
+        emblem opens the tab, and Enter is on the row). Picking a resident or a horse in the
+        sidebar, or showing a place a notice or the realm log names, takes you into the view of the
+        city it lies in. There the map draws the buildings, residents and goods of that city and its
+        workplaces in reach, and stays with them; everything on their cards works as ever, in both
+        control modes. Leave, Escape with nothing else open, or zooming out past the far edge (on a
+        touch screen, pinching the city away) brings you back to the land where you were. You can
+        always enter your own cities and your allies’, any other only while you see it: one you only
+        remember says so on its card. A new realm starts in its city’s view, and reloading the page
+        keeps you in the view you were in.
       </p>
       <p>
         The map has three zoom tiers: far shows terrain, territory and the finished roads you see or
