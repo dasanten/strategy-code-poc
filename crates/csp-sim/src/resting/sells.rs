@@ -6,7 +6,7 @@ use csp_shared::world::{City, Good, WorldState};
 
 use crate::npc_behaviour::npc_home;
 use crate::npc_trader::{nearest_warehouse, trader_load};
-use crate::queries::names::{held, PRICED_GOODS};
+use crate::queries::names::{good_name, held, PRICED_GOODS};
 use crate::queries::npc_trade::{npc_city_stock, npc_reserve};
 use crate::queries::residents::carry_capacity;
 
@@ -26,7 +26,7 @@ pub fn could_sell(world: &WorldState, city: &City, adults: &[usize], size: i32) 
     let home_at = (home.x as i32, home.y as i32);
     let sells = |good: &Good| {
         let surplus = held(&stock, *good) - held(&reserve, *good);
-        if WEAPONS.contains(good) || surplus < 1.0 {
+        if WEAPONS.contains(&good_name(*good)) || surplus < 1.0 {
             return false;
         }
         nearest_warehouse(world, home_at, *good, size).is_some_and(|w| {

@@ -149,6 +149,15 @@ fn in_arms(r: &Resident) -> bool {
         || r.script.as_ref().is_some_and(|s| s.task == Some(Task::Alarm))
 }
 
+/// Whether an NPC city has soldiers out to fight: after a thief, to take a node or marching on a
+/// city. It leads them tick by tick.
+fn at_war(world: &WorldState, c: &City) -> bool {
+    let fights = |p: &CityPlan| {
+        p.hunts.as_ref().is_some_and(|h| !h.is_empty()) || p.taking.is_some() || p.march.is_some()
+    };
+    world.city_plans.get(&c.id).is_some_and(fights)
+}
+
 /// The cities left alone now (`CONTEXT.md`: Awake): nobody watches or attacks them, no alarm runs,
 /// nobody at home is Down, and no traveller is in their reach, nor anyone set to leave it.
 pub fn left_alone(
@@ -156,7 +165,7 @@ pub fn left_alone(
     reaches: &Reaches,
     watched: &BTreeSet<String>,
 ) -> HashSet<String> {
-    let quiet = |c: &City| !watched.contains(&c.id) && !under_attack(world, c);
+    let quiet = |c: &City| !watched.contains(&c.id) && !under_attack(world, c) && !at_war(world, c);
     let mut calm: HashSet<String> =
         awake::cities(world).filter(|c| quiet(c)).map(|c| c.id.clone()).collect();
     let under_way = under_way(world, reaches);
@@ -199,7 +208,7 @@ fn routine_len(rest: &CityRest) -> usize {
 
 /// The cities resting, measuring or measured that something came up in (`CONTEXT.md`: Waking):
 /// someone who is not of their home routine is in their reach (a traveller, or a child just born),
-/// one of the routine left it or died, they are attacked or an alarm runs; or the city is no more.
+/// one of the routine left it or died, one of a resting city's people is Down elsewhere, they are attacked or an alarm runs; or the city is no more.
 /// Goes through those awake; a resting city nobody is in is asked nothing.
 pub fn stirred(world: &WorldState, reaches: &Reaches) -> Vec<String> {
     if world.city_rests.is_empty() {
@@ -208,6 +217,14 @@ pub fn stirred(world: &WorldState, reaches: &Reaches) -> Vec<String> {
     let mut at_home: HashMap<&str, usize> = HashMap::new();
     let mut up: HashSet<&str> = HashSet::new();
     for r in awake::residents(world) {
+        // One of its people Down out there: somebody has to go for them.
+        if is_down(r.down_until) {
+            if let Some((id, CityRest::Resting(_))) =
+                r.city_id.as_ref().and_then(|c| world.city_rests.get_key_value(c))
+            {
+                up.insert(id);
+            }
+        }
         let Some((id, rest)) = where_is(reaches, r).and_then(|c| world.city_rests.get_key_value(c))
         else {
             continue;

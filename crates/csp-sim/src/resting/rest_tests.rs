@@ -4,7 +4,10 @@
 use std::sync::OnceLock;
 
 use csp_shared::balance::{ticks_for_age, ADULT_AGE, CARRYING_TICKS, REST_DAYS_MAX};
-use csp_shared::world::{Carrying, Good, SkillName, StatRecord, Stock, VeinStock, WorldState};
+use csp_shared::world::{
+    BuildingKind, Carrying, ConstructionSite, Good, SkillName, StatRecord, Stock, VeinStock,
+    WallMaterial, WorldState,
+};
 
 use super::*;
 use crate::awake::VISITED;
@@ -279,6 +282,56 @@ fn a_watched_city_is_awake_and_rests_again_on_its_day_when_nobody_watches() {
     assert_eq!(runner.scratch.rest.wakes, Wakes { watched: 1, ..Wakes::default() });
 }
 
+#[test]
+fn a_city_building_at_a_site_wakes_before_it_has_more_than_it_needs() {
+    // Of stone, less than the same wall of wood would take.
+    let mut v = resting_village();
+    let mut wall =
+        crate::test_support::building("wall", BuildingKind::Wall, Some(&v.city), 0.0, 0.0);
+    (wall.x, wall.y) = (v.home.x, v.home.y + 4.0);
+    wall.material = Some(WallMaterial::Stone);
+    let needs = crate::queries::building::materials_of(&wall)[&Good::Stone];
+    let work = crate::queries::building::work_of(&wall);
+    for (brought, worked, a_day) in [(needs, 0.0, needs), (0.0, work / 2.0, 0.0)] {
+        let mut v = resting_village();
+        let mut site = wall.clone();
+        let delivered = Stock::from([(Good::Stone, brought)]);
+        site.site = Some(ConstructionSite { delivered, work: worked });
+        v.world.buildings.push(site);
+        let rested = on_a_day(&mut v, |day| {
+            let at = day.adds.buildings.entry("wall".into()).or_default();
+            at.delivered = Stock::from([(Good::Stone, a_day)]);
+            at.work = work / 8.0;
+        });
+        assert_eq!(rested, brought == 0.0, "with all of it brought the next day goes another way");
+        if rested {
+            let rested = until_it_wakes(&mut v, |w| {
+                let site = building_by_id(w, "wall").unwrap().site.as_ref().expect("a site");
+                assert!(site.work < work, "{} of {work}", site.work);
+            });
+            assert!(rested <= 3.0, "{rested}");
+        }
+    }
+}
+
+/// Worn pieces go with the units a day takes out of a storage.
+#[test]
+fn a_storage_keeps_no_more_worn_gear_than_it_holds() {
+    let mut v = resting_village();
+    let storage = v.storage();
+    let id = v.world.buildings[storage].id.clone();
+    v.world.buildings[storage].stock.as_mut().unwrap().insert(Good::Tools, 6.0);
+    let worn = [(Good::Tools, vec![0.5; 6])].into_iter().collect();
+    v.world.wear.insert(id.clone(), worn);
+    let change = adds(&v, Good::Tools, -2.0);
+    assert!(on_a_day(&mut v, change));
+    let mut runner = Runner::new(&v.terrain);
+    for _ in 0..DAY {
+        runner.step(&mut v.world, &v.terrain);
+    }
+    assert_eq!(v.world.wear[&id][&Good::Tools].len(), 4);
+}
+
 /// What a rest can never be, each found by the invariant.
 #[test]
 fn the_invariants_find_a_rest_that_is_not_sound() {
@@ -300,6 +353,56 @@ fn the_invariants_find_a_rest_that_is_not_sound() {
     };
     assert_eq!(found(&below), 1, "a stock below nothing");
     assert_eq!(found(&|v| rest_mut(v).buildings.push("gone".into())), 1);
+}
+
+/// The land is always real: the city's people out in it are steered while it rests, so one left
+/// with nothing to do comes home, and wakes it.
+#[test]
+fn one_of_a_resting_citys_people_out_in_the_land_is_not_forgotten() {
+    let out = |v: &mut Village| {
+        // On a wider map, with land that is nobody's reach.
+        v.terrain = crate::test_support::plains(600);
+        let city = v.city.clone();
+        let who = rest_mut(v).day.stood.keys().next_back().expect("one").clone();
+        let day = &mut rest_mut(v).day;
+        day.stood.shift_remove(&who);
+        day.adds.residents.shift_remove(&who);
+        day.adds.wear.shift_remove(&who);
+        rest_mut(v).until = u64::MAX;
+        v.world.rest_changes += 1;
+        let i = v.world.residents.iter().position(|r| r.id == who).unwrap();
+        let r = &mut v.world.residents[i];
+        (r.x, r.y, r.hunger) = (300.0, 300.0, 90.0);
+        (r.order, r.script) = (None, None);
+        r.carried = Stock::from([(Good::Food, 3.0)]);
+        assert!(days::rest_of(&v.world, &city).is_some());
+        i
+    };
+    let mut v = resting_village();
+    let i = out(&mut v);
+    let mut runner = Runner::new(&v.terrain);
+    let planned = v.world.city_plans[&v.city].planned_at;
+    for _ in 0..DAY / 4 {
+        runner.step(&mut v.world, &v.terrain);
+    }
+    assert!(v.world.residents[i].x < 300.0, "on the way home");
+    assert!(days::rest_of(&v.world, &v.city).is_some(), "the city rests on");
+    assert_eq!(v.world.city_plans[&v.city].planned_at, planned, "and plans nothing");
+    while days::rest_of(&v.world, &v.city).is_some() {
+        runner.step(&mut v.world, &v.terrain);
+        assert!(v.world.tick < 30 * DAY, "they never come home");
+    }
+    assert_eq!(runner.scratch.rest.wakes, Wakes { traveller: 1, ..Wakes::default() });
+    assert!(v.world.residents[i].down_until.is_none());
+
+    // Down out there, somebody has to go for them.
+    let mut v = resting_village();
+    let i = out(&mut v);
+    v.world.residents[i].down_until = Some(v.world.tick as f64 + 100.0);
+    v.world.residents[i].health = 0.0;
+    let mut runner = Runner::new(&v.terrain);
+    runner.step(&mut v.world, &v.terrain);
+    assert!(days::rest_of(&v.world, &v.city).is_none());
 }
 
 #[test]

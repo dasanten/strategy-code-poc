@@ -28,6 +28,7 @@ pub(super) const INVARIANTS: &[Invariant] = &[
 pub fn city_rests_sound(world: &WorldState, _: &TerrainMap) -> Out {
     let day = TICKS_PER_GAME_DAY as u64;
     let mut out = Vec::new();
+    let down: Vec<_> = world.residents.iter().filter(|r| r.down_until.is_some()).collect();
     for (id, rest) in &world.city_rests {
         let mut fail =
             |m: String| out.push(violation("city-rests-sound", format!("{id} {m}"), &[id]));
@@ -52,6 +53,9 @@ pub fn city_rests_sound(world: &WorldState, _: &TerrainMap) -> Out {
                     fail(format!("rests past tick {}, which its day holds until", r.until));
                 }
                 rests_whole(world, r, &mut fail);
+                for who in down.iter().filter(|d| d.city_id.as_ref() == Some(id)) {
+                    fail(format!("rests, but {} is Down", who.id));
+                }
             }
         }
     }

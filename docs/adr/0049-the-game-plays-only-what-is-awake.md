@@ -197,6 +197,11 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
   (`resting/shortcut_tests.rs`), not to one.
 - **No storage fills up**, as none has a limit in this game; what fills is what an NPC city's spare
   hands work for (`NPC_SURPLUS_CAP`), and the city wakes before that.
+- **Whoever is out is steered while their city rests.** An NPC city leads its scouts, traders,
+  founders and road crews tick by tick, so that goes on for those of them who are out; only its
+  planning pass waits for it to wake. Without it a road builder whose stretch was done stood in the
+  land until they starved. Soldiers out to fight keep their city awake, and one of its people Down
+  out there wakes it.
 - **A growing town hardly rests**: its jobs and sites change by the day. Of 30 days a village rested
   12 to 15, a Player's city 22 and a town building on 6.
 

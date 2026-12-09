@@ -214,7 +214,9 @@ fn compare(world: WorldState, terrain: &TerrainMap, warm: u64, at: &[usize], foo
     for &day in at {
         same_within(&rested.days[day], &in_full, day);
     }
-    resting as f64 / TICKS_PER_GAME_DAY
+    let resting = resting as f64 / TICKS_PER_GAME_DAY;
+    eprintln!("rested {resting:.1} of {days} days, {:?}", rested.game.scratch.rest.wakes);
+    resting
 }
 
 /// Whether the rested city fares as the full plays after `day` days, within the tolerance above.

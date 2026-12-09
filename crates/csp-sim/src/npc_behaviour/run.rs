@@ -61,7 +61,10 @@ pub fn step_npc_cities(
     world.city_plans.retain(|id, _| runs.contains(id));
     let residents = run_residents(world);
     let mut plan_ms = 0.0;
-    for id in crate::awake::npc_city_ids(world) {
+    // all: whoever of a resting city is out in the land is steered as ever; those at rest are not
+    // among its people here.
+    let ids: Vec<String> = world.cities.iter().map(|c| c.id.clone()).collect();
+    for id in ids.into_iter().filter(|id| runs.contains(id)) {
         if let Some(people) = residents.get(&id) {
             plan_ms += run_city(
                 world,
@@ -89,7 +92,8 @@ fn tile(world: &WorldState, i: usize) -> (i32, i32) {
     (world.residents[i].x as i32, world.residents[i].y as i32)
 }
 
-/// What an NPC city does each tick (`runCity`). Returns the milliseconds spent planning.
+/// What an NPC city does each tick (`runCity`). One that rests only steers those of its people who
+/// are out, and plans nothing (`CONTEXT.md`: Resting city). Returns the milliseconds spent planning.
 fn run_city(
     world: &mut WorldState,
     city_id: &str,
@@ -102,7 +106,7 @@ fn run_city(
     if world.city_plans.contains_key(city_id) {
         step_scouts(world, city_id, &people, size);
     }
-    if plan_due(world, city_id) {
+    if plan_due(world, city_id) && !crate::awake::rests(world, city_id) {
         let start = Instant::now();
         plan_city(
             world,
