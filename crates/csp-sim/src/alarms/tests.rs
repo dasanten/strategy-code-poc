@@ -166,9 +166,9 @@ fn a_city_under_attack_says_so_to_its_own_side_until_the_blows_have_stopped_for_
     let told = |world: &WorldState, realm: &str| {
         let index = crate::world_index::WorldIndex::new(world, SIZE);
         let seen = crate::sight::entities_in_sight(world, &index, Some(realm), None);
-        let city = seen.iter().find_map(|e| match e {
-            csp_shared::protocol::SeenEntity::City(c) => Some(c.under_attack),
-            _ => None,
+        let city = seen.iter().find_map(|e| {
+            let csp_shared::protocol::SeenEntity::City(c) = e else { return None };
+            Some(c.under_attack)
         });
         city.expect("c1 is in sight")
     };
