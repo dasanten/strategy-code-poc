@@ -401,7 +401,10 @@ fn the_invariants_find_a_day_that_is_not_true() {
     v.world.city_rests.clear();
     v.world.rest_changes += 1;
     v.world.city_rests.insert("nowhere".into(), CityRest::Measured(day));
-    assert_eq!(broken(&v.world, &v.terrain, &scratch), ["nowhere is no city, but has a day measured"]);
+    assert_eq!(
+        broken(&v.world, &v.terrain, &scratch),
+        ["nowhere is no city, but has a day measured"]
+    );
     turn(&mut v, &mut scratch);
     assert!(measuring(&v.world, &v.city), "the city that is no more is forgotten");
     v.world.tick += DAY;

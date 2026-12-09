@@ -17,8 +17,4 @@ start: CityCount,
 /**
  * The least of each good each building held so far, of those it began with.
  */
-least: { [key in string]: { [key in Good]?: number } }, 
-/**
- * The most goods each building held so far, in units of all goods together.
- */
-most: { [key in string]: number }, };
+least: { [key in string]: { [key in Good]?: number } }, };

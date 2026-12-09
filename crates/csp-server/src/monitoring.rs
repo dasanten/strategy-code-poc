@@ -243,7 +243,7 @@ impl<L: LogSink> TickReporter for ServerReporter<L> {
             ("tick.watchedCities", health.watched_cities),
             ("tick.awakeCities", health.cities.awake),
             ("tick.measuringCities", health.cities.measuring),
-            ("tick.citiesAbleToRest", health.cities.able_to_rest),
+            ("tick.citiesResting", health.cities.resting),
         ] {
             metrics::gauge(name, cities as f64).attribute("world_seed", seed).capture();
         }

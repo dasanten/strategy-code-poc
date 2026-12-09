@@ -4,14 +4,16 @@
 use csp_shared::balance::PATCH_SIZE;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_DAY;
-use csp_shared::world::{CityCount, CityRest, Good, MeasuredDay, ResidentCount, Resting, Stock, WorldState};
+use csp_shared::world::{
+    CityCount, CityRest, Good, MeasuredDay, ResidentCount, Resting, Stock, WorldState,
+};
 use indexmap::IndexMap;
 
 use super::shared::Out;
 use super::{invariant, js_number, ledgered, violation, Invariant, Ledgers};
 use crate::gathering::patch_left;
-use crate::resting::MeasuredNow;
 use crate::queries::residents::age_in_years;
+use crate::resting::MeasuredNow;
 use crate::world_index::{building_by_id, resident_by_id};
 
 pub(super) const INVARIANTS: &[Invariant] = &[

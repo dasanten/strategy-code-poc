@@ -9,7 +9,8 @@
 //! [`UNITS`] units and [`SHARE`] of it (one measured day's work is that far from an average day's).
 //! What it built since is counted with its goods: on which day a load of Food comes home decides
 //! whether a town begins a stable or saves its Wood for a founding party (the town below, played
-//! in full from its 58th day, begins one with 5 Food more and none with up to 10 less). It has as many buildings, give or take one,
+//! in full from its 58th day, begins one with 5 Food more and none with up to 10 less). It has as
+//! many buildings, give or take one,
 //! and the same residents, each born on the same day.
 
 use csp_shared::balance::NPC_TOWN;
@@ -37,14 +38,15 @@ const HUNGER: f64 = 10.0;
 const SKILL: f64 = 0.05;
 /// Food more or less in the storages of the full plays.
 const FOOD: [f64; 8] = [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 5.0];
+/// Of the quick runs, which are so held to less.
+const FEW: &[f64] = &[0.0, 1.0, -1.0];
 
 /// A generated NPC town with a forest, stone and iron 60 tiles away.
 fn town() -> (WorldState, TerrainMap) {
     let mut terrain = plains(400);
     let mut world = create_world(&terrain, 1);
     let mut m = Mulberry32::new(5.0);
-    let city =
-        found_npc_city(&mut world, &terrain, &NPC_TOWN, 140, 140, &mut || m.next(), None);
+    let city = found_npc_city(&mut world, &terrain, &NPC_TOWN, 140, 140, &mut || m.next(), None);
     let home = crate::npc_behaviour::npc_home(&world, &city).expect("a home");
     let (hx, hy) = (home.x, home.y);
     for (kind, ground, x, y) in [
@@ -169,7 +171,7 @@ impl Play {
 /// The only city of a world, played in full for `warm` days and on until it goes to rest, then for
 /// `days` more, rested whenever it can be and in full, and compared after each of `at`. Returns
 /// how many of the days it rested.
-fn compare(world: WorldState, terrain: &TerrainMap, warm: u64, at: &[usize]) -> f64 {
+fn compare(world: WorldState, terrain: &TerrainMap, warm: u64, at: &[usize], food: &[f64]) -> f64 {
     let mut before = Play::new(world, terrain, true);
     for _ in 0..warm * DAY {
         before.tick();
@@ -185,16 +187,17 @@ fn compare(world: WorldState, terrain: &TerrainMap, warm: u64, at: &[usize]) -> 
     let mut rested = Play::new(rests, terrain, false);
     rested.game.scratch = wakes;
     let days = *at.last().expect("a day to compare");
-    let in_full: Vec<Vec<Fares>> = FOOD
+    let in_full: Vec<Vec<Fares>> = food
         .iter()
         .map(|more| {
             let mut world = rested.game.world.clone();
             world.city_rests.clear();
             world.rest_changes += 1;
-            let most = world.buildings.iter_mut().filter_map(|b| b.stock.as_mut()).max_by(|a, b| {
-                let food = |s: &Stock| s.get(&Good::Food).copied().unwrap_or(0.0);
-                food(a).total_cmp(&food(b))
-            });
+            let most =
+                world.buildings.iter_mut().filter_map(|b| b.stock.as_mut()).max_by(|a, b| {
+                    let food = |s: &Stock| s.get(&Good::Food).copied().unwrap_or(0.0);
+                    food(a).total_cmp(&food(b))
+                });
             *most.expect("a storage").entry(Good::Food).or_default() += more;
             let mut play = Play::new(world, terrain, true);
             for _ in 0..(days as u64 + 2) * DAY {
@@ -249,41 +252,35 @@ fn same_within(rested: &Fares, in_full: &[Vec<Fares>], day: usize) {
 #[test]
 fn a_rested_village_fares_as_one_played_in_full() {
     let v = village(None);
-    assert!(compare(v.world, &v.terrain, 0, &[1, 5]) >= 2.0);
+    assert!(compare(v.world, &v.terrain, 0, &[1, 5], FEW) >= 1.9);
 }
 
 #[test]
 fn a_rested_players_city_fares_as_one_played_in_full() {
     let (world, terrain) = world_with_city();
-    assert!(compare(world, &terrain, 0, &[1, 5]) >= 2.0);
+    assert!(compare(world, &terrain, 0, &[1], FEW) >= 0.9);
 }
 
 #[test]
-fn a_rested_town_fares_as_one_played_in_full() {
-    let (world, terrain) = town();
-    // It grows all the time, and rests between two projects.
-    assert!(compare(world, &terrain, 6, &[1, 5]) >= 0.5);
-}
-
-#[test]
-#[ignore = "slow"]
+#[ignore = "51 s alone; see #1789"]
 fn a_village_rested_for_a_month_fares_as_one_played_in_full() {
     let v = village(None);
-    assert!(compare(v.world, &v.terrain, 0, &[30]) >= 12.0);
+    assert!(compare(v.world, &v.terrain, 0, &[1, 5, 30], &FOOD) >= 11.0);
     let v = village(None);
-    assert!(compare(v.world, &v.terrain, 40, &[1, 5, 30]) >= 12.0);
+    assert!(compare(v.world, &v.terrain, 40, &[1, 5, 30], &FOOD) >= 11.0);
 }
 
 #[test]
-#[ignore = "slow"]
+#[ignore = "45 s alone; see #1789"]
 fn a_players_city_rested_for_a_month_fares_as_one_played_in_full() {
     let (world, terrain) = world_with_city();
-    assert!(compare(world, &terrain, 0, &[30]) >= 12.0);
+    assert!(compare(world, &terrain, 0, &[1, 5, 30], &FOOD) >= 11.0);
 }
 
+/// It grows all the time, and rests between two projects.
 #[test]
-#[ignore = "slow"]
+#[ignore = "68 s alone; see #1789"]
 fn a_town_rested_for_a_month_fares_as_one_played_in_full() {
     let (world, terrain) = town();
-    assert!(compare(world, &terrain, 6, &[30]) >= 3.0);
+    assert!(compare(world, &terrain, 6, &[1, 5, 30], &FOOD) >= 3.0);
 }

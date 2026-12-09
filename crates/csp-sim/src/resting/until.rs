@@ -48,7 +48,8 @@ fn next_event(world: &WorldState, rest: &Resting) -> u64 {
     let now = world.tick as f64;
     let mut next = f64::INFINITY;
     let mut at = |tick: f64| {
-        if tick > now {
+        // What is due now comes in the next tick.
+        if tick >= now {
             next = next.min(tick);
         }
     };

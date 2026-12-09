@@ -61,8 +61,7 @@ pub fn step_spoilage(world: &mut WorldState) {
         let r = &mut world.residents[i];
         spoil(&r.id, Some(&mut r.carried), r.owner.clone());
     }
-    let at_rest: Vec<bool> =
-        world.carriages.iter().map(|k| awake::rests(world, &k.id)).collect();
+    let at_rest: Vec<bool> = world.carriages.iter().map(|k| awake::rests(world, &k.id)).collect();
     for (k, _) in world.carriages.iter_mut().zip(at_rest).filter(|(_, rests)| !rests) {
         spoil(&k.id, Some(&mut k.load), k.realm_id.clone());
     }

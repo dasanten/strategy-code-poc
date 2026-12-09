@@ -139,6 +139,13 @@ fn wear(world: &mut WorldState, rest: &Resting, id: &str, good: Good, n: f64) ->
         return true;
     }
     pieces.remove(0);
+    if pieces.is_empty() {
+        let worn = world.wear.get_mut(id).expect("their gear");
+        worn.shift_remove(&good);
+        if worn.is_empty() {
+            world.wear.shift_remove(id);
+        }
+    }
     let r = &mut world.residents[i];
     take_out(&mut r.carried, good, 1.0);
     let spare = rest.buildings.iter().find_map(|b| {

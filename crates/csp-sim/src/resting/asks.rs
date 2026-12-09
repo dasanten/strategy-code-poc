@@ -106,12 +106,13 @@ pub fn waits_on_a_pile(
     let (Some(plan), Some(of)) = (plan, of) else { return false };
     let piles: Vec<&Pile> = world.piles.iter().filter(|p| rest.piles.contains(&p.id)).collect();
     let stored = |good: Good| {
-        let stocks = rest.buildings.iter().filter_map(|id| building_by_id(world, id)?.stock.as_ref());
+        let stocks =
+            rest.buildings.iter().filter_map(|id| building_by_id(world, id)?.stock.as_ref());
         stocks.map(|s| held(s, good)).sum::<f64>() >= 1.0
     };
-    shortages(world, of, terrain.size, plan.project.as_ref()).iter().any(|s| {
-        piles.iter().any(|p| held(&p.goods, s.good) >= 1.0) && !stored(s.good)
-    })
+    shortages(world, of, terrain.size, plan.project.as_ref())
+        .iter()
+        .any(|s| piles.iter().any(|p| held(&p.goods, s.good) >= 1.0) && !stored(s.good))
 }
 
 fn births(world: &WorldState, city: &City) -> bool {

@@ -135,8 +135,12 @@ drifterWaits?: { [key in string]: number },
  */
 drifters?: Array<Drifter>, 
 /**
- * The cities whose day is being measured or that have a measured day to rest on (`CONTEXT.md`:
- * Resting city, Measured day), by city id; a city in no entry is awake. Left out of a save
- * while there are none.
+ * The cities that rest, whose day is being measured or that have a measured day to rest on
+ * (`CONTEXT.md`: Resting city, Measured day), by city id; a city in no entry is awake. Left out
+ * of a save while there are none.
  */
-cityRests?: { [key in string]: CityRest }, };
+cityRests?: { [key in string]: CityRest }, 
+/**
+ * Goes up each time a city goes to rest or wakes, so what is awake is looked up again.
+ */
+restChanges?: number, };

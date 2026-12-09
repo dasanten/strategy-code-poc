@@ -6,8 +6,10 @@ use std::collections::{BTreeSet, HashMap};
 use std::hash::Hash;
 
 use csp_shared::balance::{
-    FOOD_SPOIL_PER_DAY, HORSE_FILL_PER_FOOD, PATCH_SIZE, REST_HANDS_MOVED, TRAINING_WEAR_BLOWS_PER_DAY,
+    FOOD_SPOIL_PER_DAY, HORSE_FILL_PER_FOOD, MAP_SIZE, PATCH_SIZE, REST_HANDS_MOVED,
+    TRAINING_WEAR_BLOWS_PER_DAY,
 };
+use csp_shared::footprint::covers;
 use csp_shared::world::{
     BuildingCount, CityCount, CityRest, Good, HorseCount, MeasuredDay, Measuring, Resident,
     ResidentCount, ResidentOrder, StatRecord, Stock, Tile, WorldState,
@@ -17,7 +19,8 @@ use indexmap::IndexMap;
 use super::home::at_home;
 use crate::gathering::patch_now;
 use crate::queries::building::{recipe_for, recipe_input, recipe_output, workplace_good};
-use crate::queries::names::{good_name, kind_name};
+use crate::queries::goods::units_that_fit;
+use crate::queries::names::{good_name, held, kind_name, placed};
 use crate::queries::reach::Reaches;
 use crate::queries::residents::{can_work, is_down};
 use crate::ruins::standing;
@@ -266,12 +269,27 @@ pub fn day_of(world: &WorldState, m: &Measuring, now: &CityCount) -> MeasuredDay
     MeasuredDay {
         from: m.since,
         to: world.tick,
-        adds: adds(&m.start, now),
+        adds: adds(world, &m.start, now),
         least: least.filter(|(_, l)| !l.is_empty()).collect(),
         standing: now.standing,
         sites: now.sites,
         stood: stood.collect(),
     }
+}
+
+/// Whether the crew of a workplace carries the pile `id`, which grew by `goods`, off once it holds
+/// a full load (the Work default): someone works there, and it is not one yet. It may take longer
+/// than a day.
+fn gathers_a_load(world: &WorldState, now: &CityCount, id: &str, goods: &Stock) -> bool {
+    // all: one pile, looked up as a day ends.
+    let Some(pile) = world.piles.iter().find(|p| p.id == id) else { return false };
+    let tick = world.tick as f64;
+    now.residents.keys().filter_map(|r| resident_by_id(world, r)).any(|r| {
+        let Some(ResidentOrder::WorkAt(o)) = &r.order else { return false };
+        building_by_id(world, &o.building_id)
+            .is_some_and(|b| covers(placed(b), pile.x as i32, pile.y as i32, MAP_SIZE))
+            && goods.iter().all(|(g, _)| held(&pile.goods, *g) < units_that_fit(r, *g, tick))
+    })
 }
 
 /// The most of its life a piece of `good` wears away in a game day of work or training.
@@ -285,7 +303,7 @@ fn wears_a_day(good: Good) -> f64 {
 /// more than they needed would show up, day after day, as goods that never are. So what hands,
 /// work under way and hunger gained is counted as goods at the place that gained or lost most of
 /// them, and stays as it is itself.
-fn adds(start: &CityCount, now: &CityCount) -> CityCount {
+fn adds(world: &WorldState, start: &CityCount, now: &CityCount) -> CityCount {
     let mut day = change(start, now);
     let mut on_its_way = Stock::new();
     let mut put = |good: Good, n: f64| *on_its_way.entry(good).or_default() += n;
@@ -302,9 +320,12 @@ fn adds(start: &CityCount, now: &CityCount) -> CityCount {
         load.into_iter().for_each(|(good, n)| put(good, n));
     }
     // A pile is a stop on the way to a storage: one that shrinks or comes and goes is emptied by
-    // whoever hauls it, and only one that just grows does so every day.
+    // whoever hauls it, and one its workplace's crew still gathers a load on will be. Only one
+    // that just grows does so every day.
     day.piles.retain(|id, goods| {
-        let grows = start.piles.contains_key(id) && goods.values().all(|n| *n >= 0.0);
+        let grows = start.piles.contains_key(id)
+            && goods.values().all(|n| *n >= 0.0)
+            && !gathers_a_load(world, now, id, goods);
         if !grows {
             goods.iter().for_each(|(good, n)| put(*good, *n));
         }
@@ -343,13 +364,11 @@ fn adds(start: &CityCount, now: &CityCount) -> CityCount {
         }
         // Where the day changed most of it, else where most of it lies, else, a good the city had
         // none of before, where most of everything lies.
-        let of = |b: Option<&BuildingCount>| {
-            b.and_then(|b| b.stock.get(&good)).copied().unwrap_or(0.0)
-        };
+        let of =
+            |b: Option<&BuildingCount>| b.and_then(|b| b.stock.get(&good)).copied().unwrap_or(0.0);
         let all = |id: &String| now.buildings[id].stock.values().sum::<f64>();
-        let key = |id: &String| {
-            (of(day.buildings.get(id)).abs(), of(now.buildings.get(id)), all(id))
-        };
+        let key =
+            |id: &String| (of(day.buildings.get(id)).abs(), of(now.buildings.get(id)), all(id));
         let most = now
             .buildings
             .keys()
