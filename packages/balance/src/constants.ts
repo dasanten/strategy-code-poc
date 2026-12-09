@@ -124,6 +124,7 @@ export const HORSE_ENDURANCE_LIMIT = balance.HORSE_ENDURANCE_LIMIT
 export const CITY_MIN_DISTANCE = balance.CITY_MIN_DISTANCE
 export const CITY_BUILDING_REACH = balance.CITY_BUILDING_REACH
 export const CITY_AREA_MARGIN = balance.CITY_AREA_MARGIN
+export const CITY_REACH_WALK = balance.CITY_REACH_WALK
 export const WALL_ENCLOSES_MAX = balance.WALL_ENCLOSES_MAX
 export const SIGHT_RANGE = balance.SIGHT_RANGE
 export const LAST_SEEN_EVERY_TICKS = balance.LAST_SEEN_EVERY_TICKS

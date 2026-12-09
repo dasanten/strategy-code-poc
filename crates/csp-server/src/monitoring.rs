@@ -239,6 +239,9 @@ impl<L: LogSink> TickReporter for ServerReporter<L> {
         metrics::gauge("tick.scriptRuns", health.script_runs as f64)
             .attribute("world_seed", seed)
             .capture();
+        metrics::gauge("tick.watchedCities", health.watched_cities as f64)
+            .attribute("world_seed", seed)
+            .capture();
         let slowest_first = phases_slowest_first(&health.phases);
         for (phase, ms) in &slowest_first {
             metrics::distribution(format!("tick.phase.{}", phase.name()), *ms)
@@ -404,6 +407,7 @@ mod tests {
             outsiders_ms: 0.0,
             script_runs: 0,
             sight_builds: 0,
+            watched_cities: 0,
             slow,
         }
     }

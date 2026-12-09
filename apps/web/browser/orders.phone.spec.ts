@@ -5,6 +5,7 @@ import {
   clickTile,
   controlMode,
   dockCard,
+  enterCity,
   findSpot,
   pickBanner,
   pickResident,
@@ -37,6 +38,7 @@ test('a resident sent by tap and Confirm', async ({ page }) => {
 
 test('a house placed from the realm bar', async ({ page }) => {
   await logIn(page)
+  await enterCity(page)
   await controlMode(page, 'Realm')
   const bar = page.getByRole('region', { name: 'Realm bar' })
   await press(page, bar.getByRole('button', { name: 'Build', exact: true }))

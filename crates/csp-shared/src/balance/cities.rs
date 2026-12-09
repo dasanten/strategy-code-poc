@@ -15,6 +15,12 @@ pub const CITY_BUILDING_REACH: f64 = 12.0;
 /// area), in tiles along each direction: about the old 40 m tile right next to them.
 pub const CITY_AREA_MARGIN: f64 = 4.0;
 
+/// How far beyond a city's area its workplaces are still in its reach (`CONTEXT.md`: Reach), in
+/// tiles along each direction: a short walk, about 12 minutes on plains, as far as the nearest
+/// Hills and Forest mostly lie. A workplace further out is the land's, and whoever works it a
+/// traveller.
+pub const CITY_REACH_WALK: f64 = 96.0;
+
 /// Most tiles a ring of walls and gates can shut in (`CONTEXT.md`: Walls in combat): ground cut
 /// off by walls from more than this, a square of 400 tiles along each side, counts as outside.
 pub const WALL_ENCLOSES_MAX: f64 = 160_000.0;

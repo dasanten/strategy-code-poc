@@ -10,6 +10,7 @@ import type { useStartForm } from '../script/useStartForm.js'
 import type { usePlanning } from '../queue/usePlanning.js'
 import type { useScriptWorkshop } from '../script/useScriptWorkshop.js'
 import type { useOpenCity } from '../city/useOpenCity.js'
+import type { useCityView } from '../city/useCityView.js'
 import type { useResidentPanels } from '../residents/useResidentPanels.js'
 import type { useSidebarTabs } from './useSidebarTabs.js'
 
@@ -49,6 +50,7 @@ export type StartForm = ReturnType<typeof useStartForm>
 export type Planning = ReturnType<typeof usePlanning>
 export type Workshop = ReturnType<typeof useScriptWorkshop>
 export type OpenCity = ReturnType<typeof useOpenCity>
+export type CityView = ReturnType<typeof useCityView>
 export type ResidentPanels = ReturnType<typeof useResidentPanels>
 export type SidebarTabs = ReturnType<typeof useSidebarTabs>
 

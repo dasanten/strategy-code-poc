@@ -16,7 +16,11 @@ the game works out each tick: it works out only what is awake.
   its workplaces, carrying inside it, building, eating, training, pairing. Only the home routine
   rests.
 - **Reach:** the City area and the city's workplaces a short walk beyond it (a balance number).
-  A workplace further out is not in reach: whoever works it is a traveller.
+  A workplace further out is not in reach: whoever works it is a traveller. Around such a
+  workplace its grounds are in reach too, as a City area is around its buildings. The land between
+  is nobody's reach, but the city's own residents, horses and carriages crossing it are still at
+  home. No tile and no workplace is in the reach of two cities: a City area goes before a
+  workplace's grounds, then the nearer building decides, then the older city.
 - **Traveller:** anyone outside the reach of their own city, or in the reach of another: caravans,
   traders, wandering traders, haul routes between cities, scouts, armies, vessels and their crews,
   drifters, and a resident sent anywhere beyond reach. **The land is always real:** a traveller is

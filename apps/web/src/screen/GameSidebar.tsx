@@ -23,6 +23,7 @@ import {
   type SelectionState,
   type Ground,
   type OpenCity,
+  type CityView,
   type ResidentPanels,
   type SidebarTabs,
 } from './game-wiring.js'
@@ -49,6 +50,7 @@ interface GameSidebarProps {
   sendOrder: Live['sendOrder']
   ground: Ground
   city: OpenCity
+  cityView: CityView
   mapFocus: ReturnType<typeof useMapFocus>
 }
 
@@ -66,7 +68,7 @@ export function GameSidebar(props: GameSidebarProps) {
   const { setOpenArmyId } = props.selection
   const { setArmyError } = props.orders
   const { arrivesIn } = props.ground
-  const { showOnMap } = props.mapFocus
+  const { showOnMap } = props.cityView
   const pick = picker.target
   const cancelPick = picker.cancel
   const { heirId } = leadership(world)
@@ -90,7 +92,7 @@ export function GameSidebar(props: GameSidebarProps) {
       // The card has no room beside the full list, so the short list comes back with it.
       setResidentsFull(false)
       const r = own.find((x) => x.id === id)
-      if (r) showOnMap(Math.floor(r.x), Math.floor(r.y))
+      if (r) showOnMap(Math.floor(r.x), Math.floor(r.y), r.cityId)
     },
   }
   return (
@@ -114,7 +116,7 @@ export function GameSidebar(props: GameSidebarProps) {
                 // The group card has no room beside the full list, so the short list comes back.
                 setResidentsFull(false)
                 const first = own.find((r) => r.id === ids[0])
-                if (first) showOnMap(Math.floor(first.x), Math.floor(first.y))
+                if (first) showOnMap(Math.floor(first.x), Math.floor(first.y), first.cityId)
               }}
               onClose={() => setResidentsFull(false)}
             />
@@ -161,7 +163,7 @@ export function GameSidebar(props: GameSidebarProps) {
                 setSelectedIds([])
                 setSelectedTile({ x, y })
               }
-              showOnMap(x, y)
+              showOnMap(x, y, h.cityId)
             }}
           />,
         )}
@@ -220,6 +222,7 @@ export function GameSidebar(props: GameSidebarProps) {
             <CitiesTab
               seen={seen}
               city={props.city}
+              cityView={props.cityView}
               orders={props.orders}
               sendOrder={sendOrder}
               arrivesIn={arrivesIn}

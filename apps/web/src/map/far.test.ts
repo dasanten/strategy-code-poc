@@ -9,6 +9,7 @@ import {
   cityEmblems,
   citySize,
   emblemAt,
+  emblemCentre,
   farMarkers,
 } from './far.js'
 
@@ -135,14 +136,14 @@ describe('emblemAt', () => {
   )
 
   it('picks the city whose emblem a click falls on', () => {
-    const [ax, ay] = tileToScreen(cam, view, size, 50.5, 10.5)
+    const [ax, ay] = tileToScreen(cam, view, size, ...emblemCentre({ x: 50, y: 10 }))
     expect(emblemAt(emblems, cam, view, size, ax + 3, ay - 3)?.id).toBe('a')
-    const [bx, by] = tileToScreen(cam, view, size, 60.5, 10.5)
+    const [bx, by] = tileToScreen(cam, view, size, ...emblemCentre({ x: 60, y: 10 }))
     expect(emblemAt(emblems, cam, view, size, bx, by + EMBLEM_RADIUS.largeTown)?.id).toBe('b')
   })
 
   it('picks a pixel art emblem anywhere on its picture, whatever the city’s size', () => {
-    const [ax, ay] = tileToScreen(cam, view, size, 50.5, 10.5)
+    const [ax, ay] = tileToScreen(cam, view, size, ...emblemCentre({ x: 50, y: 10 }))
     const at = EMBLEM_RADIUS.village + 6
     expect(at).toBeLessThan(PIXEL_EMBLEM_RADIUS)
     expect(emblemAt(emblems, cam, view, size, ax + at, ay)).toBeUndefined()
@@ -161,7 +162,7 @@ describe('emblemAt', () => {
   })
 
   it('picks nothing on empty ground', () => {
-    const [ax, ay] = tileToScreen(cam, view, size, 50.5, 10.5)
+    const [ax, ay] = tileToScreen(cam, view, size, ...emblemCentre({ x: 50, y: 10 }))
     expect(emblemAt(emblems, cam, view, size, ax, ay + 40)).toBeUndefined()
   })
 })

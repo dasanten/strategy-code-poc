@@ -192,13 +192,14 @@ describe('the rows of a card that stays open', () => {
 })
 
 describe('Escape', () => {
-  it('leaves the top-most thing first: pick mode, a panel, the tile card, the card, the sidebar', () => {
-    const all = { pick: true, panel: true, tile: true, card: true, sidebar: true }
+  it('leaves the top-most thing first: pick mode, a panel, the tile card, the card, the sidebar, the city view', () => {
+    const all = { pick: true, panel: true, tile: true, card: true, sidebar: true, city: true }
     expect(escapeStep(all)).toBe('pick')
     expect(escapeStep({ ...all, pick: false })).toBe('panel')
     expect(escapeStep({ ...all, pick: false, panel: false })).toBe('tile')
     expect(escapeStep({ card: true, sidebar: true })).toBe('card')
-    expect(escapeStep({ sidebar: true })).toBe('sidebar')
+    expect(escapeStep({ sidebar: true, city: true })).toBe('sidebar')
+    expect(escapeStep({ city: true })).toBe('city')
     expect(escapeStep({})).toBeUndefined()
   })
 })

@@ -18,6 +18,10 @@ residents: Percentiles,
  */
 scriptRuns: Percentiles, 
 /**
+ * The cities Players watched, per tick (`TickHealth.watched_cities`).
+ */
+watchedCities: Percentiles, 
+/**
  * Every phase by its name, in the phases' order.
  */
 phases: { [key in string]: Percentiles }, };
