@@ -193,7 +193,8 @@ export function mapInput(host: MapInputHost) {
       if (e.shiftKey && many) {
         if (pick.kind === 'resident') many(toggled(host.selected(), pick.id))
         if (pick.kind === 'group') many(toggled(host.selected(), pick.ids))
-      } else if (pick.kind === 'resident') host.props().onSelect?.(pick.id)
+      } else if (pick.kind === 'city') host.props().onSelectCity?.(pick.id)
+      else if (pick.kind === 'resident') host.props().onSelect?.(pick.id)
       else if (pick.kind === 'group') {
         if (many) many(pick.ids)
         else host.props().onSelect?.(pick.ids[0]!)

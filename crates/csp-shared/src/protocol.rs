@@ -220,6 +220,11 @@ pub struct SeenCity {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub retaliating_against: Option<String>,
+    /// Always `true` when present: the Player's own or an ally's city is under attack
+    /// (`CONTEXT.md`: Alarm).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "true")]
+    pub under_attack: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub price: Option<f64>,

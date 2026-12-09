@@ -70,14 +70,25 @@ stays whole and Epic 131 is closed; worktree slots (T128.2) are not built; the c
 `C:`, since the Dev Drive is about a tenth faster, under the fifth set as the bar (T128.4).
 Epics 125 to 128, 130 and T131.1 run side by side; 125, 126 and 128 start first.
 
+**Agreed with Daniel on 2026-12-09** (ADR 0049), with no bug and no other epic open: a world that
+scales far bigger and starts faster. A faster clock (Epic 132: one game clock, four times faster),
+Overview and city view (133: cities as emblems on the map, and a city the Player enters) and
+Resting cities (134: a city nobody touches is measured for a day and then only added up). 132, 133
+and the first two tickets of 134 run side by side; the rest of 134 waits for 133 on `dev`. All
+three ride the reset (ADR 0035) and write no migration, and the release waits for them. Bandits
+(16) stays set aside.
+
 ## Epics
 
 The open epics. A finished epic's row moves to the table in `docs/log.md`; a new epic takes the
 number one above the highest in either table (`docs/coordination.md`: Epic numbers).
 
-| #   | Epic                                                                                            | State                   |
-| --- | ----------------------------------------------------------------------------------------------- | ----------------------- |
-| 16  | [Bandits](https://github.com/dasanten/strategy-code-poc/issues/144)                             | scope only              |
+| #   | Epic                                                                                | State           |
+| --- | ----------------------------------------------------------------------------------- | --------------- |
+| 16  | [Bandits](https://github.com/dasanten/strategy-code-poc/issues/144)                 | scope only      |
+| 132 | [A faster clock](https://github.com/dasanten/strategy-code-poc/issues/1774)         | tickets written |
+| 133 | [Overview and city view](https://github.com/dasanten/strategy-code-poc/issues/1780) | tickets written |
+| 134 | [Resting cities](https://github.com/dasanten/strategy-code-poc/issues/1785)         | tickets written |
 
 Live progress is on each epic (sub-issue progress bar); this table only changes when an epic gets
 its tickets or closes.

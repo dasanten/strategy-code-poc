@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { firstDayShown } from '../realm/first-day.js'
 import type { ClientFirstDayLine } from '@csp/shared-types'
 import { demandNoticeLine, demandSides } from '../diplomacy/demand-view.js'
-import { incomingItems, incomingNoticeLine } from '../diplomacy/incoming-view.js'
+import { incomingItems, incomingNoticeLine, newestIncoming } from '../diplomacy/incoming-view.js'
 import {
   NOTHING_SEEN,
   newestLine,
@@ -61,6 +61,8 @@ export function useNotices(world: ClientWorld | null, sidebar: SidebarState) {
     if (offersShown) putIncomingAway()
   }, [offersShown, putIncomingAway])
   const incomingNotice = incomingNoticeLine(incoming, incomingPutAway, offersShown)
+  // Where the offer it names waits.
+  const incomingAt = newestIncoming(incoming, incomingPutAway)?.offer
   // What the Player hasn't seen in a sidebar tab yet, for the marks on its strip and the Diplomacy tabs
   // (`CONTEXT.md`: Sidebar): what was sent to the realm, seen once its tab was in front of them,
   // and realm log lines newer than the last one they had open.
@@ -114,6 +116,7 @@ export function useNotices(world: ClientWorld | null, sidebar: SidebarState) {
     demandNotice,
     putDemandsAway,
     incomingNotice,
+    incomingAt,
     putIncomingAway,
     marks,
     takeover,

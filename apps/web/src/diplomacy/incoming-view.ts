@@ -39,6 +39,10 @@ export function incomingItems(
     }))
 }
 
+/** The newest of what the Player hasn't put away yet: the one the notice names. */
+export const newestIncoming = (items: readonly IncomingItem[], putAway: ReadonlySet<string>) =>
+  items.findLast((i) => !putAway.has(i.id))
+
 /**
  * What the notice says of what the Player hasn't put away yet: the newest, and how many more.
  * Undefined with nothing new, or while the sidebar tab that lists them is open.
@@ -50,7 +54,7 @@ export function incomingNoticeLine(
 ): string | undefined {
   if (tabOpen) return undefined
   const fresh = items.filter((i) => !putAway.has(i.id))
-  const newest = fresh.at(-1)
+  const newest = newestIncoming(items, putAway)
   if (!newest) return undefined
   return fresh.length === 1 ? newest.line : `${newest.line}, and ${fresh.length - 1} more`
 }

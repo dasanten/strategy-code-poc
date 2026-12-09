@@ -4,6 +4,7 @@ import { Terrain } from '../world/terrain.js'
 import type { ZoomTier } from '../map/camera.js'
 import { regionGroups, type RegionLook, type RegionState } from '../map/region.js'
 import { MINIMAP_SIDE } from '../map/minimap.js'
+import { PHONE_QUERY } from './sheet-view.js'
 import { legendOpenAtStart, readoutText, rememberLegendOpen, type Hover } from '../map/legend.js'
 import {
   CARAVAN_COLOR,
@@ -35,6 +36,7 @@ export type MapMode = 'terrain' | 'region'
  */
 export function MapDock({
   admin,
+  inCity,
   realmId,
   newRealm,
   region,
@@ -56,6 +58,8 @@ export function MapDock({
 }: {
   /** The admin map: no minimap, no centring, and Territory in place of the Region map. */
   admin: boolean
+  /** In a city view the crown centres on that city (`CONTEXT.md`: City view). */
+  inCity: boolean
   realmId: string
   newRealm: boolean
   region: RegionState | null
@@ -79,7 +83,10 @@ export function MapDock({
   onMode: (mode: MapMode) => void
 }) {
   const style = useSyncExternalStore(onArtStyle, artStyle, artStyle)
-  const [legendOpen, setLegendOpen] = useState(() => legendOpenAtStart(realmId, newRealm))
+  const [legendOpen, setLegendOpen] = useState(() =>
+    // On a phone it would cover half the map.
+    legendOpenAtStart(realmId, newRealm && !window.matchMedia?.(PHONE_QUERY).matches),
+  )
   const toggleLegend = (open: boolean) => {
     setLegendOpen(open)
     rememberLegendOpen(realmId, open)
@@ -136,8 +143,8 @@ export function MapDock({
           <button
             type="button"
             className="btn sm sq"
-            aria-label="Centre on my residents"
-            title="Centre on my residents"
+            aria-label={inCity ? 'Centre on the city' : 'Centre on my residents'}
+            title={inCity ? 'Centre on the city' : 'Centre on my residents'}
             onClick={() => onCentre()}
           >
             <Icon name="crown" size={16} />

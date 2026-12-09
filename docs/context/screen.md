@@ -87,14 +87,16 @@
   building a Store, Fetch or Work would use. On a touch screen the first tap shows the preview
   and the banner gains Confirm; a tap elsewhere moves the preview. Escape leaves the top-most
   thing first: pick mode, then an open panel on the card, then a tile card in the dock, then
-  the card in the command bar, then the open sidebar tab.
+  the card in the command bar, then the open sidebar tab, then the city view (City view).
 - **Picking on the map:** what a click (or tap) picks on a tile, in this order: a resident of the
   Player's, then a building (a carriage or horse of the Player's with nobody on it counts as
   one), then the bare tile. A click on a stack of the Player's residents picks them all as a
   group; a stack with others' residents shows the tile card, which lists them. A click beside
   their tokens on a tile with another realm's carriage shows the tile card too, where it can be
   driven off (Stealing a carriage or horse). With a pointer, what a click would pick is outlined
-  on hover.
+  on hover. In the overview a click anywhere in a city's reach, or on its emblem, picks the city;
+  only the Player's own passing through (a resident of another city, a carriage, a horse) are
+  picked there first.
 - **Control mode:** how the Player gives orders, picked with a Unit | Realm switch that is always
   in the top bar (and the Tab key), kept per browser; a new Player starts in unit control mode. Only
   the UI (ADR 0041): either way the same order requests go to residents, and nothing new is kept
@@ -141,10 +143,16 @@
   browser. Tapping a row opens that resident. **Pick these** picks everyone listed, or those ticked,
   as a Group on the map. Only the UI: nothing new is kept in the world. It works on a phone.
 - **Notices:** what the HUD tells the Player unasked (the Horse offer, a Direct offer or demand sent
-  to them, the pick banner, a group order's report, the first-day card, a wandering trader at one of their cities) shows in one lane under the top bar, over the map and never
+  to them, the pick banner, a group order's report, the first-day card, a wandering trader at one of their cities,
+  an alarm in one of their cities or an ally's) shows in one lane under the top bar, over the map and never
   over the sidebar, the dock or the command bar. While the pick banner shows it replaces the others; they come back after.
+  A notice about a city has a way into its City view: Enter on an attack or any other alarm there
+  (Alarm; the same ones the emblem warns of), Show on a Direct offer, at the storage it stands at,
+  and on a trader. An alarm's notice goes when the alarm ends, the Player puts it away or is in
+  that city's view.
 - **First day:** a new realm's HUD shows a checklist card: claim the Horse offer, pick a
-  resident, give them an order, open the Wiki. Each line is ticked when the game sees it done;
+  resident, give them an order, open the Wiki. Pressing one of the first three shows where it is done
+  in the starting city's view: the town hall the horses come to, a resident. Each line is ticked when the game sees it done;
   the card goes for good once all are ticked or the Player dismisses it. Kept per Player, not per
   realm: a Player who dismissed it never sees it again, also after a Leader death.
 - **Goods in the top bar:** the top bar shows the Food, Wood, Stone, Coal, Steel and Coins held in storages, for
@@ -173,3 +181,24 @@
   Scripts see their Player's waypoints and can add and remove them; a waypoint a script adds is
   noted in the realm log (who put it, its name and tile). A Player holds at most so many (a
   balance number); Explore marks its finds with them.
+- **Overview:** the map as the Player moves over it (Daniel, 2026-12-09, ADR 0049). At every zoom
+  a city is drawn as its emblem and name, never its buildings, piles and residents. Everything on
+  the land is drawn as before where the Player has Sight: residents, armies, caravans, carriages,
+  vessels, roads, nodes, workplaces beyond a city's reach, the Region map. What a city holds and
+  does is on the Cities tab and in the realm log. Nearer in the emblem stands on the city's ground:
+  its City area as a plain shape in its relation's colour, with its walls, gates and roads. A
+  resident is left out while in the reach of their own city; an army's members show as soon as they
+  are outside the City area, a caravan always, and whoever is picked always. An emblem carries the
+  occupier's flag while the town hall is occupied, and a warning mark while the Player's own or an
+  ally's city is attacked or an alarm runs among the Player's residents there (Alarm).
+- **City view:** the map of one city and its reach (Resting cities) in full detail: buildings,
+  residents, piles and their cards, as the map showed them before. The Player enters it with Enter
+  on the city's row on the Cities tab or by picking its emblem again once its card shows there, and
+  by showing a place in its reach on the map: a resident or horse picked in the sidebar, a place a
+  notice or the realm log names. The map is held to the reach and some land round it, drawn as in
+  the overview. The Player leaves with Leave, with Escape once nothing else is open, or by zooming
+  out past the far edge, back to the overview at the same place and zoom; showing a place outside
+  the reach leaves too, and shows it there. A new realm starts in its city's view, and a reloaded
+  page comes back to the view it was in. Entering watches the city, which wakes it. A Player can enter a city they see now:
+  their own and their allies' always, another only while it is in their Sight. A city they only
+  remember shows what they last saw (Last seen) on its card and can't be entered.

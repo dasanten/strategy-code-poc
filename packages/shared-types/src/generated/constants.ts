@@ -24,7 +24,7 @@ export const WS_CLOSE_UPDATED = 4426;
 export const WS_CLOSE_RELOAD = 4205;
 
 /** The protocol version this client speaks, named when it connects (`/ws?v=…`, ADR 0034). */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** The fewest characters a password may have. */
 export const MIN_PASSWORD_LENGTH = 10;

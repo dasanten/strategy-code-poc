@@ -4,6 +4,7 @@ import {
   clickSpot,
   controlMode,
   dockCard,
+  enterCity,
   expectInReach,
   findSpot,
   pickResident,
@@ -59,6 +60,7 @@ test('a card is a bottom sheet with three heights and every tab', async ({ page 
 
 test('a tile’s card in realm control mode', async ({ page }) => {
   await logIn(page)
+  await enterCity(page)
   await controlMode(page, 'Realm')
   const spot = await findSpot(page, ({ readout }) => readout.startsWith('Plains'), { from: 4 })
   await clickSpot(page, spot)

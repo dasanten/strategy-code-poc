@@ -154,6 +154,17 @@ pub enum ServerMessage {
         id: String,
         lines: Option<Vec<ScriptLogLine>>,
     },
+    /// The city the client watches from now on (`CONTEXT.md`: Watching): the answer to each
+    /// `watchCity`, and sent again when the server ends the watching. Null for none; when the
+    /// client asked for a city it can't watch, or didn't ask, with the city this `ended` and why,
+    /// so a client already in another city's view can tell it is not about that one.
+    Watching {
+        city_id: Option<String>,
+        #[ts(optional)]
+        ended: Option<String>,
+        #[ts(optional)]
+        reason: Option<String>,
+    },
     /// The Player's first-day card, when an order of theirs ticked one of its lines.
     FirstDay {
         first_day: FirstDay,
@@ -184,5 +195,10 @@ pub enum ClientMessage {
     /// The residents and armies whose cards show their Script tab now.
     Watch {
         ids: Vec<String>,
+    },
+    /// The city whose city view the Player is in now (`CONTEXT.md`: Watching), or none. The last
+    /// one asked for counts, from whichever tab.
+    WatchCity {
+        city_id: Option<String>,
     },
 }
