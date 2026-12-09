@@ -1,0 +1,220 @@
+//! Who is at home and who travels (`CONTEXT.md`: Home routine, Traveller), and with it which cities
+//! are left alone and which something came up in.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use csp_shared::world::{
+    ArmyOrder, City, CityJobKind, CityPlan, CityRest, GoodsPlace, Resident, ResidentOrder, Task,
+    WorldState,
+};
+
+use crate::alarms::under_attack;
+use crate::awake;
+use crate::caravans::caravan_crew;
+use crate::queries::reach::Reaches;
+use crate::queries::residents::is_down;
+use crate::queries::trade_org::punishers;
+use crate::queries::vessels::vessel_aboard;
+use crate::running::{By, RunningOrder, To};
+use crate::world_index::{building_index, resident_by_id};
+
+/// The city whose reach a resident is in; on the land between their own city and its workplaces,
+/// their own (`CONTEXT.md`: Reach).
+pub fn where_is<'a>(reaches: &'a Reaches, r: &Resident) -> Option<&'a str> {
+    reaches.city_of(r.city_id.as_deref(), r.x, r.y)
+}
+
+/// The city of a resident who is at home: in the reach of their own city (`CONTEXT.md`: Home
+/// routine). None for a traveller, wherever they are.
+pub fn at_home<'a>(reaches: &'a Reaches, r: &Resident) -> Option<&'a str> {
+    where_is(reaches, r).filter(|c| Some(*c) == r.city_id.as_deref())
+}
+
+/// Whether a tile is in the reach of the resident's own city.
+fn in_own_reach(reaches: &Reaches, r: &Resident, at: (f64, f64)) -> bool {
+    let home = r.city_id.as_deref();
+    home.is_some() && reaches.city_of(home, at.0, at.1) == home
+}
+
+/// Those who travel by what they belong to, wherever they stand: the crews of caravans and
+/// wandering traders, whoever the Trade Organization sent out, drifters, the hired out, the crews
+/// of vessels, armies under way and whom an NPC city sent out.
+pub fn under_way(world: &WorldState, reaches: &Reaches) -> HashSet<String> {
+    let mut out = caravan_crew(world);
+    out.extend(punishers(world));
+    out.extend(world.drifters.iter().map(|d| d.resident_id.clone()));
+    let hired = world.contracts.iter().filter(|c| c.started_at.is_some());
+    out.extend(hired.flat_map(|c| c.resident_ids.iter().cloned()));
+    for v in &world.vessels {
+        out.extend(v.rower_id.iter().chain(&v.crew_ids).cloned());
+    }
+    for a in &world.armies {
+        for id in &a.member_ids {
+            let stays = match &a.order {
+                None => true,
+                Some(ArmyOrder::Guard { at, .. } | ArmyOrder::WalkTo { target: at, .. }) => {
+                    resident_by_id(world, id)
+                        .is_some_and(|r| in_own_reach(reaches, r, (at.x, at.y)))
+                }
+                Some(ArmyOrder::Attack { .. } | ArmyOrder::Follow { .. }) => false,
+            };
+            if !stays {
+                out.insert(id.clone());
+            }
+        }
+    }
+    for plan in world.city_plans.values() {
+        out.extend(sent_out(plan));
+    }
+    out
+}
+
+/// Whom an NPC city's plan has out or about to set out: scouts, traders and their escorts, a
+/// founding party, soldiers after a thief, out to take a node or on a march.
+fn sent_out(plan: &CityPlan) -> Vec<String> {
+    let leaves = |kind: CityJobKind| match kind {
+        CityJobKind::Trade | CityJobKind::Found | CityJobKind::Scout => true,
+        CityJobKind::Soldier
+        | CityJobKind::Teach
+        | CityJobKind::Train
+        | CityJobKind::Farm
+        | CityJobKind::Work
+        | CityJobKind::Build
+        | CityJobKind::Road
+        | CityJobKind::Revive
+        | CityJobKind::Feed
+        | CityJobKind::Idle => false,
+    };
+    let jobs = plan.jobs.iter().filter(|(_, j)| leaves(j.kind));
+    let mut out: Vec<String> = jobs.map(|(id, _)| id.clone()).collect();
+    out.extend(plan.scouts.iter().flat_map(|s| s.keys().cloned()));
+    for t in plan.traders.iter().flatten() {
+        out.push(t.resident_id.clone());
+        out.extend(t.escort_ids.iter().cloned());
+    }
+    out.extend(plan.hunts.iter().flatten().map(|h| h.resident_id.clone()));
+    out.extend(plan.taking.iter().flat_map(|t| t.soldier_ids.iter().cloned()));
+    out.extend(plan.march.iter().flat_map(|m| m.resident_ids.iter().cloned()));
+    out
+}
+
+/// Whether the resident's order takes them out of their own city's reach, or onto the water.
+pub fn set_to_leave(world: &WorldState, reaches: &Reaches, r: &Resident) -> bool {
+    let Some(order) = &r.order else { return false };
+    let home = |at: (f64, f64)| in_own_reach(reaches, r, at);
+    // A route's other end and a line's last tile, which the way it goes now does not show.
+    if let ResidentOrder::Haul(o) = order {
+        if o.to_army.is_some() || !home((o.from.x, o.from.y)) || !home((o.to.x, o.to.y)) {
+            return true;
+        }
+    }
+    if let ResidentOrder::RoadLine(line) | ResidentOrder::WallLine(line) = order {
+        if line.tiles.iter().any(|&t| !home(t)) {
+            return true;
+        }
+    }
+    let Some(going) = order.going() else { return false };
+    if matches!(going.by, By::Oars(_) | By::Sails(_)) || going.after.is_some() {
+        return true;
+    }
+    match going.to {
+        To::At(at) => !home(at),
+        To::Place(GoodsPlace::Storage { storage_id }) => building_index(world, storage_id)
+            .is_some_and(|i| reaches.city_of_building(world, i) != r.city_id.as_deref()),
+        To::Place(GoodsPlace::Carriage { carriage_id }) => {
+            let k = world.carriages.iter().find(|k| k.id == *carriage_id);
+            k.is_some_and(|k| !home((k.x, k.y)))
+        }
+        To::Place(GoodsPlace::Vessel { vessel_id }) => {
+            let v = world.vessels.iter().find(|v| v.id == *vessel_id);
+            v.is_some_and(|v| !home((v.x, v.y)))
+        }
+        // A foe is a fight (`in_arms`), and a line's walk to its next tile is asked above.
+        To::Foe(_) | To::Nowhere => false,
+        // A siege machine is pushed to a war.
+        To::Machine(_) => true,
+    }
+}
+
+/// Whether a resident fights or answers an alarm: they strike of their own accord or back, or run
+/// their Alarm script.
+fn in_arms(r: &Resident) -> bool {
+    let strikes =
+        |o: &ResidentOrder| matches!(o, ResidentOrder::Attack(_)) || o.ties().strikes.is_some();
+    r.order.as_ref().is_some_and(strikes)
+        || r.script.as_ref().is_some_and(|s| s.task == Some(Task::Alarm))
+}
+
+/// The cities left alone now (`CONTEXT.md`: Awake): nobody watches or attacks them, no alarm runs,
+/// nobody at home is Down, and no traveller is in their reach, nor anyone set to leave it.
+pub fn left_alone(
+    world: &WorldState,
+    reaches: &Reaches,
+    watched: &BTreeSet<String>,
+) -> HashSet<String> {
+    let quiet = |c: &City| !watched.contains(&c.id) && !under_attack(world, c);
+    let mut calm: HashSet<String> =
+        awake::cities(world).filter(|c| quiet(c)).map(|c| c.id.clone()).collect();
+    let under_way = under_way(world, reaches);
+    for r in awake::residents(world) {
+        let Some(city) = where_is(reaches, r) else { continue };
+        if !calm.contains(city) {
+            continue;
+        }
+        let stays = r.city_id.as_deref() == Some(city)
+            && !under_way.contains(&r.id)
+            && vessel_aboard(world, r).is_none()
+            && !is_down(r.down_until)
+            && !in_arms(r)
+            && !set_to_leave(world, reaches, r);
+        if !stays {
+            calm.remove(city);
+        }
+    }
+    calm
+}
+
+/// Whether the resident is of the home routine the city is measured by.
+fn of_routine(rest: &CityRest, id: &str) -> bool {
+    match rest {
+        CityRest::Measuring(m) => m.start.residents.contains_key(id),
+        CityRest::Measured(day) => day.stood.contains_key(id),
+    }
+}
+
+/// How many the home routine the city is measured by has.
+fn routine_len(rest: &CityRest) -> usize {
+    match rest {
+        CityRest::Measuring(m) => m.start.residents.len(),
+        CityRest::Measured(day) => day.stood.len(),
+    }
+}
+
+/// The cities measuring or measured that something came up in (`CONTEXT.md`: Waking): someone who
+/// is not of their home routine is in their reach (a traveller, or a child just born), one of the
+/// routine left it or died, they are attacked or an alarm runs; or the city is no more.
+pub fn stirred(world: &WorldState, reaches: &Reaches) -> Vec<String> {
+    if world.city_rests.is_empty() {
+        return Vec::new();
+    }
+    let mut at_home: HashMap<&str, usize> = HashMap::new();
+    let mut up: HashSet<&str> = HashSet::new();
+    for r in awake::residents(world) {
+        let Some((id, rest)) = where_is(reaches, r).and_then(|c| world.city_rests.get_key_value(c))
+        else {
+            continue;
+        };
+        if of_routine(rest, &r.id) && !in_arms(r) {
+            *at_home.entry(id).or_default() += 1;
+        } else {
+            up.insert(id);
+        }
+    }
+    let wakes = |id: &String, rest: &CityRest| {
+        up.contains(id.as_str())
+            || at_home.get(id.as_str()).copied().unwrap_or(0) != routine_len(rest)
+            || world.cities.iter().find(|c| c.id == *id).is_none_or(|c| under_attack(world, c))
+    };
+    let rests = world.city_rests.iter();
+    rests.filter(|(id, rest)| wakes(id, rest)).map(|(id, _)| id.clone()).collect()
+}

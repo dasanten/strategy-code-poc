@@ -40,6 +40,11 @@ fn is_place_of_work(b: &Building) -> bool {
     work && standing(b)
 }
 
+/// Whether a building has surroundings in a city's reach at all, its own city's or the nearest's.
+pub(crate) fn has_surroundings(b: &Building) -> bool {
+    is_city_building(b) || is_place_of_work(b)
+}
+
 /// A building whose surroundings are in a city's reach.
 #[derive(Debug, Clone, Copy)]
 struct Place {

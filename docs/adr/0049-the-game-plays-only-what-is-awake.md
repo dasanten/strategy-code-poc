@@ -61,6 +61,20 @@ Player sees for rule checks and does not step the world (ADR 0045).
 - **Sight, saving and broadcasting cost by what is awake too:** a resting city's Sight is kept
   from when it went to rest, and a save writes a resting city without working it out again.
 
+### T134.3: a city measures a day (2026-12-09)
+
+- **The result is a difference of two counts.** What the city holds is counted at the turn of two
+  days, at the very end of a tick; the day's result is the second less the first. How low and how
+  full each building was in between is noted each tick, so the tick a stock runs out or a storage
+  fills can be worked out from the day.
+- **A day holds only if nobody came or went.** Whoever enters the city's reach, leaves it, is born,
+  dies or fights ends the measuring. So do a child growing up, a horse gone and a building finished
+  or fallen, found at the day's end, and the next day begins at once.
+- **Watching** only keeps a day from beginning: a day begun is played in full, watched or not.
+- **Set to travel** is told from what someone belongs to (a caravan, a trader, a punishment, a hire,
+  a vessel, an army under way, what an NPC city's plan sends out) and from where their order goes. A
+  script is not read ahead: whoever it takes away ends the day as they leave.
+
 ## Alternatives
 
 - **Rates are the rules** (Travian, OGame): production as a number per building and worker,

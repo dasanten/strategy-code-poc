@@ -61,6 +61,17 @@ reasons are of a few sorts: who stands near, sees, owns or works something (a re
 does); what is tied to something that is gone (orders on it, empty piles); a city's own storages and
 walls while it plans; a change that reaches all it is about (a capture, an heir); world generation.
 
+### A city's measured day
+
+`resting` (`src/resting.rs`, ADR 0049) keeps in `WorldState::city_rests` which cities measure a game
+day and which have a measured day to rest on; a city in no entry is awake. `resting::home` says who
+is at home (`at_home`) and who travels (`under_way`, `set_to_leave`), which cities are left alone
+(`left_alone`, asked at the turn of a day) and which something came up in (`stirred`, each tick).
+`resting::measure` counts what a city holds (`CityCount`) at both ends of the day; the difference is
+the day's result (`MeasuredDay`). `resting::wake` is the one way back to awake. `Scratch::reaches`
+keeps the cities' reaches: a step that changes in place what a building is to them (finished, ruined,
+rebuilt, on a city's books) calls `resting::reaches::places_changed`. Debug builds check that.
+
 ### `step_world`
 
 1. `equipment::settle_all`: gear picked up or put down outside a tick fills or empties its slot.
@@ -95,7 +106,9 @@ walls while it plans; a change that reaches all it is about (a capture, an heir)
 28. `keep_down_still`: an order a fight or army gave someone Down ends.
 29. `equipment::settle_all`: last, after everything that moved goods this tick.
 30. `wear::settle_wear`: worn pieces stay with the units still kept.
-31. `settle`: the orders scripts wait on (`scratch.waiting`).
+31. `resting::step_resting`: cities something came up in wake; at the turn of a day measured days
+    end and begin (A city's measured day, above). Last of what a tick does to the world.
+32. `settle`: the orders scripts wait on (`scratch.waiting`).
 
 ### `step_rest`
 
@@ -189,7 +202,8 @@ goods are kept, by position), `carrying` (take and put), `storing` (store and fe
 
 **Organizations and territory.** `cities`, `starting_city`, `territory` (once a game hour, never
 saved), `alliances`, `buying` (buying a city), `capture`, `relocating`, `renaming`, `waypoints`,
-`outsiders` (who is in a City area), `alarms` (ADR 0028), `events` (realm logs).
+`resting` (a city's measured day), `outsiders` (who is in a City area), `alarms` (ADR 0028),
+`events` (realm logs).
 
 **The Trade Organization.** `trade_org` (the HQ's layout), `hq_growth`, `hq_fall`,
 `trading_posts`, `caravans`, `traders` and `trader_stops` (wandering traders), `trading` (buy,

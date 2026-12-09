@@ -23,6 +23,7 @@ use crate::goods_made::{tally_goods, GoodsMade};
 use crate::invariants::{
     check_invariants_with, invariants_for_tick, world_invariants, Invariant, Ledgers,
 };
+use crate::resting::CityRestCounts;
 use crate::sight::{InvariantViolation, SightCache};
 use crate::trading::TradeLedger;
 use crate::world::step_world;
@@ -165,6 +166,8 @@ pub struct TickHealth {
     pub sight_builds: u32,
     /// The cities a Player watches (`CONTEXT.md`: Watching).
     pub watched_cities: usize,
+    /// How many cities are awake, measuring a day and able to rest (`CONTEXT.md`: Resting city).
+    pub cities: CityRestCounts,
     /// The tick took longer than the slow-tick threshold.
     pub slow: bool,
 }
@@ -335,6 +338,11 @@ pub struct Scratch {
     /// The cities Players watch now (`CONTEXT.md`: Watching), as the sockets had it when the tick
     /// began: the server fills it in before each tick, and nothing of it is saved.
     pub watched: BTreeSet<String>,
+    /// The cities' reaches (`CONTEXT.md`: Reach), kept until a building changes them.
+    pub reaches: crate::resting::reaches::KeptReaches,
+    /// The cities whose measured day ended with this tick and what each held when it began, for
+    /// `measured-days-true`.
+    pub measured: Vec<(String, csp_shared::world::CityCount)>,
 }
 
 impl Scratch {
@@ -493,6 +501,7 @@ pub fn run_tick(
                     debt_payments: Some(&scratch.debt_payments),
                     lent_gear: &scratch.lent_gear,
                     buy_offs: &step.buy_offs,
+                    measured: &scratch.measured,
                 };
                 violations.extend(check_invariants_with(world, terrain, &slice, &ledgers));
                 if let Some(before) = &before {
@@ -519,6 +528,7 @@ pub fn run_tick(
             script_runs: scripts.as_deref().map_or(0, |s| s.runs()) + step.npc_script_runs,
             sight_builds: scratch.sight.as_ref().map_or(0, |s| s.builds),
             watched_cities: scratch.watched.len(),
+            cities: CityRestCounts::of(world),
             slow: duration_ms > slow_tick_ms,
         };
         reporter.tick_health(world, &health);

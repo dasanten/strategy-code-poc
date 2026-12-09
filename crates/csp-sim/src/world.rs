@@ -103,6 +103,7 @@ pub fn create_world(terrain: &TerrainMap, seed: i64) -> WorldState {
         drifter_waits: Default::default(),
         drifters: Vec::new(),
         zeal: Default::default(),
+        city_rests: Default::default(),
     }
 }
 
@@ -265,6 +266,9 @@ pub fn step_world(
     crate::equipment::settle_all(world);
     // Worn pieces stay with the units still kept, wherever goods went (`CONTEXT.md`: Wear).
     crate::wear::settle_wear(world);
+    // Last of what a tick does to the world, so a measured day runs from turn to turn of the day
+    // (`CONTEXT.md`: Measured day).
+    crate::resting::step_resting(world, size, scratch);
     // The orders the world advanced in place this tick are still the ones scripts wait on.
     scratch.waiting.settle(world);
     StepResult { npc_script_runs, npc_plan_ms, survival, horses_died, ..result }
