@@ -98,7 +98,8 @@ The server is `crates/csp-server`: the HTTP side in `app.rs` (axum), the WebSock
 
 - **The messages.** `crates/csp-server/src/wire.rs` describes them as types for the client
   (`ServerMessage`: `founding`, `welcome`, `tick`, `scriptMemory`, `scriptRun`, `scriptLog`,
-  `firstDay`, `ack`, `rejected`; `ClientMessage`: `order`, `found`, `watch`). `realtime.rs` builds
+  `watching`, `firstDay`, `ack`, `rejected`; `ClientMessage`: `order`, `found`, `watch`,
+  `watchCity`). `realtime.rs` builds
   the same JSON, so a change to a message is made in both. `PROTOCOL_VERSION` tells an old tab the
   game was updated.
 - **Where sight is cut down.** `crates/csp-sim/src/sight.rs` decides what a realm sees

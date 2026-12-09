@@ -31,6 +31,7 @@ use csp_sim::player_start::StartPlace;
 use csp_sim::queries::alliance::commander_of;
 use csp_sim::queries::city::town_hall_of;
 use csp_sim::queries::people::founding_problem;
+use csp_sim::queries::reach::watch_problem;
 use csp_sim::queries::region_map::{
     region_update, RegionChanges, RegionIndex, RegionMap, RegionSent,
 };
@@ -74,7 +75,7 @@ pub const WS_CLOSE_RELOAD: u16 = 4205;
 /// The protocol version this server speaks (ADR 0034). A client names the version it speaks with
 /// the query flag `v` when it connects (`/ws?v=2`); one that names none speaks version 0, the
 /// protocol from before versions. Raise it when a message changes shape.
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 /// The oldest protocol version the server still serves; an older client is closed with
 /// [`WS_CLOSE_UPDATED`]. Raise it with [`PROTOCOL_VERSION`] when the old shape is no longer sent.
 pub const MIN_PROTOCOL_VERSION: u32 = 2;
@@ -153,6 +154,8 @@ struct Client {
     realm_id: String,
     /// The residents and armies whose Script tab the Player has open, in the order asked.
     watching: Vec<(String, Watched)>,
+    /// The city whose city view its tab is in (`CONTEXT.md`: Watching).
+    watched_city: Option<String>,
     view: ClientView,
     /// What the welcome sent of what the Player remembers out of sight, until the first tick
     /// after it, which sends the difference from it; from then on the socket gets what its
@@ -405,6 +408,30 @@ fn region_for(
     region_update(&cache.index, changes, &grown, &mut client.region, &is_explored)
 }
 
+/// Why a Player can't watch a city or go on watching it (`CONTEXT.md`: Watching), or none.
+/// `in_sight` is what their socket is sent, everything for a reveal.
+fn watching_problem(
+    world: &WorldState,
+    realm_id: &str,
+    city_id: &str,
+    in_sight: &[Seen],
+) -> Option<&'static str> {
+    let seen = in_sight.iter().any(|e| matches!(e, Seen::City(c) if c.city.id == city_id));
+    watch_problem(world, realm_id, city_id, seen)
+}
+
+/// The `watching` message (`ServerMessage::Watching`).
+fn watching_message(city_id: Option<&str>, reason: Option<&str>) -> String {
+    let mut msg = json!({ "type": "watching", "cityId": city_id });
+    if let Some(reason) = reason {
+        msg["reason"] = json!(reason);
+    }
+    msg.to_string()
+}
+
+/// Told to a tab whose Player began to watch another city in another one.
+const WATCHES_ANOTHER: &str = "you entered another city in another tab";
+
 /// Why the names given to found a realm won't do (`foundingProblem`), or none: a name that is no
 /// string is none given.
 fn founding_problem_of(realm_name: &Value, leader_name: &Value) -> Option<String> {
@@ -444,6 +471,7 @@ fn build_welcome(
         protocol,
         realm_id: realm.id.clone(),
         watching: Vec::new(),
+        watched_city: None,
         view: ClientView::new(),
         last_seen_welcome: None,
         last_event_seq: 0,
@@ -988,6 +1016,49 @@ impl Realtime {
             send_script_memory(g.world, session, client);
             send_script_logs(g.world, session, client);
         }
+        if kind == Some("watchCity") && has_client {
+            self.watch_city(g, socket, msg.get("cityId").and_then(Value::as_str));
+        }
+    }
+
+    /// Watches a city for the socket's Player, or none (`CONTEXT.md`: Watching), and answers with
+    /// what they watch now. A Player watches one city at a time: their other tabs in another
+    /// city's view are told they no longer watch it.
+    fn watch_city(&self, g: &mut GameView<'_>, socket: u64, city_id: Option<&str>) {
+        let world = &*g.world;
+        let index = world_index(&mut g.scratch.index, world, g.terrain.size);
+        let mut hub = self.hub();
+        let Hub { sessions, clients, .. } = &mut *hub;
+        let Some(client) = clients.get_mut(&socket) else { return };
+        let problem = city_id.and_then(|city| {
+            let in_sight = if client.revealed {
+                entities_revealed(world, index, &client.realm_id)
+            } else {
+                entities_in_sight(world, index, Some(&client.realm_id), None)
+            };
+            watching_problem(world, &client.realm_id, city, &in_sight)
+        });
+        let watched = city_id.filter(|_| problem.is_none());
+        client.watched_city = watched.map(str::to_owned);
+        let user_id = client.user_id;
+        if let Some(s) = sessions.get(&socket) {
+            s.send(watching_message(watched, problem));
+        }
+        let Some(watched) = watched else { return };
+        for (other, client) in clients.iter_mut() {
+            let elsewhere = client.watched_city.as_deref().is_some_and(|c| c != watched);
+            if client.user_id == user_id && elsewhere {
+                client.watched_city = None;
+                if let Some(s) = sessions.get(other) {
+                    s.send(watching_message(None, Some(WATCHES_ANOTHER)));
+                }
+            }
+        }
+    }
+
+    /// The cities Players watch now (`CONTEXT.md`: Watching), each once.
+    pub fn watched_cities(&self) -> BTreeSet<String> {
+        self.hub().clients.values().filter_map(|c| c.watched_city.clone()).collect()
     }
 
     /// Sends every client the changes in its sight since the last tick, and the chunks whose
@@ -1185,6 +1256,15 @@ impl Realtime {
                 let rest = Value::Object(tick).to_string();
                 let fragment = round.fragment(&diff);
                 session.send(format!("{},{fragment}}}", &rest[..rest.len() - 1]));
+                // Watching ends when the city leaves the Player's sight, or is gone.
+                let ended = client
+                    .watched_city
+                    .as_deref()
+                    .and_then(|city| watching_problem(world, &client.realm_id, city, &in_sight));
+                if let Some(reason) = ended {
+                    client.watched_city = None;
+                    session.send(watching_message(None, Some(reason)));
+                }
                 send_script_memory(world, session, client);
                 send_script_logs(world, session, client);
             }

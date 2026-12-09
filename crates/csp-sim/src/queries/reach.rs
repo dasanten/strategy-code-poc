@@ -1,0 +1,285 @@
+//! Which tiles, buildings and people are in the reach of a city (`CONTEXT.md`: Reach), and which
+//! city a Player may watch (Watching).
+//!
+//! A city's reach is its City area and the **grounds** of its workplaces a short walk beyond it
+//! (`CITY_REACH_WALK`): each one's footprint and `CITY_AREA_MARGIN` tiles around it. The land
+//! between the two is nobody's reach: a stranger on it meets nobody. The city's own residents,
+//! horses and carriages are in its reach on it too, as that is their walk to work.
+//!
+//! No tile and no workplace is in two reaches. Where two could have it, a City area goes before a
+//! workplace's grounds, then the nearer building's city, then the older city (`CONTEXT.md`: City
+//! building breaks its ties the same way). A workplace on a city's books (a farm laid out for it,
+//! an NPC city's `workplaceIds`) gives grounds to that city only.
+
+use std::collections::HashMap;
+
+use csp_shared::balance::{CITY_AREA_MARGIN, CITY_REACH_WALK};
+use csp_shared::footprint::{footprint_tiles, LARGEST_SIDE};
+use csp_shared::terrain::{wrap, wrap_delta};
+use csp_shared::world::{Building, BuildingKind, WorldState};
+
+use super::alliance::allied;
+use super::city_area::{id_number, is_city_building, side};
+use super::names::placed;
+use super::territory::city_organization;
+use crate::ruins::standing;
+
+/// How far around a building its city's area or grounds reach.
+const MARGIN: i32 = CITY_AREA_MARGIN as i32;
+/// How far from a city building a workplace of its city's reach lies at most.
+const WALK: i32 = (CITY_AREA_MARGIN + CITY_REACH_WALK) as i32;
+/// The side of a square of the fine grid, which answers for one tile.
+const FINE: i32 = 16;
+
+/// Whether the home routine of a city (`CONTEXT.md`: Home routine) goes out to work at `b`: a
+/// finished workplace, stable or training ground, no ruin. A haven isn't one: whoever leaves
+/// from it travels.
+fn is_place_of_work(b: &Building) -> bool {
+    let work = matches!(b.kind, BuildingKind::Stable | BuildingKind::TrainingGround)
+        || b.kind.spec().workplace.is_some();
+    work && standing(b)
+}
+
+/// A building whose surroundings are in a city's reach.
+#[derive(Debug, Clone, Copy)]
+struct Place {
+    /// Its city's place in [`Reaches::cities`].
+    city: u32,
+    x: i32,
+    y: i32,
+    side: i32,
+    /// A city building, so its surroundings are City area.
+    area: bool,
+}
+
+impl Place {
+    /// The steps to a tile, the longer of both directions: 0 on it.
+    fn gap(&self, x: i32, y: i32, size: i32) -> i32 {
+        along(self.x, self.side, x, 1, size).max(along(self.y, self.side, y, 1, size))
+    }
+}
+
+/// The steps between a stretch of `sa` tiles from `a` and one of `sb` tiles from `b`, along one
+/// direction, the short way round.
+fn along(a: i32, sa: i32, b: i32, sb: i32, size: i32) -> i32 {
+    let d = wrap_delta(a, b, size);
+    if d < 0 {
+        (-d - (sb - 1)).max(0)
+    } else {
+        (d - (sa - 1)).max(0)
+    }
+}
+
+/// Places by square of the map.
+#[derive(Debug, Default)]
+struct Grid {
+    size: i32,
+    cell: i32,
+    across: i32,
+    squares: HashMap<i32, Vec<u32>>,
+}
+
+impl Grid {
+    fn new(size: i32, cell: i32) -> Self {
+        Grid { size, cell, across: 1.max(size / cell), squares: HashMap::new() }
+    }
+
+    fn square(&self, v: i32) -> i32 {
+        (self.across - 1).min(wrap(v, self.size) / self.cell)
+    }
+
+    fn key(&self, x: i32, y: i32) -> i32 {
+        self.square(y) * self.across + self.square(x)
+    }
+
+    /// Puts a place into every square its footprint grown by `margin` touches.
+    fn put(&mut self, at: u32, p: &Place, margin: i32) {
+        let spread = |from: i32| {
+            let mut out: Vec<i32> = Vec::new();
+            let last = from + p.side + margin - 1;
+            for v in (from - margin..last).step_by(self.cell as usize).chain([last]) {
+                let s = self.square(v);
+                if !out.contains(&s) {
+                    out.push(s);
+                }
+            }
+            out
+        };
+        let (rows, columns) = (spread(p.y), spread(p.x));
+        for row in &rows {
+            for column in &columns {
+                self.squares.entry(row * self.across + column).or_default().push(at);
+            }
+        }
+    }
+
+    /// The places whose surroundings may hold the tile.
+    fn at(&self, x: i32, y: i32) -> &[u32] {
+        self.squares.get(&self.key(x, y)).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// The reaches of all cities, worked out from where the buildings stand (`CONTEXT.md`: Reach).
+/// Good until a building is finished, torn down, ruined or changes city.
+#[derive(Debug, Default)]
+pub struct Reaches {
+    size: i32,
+    /// The ids of the cities with a finished city building, in the order of their first.
+    cities: Vec<String>,
+    /// How old each city is (`id_number`): the lower the older.
+    ages: Vec<f64>,
+    /// The city buildings, then the workplaces beyond their area.
+    places: Vec<Place>,
+    /// The places by the squares their surroundings touch, for one tile's reach.
+    around: Grid,
+    /// The city buildings by the squares within a walk of them.
+    walk: Grid,
+    /// The city of each building that is a place, by its place in `world.buildings`.
+    of_building: HashMap<u32, u32>,
+}
+
+impl Reaches {
+    /// The reaches on a map `size` tiles across.
+    pub fn of(world: &WorldState, size: i32) -> Self {
+        let mut out = Reaches {
+            size,
+            around: Grid::new(size, FINE),
+            walk: Grid::new(size, WALK + LARGEST_SIDE),
+            ..Reaches::default()
+        };
+        let mut number: HashMap<&str, u32> = HashMap::new();
+        for (i, b) in world.buildings.iter().enumerate() {
+            let Some(city) = b.city_id.as_deref().filter(|_| is_city_building(b)) else { continue };
+            let city = *number.entry(city).or_insert_with(|| {
+                out.cities.push(city.to_string());
+                out.ages.push(id_number(city));
+                out.cities.len() as u32 - 1
+            });
+            out.put(i, b, city, true);
+        }
+        // An NPC city's workplaces on its books.
+        let mut books: HashMap<&str, &str> = HashMap::new();
+        for c in &world.cities {
+            for id in c.workplace_ids.iter().flatten() {
+                books.entry(id.as_str()).or_insert(c.id.as_str());
+            }
+        }
+        for (i, b) in world.buildings.iter().enumerate() {
+            if !is_place_of_work(b) {
+                continue;
+            }
+            let books = b.city_id.as_deref().or_else(|| books.get(b.id.as_str()).copied());
+            // On the books of a city without a city building: in nobody's reach.
+            let only = books.map(|c| number.get(c).copied());
+            if only == Some(None) {
+                continue;
+            }
+            if let Some(city) = out.nearest(b, only.flatten()) {
+                out.put(i, b, city, false);
+            }
+        }
+        out
+    }
+
+    fn put(&mut self, building: usize, b: &Building, city: u32, area: bool) {
+        let place = Place { city, x: b.x as i32, y: b.y as i32, side: side(b.kind), area };
+        let at = self.places.len() as u32;
+        self.around.put(at, &place, MARGIN);
+        if area {
+            self.walk.put(at, &place, WALK);
+        }
+        self.of_building.insert(building as u32, city);
+        self.places.push(place);
+    }
+
+    /// The city a workplace is a short walk from at most, the nearest, then the oldest; only
+    /// `only`, if one is named.
+    fn nearest(&self, b: &Building, only: Option<u32>) -> Option<u32> {
+        let (x, y, s) = (b.x as i32, b.y as i32, side(b.kind));
+        // A footprint is far smaller than a square, but may lie over the edge of one.
+        let corners = [(x, y), (x + s - 1, y), (x, y + s - 1), (x + s - 1, y + s - 1)];
+        let near = corners.iter().flat_map(|&(cx, cy)| self.walk.at(cx, cy)).filter_map(|&at| {
+            let p = &self.places[at as usize];
+            let gap = along(p.x, p.side, x, s, self.size).max(along(p.y, p.side, y, s, self.size));
+            (gap <= WALK && only.is_none_or(|c| c == p.city)).then_some((gap, p.city))
+        });
+        self.first(near)
+    }
+
+    /// The city that comes first by distance, then age, then the order of their buildings.
+    fn first(&self, near: impl Iterator<Item = (i32, u32)>) -> Option<u32> {
+        near.min_by(|a, b| {
+            let age = |c: u32| self.ages[c as usize];
+            a.0.cmp(&b.0).then(age(a.1).total_cmp(&age(b.1))).then(a.1.cmp(&b.1))
+        })
+        .map(|(_, city)| city)
+    }
+
+    fn id(&self, city: u32) -> &str {
+        &self.cities[city as usize]
+    }
+
+    /// The city whose reach tile (x, y) lies in, if any.
+    pub fn city_at(&self, x: i32, y: i32) -> Option<&str> {
+        let near = |area: bool| {
+            self.around.at(x, y).iter().filter_map(move |&at| {
+                let p = &self.places[at as usize];
+                let gap = p.gap(x, y, self.size);
+                (p.area == area && gap <= MARGIN).then_some((gap, p.city))
+            })
+        };
+        self.first(near(true)).or_else(|| self.first(near(false))).map(|c| self.id(c))
+    }
+
+    /// The city whose reach the building at `index` of `world.buildings` is in: its own for a city
+    /// building or a workplace in reach, and for anything else the one its first tile in a reach
+    /// lies in, so a road, a site or another realm's building beside the houses is too.
+    pub fn city_of_building(&self, world: &WorldState, index: usize) -> Option<&str> {
+        if let Some(&city) = self.of_building.get(&(index as u32)) {
+            return Some(self.id(city));
+        }
+        let b = world.buildings.get(index)?;
+        footprint_tiles(placed(b), self.size).into_iter().find_map(|(x, y)| self.city_at(x, y))
+    }
+
+    /// The city whose reach someone or something of city `home` is in on tile (x, y): a resident,
+    /// horse or carriage. Where the tile is in no reach, their own city's, if its area is a short
+    /// walk off at most: they are on their way between it and a workplace.
+    pub fn city_of(&self, home: Option<&str>, x: f64, y: f64) -> Option<&str> {
+        let (x, y) = (x as i32, y as i32);
+        if let Some(city) = self.city_at(x, y) {
+            return Some(city);
+        }
+        let home = home?;
+        self.walk.at(x, y).iter().find_map(|&at| {
+            let p = &self.places[at as usize];
+            (self.id(p.city) == home && p.gap(x, y, self.size) <= WALK).then(|| self.id(p.city))
+        })
+    }
+}
+
+/// Why a realm's Player can't watch a city (`CONTEXT.md`: Watching, City view), or none: their own
+/// cities and their allies' always, another only while it is `in_sight`. A city they never heard
+/// of gets the same answer as one out of sight.
+pub fn watch_problem(
+    world: &WorldState,
+    realm_id: &str,
+    city_id: &str,
+    in_sight: bool,
+) -> Option<&'static str> {
+    let theirs = || {
+        let city = world.cities.iter().find(|c| c.id == city_id);
+        city.is_some_and(|c| allied(world, realm_id, city_organization(c)))
+    };
+    if in_sight || theirs() {
+        None
+    } else {
+        Some(NOT_IN_SIGHT)
+    }
+}
+
+/// What a Player is told of a city they can't watch.
+pub const NOT_IN_SIGHT: &str = "nobody of yours sees this city now";
+
+#[cfg(test)]
+mod tests;

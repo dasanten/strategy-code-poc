@@ -346,6 +346,7 @@ impl<L: LogSink> Game<L> {
             broadcasts,
             ..
         } = self;
+        scratch.watched = realtime.as_ref().map(|rt| rt.watched_cities()).unwrap_or_default();
         let size = terrain.size;
         let map: &TerrainMap = terrain;
         let explored: &Mutex<ExploredTerrain> = explored;
