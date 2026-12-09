@@ -172,6 +172,11 @@
 .notice > button {
   flex: none;
 }
+/* Where the map is, not news: no wider than its words. */
+.notice.city-view-bar {
+  width: auto;
+  padding: 4px 6px 4px 10px;
+}
 .notice.group-report.skipped {
   border-left: 6px solid var(--ui-warn);
 }

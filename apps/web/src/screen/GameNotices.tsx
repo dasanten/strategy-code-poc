@@ -14,12 +14,20 @@ import {
 } from './Hud.js'
 import { laneNotices, visitKey } from './notices-view.js'
 import { pickHint, picksWallLine, pickPrompt, useTouchScreen } from '../pick/pick-mode.js'
+import { CityViewBar, CityViewEnded } from '../city/CityView.js'
+import { knownOf } from '../residents/relocate-view.js'
 import { PickBanner } from '../pick/PickBanner.js'
 
 import type { ClientWorld } from '../world/useWorld.js'
 import { type GroupOrders } from '../residents/useGroupOrders.js'
 import { useFirstDay, type Notices } from './useNotices.js'
-import { type Live, type Picker, type OpenCity, type SidebarTabs } from './game-wiring.js'
+import {
+  type CityView,
+  type Live,
+  type Picker,
+  type OpenCity,
+  type SidebarTabs,
+} from './game-wiring.js'
 
 interface GameNoticesProps {
   world: ClientWorld | null
@@ -33,13 +41,13 @@ interface GameNoticesProps {
   firstDay: ReturnType<typeof useFirstDay>
   groupOrders: Pick<GroupOrders, 'groupReport' | 'setGroupReport'>
   city: OpenCity
+  cityView: CityView
   sendOrder: Live['sendOrder']
-  showOnMap: (x: number, y: number) => void
 }
 
 /** Every notice in one lane under the top bar (`CONTEXT.md`: Notices). */
 export function GameNotices(props: GameNoticesProps) {
-  const { world, account, phone, picker, preview, sendOrder, showOnMap } = props
+  const { world, account, phone, picker, preview, sendOrder, cityView } = props
   const { openTab, setOpenTab, setSidebar } = props.tabs
   const { demandNotice, putDemandsAway, incomingNotice, putIncomingAway } = props.notices
   const { dismissedVisits, setDismissedVisits } = props.notices
@@ -50,10 +58,15 @@ export function GameNotices(props: GameNoticesProps) {
   const touch = useTouchScreen()
   const pick = picker.target
   const cancelPick = picker.cancel
+  const viewed =
+    world &&
+    cityView.cityId &&
+    knownOf(world.cities, world.lastSeen.cities).find((c) => c.id === cityView.cityId)
   return (
     <NoticeLane phone={phone}>
       {/* First in the lane under the top bar, so the notices stack below it. */}
       {showsCreativeBar(account) && <CreativeBar tick={world?.tick} />}
+      {viewed && <CityViewBar city={viewed.name} onLeave={cityView.leave} />}
       {laneNotices({
         pick: pick !== undefined,
         horseOffer: world?.horseOffer,
@@ -62,6 +75,7 @@ export function GameNotices(props: GameNoticesProps) {
         firstDay: world !== null && firstDayShown(world.firstDay),
         traderVisit: world?.traderVisits.some((v) => !dismissedVisits.has(visitKey(v))),
         groupReport: groupReport !== undefined,
+        cityViewEnded: cityView.ended !== undefined,
       }).map((kind) =>
         kind === 'pick' && pick ? (
           <PickBanner
@@ -121,7 +135,7 @@ export function GameNotices(props: GameNoticesProps) {
                 key={visitKey(v)}
                 visit={v}
                 tick={world.tick}
-                onShow={() => showOnMap(v.x, v.y)}
+                onShow={() => cityView.showOnMap(v.x, v.y)}
                 onTrade={() => {
                   setOpenCityId(v.cityId)
                   setTradeAt({ buildingId: v.traderId })
@@ -136,6 +150,8 @@ export function GameNotices(props: GameNoticesProps) {
             report={groupReport}
             onDismiss={() => setGroupReport(undefined)}
           />
+        ) : kind === 'cityViewEnded' && cityView.ended ? (
+          <CityViewEnded key={kind} line={cityView.ended} onDismiss={cityView.putEndedAway} />
         ) : null,
       )}
     </NoticeLane>

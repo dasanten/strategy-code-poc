@@ -1,7 +1,9 @@
+import { FOOTPRINT } from '@csp/balance'
 import { ReachIndex, type ReachBuilding, type ReachThing } from '@csp/lang-wasm'
 import type { Building, SeenCity } from '@csp/shared-types'
 import type { MapWorld } from './map-world.js'
 import { structuresOf } from './structures.js'
+import type { ReachBox } from './city-hold.js'
 import { wrap, wrapDelta } from '../world/terrain.js'
 import { emblemsOf, lastSeenEmblemsOf } from './viewer.js'
 
@@ -23,6 +25,10 @@ export interface Overview {
   grounds: ReadonlyMap<string, CityGround>
   /** The city in whose reach each place lies, if it is drawn as an emblem. */
   citiesAt(places: readonly { x: number; y: number }[]): (string | undefined)[]
+  /** The city in whose reach something is, drawn as an emblem or not. */
+  reachAt(thing: ReachThing): string | undefined
+  /** How far a city's reach goes, once the Player knows where the city is. */
+  reachBox(cityId: string): ReachBox | undefined
 }
 
 /** A city's area as a plain shape (`CONTEXT.md`: City area), with the gaps it goes all round. */
@@ -55,22 +61,32 @@ interface Reaches {
   grounds: ReadonlyMap<string, CityGround>
   /** The city that goes all round each tile in a gap of its area, by tile (`tileKey`). */
   gaps: ReadonlyMap<number, string>
+  /** The boxes asked for so far (`boxOf`), by city id. */
+  boxes: Map<string, ReachBox | undefined>
 }
 let kept: Reaches | undefined
 
 /** The last overview worked out: a map draws many frames of the same world. */
-let last: { world: MapWorld; picked: readonly string[]; overview: Overview } | undefined
+let last:
+  | { world: MapWorld; picked: readonly string[]; open: string | undefined; overview: Overview }
+  | undefined
 
 const NOBODY: readonly string[] = []
 
 /**
  * The overview of what the Player sees. `picked` residents are drawn wherever they are, so an
- * order's way starts at someone. The admin map has no overview: it shows the whole world as it is.
+ * order's way starts at someone. `open` is the city whose view the Player is in (`CONTEXT.md`: City
+ * view), drawn with everything in its reach and no emblem. The admin map has no overview: it shows
+ * the whole world as it is.
  */
-export function overviewOf(world: MapWorld, picked: readonly string[] = NOBODY): Overview {
-  if (last?.world === world && last.picked === picked) return last.overview
-  const overview = world.admin ? asItIs(world) : workOut(world, new Set(picked))
-  last = { world, picked, overview }
+export function overviewOf(
+  world: MapWorld,
+  picked: readonly string[] = NOBODY,
+  open?: string,
+): Overview {
+  if (last?.world === world && last.picked === picked && last.open === open) return last.overview
+  const overview = world.admin ? asItIs(world) : workOut(world, new Set(picked), open)
+  last = { world, picked, open, overview }
   return overview
 }
 
@@ -79,17 +95,20 @@ const asItIs = (world: MapWorld): Overview => ({
   shut: new Set(),
   grounds: new Map(),
   citiesAt: (places) => places.map(() => undefined),
+  reachAt: () => undefined,
+  reachBox: () => undefined,
 })
 
-function workOut(world: MapWorld, picked: ReadonlySet<string>): Overview {
-  const { index, ofBuildings, grounds, gaps } = reachesOf(world)
+function workOut(world: MapWorld, picked: ReadonlySet<string>, open?: string): Overview {
+  const reaches = reachesOf(world)
+  const { index, ofBuildings, grounds, gaps } = reaches
   const citiesOf = (things: readonly ReachThing[]) =>
     index
       .ofThings(things)
       .map((c, i) => c ?? gaps.get(tileKey(things[i]!.x, things[i]!.y, world.map.size)))
   // Only a city with an emblem can stand for what is in it.
   const emblems = [...emblemsOf(world), ...lastSeenEmblemsOf(world)]
-  const shut = new Set(emblems.map((e) => e.id))
+  const shut = new Set(emblems.map((e) => e.id).filter((id) => id !== open))
   const inside = (city: string | null | undefined): city is string => !!city && shut.has(city)
 
   const hidden = (b: Building, i: number) => !STAYS.has(b.kind) && inside(ofBuildings[i])
@@ -180,7 +199,36 @@ function workOut(world: MapWorld, picked: ReadonlySet<string>): Overview {
       citiesOf(places.map(({ x, y }) => ({ x, y }))).map((city) =>
         inside(city) ? city : undefined,
       ),
+    reachAt: ({ x, y, cityId }) => citiesOf([{ x, y, cityId }])[0] ?? undefined,
+    reachBox: (id) => {
+      const { boxes } = reaches
+      if (!boxes.has(id)) boxes.set(id, boxOf(reaches, id))
+      return boxes.get(id)
+    },
   }
+}
+
+/** How far a city's reach goes from its town hall: its area and the workplaces beyond it. */
+function boxOf({ size, from, ofBuildings, grounds }: Reaches, id: string): ReachBox | undefined {
+  const ground = grounds.get(id)
+  const at = from.find((b) => b.kind === 'townHall' && b.cityId === id) ?? ground
+  if (!at) return undefined
+  const box: ReachBox = { x: at.x, y: at.y, left: 0, right: 0, up: 0, down: 0 }
+  const reachTo = (x: number, y: number) => {
+    const [dx, dy] = [wrapDelta(at.x, x, size), wrapDelta(at.y, y, size)]
+    box.left = Math.max(box.left, -dx)
+    box.right = Math.max(box.right, dx)
+    box.up = Math.max(box.up, -dy)
+    box.down = Math.max(box.down, dy)
+  }
+  if (ground)
+    for (let i = 0; i < ground.tiles.length; i += 2) reachTo(ground.tiles[i]!, ground.tiles[i + 1]!)
+  from.forEach((b, i) => {
+    if (ofBuildings[i] !== id || STAYS.has(b.kind)) return
+    reachTo(b.x, b.y)
+    reachTo(b.x + FOOTPRINT[b.kind] - 1, b.y + FOOTPRINT[b.kind] - 1)
+  })
+  return box
 }
 
 /** What a city's reach leaves on the map: its streets and its walls, as part of its plain shape. */
@@ -205,7 +253,7 @@ function reachesOf(world: MapWorld): Reaches {
     grounds.set(id, { ...area, tiles, edges: outline(tiles, size) })
   }
   kept?.index.free()
-  kept = { size, from, index, ofBuildings: index.ofBuildings(), grounds, gaps }
+  kept = { size, from, index, ofBuildings: index.ofBuildings(), grounds, gaps, boxes: new Map() }
   return kept
 }
 

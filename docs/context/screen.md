@@ -87,7 +87,7 @@
   building a Store, Fetch or Work would use. On a touch screen the first tap shows the preview
   and the banner gains Confirm; a tap elsewhere moves the preview. Escape leaves the top-most
   thing first: pick mode, then an open panel on the card, then a tile card in the dock, then
-  the card in the command bar, then the open sidebar tab.
+  the card in the command bar, then the open sidebar tab, then the city view (City view).
 - **Picking on the map:** what a click (or tap) picks on a tile, in this order: a resident of the
   Player's, then a building (a carriage or horse of the Player's with nobody on it counts as
   one), then the bare tile. A click on a stack of the Player's residents picks them all as a
@@ -186,8 +186,13 @@
   occupier's flag while the town hall is occupied, and a warning mark while the Player's own or an
   ally's city is attacked or an alarm runs among the Player's residents there (Alarm).
 - **City view:** the map of one city and its reach (Resting cities) in full detail: buildings,
-  residents, piles and their cards, as the map showed them before. The Player enters it by
-  picking a city's emblem or its row on the Cities tab, and leaves it back to the overview at the
-  same place. Entering watches the city, which wakes it. A Player can enter a city they see now:
+  residents, piles and their cards, as the map showed them before. The Player enters it with Enter
+  on the city's row on the Cities tab or by picking its emblem again once its card shows there, and
+  by showing a place in its reach on the map: a resident or horse picked in the sidebar, a place a
+  notice or the realm log names. The map is held to the reach and some land round it, drawn as in
+  the overview. The Player leaves with Leave, with Escape once nothing else is open, or by zooming
+  out past the far edge, back to the overview at the same place and zoom; showing a place outside
+  the reach leaves too, and shows it there. A new realm starts in its city's view, and a reloaded
+  page comes back to the view it was in. Entering watches the city, which wakes it. A Player can enter a city they see now:
   their own and their allies' always, another only while it is in their Sight. A city they only
   remember shows what they last saw (Last seen) on its card and can't be entered.

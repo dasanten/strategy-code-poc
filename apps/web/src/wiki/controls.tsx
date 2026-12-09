@@ -37,7 +37,7 @@ export function ControlsSection() {
       <p>
         Escape leaves the top-most thing first: picking a target on the map, then a panel open on
         the card (Build, Goods, Run script, …), then a tile’s card in the dock, then the resident’s
-        or group’s card, then the open tab of the sidebar.
+        or group’s card, then the open tab of the sidebar, then the city view you are in.
       </p>
       <p>
         In unit control mode, what a click picks on a tile goes in this order, at every zoom: one of
@@ -231,6 +231,18 @@ export function ControlsSection() {
         outside their city, caravans, vessels, workplaces far from any city and whoever you picked.
         A flag on an emblem is the colour of whoever occupies the town hall; a red triangle warns
         that your city, or an ally’s, is attacked, a yellow one that an alarm runs in your city.
+      </p>
+      <p>
+        To see a city itself, go into its <b>city view</b>: press Enter on its row on the Cities
+        tab, or click its emblem a second time once its card is open there. Picking a resident or a
+        horse in the sidebar, or showing a place a notice or the realm log names, takes you into the
+        view of the city it lies in. There the map draws the buildings, residents and goods of that
+        city and its workplaces in reach, and stays with them; everything on their cards works as
+        ever, in both control modes. Leave, Escape with nothing else open, or zooming out past the
+        far edge brings you back to the land where you were. You can always enter your own cities
+        and your allies’, any other only while you see it: one you only remember says so on its
+        card. A new realm starts in its city’s view, and reloading the page keeps you in the view
+        you were in.
       </p>
       <p>
         The map has three zoom tiers: far shows terrain, territory and the finished roads you see or

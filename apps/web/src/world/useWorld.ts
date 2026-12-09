@@ -145,15 +145,21 @@ export function byKind(entities: Iterable<SeenEntity>) {
   return out
 }
 
-/** Tells the server which scripts the Player watches now (`watchScript`). */
 /** The tiles of dry nodes as the server lists them, as the keys the map looks them up by. */
 function goneNodesOf(tiles: ReadonlyArray<readonly [number, number]>): ReadonlySet<string> {
   return new Set(tiles.map(([x, y]) => `${x},${y}`))
 }
 
+/** Tells the server which scripts the Player watches now (`watchScript`). */
 function sendWatch(socket: WebSocket | null, watched: ReadonlyMap<string, number>) {
   if (socket?.readyState !== WebSocket.OPEN) return
   socket.send(JSON.stringify({ type: 'watch', ids: [...watched.keys()] }))
+}
+
+/** Tells the server which city's view the Player is in, or that it is none (`watchCity`). */
+function sendWatchCity(socket: WebSocket | null, cityId: string | undefined) {
+  if (socket?.readyState !== WebSocket.OPEN) return
+  socket.send(JSON.stringify({ type: 'watchCity', cityId: cityId ?? null }))
 }
 
 /**
@@ -175,6 +181,10 @@ export function useWorld(onLoggedOut: () => void) {
   const watched = useRef(new Map<string, number>())
   const [memories, setMemories] = useState<ReadonlyMap<string, ScriptMemory | null>>(new Map())
   const [runs, setRuns] = useState<ReadonlyMap<string, ScriptRunSeen | null>>(new Map())
+  // The city whose view this tab is in (`CONTEXT.md`: Watching), and the last time the server ended
+  // that by itself, with why.
+  const watchedCity = useRef<string>(undefined)
+  const [watchEnded, setWatchEnded] = useState<{ reason: string }>()
   const [scriptLogs, setScriptLogs] = useState<ReadonlyMap<string, ScriptLogLine[] | null>>(
     new Map(),
   )
@@ -244,6 +254,11 @@ export function useWorld(onLoggedOut: () => void) {
             lastSeen: lastSeenByKind(remembered.values()),
           })
           if (watched.current.size > 0) sendWatch(socket, watched.current)
+          if (watchedCity.current !== undefined) sendWatchCity(socket, watchedCity.current)
+        } else if (msg.type === 'watching') {
+          if (msg.cityId !== null || msg.reason === undefined) return
+          watchedCity.current = undefined
+          setWatchEnded({ reason: msg.reason })
         } else if (msg.type === 'scriptMemory') {
           if (!watched.current.has(msg.id)) return
           setMemories((m) => new Map(m).set(msg.id, msg.memory))
@@ -371,6 +386,16 @@ export function useWorld(onLoggedOut: () => void) {
   }, [])
 
   /**
+   * Watches a city while the Player is in its view (`CONTEXT.md`: Watching), also after the socket
+   * connects again, or none. `watchEnded` says when the server ended it and why.
+   */
+  const watchCity = useCallback((cityId: string | undefined) => {
+    if (watchedCity.current === cityId) return
+    watchedCity.current = cityId
+    sendWatchCity(socketRef.current, cityId)
+  }, [])
+
+  /**
    * Sends an order (ADR 0002). Resolves with the server's reason when it is rejected, or
    * undefined once it is accepted; it takes effect from the next tick.
    */
@@ -417,6 +442,8 @@ export function useWorld(onLoggedOut: () => void) {
     runs,
     scriptLogs,
     watchScript,
+    watchCity,
+    watchEnded,
     setFirstDay,
   }
 }

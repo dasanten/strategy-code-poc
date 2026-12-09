@@ -37,6 +37,7 @@ import { RealmOrderCards } from './realm/RealmOrderCards.js'
 import { usePlanning } from './queue/usePlanning.js'
 import { useResidentPanels } from './residents/useResidentPanels.js'
 import { useOpenCity } from './city/useOpenCity.js'
+import { useCityView } from './city/useCityView.js'
 import { useResidentOrders } from './residents/useResidentOrders.js'
 import { useGroupOrders } from './residents/useGroupOrders.js'
 import { whatsHere } from './residents/whats-here.js'
@@ -201,7 +202,7 @@ function Game({ account, onLoggedOut }: { account: Account; onLoggedOut: () => v
   })
   const panels = useResidentPanels(openTab)
   const mapFocus = useMapFocus(tabs.foldSidebar)
-  const { showOnMap } = mapFocus
+  const cityView = useCityView(world, live, mapFocus.show)
   const notices = useNotices(world, tabs.sidebar)
   const firstDay = useFirstDay(world, live.setFirstDay, selectedIds)
   const goods = useTopBarGoods(world, knownCities)
@@ -240,6 +241,8 @@ function Game({ account, onLoggedOut }: { account: Account; onLoggedOut: () => v
       anySelected: selectedIds.length > 0,
       realmCard: realm.realmCard,
       armyOpen: openArmy !== undefined,
+      closesItself: openTab !== undefined || selection.tileMenu !== undefined,
+      inCityView: cityView.cityId !== undefined,
     },
     {
       pick: cancelPick,
@@ -251,6 +254,7 @@ function Game({ account, onLoggedOut }: { account: Account; onLoggedOut: () => v
         realm.setRealmOrder(undefined)
         setOpenArmyId(undefined)
       },
+      cityView: cityView.leave,
     },
   )
   /** Picks residents on the map: one shows their card, several a group card. */
@@ -270,7 +274,7 @@ function Game({ account, onLoggedOut }: { account: Account; onLoggedOut: () => v
     group.map((r) => r.id),
     own,
     select,
-    showOnMap,
+    cityView.showOnMap,
   )
   // What the pick waiting for a tile would do under the pointer, or at the tile tapped on a touch
   // screen (`CONTEXT.md`: Picking a target).
@@ -300,7 +304,8 @@ function Game({ account, onLoggedOut }: { account: Account; onLoggedOut: () => v
     <CustomiseContext.Provider value={form.customise}>
       <div className={phone ? 'game phone' : 'game'}>
         <GameMap
-          {...{ world, account, selection, group, select, picker, preview, ground, land, city }}
+          {...{ world, account, selection, group, select, picker, preview, ground, land }}
+          {...{ city, cityView, openTab }}
           focus={mapFocus.focus}
           setOpenTab={setOpenTab}
           setOrderError={orders.setOrderError}
@@ -314,7 +319,7 @@ function Game({ account, onLoggedOut }: { account: Account; onLoggedOut: () => v
         />
         <GameSidebar
           {...{ seen, phone, tabs, panels, selection, selected, select, openArmy, picker, orders }}
-          {...{ sendOrder, ground, city, mapFocus }}
+          {...{ sendOrder, ground, city, cityView, mapFocus }}
           marks={notices.marks}
         />
         {/* The script workshop, a screen over the map that the Scripts tab opens (ADR 0044).
@@ -328,7 +333,7 @@ function Game({ account, onLoggedOut }: { account: Account; onLoggedOut: () => v
         />
         <GameNotices
           {...{ world, account, phone, picker, preview, tabs, notices, firstDay, groupOrders }}
-          {...{ city, sendOrder, showOnMap }}
+          {...{ city, cityView, sendOrder }}
         />
         {world && tileMenu && (
           <TileMenu
@@ -381,7 +386,12 @@ function Game({ account, onLoggedOut }: { account: Account; onLoggedOut: () => v
           />
         )}
         {world && starting && <StartFormSheet {...{ world, starting, setStarting, picker }} />}
-        <GameDialogs world={world} status={status} notices={notices} showOnMap={showOnMap} />
+        <GameDialogs
+          world={world}
+          status={status}
+          notices={notices}
+          showOnMap={cityView.showOnMap}
+        />
       </div>
     </CustomiseContext.Provider>
   )

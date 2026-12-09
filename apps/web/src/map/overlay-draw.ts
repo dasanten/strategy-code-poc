@@ -254,7 +254,7 @@ function drawMiddle(
 ): { spots: Map<string, Spot>; again: boolean } {
   const { under, tokens, badges, over: g } = layers
   const { cam, view, mapSize, world, motion } = frame
-  const overview = overviewOf(world, frame.selected)
+  const overview = overviewOf(world, frame.selected, frame.city)
   const { land, shut } = overview
   if (cam.scale >= CLOSE_SCALE) {
     const { x0, y0, x1, y1 } = visibleTiles(cam, view)
