@@ -6,7 +6,7 @@ import {
   TICKS_PER_GAME_YEAR,
 } from '@csp/balance'
 import { formatGameTime, gameTime } from '@csp/lang-wasm'
-import { CLOCK_TITLE, formatGameTimeShort, gameTimeASecond, gameTimeIn } from './time.js'
+import { CLOCK_TITLE, formatGameTimeShort } from './time.js'
 
 describe('game time', () => {
   it('runs 4 game minutes per real second, 1 game day per 6 real minutes, 420 game days a year', () => {
@@ -46,12 +46,6 @@ describe('game time', () => {
 
   it('says what a game day and a year last, from the clock', () => {
     expect(CLOCK_TITLE).toBe('1 game day = 6 min of real time; 1 game year = 420 game days = 42 h')
-  })
-
-  it('says how much game time passes at a speed', () => {
-    expect(gameTimeIn(1)).toBe('4 game minutes')
-    expect(gameTimeASecond(10)).toBe('40 game minutes')
-    expect(gameTimeASecond(60)).toBe('4 game hours')
   })
 
   it('formats short for a phone', () => {

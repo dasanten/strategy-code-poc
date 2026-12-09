@@ -21,6 +21,11 @@ describe('the Creative bar', () => {
 
   it('offers every speed the server knows, normal first', () => {
     expect(CREATIVE_SPEEDS.map((s) => s.speed)).toEqual(['normal', 'x10', 'x60', 'max'])
+    expect(CREATIVE_SPEEDS.slice(0, 3).map((s) => s.title)).toEqual([
+      'Normal speed: 4 game minutes a second',
+      '40 game minutes a second',
+      '4 game hours a second',
+    ])
   })
 
   it('says whether the world is paused or how fast it runs', () => {

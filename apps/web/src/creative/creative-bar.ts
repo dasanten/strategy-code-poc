@@ -1,14 +1,20 @@
 // The Creative bar's words (`CONTEXT.md`: Creative mode, ADR 0043): time controls for an admin
 // on a server started with `CREATIVE=1`.
 import { TICKS_PER_GAME_DAY, TICKS_PER_GAME_HOUR, TICKS_PER_GAME_YEAR } from '@csp/balance'
-import { gameTimeASecond } from '../world/time.js'
 import type { Account, CreativeSpeed, SkipProgress, SkipUnit } from '@csp/shared-types'
+
+/** Game minutes a tick, one real second at normal speed, plays. */
+export const GAME_MINUTES_PER_TICK = 60 / TICKS_PER_GAME_HOUR
 
 /** The speeds in the order the bar shows them, with their labels and what they do. */
 export const CREATIVE_SPEEDS: readonly { speed: CreativeSpeed; label: string; title: string }[] = [
-  { speed: 'normal', label: '×1', title: `Normal speed: ${gameTimeASecond(1)} a second` },
-  { speed: 'x10', label: '×10', title: `${gameTimeASecond(10)} a second` },
-  { speed: 'x60', label: '×60', title: `${gameTimeASecond(60)} a second` },
+  {
+    speed: 'normal',
+    label: '×1',
+    title: `Normal speed: ${GAME_MINUTES_PER_TICK} game minutes a second`,
+  },
+  { speed: 'x10', label: '×10', title: `${10 * GAME_MINUTES_PER_TICK} game minutes a second` },
+  { speed: 'x60', label: '×60', title: `${GAME_MINUTES_PER_TICK} game hours a second` },
   { speed: 'max', label: 'Max', title: 'As fast as the machine allows' },
 ]
 

@@ -145,6 +145,24 @@ social and political ones through `real_days`, which keeps their real length.
 - **An invariant,** `nobody-skips-a-tile`: across a tick nobody is further on than a tile for each
   fine step.
 
+### T132.3: what was tuned to ticks (2026-12-09)
+
+Kept, since a tick is still a real second: Last seen (each realm every 5 ticks), territory,
+invariant sampling, saves (every 30 ticks), the script step budget and the path budget a tick.
+Kept once a game hour: the NPC cities' planning (ADR 0016). Kept once a game day, so four times as
+often: stances, spoilage, decay, new patches. Changed: the NPC figures in monitoring go out once a
+real minute instead of with the planning. `wait()` takes no length, and of the default scripts only
+Defend counts ticks (its calm, 8 now).
+
+| ms a tick (mean), one game day | `villages`, before | `villages`, now | `save`, before | `save`, now |
+| ------------------------------ | -----------------: | --------------: | -------------: | ----------: |
+| npc                            |               25.2 |            22.8 |           23.3 |        15.7 |
+| walking                        |                1.2 |             2.1 |            1.9 |         4.5 |
+| rest                           |                3.7 |             4.5 |            3.8 |         3.0 |
+| the whole tick                 |               30.2 |            29.5 |           29.3 |        23.3 |
+
+Other sessions built meanwhile, so a time is good to about a third: a tick costs what it did.
+
 ## Alternatives
 
 - **Rates are the rules** (Travian, OGame): production as a number per building and worker,
