@@ -24,6 +24,7 @@ mod until;
 
 use std::collections::{BTreeSet, HashMap};
 
+use csp_shared::balance::REST_DAYS_MAX;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{CityCount, CityRest, MeasuredDay, Measuring, Resting, WorldState};
@@ -185,6 +186,39 @@ fn rest(
 }
 
 pub use measure::Parts;
+
+/// Sends every city left alone to rest at once, on a day in which nothing changed but what
+/// everyone ate and what spoils: what a benchmark of a resting world starts from (T134.8), as
+/// playing the measured day of a large world takes far longer than the ticks it measures. How long
+/// such a day would hold is not asked. Returns how many cities rest.
+pub fn rest_left_alone(
+    world: &mut WorldState,
+    terrain: &TerrainMap,
+    scratch: &mut Scratch,
+) -> usize {
+    let reaches = scratch.rest.reaches.get(world, terrain.size);
+    let calm: BTreeSet<String> =
+        home::left_alone(world, &reaches, &scratch.watched).into_iter().collect();
+    let mut parts = measure::parts_of(world, &reaches, &calm);
+    for (id, now) in measure::count_cities(world, &reaches, &calm) {
+        let Some(parts) = parts.remove(&id) else { continue };
+        let mut day = measure::day_of(world, &begin(world.tick, now.clone()), &now);
+        day.stood = parts.stood;
+        let rest = Resting {
+            since: world.tick,
+            days: 0,
+            until: world.tick + REST_DAYS_MAX as u64 * DAY,
+            day,
+            buildings: parts.buildings,
+            piles: parts.piles,
+            horses: parts.horses,
+            carriages: parts.carriages,
+        };
+        world.city_rests.insert(id, CityRest::Resting(rest));
+    }
+    world.rest_changes += 1;
+    CityRestCounts::of(world).resting
+}
 
 /// One tick of the resting cities and those on their way there, after everything else it did:
 /// adds the days that are over, wakes those whose day holds no longer or something came up in,

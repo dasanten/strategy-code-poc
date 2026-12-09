@@ -224,11 +224,13 @@ pub enum SceneName {
     Save,
     /// A full-size world with this many cities (T134.1).
     Large(usize),
+    /// The same with every city at rest that is left alone (T134.8).
+    Resting(usize),
 }
 
 impl SceneName {
     /// The scenes as a usage line names them.
-    pub const USAGE: &'static str = "village|villages|hq|save|large-<cities>";
+    pub const USAGE: &'static str = "village|villages|hq|save|large-<cities>|resting-<cities>";
 
     pub fn name(self) -> String {
         match self {
@@ -237,6 +239,7 @@ impl SceneName {
             SceneName::Hq => "hq".into(),
             SceneName::Save => "save".into(),
             SceneName::Large(cities) => format!("large-{cities}"),
+            SceneName::Resting(cities) => format!("resting-{cities}"),
         }
     }
 
@@ -246,7 +249,15 @@ impl SceneName {
             "villages" => Some(SceneName::Villages),
             "hq" => Some(SceneName::Hq),
             "save" => Some(SceneName::Save),
-            _ => name.strip_prefix("large-")?.parse().ok().map(SceneName::Large),
+            _ => {
+                let (kind, cities) = name.split_once('-')?;
+                let cities = cities.parse().ok()?;
+                match kind {
+                    "large" => Some(SceneName::Large(cities)),
+                    "resting" => Some(SceneName::Resting(cities)),
+                    _ => None,
+                }
+            }
         }
     }
 }
@@ -363,7 +374,7 @@ pub fn scene(name: SceneName) -> Result<Scene, String> {
         SceneName::Villages => villages(60),
         SceneName::Hq => hq(),
         SceneName::Save => save()?,
-        SceneName::Large(cities) => large(cities),
+        SceneName::Large(cities) | SceneName::Resting(cities) => large(cities),
     })
 }
 
@@ -415,6 +426,7 @@ pub struct SimBench {
 pub fn bench_sim(name: SceneName, scene: Scene, ticks: usize, out: &mut Out<'_>) -> SimBench {
     let Scene { mut world, terrain, warm_up } = scene;
     let mut scratch = Scratch::default();
+    to_rest(name, &mut world, &terrain, &mut scratch, out);
     let mut reporter = Quiet;
     let mut phases: Vec<(TickPhase, Vec<f64>)> =
         TICK_PHASES.iter().map(|&p| (p, Vec::with_capacity(ticks))).collect();
@@ -466,6 +478,20 @@ pub fn bench_sim(name: SceneName, scene: Scene, ticks: usize, out: &mut Out<'_>)
     out("");
     weigh(&world, out);
     SimBench { phases, totals, residents }
+}
+
+/// In a resting scene, sends every city left alone to rest and says how many that were.
+fn to_rest(
+    name: SceneName,
+    world: &mut WorldState,
+    terrain: &TerrainMap,
+    scratch: &mut Scratch,
+    out: &mut Out<'_>,
+) {
+    if matches!(name, SceneName::Resting(_)) {
+        let resting = csp_sim::resting::rest_left_alone(world, terrain, scratch);
+        out(&format!("{resting} of {} cities rest", world.cities.len()));
+    }
 }
 
 /// Says how many ticks the scene stepped before the counted ones, if any.
@@ -634,8 +660,11 @@ pub fn bench_broadcast(
     let Scene { mut world, terrain, warm_up } = scene;
     let remembered = players_on(&mut world, &terrain, clients);
     let holds = match name {
-        SceneName::Large(_) if clients > 0 => hold_cities(&mut world, terrain.size, LARGE_HOLDS),
+        SceneName::Large(_) | SceneName::Resting(_) if clients > 0 => {
+            hold_cities(&mut world, terrain.size, LARGE_HOLDS)
+        }
         SceneName::Large(_)
+        | SceneName::Resting(_)
         | SceneName::Village
         | SceneName::Villages
         | SceneName::Hq
@@ -658,6 +687,12 @@ pub fn bench_broadcast(
         now: None,
     });
     let mut scratch = Scratch::default();
+    if let Some(realm) = world.realms.first().filter(|r| r.user_id == 1) {
+        // The Player's cities stay awake, as if each were watched.
+        let held = world.cities.iter().filter(|c| c.realm_id.as_ref() == Some(&realm.id));
+        scratch.watched = held.map(|c| c.id.clone()).collect();
+    }
+    to_rest(name, &mut world, &terrain, &mut scratch, out);
     let mut explored = ExploredTerrain::new(terrain.clone(), &world.nodes);
     let mut orders = OrderQueue::new(Default::default(), None);
     let mut sight = SightTracker::new();
