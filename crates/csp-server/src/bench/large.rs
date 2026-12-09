@@ -273,6 +273,9 @@ fn sites(
 /// How far apart the tiles tried as a city's middle lie.
 const SITE_STEP: usize = 4;
 
+/// A middle taken (x, y) and how far its city reaches across.
+type Taken = (i32, i32, i32);
+
 /// Takes the middles in their order as cities `apart` or more from each other (the longer of the
 /// two directions), and never on each other's ground, until there are `count`.
 fn pick(
@@ -284,7 +287,7 @@ fn pick(
 ) -> Vec<Site> {
     // The middles taken, by squares no smaller than the farthest two can matter to each other.
     let square = apart.max(Kind::Town.across()).max(Kind::Post.across());
-    let mut taken: HashMap<(i32, i32), Vec<(i32, i32, i32)>> = HashMap::new();
+    let mut taken: HashMap<(i32, i32), Vec<Taken>> = HashMap::new();
     let mut sites: Vec<Site> = Vec::new();
     let (mut posts, mut towns) = (0, 0);
     for &(x, y) in middles {

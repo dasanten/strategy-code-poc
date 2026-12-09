@@ -635,7 +635,11 @@ pub fn bench_broadcast(
     let remembered = players_on(&mut world, &terrain, clients);
     let holds = match name {
         SceneName::Large(_) if clients > 0 => hold_cities(&mut world, terrain.size, LARGE_HOLDS),
-        _ => clients.min(1),
+        SceneName::Large(_)
+        | SceneName::Village
+        | SceneName::Villages
+        | SceneName::Hq
+        | SceneName::Save => clients.min(1),
     };
     let conn = open_db(":memory:", None).expect("a database");
     let realtime = Realtime::new(RealtimeOptions {
