@@ -838,12 +838,10 @@ fn places(
         };
         let horses = listed(npc_horse_offers);
         let to_sell = listed(horses_to_sell);
-        // Its alarm of an attack shows on its emblem to its own side (`CONTEXT.md`: Overview).
         let ours = insight.ours(world, c.realm_id.as_deref(), Some(&c.id));
         let under_attack = (ours && crate::alarms::under_attack(world, c)).then_some(true);
         let mut shown = c.clone();
-        // Who occupies its town hall only with the hall in sight (`CONTEXT.md`: Occupying a town
-        // hall).
+        // Who occupies its town hall, only with it in sight (`CONTEXT.md`: Occupying a town hall).
         if !seen_halls.contains(c.id.as_str()) {
             shown.occupation = None;
         }
@@ -861,11 +859,9 @@ fn places(
         shown.danger_places = None;
         // Whoever sees an NPC city reads its temperament (`CONTEXT.md`: Temperament); a city a
         // Player holds now is theirs to run, whatever it was like before.
-        shown.temperament = if shown.realm_id.is_some() {
-            None
-        } else {
-            crate::temperament::temperament_of(world.seed, c)
-        };
+        let wild = shown.realm_id.is_none();
+        shown.temperament =
+            wild.then(|| crate::temperament::temperament_of(world.seed, c)).flatten();
         // And its stance, as a mood line (`CONTEXT.md`: Stance); Grow too, which it stores as none.
         shown.stance = crate::queries::city::for_sale(c).then(|| crate::npc_stance::stance_of(c));
         // In Retaliate, against whom, by name (`CONTEXT.md`: Retaliating).

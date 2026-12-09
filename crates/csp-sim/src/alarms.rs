@@ -268,7 +268,7 @@ pub fn raise_outsider(world: &mut WorldState, city_id: &str, who_id: &str, size:
 }
 
 /// Whether someone is attacking `city` now: the last blow that raised or kept up its `attacked`
-/// alarm is less than the calm time ago (`CONTEXT.md`: Alarm).
+/// alarm is less than the calm time ago (`CONTEXT.md`: Alarm). Its own side sees it on the emblem.
 pub fn under_attack(world: &WorldState, city: &City) -> bool {
     let tick = world.tick as f64;
     city.alarmed_attackers.iter().flatten().any(|(_, t)| tick - t < DEFEND_CALM_TICKS)
