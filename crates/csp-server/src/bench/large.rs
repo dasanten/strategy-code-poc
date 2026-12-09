@@ -8,7 +8,7 @@
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{NpcCitySize, MAP_SIZE, NPC_TOWN, NPC_VILLAGE, TRADING_POST};
-use csp_shared::footprint::middle_of;
+use csp_shared::footprint::{middle_of, FOOTPRINT};
 use csp_shared::terrain::{tile_index, wrap, wrap_delta, wrap_distance, Terrain, TerrainMap};
 use csp_shared::world::{Good, Heading, WorldState};
 use csp_sim::caravans::place_caravans;
@@ -45,7 +45,7 @@ const TOWN_EVERY: usize = 3;
 const NODES_WITHIN: i32 = 300;
 
 /// The world of `bench-sim large-<count>`: the full-size generated world of seed 1 with `count`
-/// cities, or fewer when the land has no room for more.
+/// cities. Its open Plains hold about 1,800; for more, `fill` levels land under them.
 pub fn large(count: usize) -> Scene {
     let terrain = generate_terrain(1, MAP_SIZE);
     let world = generate_world(&terrain, 1);
@@ -85,9 +85,16 @@ impl Kind {
         }
     }
 
-    /// Tiles along each side of the ground it takes, the ring its farms go in included.
-    fn across(self) -> i32 {
+    /// Tiles along each side of its square with the ring round it, which has to be open.
+    fn ringed(self) -> i32 {
         self.size().size as i32 + 2 * FARM_RING
+    }
+
+    /// Tiles along each side of all the ground it may take: its farms stand on the ring's outer
+    /// tiles and reach past it.
+    fn across(self) -> i32 {
+        let farm = FOOTPRINT.get("farm").expect("a footprint");
+        self.ringed() + 2 * (farm - 1)
     }
 }
 
@@ -101,12 +108,29 @@ struct Site {
 /// Adds cities to the scene until it has `count`: trading posts with their caravans, towns and
 /// villages, spread over all the land the Trade Org HQ's carriages reach. The caravans of the
 /// whole world then stand somewhere on their ways instead of all at the HQ.
+///
+/// When the open Plains don't hold that many, the Forest and Hills under the added cities, and only
+/// there, become Plains. Panics when even that gives too few sites.
 pub fn fill(scene: Scene, count: usize) -> Scene {
-    let Scene { mut world, terrain, warm_up } = scene;
+    let Scene { mut world, mut terrain, warm_up } = scene;
     let mut rng = Mulberry32::new((world.seed * 6_700_417 + 134) as f64);
     let mut rand = || rng.next();
     let missing = count.saturating_sub(world.cities.len());
-    let sites = sites(&world, &terrain, missing, &mut rand);
+    let mut sites = sites(&world, &terrain, &terrain, missing, &mut rand);
+    if sites.len() < missing {
+        eprintln!(
+            "open Plains hold {} of the {missing} cities to add: their Forest and Hills are levelled",
+            sites.len()
+        );
+        let level = levelled(&terrain);
+        sites = self::sites(&world, &terrain, &level, missing, &mut rand);
+        let nodes: HashSet<usize> =
+            world.nodes.iter().map(|n| tile_index(terrain.size, n.x as i32, n.y as i32)).collect();
+        for s in &sites {
+            level_under(&mut terrain, s, &nodes);
+        }
+    }
+    assert_eq!(sites.len(), missing, "the land has no room for {count} cities");
     // Founding reads only what is near: an empty world with the near nodes does.
     let mut empty = create_world(&plains(1), world.seed);
     empty.nodes.clear();
@@ -153,11 +177,41 @@ pub fn fill(scene: Scene, count: usize) -> Scene {
     Scene { world, terrain, warm_up }
 }
 
+/// The terrain with its Forest and Hills as Plains: carriages drive on all three, so what a carriage
+/// reaches stays the same.
+fn levelled(terrain: &TerrainMap) -> TerrainMap {
+    let level = |&t: &u8| {
+        if t == Terrain::Forest as u8 || t == Terrain::Hills as u8 {
+            Terrain::Plains as u8
+        } else {
+            t
+        }
+    };
+    TerrainMap { size: terrain.size, tiles: terrain.tiles.iter().map(level).collect() }
+}
+
+/// Makes the Forest and Hills on the ground a site takes Plains, but for the nodes' own tiles.
+fn level_under(terrain: &mut TerrainMap, site: &Site, nodes: &HashSet<usize>) {
+    let across = site.kind.across();
+    let out = (across - site.kind.size().size as i32) / 2;
+    for y in site.y - out..site.y - out + across {
+        for x in site.x - out..site.x - out + across {
+            let t = tile_index(terrain.size, wrap(x, terrain.size), wrap(y, terrain.size));
+            let rough = [Terrain::Forest as u8, Terrain::Hills as u8].contains(&terrain.tiles[t]);
+            if rough && !nodes.contains(&t) {
+                terrain.tiles[t] = Terrain::Plains as u8;
+            }
+        }
+    }
+}
+
 /// Sites for `count` more cities, spread over the land the HQ's carriages reach, or over all land
 /// in a world with no HQ, as far apart as still gives enough of them.
+/// They are sites on `level`: the terrain itself, or `levelled`.
 fn sites(
     world: &WorldState,
     terrain: &TerrainMap,
+    level: &TerrainMap,
     count: usize,
     rand: &mut dyn FnMut() -> f64,
 ) -> Vec<Site> {
@@ -165,15 +219,15 @@ fn sites(
         return Vec::new();
     }
     let land = LandSites::of(world, terrain);
-    let ground = taken_ground(world, terrain);
+    let ground = taken_ground(world, level);
     let reached = reached_by_hq(world, terrain);
     let nobody = SiteWorld::new(&create_world(&plains(1), 0));
     let size = terrain.size;
-    let open = OpenGround::of(terrain, &ground);
+    let open = OpenGround::of(level, &ground);
     let mut middles = Vec::new();
     for y in (0..size).step_by(SITE_STEP) {
         for x in (0..size).step_by(SITE_STEP) {
-            if open.square(x, y, Kind::Village.across())
+            if open.square(x, y, Kind::Village.ringed())
                 && reached.as_ref().is_none_or(|r| r[tile_index(size, x, y)])
             {
                 middles.push((x, y));
@@ -188,7 +242,7 @@ fn sites(
         let (x, y) = (x - side / 2, y - side / 2);
         let site = Site { x, y, kind };
         let fits = land.clear(x, y, side, FARM_RING)
-            && npc_site_fits_among(&nobody, terrain, &kind.size(), x, y, &ground, false);
+            && npc_site_fits_among(&nobody, level, &kind.size(), x, y, &ground, false);
         fits.then_some(site)
     };
     let closest = Kind::Village.across();
@@ -196,11 +250,22 @@ fn sites(
     loop {
         apart = apart.max(closest);
         let sites = pick(&middles, apart, count, &open, &fits);
-        if sites.len() >= count || apart == closest {
+        if sites.len() >= count {
             return sites;
+        }
+        if apart == closest {
+            break;
         }
         apart = apart * 9 / 10;
     }
+    // Taken at random they leave gaps no city fits in. Row by row holds the most; those too many
+    // are left out all over the map.
+    middles.sort_unstable_by_key(|&(x, y)| (y, x));
+    let mut sites = pick(&middles, closest, usize::MAX, &open, &fits);
+    while sites.len() > count {
+        sites.swap_remove((rand() * sites.len() as f64) as usize);
+    }
+    sites
 }
 
 /// How far apart the tiles tried as a city's middle lie.
@@ -234,7 +299,7 @@ fn pick(
         // A post or a town where one is due and has room, else a village.
         let site = [Kind::next(sites.len(), posts, towns), Kind::Village]
             .into_iter()
-            .filter(|k| open.square(x, y, k.across()) && room(k.across()))
+            .filter(|k| open.square(x, y, k.ringed()) && room(k.across()))
             .find_map(|k| fits(x, y, k));
         let Some(site) = site else { continue };
         posts += usize::from(site.kind == Kind::Post);

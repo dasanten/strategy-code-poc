@@ -124,6 +124,18 @@ fn a_large_scene_fills_the_land_with_sound_cities_and_caravans_on_the_road() {
     steps_a_few_ticks(SceneName::Large(before + 6), scene);
 }
 
+/// More cities than its open Plains hold stand on levelled Forest and Hills, never on each other.
+#[test]
+fn a_large_scene_levels_land_when_the_open_plains_run_out() {
+    let terrain = generate_terrain(1, 1152);
+    let world = generate_world(&terrain, 1);
+    let before = terrain.tiles.clone();
+    let scene = fill(Scene { world, terrain, warm_up: 0 }, 70);
+    assert_eq!(scene.world.cities.len(), 70);
+    assert!(scene.terrain.tiles != before, "some land was levelled");
+    assert_eq!(check_all(&scene.world, &scene.terrain), []);
+}
+
 #[test]
 fn the_first_player_holds_cities_in_a_large_scene() {
     let (_, scene) = a_small_large_scene();

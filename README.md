@@ -235,10 +235,13 @@ Every performance claim in a PR comes from the benchmarks (ADR 0030), run in rel
 
 ```sh
 cargo run --release -p csp-server --bin bench-world -- [size] [seed]       # generation by stage
-cargo run --release -p csp-server --bin bench-sim -- <village|villages|hq|save> [ticks]
+cargo run --release -p csp-server --bin bench-sim -- <village|villages|hq|save|large-<cities>> [ticks] [warm-up]
+cargo run --release -p csp-server --bin bench-broadcast -- <scene> [clients] [ticks]  # what Players cost
 ```
 
 `bench-sim save` reads the newest save of the database at `DB_PATH` (it works on a copy of it).
+`large-300`, `large-1000` and `large-3000` are full-size worlds with that many cities, built in under
+half a minute; their "before" is in [ADR 0049](docs/adr/0049-the-game-plays-only-what-is-awake.md).
 
 To see where the time goes, record a CPU profile of the same command with
 [samply](https://github.com/mstange/samply) (no code in the benchmarks; the profiler samples the
