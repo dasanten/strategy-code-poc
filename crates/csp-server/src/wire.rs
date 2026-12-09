@@ -155,10 +155,13 @@ pub enum ServerMessage {
         lines: Option<Vec<ScriptLogLine>>,
     },
     /// The city the client watches from now on (`CONTEXT.md`: Watching): the answer to each
-    /// `watchCity`, and sent again when the server ends the watching. Null for none, with why when
-    /// the client asked for one, or didn't ask.
+    /// `watchCity`, and sent again when the server ends the watching. Null for none; when the
+    /// client asked for a city it can't watch, or didn't ask, with the city this `ended` and why,
+    /// so a client already in another city's view can tell it is not about that one.
     Watching {
         city_id: Option<String>,
+        #[ts(optional)]
+        ended: Option<String>,
         #[ts(optional)]
         reason: Option<String>,
     },

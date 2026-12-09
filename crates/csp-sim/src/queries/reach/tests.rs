@@ -207,9 +207,15 @@ fn a_player_watches_their_own_and_allied_cities_always_and_others_in_sight_only(
     for (city, allowed) in
         [("c1", true), ("ally", true), ("friends", true), ("other", false), ("village", false)]
     {
-        let problem = watch_problem(&world, "r1", city, false);
+        let problem = watch_problem(&world, "r1", city, || false);
         assert_eq!(problem.is_none(), allowed, "{city}: {problem:?}");
-        assert_eq!(watch_problem(&world, "r1", city, true), None, "{city} in sight");
+        let mut asked = false;
+        let seen = || {
+            asked = true;
+            true
+        };
+        assert_eq!(watch_problem(&world, "r1", city, seen), None, "{city} in sight");
+        assert_eq!(asked, !allowed, "{city}: sight is worked out only where it decides");
     }
-    assert_eq!(watch_problem(&world, "r1", "no city", false), Some(NOT_IN_SIGHT));
+    assert_eq!(watch_problem(&world, "r1", "no city", || false), Some(NOT_IN_SIGHT));
 }

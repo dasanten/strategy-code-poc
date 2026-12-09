@@ -1106,7 +1106,7 @@ async fn watches_a_city_of_the_players_or_in_their_sight_one_at_a_time_and_refus
     // A city out of sight, like one there is none of: refused, and the Player watches none.
     for city in ["far", "nowhere"] {
         let refused = watch(&mut c, json!(city)).await;
-        assert_eq!(refused["cityId"], Value::Null);
+        assert_eq!((&refused["cityId"], &refused["ended"]), (&Value::Null, &json!(city)));
         assert_eq!(refused["reason"], csp_sim::queries::reach::NOT_IN_SIGHT);
         assert!(watched().is_empty());
     }
@@ -1137,7 +1137,8 @@ async fn watching_ends_when_the_city_leaves_sight_and_stays_on_the_players_own()
     assert_eq!(
         c.next("watching").await,
         json!({
-            "type": "watching", "cityId": null, "reason": csp_sim::queries::reach::NOT_IN_SIGHT,
+            "type": "watching", "cityId": null, "ended": "near",
+            "reason": csp_sim::queries::reach::NOT_IN_SIGHT,
         })
     );
     assert!(s.realtime.watched_cities().is_empty());
@@ -1160,7 +1161,7 @@ async fn a_player_watches_one_city_whatever_tab_asked_last_and_none_once_gone() 
     assert!(a.quiet().await, "two tabs in the same city");
     watch(&mut b, json!("near")).await;
     let told = a.next("watching").await;
-    assert_eq!(told["cityId"], Value::Null);
+    assert_eq!((&told["cityId"], &told["ended"]), (&Value::Null, &json!("home")));
     assert!(told["reason"].as_str().is_some_and(|r| r.contains("another tab")), "{told}");
     assert_eq!(s.realtime.watched_cities().into_iter().collect::<Vec<_>>(), ["near"]);
 

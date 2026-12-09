@@ -30,13 +30,16 @@ export function cityMinScale(box: ReachBox, view: Size): number {
   return Math.max(FAR_SCALE, Math.min(ENTER_SCALE, whole))
 }
 
-/** Whether a place lies in the reach or its margin. */
+/** Whether the tile of a place lies in the reach or its margin. */
 export function inReachBox(box: ReachBox, size: number, at: { x: number; y: number }): boolean {
-  const held = nearestIn(box, size, at)
-  return held.x === wrap(at.x, size) && held.y === wrap(at.y, size)
+  const within = (from: number, v: number, before: number, after: number) => {
+    const d = wrapDelta(from, Math.floor(v), size)
+    return d >= -before - REACH_MARGIN && d <= after + REACH_MARGIN
+  }
+  return within(box.x, at.x, box.left, box.right) && within(box.y, at.y, box.up, box.down)
 }
 
-/** The place itself, or the nearest one in the reach and its margin. */
+/** The middle of the screen, or the nearest place for it in the reach and its margin. */
 function nearestIn(box: ReachBox, size: number, at: { x: number; y: number }) {
   const hold = (from: number, v: number, before: number, after: number) => {
     const d = wrapDelta(from, v, size)

@@ -28,6 +28,7 @@ describe('what its lines point at', () => {
     cityId,
   })
   const world = {
+    map: { size: 640 },
     home: { cityId: 'c1', leaderId: 'leader' },
     cities: [{ id: 'c1', name: 'Eastwick', townHallId: 'hall' }],
     buildings: [{ id: 'hall', x: 50, y: 50 }],
@@ -39,6 +40,15 @@ describe('what its lines point at', () => {
     expect(places.claimHorses).toEqual({ name: 'Eastwick’s town hall', x: 50, y: 50, cityId: 'c1' })
     expect(places.pickResident).toEqual({ name: 'near', x: 52, y: 50, cityId: 'c1' })
     expect(places.openWiki).toBeUndefined()
+  })
+
+  it('counts the way across the map’s edge', () => {
+    const atEdge = {
+      ...world,
+      buildings: [{ id: 'hall', x: 2, y: 50 }],
+      residents: [at('inland', 12.5), at('across', 638.5)],
+    } as typeof world
+    expect(firstDayPlaces(atEdge, []).pickResident?.name).toBe('across')
   })
 
   it('shows the resident picked', () => {

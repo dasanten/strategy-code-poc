@@ -17,6 +17,36 @@ describe('cityMinScale', () => {
   })
 })
 
+describe('inReachBox', () => {
+  it('ends with the last tile of the margin, as far on every side', () => {
+    const inside = (x: number, y: number) => inReachBox(box, SIZE, { x, y })
+    // The reach is 80..130 by 90..110, the margin 8 tiles more.
+    for (const [x, y] of [
+      [72, 100],
+      [138, 100],
+      [138.5, 100],
+      [100, 82],
+      [100, 118],
+    ] as const) {
+      expect(inside(x, y), `${x}, ${y}`).toBe(true)
+    }
+    for (const [x, y] of [
+      [71, 100],
+      [139, 100],
+      [100, 81],
+      [100, 119],
+    ] as const) {
+      expect(inside(x, y), `${x}, ${y}`).toBe(false)
+    }
+  })
+
+  it('goes across the map’s edge', () => {
+    const edge = { ...box, x: 5 }
+    expect(inReachBox(edge, SIZE, { x: 620, y: 100 })).toBe(true)
+    expect(inReachBox(edge, SIZE, { x: 600, y: 100 })).toBe(false)
+  })
+})
+
 /** The map held to `box`, or in the overview with none. */
 const holdTo = (held: typeof box | undefined) =>
   new CityHold({ size: SIZE, view: () => view, box: () => held })

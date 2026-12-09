@@ -17,11 +17,12 @@ export function enterProblem(
   cityId: string,
 ): string | undefined {
   if (world.cities.some((c) => c.id === cityId)) return undefined
-  const realm = world.lastSeen?.cities.find((c) => c.id === cityId)?.realmId
+  const city = world.lastSeen?.cities.find((c) => c.id === cityId)
+  // An NPC city is an Organization of its own, an alliance's member by its own id.
+  const organization = city && (city.realmId ?? city.id)
   const ours =
-    !!realm &&
-    (realm === world.home.realmId ||
-      !!world.diplomacy.alliance?.members.some((m) => m.realmId === realm))
+    organization === world.home.realmId ||
+    !!world.diplomacy.alliance?.members.some((m) => m.realmId === organization)
   return ours ? undefined : ONLY_REMEMBERED
 }
 
