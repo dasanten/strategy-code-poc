@@ -177,6 +177,34 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
   a vessel, an army under way, what an NPC city's plan sends out) and from where their order goes. A
   script is not read ahead: whoever it takes away ends the day as they leave.
 
+### T134.4: a city rests (2026-12-09)
+
+- **One way in, one way out.** A city goes to rest in `resting::rest` and wakes in
+  `resting::wake(world, scratch, city, why)`. `Why` says whether its measured day is still true.
+- **The tick a day holds until is worked out once**, when the city goes to rest, and no resting city
+  is asked anything before it but whether a day is over. What comes at a tick of its own (a birth, a
+  child grown, a death of age) is read off. What an NPC city's plan would decide is found by adding
+  the days to come and asking its own planning rules again (`resting::asks`), so no second set of
+  them is kept. At most `REST_DAYS_MAX` days: what one day leaves out adds up.
+- **A day whose hands were being shared out anew does not count** (`REST_HANDS_MOVED`), nor one in
+  which a repair was finished or somebody starved: the next would not go like it.
+- **What a day adds is put right for a city that goes on**: goods in hand, under way, half made and
+  on a pile a crew still gathers a load on count for the building they were bound for, so that nothing hangs in the air for days; decay and
+  spoilage are left out, as their own steps go on for what rests.
+- **About as in full, not tick for tick.** Two full plays a few Food apart differ too: one more hand
+  on a farm for good, a load home before or after a birth, and with it a stable begun or not. So a
+  rested city is held to the range of eight full plays a few Food apart
+  (`resting/shortcut_tests.rs`), not to one.
+- **No storage fills up**, as none has a limit in this game; what fills is what an NPC city's spare
+  hands work for (`NPC_SURPLUS_CAP`), and the city wakes before that.
+- **Whoever is out is steered while their city rests.** An NPC city leads its scouts, traders,
+  founders and road crews tick by tick, so that goes on for those of them who are out; only its
+  planning pass waits for it to wake. Without it a road builder whose stretch was done stood in the
+  land until they starved. Soldiers out to fight keep their city awake, and one of its people Down
+  out there wakes it.
+- **A growing town hardly rests**: its jobs and sites change by the day. Of 30 days a village rested
+  12 to 15, a Player's city 22 and a town building on 6.
+
 ## Measurements
 
 ### T134.1: a large world, before anything rests (2026-12-09)

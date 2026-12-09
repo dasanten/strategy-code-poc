@@ -226,6 +226,8 @@ fn stores_the_load_keeps_their_own_food_and_goes_back_to_work_one_carrier_at_a_t
     let mut runner = runner(&terrain, None);
     let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
+    // Each load is watched on its way, so the city plays awake.
+    scratch.rest.all_awake = true;
     let (mut trips, mut stored) = (0, 0.0);
     for _ in 0..3000 {
         for r in &mut world.residents {

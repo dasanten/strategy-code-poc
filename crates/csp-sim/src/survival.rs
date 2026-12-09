@@ -42,7 +42,7 @@ use crate::sight::InvariantViolation;
 use crate::tick::Scratch;
 
 /// How far one unit of food fills the hunger meter: a full meter holds `HUNGER_DAYS` of meals.
-const FILL_PER_FOOD: f64 = MAX_HUNGER / (HUNGER_DAYS * FOOD_PER_DAY);
+pub const FILL_PER_FOOD: f64 = MAX_HUNGER / (HUNGER_DAYS * FOOD_PER_DAY);
 
 /// Ticks a resident lies Down before they die of hunger (`DOWN_TICKS`, `DOWN_DAYS`).
 pub const DOWN_TICKS: f64 = DOWN_DAYS * TICKS_PER_GAME_DAY;

@@ -86,7 +86,7 @@ impl ScriptRunner {
         let mut by_realm: HashMap<String, Vec<Runner>> = HashMap::new();
         // The residents whose scripts the realms run, waiting or not.
         let mut commanded: Vec<String> = Vec::new();
-        for i in 0..world.residents.len() {
+        for i in crate::awake::resident_indices(world) {
             if world.residents[i].script.is_none() {
                 continue;
             }

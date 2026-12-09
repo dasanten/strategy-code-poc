@@ -5,14 +5,22 @@ import type { HorseCount } from "./HorseCount.js";
 import type { ResidentCount } from "./ResidentCount.js";
 
 /**
- * What a city holds at a moment, or, in a [`MeasuredDay`], what a day changed of it: everything
+ * What a city holds at a moment, or, in a [`MeasuredDay`], what a day adds to it: everything
  * in its reach that its home routine works on, and the residents of that routine. Each by its id.
  */
 export type CityCount = { 
 /**
  * Finished buildings that stand.
  */
-standing: number, buildings: { [key in string]: BuildingCount }, piles: { [key in string]: { [key in Good]?: number } }, 
+standing: number, 
+/**
+ * Construction sites and repairs begun.
+ */
+sites: number, 
+/**
+ * How many of an NPC city's residents do each job of its plan, by kind and place.
+ */
+jobs?: { [key in string]: number }, buildings: { [key in string]: BuildingCount }, piles: { [key in string]: { [key in Good]?: number } }, 
 /**
  * What lies on its carriages.
  */

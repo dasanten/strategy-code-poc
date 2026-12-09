@@ -47,8 +47,10 @@ pub fn step_spoilage(world: &mut WorldState) {
         }
     };
     let city_realm: Vec<(String, Option<String>)> =
-        awake::cities(world).map(|c| (c.id.clone(), c.realm_id.clone())).collect();
-    for i in awake::building_indices(world) {
+        // all: Food spoils by the day in a resting city too (`CONTEXT.md`: Resting city).
+        world.cities.iter().map(|c| (c.id.clone(), c.realm_id.clone())).collect();
+    // all: as above. What those at rest have on them is on its way to a storage (`resting::measure`).
+    for i in 0..world.buildings.len() {
         let b = &mut world.buildings[i];
         let realm = b.city_id.as_ref().and_then(|id| {
             city_realm.iter().find(|(c, _)| c == id).and_then(|(_, realm)| realm.clone())
@@ -59,7 +61,8 @@ pub fn step_spoilage(world: &mut WorldState) {
         let r = &mut world.residents[i];
         spoil(&r.id, Some(&mut r.carried), r.owner.clone());
     }
-    for k in &mut world.carriages {
+    let at_rest: Vec<bool> = world.carriages.iter().map(|k| awake::rests(world, &k.id)).collect();
+    for (k, _) in world.carriages.iter_mut().zip(at_rest).filter(|(_, rests)| !rests) {
         spoil(&k.id, Some(&mut k.load), k.realm_id.clone());
     }
     for i in awake::pile_indices(world) {

@@ -224,6 +224,8 @@ export interface Balance {
   readonly CITY_BUILDING_REACH: number
   readonly CITY_AREA_MARGIN: number
   readonly CITY_REACH_WALK: number
+  readonly REST_DAYS_MAX: number
+  readonly REST_HANDS_MOVED: number
   readonly WALL_ENCLOSES_MAX: number
   readonly SIGHT_RANGE: number
   readonly LAST_SEEN_EVERY_TICKS: number

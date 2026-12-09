@@ -88,7 +88,8 @@ pub fn step_decay(world: &mut WorldState) {
     if world.tick == 0 || world.tick as f64 % TICKS_PER_GAME_DAY != 0.0 {
         return;
     }
-    for i in awake::building_indices(world) {
+    // all: what rests decays by the day like the rest (`CONTEXT.md`: Resting city).
+    for i in 0..world.buildings.len() {
         let b = &mut world.buildings[i];
         if b.site.is_some() {
             continue;

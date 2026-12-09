@@ -6,7 +6,11 @@ import type { StatRecord } from "./StatRecord.js";
 /**
  * What a resident carries, needs and knows, or what a day changed of it.
  */
-export type ResidentCount = { hunger: number, health: number, carried?: { [key in Good]?: number }, skills?: { [key in SkillName]?: number }, 
+export type ResidentCount = { hunger: number, health: number, carried?: { [key in Good]?: number }, 
+/**
+ * What their work has made of the next unit or batch so far, its input taken off.
+ */
+halfMade?: { [key in Good]?: number }, skills?: { [key in SkillName]?: number }, 
 /**
  * What training added to each stat.
  */

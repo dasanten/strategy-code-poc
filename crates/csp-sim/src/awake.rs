@@ -18,15 +18,15 @@
 //! its id needs no reason. `tests/awake.rs` fails on a scan that does neither, and lists the files
 //! that read the world whole (`docs/architecture/sim.md`: What is awake).
 //!
-//! Everything is awake until cities rest (T134.4); then every position is the same as before the
-//! index and nothing is kept.
+//! What rests is what the resting cities list (`WorldState::city_rests`, `src/resting.rs`). While
+//! none rests every position is awake and nothing is kept.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ops::Range;
 use std::rc::Rc;
 
-use csp_shared::world::{Building, City, Horse, Pile, Resident, WorldState};
+use csp_shared::world::{Building, City, CityRest, Horse, Pile, Resident, WorldState};
 
 /// The ids of what rests.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -36,22 +36,52 @@ pub struct Resting {
     pub buildings: HashSet<String>,
     pub piles: HashSet<String>,
     pub cities: HashSet<String>,
+    /// Those at home in a resting city. Carriages have no index: they move only with who drives
+    /// them.
+    pub carriages: HashSet<String>,
 }
+
+impl Resting {
+    /// What the resting cities of the world list.
+    fn of(world: &WorldState) -> Option<Self> {
+        let mut out = Resting::default();
+        for (id, rest) in &world.city_rests {
+            let CityRest::Resting(r) = rest else { continue };
+            out.cities.insert(id.clone());
+            out.residents.extend(r.day.stood.keys().cloned());
+            out.buildings.extend(r.buildings.iter().cloned());
+            out.piles.extend(r.piles.iter().cloned());
+            out.horses.extend(r.horses.iter().cloned());
+            out.carriages.extend(r.carriages.iter().cloned());
+        }
+        (!out.cities.is_empty()).then_some(out)
+    }
+}
+
+/// What the kept [`Resting`] was read from: the world (where its cities are and how many) and how
+/// often a city went to rest or woke in it.
+type Read = (usize, usize, u64);
+
+/// What rests as last read, with a number that is another each time it is read.
+type KeptResting = (Read, u64, Option<Rc<Resting>>);
 
 /// What rests in this world, if anything does, and a number that changes when that changes.
-/// Nothing rests yet: only a test says otherwise ([`rest`]).
-fn resting(_world: &WorldState) -> Option<(u64, Rc<Resting>)> {
-    RESTING.with(|r| r.borrow().clone())
-}
-
-/// Says what rests, for a test that a step leaves it out.
-#[cfg(test)]
-pub(crate) fn rest(resting: Resting) {
-    RESTING.with(|r| {
-        let mut r = r.borrow_mut();
-        let change = r.as_ref().map_or(1, |(n, _)| n + 1);
-        *r = Some((change, Rc::new(resting)));
-    });
+fn resting(world: &WorldState) -> Option<(u64, Rc<Resting>)> {
+    if world.rest_changes == 0 || world.city_rests.is_empty() {
+        return None;
+    }
+    let read = (world.cities.as_ptr() as usize, world.city_rests.len(), world.rest_changes);
+    RESTING.with(|kept| {
+        let mut kept = kept.borrow_mut();
+        let n = match &*kept {
+            Some((r, n, resting)) if *r == read => return resting.clone().map(|r| (*n, r)),
+            Some((_, n, _)) => n + 1,
+            None => 1,
+        };
+        let resting = Resting::of(world).map(Rc::new);
+        *kept = Some((read, n, resting.clone()));
+        resting.map(|r| (n, r))
+    })
 }
 
 /// Positions in one of the world's lists, in its order: all of them, or the awake ones.
@@ -72,6 +102,10 @@ impl Iterator for Positions {
             At::All(r) => r.next(),
             At::Awake(at, r) => r.next().map(|n| at[n] as usize),
         }
+        .inspect(|_| {
+            #[cfg(test)]
+            VISITED.with(|n| n.set(n.get() + 1));
+        })
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
@@ -100,12 +134,19 @@ type Stamp = (usize, usize, u64, u64);
 type Kept = RefCell<Option<(Stamp, Rc<[u32]>)>>;
 
 thread_local! {
-    static RESTING: RefCell<Option<(u64, Rc<Resting>)>> = const { RefCell::new(None) };
+    static RESTING: RefCell<Option<KeptResting>> = const { RefCell::new(None) };
     static RESIDENTS: Kept = const { RefCell::new(None) };
     static HORSES: Kept = const { RefCell::new(None) };
     static BUILDINGS: Kept = const { RefCell::new(None) };
     static PILES: Kept = const { RefCell::new(None) };
     static CITIES: Kept = const { RefCell::new(None) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many entries of the world's lists the index handed out, for the tests that count what
+    /// a tick goes through.
+    pub static VISITED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// The awake positions of `list`: every one while nothing rests, without reading the list.
@@ -173,10 +214,18 @@ pub fn npc_city_ids(world: &WorldState) -> Vec<String> {
     cities(world).filter(|c| c.realm_id.is_none()).map(|c| c.id.clone()).collect()
 }
 
-/// Whether the resident, horse, building, pile or city with this id rests.
+/// Every city the game runs, by id, in the world's order, the resting ones too: whoever of theirs
+/// is out in the land is awake and led on tick by tick, while those at home rest and nothing is
+/// planned (`CONTEXT.md`: Resting city).
+pub fn led_city_ids(world: &WorldState) -> Vec<String> {
+    // all: their people out in the land.
+    world.cities.iter().filter(|c| c.realm_id.is_none()).map(|c| c.id.clone()).collect()
+}
+
+/// Whether the resident, horse, building, pile, carriage or city with this id rests.
 pub fn rests(world: &WorldState, id: &str) -> bool {
     resting(world).is_some_and(|(_, r)| {
-        [&r.residents, &r.horses, &r.buildings, &r.piles, &r.cities]
+        [&r.residents, &r.horses, &r.buildings, &r.piles, &r.carriages, &r.cities]
             .into_iter()
             .any(|ids| ids.contains(id))
     })
@@ -187,20 +236,35 @@ mod tests {
     use super::*;
     use crate::npc_test_world::{village, Runner};
     use csp_shared::time::TICKS_PER_GAME_DAY;
+    use csp_shared::world::Good;
 
-    fn ids<'a>(of: impl Iterator<Item = &'a String>) -> HashSet<String> {
-        of.cloned().collect()
-    }
-
-    /// Everything of the world there is to rest.
-    fn all_of(world: &WorldState) -> Resting {
-        Resting {
-            residents: ids(world.residents.iter().map(|x| &x.id)),
-            horses: ids(world.horses.iter().map(|x| &x.id)),
-            buildings: ids(world.buildings.iter().map(|x| &x.id)),
-            piles: ids(world.piles.iter().map(|x| &x.id)),
-            cities: ids(world.cities.iter().map(|x| &x.id)),
-        }
+    /// The world's city rests with these residents and all its buildings, horses and piles, on a
+    /// day that adds nothing.
+    fn rest(world: &mut WorldState, residents: &[String]) {
+        let at = |id: &String| {
+            let r = world.residents.iter().find(|r| r.id == *id).expect("a resident");
+            (id.clone(), csp_shared::world::Tile { x: r.x, y: r.y })
+        };
+        let rest = csp_shared::world::Resting {
+            since: world.tick,
+            days: 0,
+            until: u64::MAX,
+            day: csp_shared::world::MeasuredDay {
+                from: 0,
+                to: TICKS_PER_GAME_DAY as u64,
+                adds: Default::default(),
+                least: Default::default(),
+                standing: 0,
+                sites: 0,
+                stood: residents.iter().map(at).collect(),
+            },
+            buildings: world.buildings.iter().map(|b| b.id.clone()).collect(),
+            piles: world.piles.iter().map(|p| p.id.clone()).collect(),
+            horses: world.horses.iter().map(|h| h.id.clone()).collect(),
+            carriages: Vec::new(),
+        };
+        world.city_rests.insert(world.cities[0].id.clone(), CityRest::Resting(rest));
+        world.rest_changes += 1;
     }
 
     #[test]
@@ -217,7 +281,7 @@ mod tests {
         let mut v = village(None);
         let world = &mut v.world;
         let second = world.residents[1].id.clone();
-        rest(Resting { residents: HashSet::from([second.clone()]), ..Resting::default() });
+        rest(world, std::slice::from_ref(&second));
         let rested = |world: &WorldState| -> Vec<String> {
             residents(world).map(|r| r.id.clone()).collect()
         };
@@ -233,7 +297,7 @@ mod tests {
     }
 
     /// No step plays what rests: a village that rests as a whole stays as it is, over the turn of
-    /// a day too.
+    /// a day too, but for what goes on by the day: its buildings decay and its Food spoils.
     #[test]
     fn a_tick_does_nothing_to_what_rests() {
         let mut v = village(None);
@@ -250,11 +314,23 @@ mod tests {
         Runner::new(&v.terrain).step(&mut awake, &v.terrain);
         awake.tick = before.tick;
         assert_ne!(awake, before);
-        rest(all_of(&v.world));
+        let all: Vec<String> = v.world.residents.iter().map(|r| r.id.clone()).collect();
+        rest(&mut v.world, &all);
         for _ in 0..40 {
             runner.step(&mut v.world, &v.terrain);
         }
         before.tick = v.world.tick;
+        (before.city_rests, before.rest_changes) =
+            (v.world.city_rests.clone(), v.world.rest_changes);
+        let food = |b: &Building| b.stock.as_ref().and_then(|s| s.get(&Good::Food)).copied();
+        for (b, now) in before.buildings.iter_mut().zip(&v.world.buildings) {
+            assert!(b.decay.unwrap_or(0.0) <= now.decay.unwrap_or(0.0));
+            assert!(food(b) >= food(now), "nothing is eaten or made, only spoiled");
+            b.decay = now.decay;
+            if let (Some(stock), Some(left)) = (&mut b.stock, food(now)) {
+                stock.insert(Good::Food, left);
+            }
+        }
         assert_eq!(v.world, before);
     }
 }

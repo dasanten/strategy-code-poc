@@ -4,12 +4,16 @@
 use csp_shared::balance::PATCH_SIZE;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_DAY;
-use csp_shared::world::{CityCount, CityRest, Good, MeasuredDay, ResidentCount, Stock, WorldState};
+use csp_shared::world::{
+    CityCount, CityRest, Good, MeasuredDay, ResidentCount, Resting, Stock, WorldState,
+};
 use indexmap::IndexMap;
 
 use super::shared::Out;
 use super::{invariant, js_number, ledgered, violation, Invariant, Ledgers};
 use crate::gathering::patch_left;
+use crate::queries::residents::age_in_years;
+use crate::resting::MeasuredNow;
 use crate::world_index::{building_by_id, resident_by_id};
 
 pub(super) const INVARIANTS: &[Invariant] = &[
@@ -17,12 +21,14 @@ pub(super) const INVARIANTS: &[Invariant] = &[
     ledgered("measured-days-true", measured_days_true),
 ];
 
-/// Only a city that is there measures or has measured a day; a day runs from one turn of the day
-/// to the next, one being measured is not over, and what it sank and rose by is counted from what
-/// it began with.
+/// Only a city that is there rests, measures or has measured a day; a day runs from one turn of
+/// the day to the next, one being measured is not over, and what it sank by is counted from what
+/// it began with. A resting city has had each of its days added and none too many, has not slept
+/// past the tick its day holds until, and is whole (`rests_whole`).
 pub fn city_rests_sound(world: &WorldState, _: &TerrainMap) -> Out {
     let day = TICKS_PER_GAME_DAY as u64;
     let mut out = Vec::new();
+    let down: Vec<_> = world.residents.iter().filter(|r| r.down_until.is_some()).collect();
     for (id, rest) in &world.city_rests {
         let mut fail =
             |m: String| out.push(violation("city-rests-sound", format!("{id} {m}"), &[id]));
@@ -37,13 +43,18 @@ pub fn city_rests_sound(world: &WorldState, _: &TerrainMap) -> Out {
                     fail(format!("still measures the day from tick {}", m.since));
                 }
             }
-            CityRest::Measured(d) => {
-                if d.to != d.from + day || !d.from.is_multiple_of(day) || d.to > world.tick {
-                    fail(format!("has a measured day from tick {} to {}", d.from, d.to));
+            CityRest::Measured(d) => day_sound(world, d, &mut fail),
+            CityRest::Resting(r) => {
+                day_sound(world, &r.day, &mut fail);
+                if r.since > world.tick || r.days != (world.tick - r.since) / day {
+                    fail(format!("rests since tick {} with {} days added", r.since, r.days));
                 }
-                let mut least = d.least.values().flat_map(|s| s.values());
-                if least.any(|n| *n > 0.0) || d.most.values().any(|n| *n < 0.0) {
-                    fail("has a measured day that was never as it began".into());
+                if r.until <= world.tick {
+                    fail(format!("rests past tick {}, which its day holds until", r.until));
+                }
+                rests_whole(world, r, &mut fail);
+                for who in down.iter().filter(|d| d.city_id.as_ref() == Some(id)) {
+                    fail(format!("rests, but {} is Down", who.id));
                 }
             }
         }
@@ -51,15 +62,61 @@ pub fn city_rests_sound(world: &WorldState, _: &TerrainMap) -> Out {
     out
 }
 
+fn day_sound(world: &WorldState, d: &MeasuredDay, fail: &mut impl FnMut(String)) {
+    let day = TICKS_PER_GAME_DAY as u64;
+    if d.to != d.from + day || !d.from.is_multiple_of(day) || d.to > world.tick {
+        fail(format!("has a measured day from tick {} to {}", d.from, d.to));
+    }
+    if d.least.values().flat_map(|s| s.values()).any(|n| *n > 0.0) {
+        fail("has a measured day that was never as it began".into());
+    }
+}
+
+/// Everything that rests is there, nobody at rest is Down, starving or past their years, and no
+/// stock is below nothing: the city woke before that.
+fn rests_whole(world: &WorldState, r: &Resting, fail: &mut impl FnMut(String)) {
+    let tick = world.tick as f64;
+    for (id, at) in &r.day.stood {
+        let Some(who) = resident_by_id(world, id) else {
+            fail(format!("rests with {id}, who is no more"));
+            continue;
+        };
+        if (who.x, who.y) != (at.x, at.y) {
+            fail(format!("rests, but {id} moved"));
+        }
+        if who.down_until.is_some() || who.hunger <= 0.0 {
+            fail(format!("rests, but {id} starves"));
+        }
+        if age_in_years(who.born_at, tick) >= who.lifespan {
+            fail(format!("rests, but {id} is past their years"));
+        }
+    }
+    for id in &r.buildings {
+        let Some(b) = building_by_id(world, id) else {
+            fail(format!("rests with building {id}, which is no more"));
+            continue;
+        };
+        if b.stock.iter().flat_map(|s| s.values()).any(|n| *n < 0.0) {
+            fail(format!("rests, but {id} holds less than nothing"));
+        }
+    }
+    let there = |ids: &[String], is: &dyn Fn(&str) -> bool| ids.iter().all(|id| is(id));
+    if !there(&r.piles, &|id| world.piles.iter().any(|p| p.id == id))
+        || !there(&r.horses, &|id| world.horses.iter().any(|h| h.id == id))
+        || !there(&r.carriages, &|id| world.carriages.iter().any(|k| k.id == id))
+    {
+        fail("rests with something that is no more".into());
+    }
+}
+
 /// What each city held when its measured day began, with the day's result, is what it holds at the
 /// tick the day ended: every good in every place, every node and patch, and everyone's hunger,
 /// skills and gear.
 pub fn measured_days_true(world: &WorldState, ledgers: &Ledgers) -> Out {
     let mut out = Vec::new();
-    for (id, start) in ledgers.measured {
-        let Some(CityRest::Measured(day)) = world.city_rests.get(id) else { continue };
+    for MeasuredNow { city: id, start, change } in ledgers.measured {
         let mut off = Off(Vec::new());
-        compare(world, start, day, &mut off);
+        compare(world, start, change, &mut off);
         for (what, want, is) in off.0 {
             let (want, is) = (js_number(want), js_number(is));
             let m = format!("{id}'s measured day leaves {what} at {want}, but it is {is}");
@@ -92,8 +149,7 @@ impl Off {
     }
 }
 
-fn compare(world: &WorldState, start: &CityCount, day: &MeasuredDay, off: &mut Off) {
-    let change = &day.change;
+fn compare(world: &WorldState, start: &CityCount, change: &CityCount, off: &mut Off) {
     for id in ids(&start.buildings, &change.buildings) {
         let b = building_by_id(world, id);
         let (a, c) = (start.buildings.get(id), change.buildings.get(id));
@@ -128,8 +184,6 @@ fn compare(world: &WorldState, start: &CityCount, day: &MeasuredDay, off: &mut O
             };
             off.same(|| format!("{id}'s {skill:?}"), of(a), of(c), *is);
         }
-        let stood = day.stood.get(id).is_some_and(|t| (t.x, t.y) == (r.x, r.y));
-        off.same(|| format!("{id} on their tile"), 1.0, 0.0, f64::from(u8::from(stood)));
     }
     let of = |m: &IndexMap<String, f64>, id: &str| m.get(id).copied().unwrap_or(0.0);
     for id in ids(&start.nodes, &change.nodes) {

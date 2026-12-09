@@ -49,10 +49,10 @@ pub struct WindowStats {
     pub script_runs: Percentiles,
     /// The cities Players watched, per tick (`TickHealth.watched_cities`).
     pub watched_cities: Percentiles,
-    /// The cities awake, measuring a day and able to rest, per tick (`TickHealth.cities`).
+    /// The cities awake, measuring a day and resting, per tick (`TickHealth.cities`).
     pub awake_cities: Percentiles,
     pub measuring_cities: Percentiles,
-    pub cities_able_to_rest: Percentiles,
+    pub cities_resting: Percentiles,
     /// Every phase by its name, in the phases' order.
     #[ts(as = "IndexMap<String, Percentiles>")]
     pub phases: IndexMap<&'static str, Percentiles>,
@@ -160,7 +160,7 @@ impl TickHealthWindow {
             watched_cities: of(|e| e.watched_cities as f64),
             awake_cities: of(|e| e.cities.awake as f64),
             measuring_cities: of(|e| e.cities.measuring as f64),
-            cities_able_to_rest: of(|e| e.cities.able_to_rest as f64),
+            cities_resting: of(|e| e.cities.resting as f64),
             phases,
         }
     }
@@ -254,7 +254,7 @@ mod tests {
         {
             let mut h = health(1.0, false);
             (h.residents, h.script_runs, h.watched_cities) = (residents, runs, watched);
-            h.cities = CityRestCounts { awake: s, measuring: 5 - s, able_to_rest: 7 };
+            h.cities = CityRestCounts { awake: s, measuring: 5 - s, resting: 7 };
             w.push(1000.0 * (s as f64 + 1.0), &h);
         }
         let s = w.summary(3000.0);
@@ -263,7 +263,7 @@ mod tests {
         assert_eq!(s.last_minute.watched_cities, Percentiles { p50: 1.0, p95: 3.0, max: 3.0 });
         assert_eq!(s.last_minute.awake_cities, Percentiles { p50: 1.0, p95: 2.0, max: 2.0 });
         assert_eq!(s.last_minute.measuring_cities, Percentiles { p50: 4.0, p95: 5.0, max: 5.0 });
-        assert_eq!(s.last_minute.cities_able_to_rest, Percentiles { p50: 7.0, p95: 7.0, max: 7.0 });
+        assert_eq!(s.last_minute.cities_resting, Percentiles { p50: 7.0, p95: 7.0, max: 7.0 });
     }
 
     #[test]

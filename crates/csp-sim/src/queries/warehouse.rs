@@ -1,9 +1,10 @@
 //! Trade Org warehouse queries, read only (`CONTEXT.md`: Warehouse, Stock floor, Warehouse prices).
 
 use csp_shared::balance::{
-    BUY_SHARE, HQ_FLOOR_FACTOR, HQ_FOOD_FLOOR_FACTOR, PRICE_ELASTICITY, PRICE_RANGE,
-    PRICE_REFERENCE_FLOORS, WAREHOUSE_BASE_PRICE, WAREHOUSE_FLOOR,
+    BUY_SHARE, HQ_FLOOR_FACTOR, HQ_FOOD_FLOOR_FACTOR, NPC_TRADER_REACH, PRICE_ELASTICITY,
+    PRICE_RANGE, PRICE_REFERENCE_FLOORS, WAREHOUSE_BASE_PRICE, WAREHOUSE_FLOOR,
 };
+use csp_shared::terrain::wrap_distance;
 use csp_shared::world::warehouse::ShownWarehousePrice;
 use csp_shared::world::PricedGood;
 use csp_shared::world::{Building, BuildingKind, Good, Stock, TradeOrgCity, WorldState};
@@ -149,6 +150,33 @@ pub fn trade_coin_warehouse<'w>(
     world.buildings.iter().find(|b| {
         b.city_id == warehouse.city_id && warehouse_keeps(world, b).contains(&Good::Coins)
     })
+}
+
+/// The nearest finished Trade Org warehouse within `NPC_TRADER_REACH` of `home` that prices `good`
+/// and has its coins at hand (`nearestWarehouse`).
+pub fn nearest_pricing(
+    world: &WorldState,
+    home: (i32, i32),
+    good: Good,
+    size: i32,
+) -> Option<usize> {
+    let mut best: Option<(usize, f64)> = None;
+    for (i, b) in world.buildings.iter().enumerate() {
+        if b.kind != BuildingKind::Warehouse
+            || b.site.is_some()
+            || !stock_floor(world, b).contains_key(&good)
+        {
+            continue;
+        }
+        if trade_coin_warehouse(world, b).is_none() {
+            continue;
+        }
+        let d = wrap_distance(size, home, (b.x as i32, b.y as i32));
+        if d <= NPC_TRADER_REACH && best.is_none_or(|bb| d < bb.1) {
+            best = Some((i, d));
+        }
+    }
+    best.map(|b| b.0)
 }
 
 #[cfg(test)]

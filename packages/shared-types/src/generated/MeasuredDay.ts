@@ -4,7 +4,7 @@ import type { Good } from "./Good.js";
 import type { Tile } from "./Tile.js";
 
 /**
- * What one game day of a city played in full changed (`CONTEXT.md`: Measured day).
+ * What one game day of a city played in full made of it (`CONTEXT.md`: Measured day).
  */
 export type MeasuredDay = { 
 /**
@@ -12,20 +12,21 @@ export type MeasuredDay = {
  */
 from: number, to: number, 
 /**
- * What the city held at its end less what it held at its start. What did not change is left
- * out.
+ * What each further day like it adds: what the city held at its end less what it held at its
+ * start, with what was only on its way (in hands, half made, eaten early) counted as if it had
+ * arrived, and without the Food that spoils and the condition that decays, which go on by the
+ * day. What does not change is left out.
  */
-change: CityCount, 
+adds: CityCount, 
 /**
  * How far below what it began with each good in each building sank during the day: 0 or less,
  * left out where it never did.
  */
 least: { [key in string]: { [key in Good]?: number } }, 
 /**
- * How far above what it began with each building filled during the day, in units of all goods
- * together, left out where it never did.
+ * The finished buildings and the sites and repairs it had.
  */
-most: { [key in string]: number }, 
+standing: number, sites: number, 
 /**
  * Where everyone of its home routine stood at its end.
  */
