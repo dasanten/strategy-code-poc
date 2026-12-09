@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use csp_shared::world::{Resident, ResidentOrder, WorldState};
 
+use crate::awake;
 use crate::sight::InvariantViolation;
 
 /// The order a waiting script waits on (`waitingOn`), by resident. The TypeScript keeps the order
@@ -24,6 +25,7 @@ impl Waiting {
     /// is taken between ticks, after `settle`, so every waiting resident with an order waits on the
     /// order they have. A server that restarts goes on as one that kept running, and a waiting
     /// script does not run once more.
+    // all: everyone’s wait, as the save left it.
     pub fn of(world: &WorldState) -> Self {
         let on = world
             .residents
@@ -69,7 +71,7 @@ impl Waiting {
             return;
         }
         let mut kept = HashMap::with_capacity(self.on.len());
-        for r in &world.residents {
+        for r in awake::residents(world) {
             if !self.on.contains_key(&r.id) {
                 continue;
             }

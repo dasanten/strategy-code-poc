@@ -10,6 +10,8 @@
 
 #[path = "army_scripts.rs"]
 mod army_scripts;
+#[path = "awake.rs"]
+mod awake;
 #[path = "boat_building.rs"]
 mod boat_building;
 #[path = "build_haul_started_directly.rs"]

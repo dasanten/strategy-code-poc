@@ -7,6 +7,7 @@ use csp_shared::balance::MAP_SIZE;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{OrderRequest, WorldState};
 
+use crate::awake;
 use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, OrderSender};
 use crate::orders::{str_field, OrderKind};
@@ -157,7 +158,7 @@ const DISMOUNT_ACTION: ScriptAction = ScriptAction {
 /// it behind. The horse stays where it is.
 pub fn step_riders(world: &mut WorldState) {
     let mut ridden: HashSet<String> = HashSet::new();
-    for i in 0..world.residents.len() {
+    for i in awake::resident_indices(world) {
         let r = &world.residents[i];
         if r.riding.is_none() {
             continue;

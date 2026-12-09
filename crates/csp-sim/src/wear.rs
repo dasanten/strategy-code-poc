@@ -23,6 +23,7 @@ pub use csp_shared::world::{GearCondition, PieceCondition};
 use csp_shared::world::{Good, Resident, Stock, Wear, WorldState};
 use indexmap::IndexMap;
 
+use crate::awake;
 use crate::equipment::{equipped, settle_equipment, Slot, SLOTS};
 use crate::invariants::InvariantViolation;
 use crate::queries::goods::take_out;
@@ -226,10 +227,10 @@ pub fn settle_wear(world: &mut WorldState) {
         }
     };
     let empty = Stock::new();
-    for r in &world.residents {
+    for r in awake::residents(world) {
         settle(&r.id, &r.carried);
     }
-    for b in &world.buildings {
+    for b in awake::buildings(world) {
         settle(&b.id, b.stock.as_ref().unwrap_or(&empty));
     }
     for c in &world.carriages {
@@ -238,9 +239,12 @@ pub fn settle_wear(world: &mut WorldState) {
     for v in &world.vessels {
         settle(&v.id, &v.load);
     }
-    for p in &world.piles {
+    for p in awake::piles(world) {
         settle(&p.id, &p.goods);
     }
+    // What a resting holder keeps wears only when its day is added.
+    left.retain(|id, _| awake::rests(world, id));
+    kept.extend(left);
     world.wear = kept;
 }
 

@@ -6,6 +6,7 @@
 use csp_shared::terrain::{is_passable_terrain, terrain_at, TerrainMap};
 use csp_shared::world::{OrderRequest, Resident, Vessel, VesselKind, WorldState};
 
+use crate::awake;
 use crate::combat::{attack_target, Target};
 use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, OrderSender};
@@ -382,7 +383,7 @@ pub fn get_off_vessel(
 /// the shore beside it instead (`get_off_vessel`), and stay aboard while there is none; with
 /// the vessel gone, onto the nearest land.
 pub fn step_passengers(world: &mut WorldState, map: &TerrainMap) {
-    for i in 0..world.residents.len() {
+    for i in awake::resident_indices(world) {
         let r = &world.residents[i];
         let Some(id) = r.aboard.as_deref() else { continue };
         if world.carriages.iter().all(|k| k.id != id) {
@@ -416,6 +417,7 @@ pub fn step_passengers(world: &mut WorldState, map: &TerrainMap) {
             continue;
         }
         let id = world.vessels[vi].id.clone();
+        // all: whoever is in this crew.
         let residents = &world.residents;
         world.vessels[vi]
             .crew_ids

@@ -5,6 +5,7 @@ use csp_shared::balance::{CLIMB_TICKS, MAP_SIZE};
 use csp_shared::terrain::{wrap_delta, TerrainMap};
 use csp_shared::world::{BuildingKind, ClimbOrder, OrderRequest, ResidentOrder, Tile, WorldState};
 
+use crate::awake;
 use crate::defence::Alarms;
 use crate::order_meta::OrderMeta;
 use crate::order_sender::{commands, realm_of, OrderSender};
@@ -111,9 +112,7 @@ impl RunningOrder for ClimbOrder {
 
 /// Requests this tick's climbing (`requestClimbing`).
 pub fn request_climbing(world: &WorldState) -> Vec<ClimbAction> {
-    world
-        .residents
-        .iter()
+    awake::residents(world)
         .filter(|r| matches!(r.order, Some(ResidentOrder::Climb(_))))
         .map(|r| ClimbAction { resident_id: r.id.clone() })
         .collect()

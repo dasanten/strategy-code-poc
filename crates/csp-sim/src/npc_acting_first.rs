@@ -27,6 +27,7 @@ use csp_shared::world::{
 };
 
 use crate::alliances::{invite, npc_found_alliance};
+use crate::awake;
 use crate::contracts::pay_into;
 use crate::npc_behaviour::{npc_home, walk_to};
 use crate::npc_defence::{attackers_of, go_after_nearest};
@@ -67,7 +68,7 @@ pub fn hired_by(world: &WorldState, id: &str, city_id: &str) -> bool {
 /// first planning pass of a game day; paying and running mercenaries every tick. Run before the
 /// Trade Org army answers offers.
 pub fn step_npc_acting_first(world: &mut WorldState, size: i32) {
-    for ci in 0..world.cities.len() {
+    for ci in awake::city_indices(world) {
         let city = &world.cities[ci];
         if !for_sale(city) || !crate::npc_stance::first_pass_of_day(world, &city.id) {
             continue;

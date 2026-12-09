@@ -7,6 +7,7 @@ pub mod aging;
 pub mod alarms;
 pub mod alliances;
 pub mod armies;
+pub mod awake;
 pub mod breeding;
 pub mod building;
 pub mod buying;

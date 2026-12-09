@@ -21,6 +21,7 @@ use csp_shared::world::{
 };
 use serde_json::Value;
 
+use crate::awake;
 use crate::conditions::{condition_holds, condition_of, condition_place_problem, Holds};
 use crate::events::record_event;
 use crate::order_meta::OrderMeta;
@@ -469,7 +470,7 @@ impl QueueRunner {
     /// one gone since is passed over.
     pub fn run_all(&mut self, world: &mut WorldState, scratch: &mut Scratch) {
         let ids: Vec<String> =
-            world.residents.iter().filter(|r| r.queue.is_some()).map(|r| r.id.clone()).collect();
+            awake::residents(world).filter(|r| r.queue.is_some()).map(|r| r.id.clone()).collect();
         let size = self.size();
         for id in ids {
             let Some(i) = world.residents.iter().position(|r| r.id == id) else { continue };

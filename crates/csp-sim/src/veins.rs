@@ -68,6 +68,7 @@ fn run_dry(world: &mut WorldState, ni: usize, workplace: &Building) {
     // A workplace on a node is of no realm: the realms working it are told, once each.
     let mut realms: Vec<String> =
         building_realm(world, workplace).map(str::to_owned).into_iter().collect();
+    // all: whoever works the vein.
     for r in &world.residents {
         let works =
             matches!(&r.order, Some(ResidentOrder::WorkAt(o)) if o.building_id == workplace.id);

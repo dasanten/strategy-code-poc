@@ -4,6 +4,7 @@ use csp_shared::balance::FOOD_SPOIL_PER_DAY;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{Good, RealmEventWhat, Stock, WorldState};
 
+use crate::awake;
 use crate::events::record_event;
 use crate::queries::names::held;
 
@@ -46,22 +47,26 @@ pub fn step_spoilage(world: &mut WorldState) {
         }
     };
     let city_realm: Vec<(String, Option<String>)> =
-        world.cities.iter().map(|c| (c.id.clone(), c.realm_id.clone())).collect();
-    for b in &mut world.buildings {
+        awake::cities(world).map(|c| (c.id.clone(), c.realm_id.clone())).collect();
+    for i in awake::building_indices(world) {
+        let b = &mut world.buildings[i];
         let realm = b.city_id.as_ref().and_then(|id| {
             city_realm.iter().find(|(c, _)| c == id).and_then(|(_, realm)| realm.clone())
         });
         spoil(&b.id, b.stock.as_mut(), realm);
     }
-    for r in &mut world.residents {
+    for i in awake::resident_indices(world) {
+        let r = &mut world.residents[i];
         spoil(&r.id, Some(&mut r.carried), r.owner.clone());
     }
     for k in &mut world.carriages {
         spoil(&k.id, Some(&mut k.load), k.realm_id.clone());
     }
-    for p in &mut world.piles {
+    for i in awake::pile_indices(world) {
+        let p = &mut world.piles[i];
         spoil(&p.id, Some(&mut p.goods), None);
     }
+    // all: an empty pile goes, wherever it lies.
     world.piles.retain(|p| p.goods.values().any(|n| *n > 0.0));
     for (realm_id, units) in lost {
         record_event(world, Some(&realm_id), RealmEventWhat::FoodSpoiled { units });

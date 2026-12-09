@@ -611,8 +611,8 @@ pub fn step_traders(world: &mut WorldState, size: i32, terrain: Option<&TerrainM
     let posts: Vec<String> = trading_posts(world).into_iter().map(|c| c.id.clone()).collect();
     let mut ti = 0;
     while ti < world.traders.len() {
-        let ids: HashSet<String> = world.residents.iter().map(|r| r.id.clone()).collect();
-        world.traders[ti].escort_ids.retain(|id| ids.contains(id));
+        let WorldState { traders, residents, .. } = &mut *world;
+        traders[ti].escort_ids.retain(|id| residents.iter().any(|r| r.id == *id));
         let carriage = world.carriages.iter().position(|k| k.id == world.traders[ti].carriage_id);
         let (Some(hq), Some(ki)) = (hq.as_deref(), carriage) else {
             world.traders.remove(ti);

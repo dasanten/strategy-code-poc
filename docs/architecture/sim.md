@@ -44,6 +44,23 @@ Invariants; the server then runs Territory, Sight, Broadcast and Save. World is 
 (`world.rs`), timed in four parts: Npc, Walking, Rest and LastSeen. "Needs" says what a step relies
 on having run before it, where the code says so; otherwise it is unknown.
 
+### What is awake
+
+`awake` (`src/awake.rs`, ADR 0049) keeps the one index of the residents, horses, buildings, piles and
+cities that are awake. A step that goes through all of a kind to do something with each goes through
+it: `for r in awake::residents(world)`, or `for i in awake::resident_indices(world)` where it changes
+them (`&mut world.residents[i]`); the same for `horses`, `buildings`, `piles` and `cities`. Order and
+positions are the world's. Finding one by its id needs nothing: `world_index::resident_by_id` and
+`resident_index` (no map of every id built for a tick). Nothing rests yet, so everything is awake.
+
+A scan that must see what rests too reads the list itself and says why in a comment `// all: <why>`,
+on the scan or right above its function. `tests/awake.rs` fails on any other scan; it also lists, each
+with its reason, the directories (`WHOLE`) and files (`QUESTIONS`) that read the world whole, but for
+their functions named `step_`, `request_`, `resolve_` or `run_`, which always say it themselves. The
+reasons are of a few sorts: who stands near, sees, owns or works something (a resting resident still
+does); what is tied to something that is gone (orders on it, empty piles); a city's own storages and
+walls while it plans; a change that reaches all it is about (a capture, an heir); world generation.
+
 ### `step_world`
 
 1. `equipment::settle_all`: gear picked up or put down outside a tick fills or empties its slot.
@@ -155,7 +172,8 @@ on having run before it, where the code says so; otherwise it is unknown.
 and NPC cities stand), `starting_sites` and `player_start` (where a new Player starts),
 `node_gen` (resource nodes at creation), `placing` (which tiles footprints cover), `random`
 (seeded numbers, bit for bit the TypeScript's), `names` (game-given names), `world` (creating
-a world, the tick order), `world_index` (once-a-tick lookups), `tick` (`run_tick`, phases,
+a world, the tick order), `world_index` (once-a-tick lookups), `awake` (what the
+tick plays: What is awake, above), `tick` (`run_tick`, phases,
 `Scratch`, tick health).
 
 **Resources and goods.** `work` (the work-at order), `gathering`, `veins` (running dry),

@@ -7,7 +7,6 @@
 //! takes the world, and an id lookup checks the id at the position it remembers, scanning when the
 //! list has changed under it. What it was built from is its [`Revision`]; the tick builds a new
 //! index when that changes ([`world_index`]).
-
 use std::cell::{OnceCell, RefCell};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
@@ -271,6 +270,11 @@ pub fn resident_index(world: &WorldState, id: &str) -> Option<usize> {
     position_by_id(&RESIDENT_POSITIONS, &world.residents, id, |r| &r.id)
 }
 
+/// The resident with this id, as `world.residents.iter().find(|r| r.id == id)` finds them.
+pub fn resident_by_id<'w>(world: &'w WorldState, id: &str) -> Option<&'w Resident> {
+    resident_index(world, id).map(|i| &world.residents[i])
+}
+
 /// The world's index, built again only when its revision has changed since it was last built
 /// (`worldIndex`), so nobody has to remember to throw it away. `slot` is the tick's scratch.
 pub fn world_index<'s>(
@@ -381,6 +385,15 @@ pub fn buildings_of_city<'w, 'c>(
         let b = world.buildings.get(i)?;
         (b.city_id.as_deref() == Some(city_id)).then_some((i, b))
     })
+}
+
+/// Where the first of the city's buildings that `is` holds for stands in `world.buildings`.
+pub fn building_of_city(
+    world: &WorldState,
+    city_id: &str,
+    is: impl Fn(&Building) -> bool,
+) -> Option<usize> {
+    buildings_of_city(world, city_id).find(|(_, b)| is(b)).map(|(i, _)| i)
 }
 
 /// Where in `world.buildings` the buildings stand that `on` holds for, of those whose north-west

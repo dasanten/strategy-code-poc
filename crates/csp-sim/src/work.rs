@@ -11,6 +11,7 @@ use csp_shared::world::{
     WorldState,
 };
 
+use crate::awake;
 use crate::mending::{has_mend_input, mend_input, mend_pace, mend_piece, piece_to_mend, MEND};
 use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, OrderSender};
@@ -156,9 +157,7 @@ pub fn start_work(r: &mut Resident, workplace: &Building, makes: Option<Good>) {
 
 /// Requests this tick's work actions from residents' work-at orders (`requestWork`).
 pub fn request_work(world: &WorldState) -> Vec<WorkAction> {
-    world
-        .residents
-        .iter()
+    awake::residents(world)
         .filter(|r| matches!(r.order, Some(ResidentOrder::WorkAt(_))))
         .map(|r| WorkAction { resident_id: r.id.clone() })
         .collect()
@@ -307,6 +306,7 @@ fn mend_work(world: &mut WorldState, ri: usize, pi: usize, tick: f64) {
 
 /// Takes a batch's input from what a processing workplace's workers carry, the most laden first,
 /// and then from its pile (`useUp`). The caller has checked it is all there.
+// all: an empty pile goes, wherever it lies.
 fn use_up(world: &mut WorldState, place: &Building, input: &[(Good, f64)]) {
     for &(good, units) in input {
         let mut left = units;

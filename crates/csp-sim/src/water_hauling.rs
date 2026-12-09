@@ -21,6 +21,7 @@ use csp_shared::world::{
 };
 use serde_json::Value;
 
+use crate::awake;
 use crate::carrying::CarryAction;
 use crate::hauling::{read_goods, stop_action, OnBoard, RouteGoods, CARRYING_A_CHILD};
 use crate::loading::move_straight;
@@ -279,7 +280,7 @@ pub fn stop_tile(o: &WaterHaulOrder, stop: HaulStop) -> Tile {
 /// row it on.
 pub fn request_water_hauling(world: &mut WorldState, map: &TerrainMap) -> Vec<CarryAction> {
     let mut actions = Vec::new();
-    for ri in 0..world.residents.len() {
+    for ri in awake::resident_indices(world) {
         let Some(ResidentOrder::HaulByWater(o)) = world.residents[ri].order.clone() else {
             continue;
         };

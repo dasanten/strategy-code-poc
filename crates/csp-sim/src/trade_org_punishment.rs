@@ -9,7 +9,7 @@
 //! post (`Punishment.takes`, `take_city`). Like the rest of the HQ it only gives orders a Player
 //! could give (ADR 0002): walking, picking up, dropping, attacking, tearing down.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use csp_shared::balance::{
     trip_food, ARMY_SPREAD, CARRIAGE_STOLEN_WORTH, DIRECTIVE_PUNISH_WORTH, FOOD_PER_DAY,
@@ -49,6 +49,7 @@ use crate::trade_org_buying::{buy_food, pack_purse};
 use crate::trade_org_debt::{owe_trade_org, FirstOwed};
 use crate::trade_org_takes::hall_blockers;
 use crate::trade_org_wrecks::{find_workplaces, tear_down_next, workplaces_to_wreck};
+use crate::world_index::resident_index;
 
 fn tile(x: f64, y: f64) -> (i32, i32) {
     (x as i32, y as i32)
@@ -102,13 +103,11 @@ pub fn taken_by(r: &Resident, own: &Stock) -> Stock {
 
 /// A punishment's living members (`living`): (member, resident) indices.
 fn living(world: &WorldState, p: &Punishment) -> Vec<(usize, usize)> {
-    let by_id: HashMap<&str, usize> =
-        world.residents.iter().enumerate().map(|(i, r)| (r.id.as_str(), i)).collect();
     p.members
         .iter()
         .enumerate()
         .filter_map(|(mi, m)| {
-            let ri = *by_id.get(m.resident_id.as_str())?;
+            let ri = resident_index(world, &m.resident_id)?;
             (world.residents[ri].health > 0.0).then_some((mi, ri))
         })
         .collect()
@@ -902,6 +901,7 @@ fn run_punishment(world: &mut WorldState, hq: &City, pi: usize, size: i32) {
     let ids: HashSet<String> =
         members.iter().map(|&(_, ri)| world.residents[ri].id.clone()).collect();
     let on = wagon_of(world, &p);
+    // all: whoever stands in its way.
     let mut resisting: Vec<usize> = (0..world.residents.len())
         .filter(|&i| {
             let r = &world.residents[i];

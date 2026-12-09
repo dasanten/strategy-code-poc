@@ -14,6 +14,7 @@ use csp_shared::world::{
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::awake;
 use crate::directive::{directive_soldiers, directive_targets, goals_met};
 use crate::events::record_event;
 use crate::order_meta::OrderMeta;
@@ -393,7 +394,7 @@ pub struct BuyOffRecord {
 pub fn resolve_buy_offs(world: &mut WorldState) -> (usize, Vec<BuyOffRecord>) {
     let mut records = Vec::new();
     let mut bought = 0;
-    for ri in 0..world.residents.len() {
+    for ri in awake::resident_indices(world) {
         let Some(ResidentOrder::BuyOff(o)) = world.residents[ri].order.clone() else { continue };
         world.residents[ri].order = None;
         let r = &world.residents[ri];

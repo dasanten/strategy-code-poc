@@ -14,6 +14,7 @@ use csp_shared::footprint::{near_footprint, FOOTPRINT};
 use csp_shared::world::{City, Resident, WorldState};
 
 use crate::alarms::raise_outsider;
+use crate::awake;
 use crate::caravans::caravan_crew;
 use crate::queries::alliance::{allied, commander_of};
 use crate::queries::city_area::is_city_building;
@@ -141,7 +142,7 @@ fn outsiders_by_city(world: &WorldState, size: i32) -> HashMap<usize, Vec<String
     let index = areas_by_square(world, size);
     let mut inside: HashMap<usize, Vec<String>> = HashMap::new();
     let mut crew: Option<HashSet<String>> = None;
-    for r in &world.residents {
+    for r in awake::residents(world) {
         let Some(near) = index.squares.get(&index.key(r)) else { continue };
         let theirs = side_of(r);
         for (ci, buildings) in near {
@@ -168,7 +169,7 @@ fn outsiders_by_city(world: &WorldState, size: i32) -> HashMap<usize, Vec<String
 /// logged.
 pub fn step_outsiders(world: &mut WorldState, size: i32) {
     let mut inside = outsiders_by_city(world, size);
-    for ci in 0..world.cities.len() {
+    for ci in awake::city_indices(world) {
         let now = inside.remove(&ci);
         let city = &mut world.cities[ci];
         if now.is_none() && city.outsiders.is_none() {

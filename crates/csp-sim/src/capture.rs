@@ -11,6 +11,7 @@ use csp_shared::world::{
     BuildingKind, CrimeKind, DebtWhat, RealmEventWhat, ResidentOrder, TradeOrgCity, WorldState,
 };
 
+use crate::awake;
 use crate::caravans::{join_trade_org, leave_trade_org, rejoin_trade_org};
 use crate::crimes::{city_organization, commit_crime, CrimeAgainst};
 use crate::defence::Alarms;
@@ -52,7 +53,7 @@ pub fn step_captures(
 ) -> Vec<Capture> {
     let mut captures = Vec::new();
     // A capture changes no city's place in the list; going by index keeps the TypeScript's order.
-    for ci in 0..world.cities.len() {
+    for ci in awake::city_indices(world) {
         let occupier = occupier_of(world, &world.cities[ci], size);
         let running = world.cities[ci].occupation.as_ref().map(|o| o.realm_id.clone());
         if let Some(realm) = running {
@@ -136,6 +137,7 @@ fn occupation_logged(world: &mut WorldState, ci: usize, occupier: &str, occupied
 
 /// A city joins the realm `captor` with everything in it (`captureCity`). A trading post's capture
 /// is a crime against the Trade Organization, its witnesses counted once its residents have joined.
+// all: whoever of the captor’s is there.
 pub fn capture_city(world: &mut WorldState, city_id: &str, captor: &str, size: i32) {
     let Some(ci) = city_index(world, city_id) else { return };
     let city = &world.cities[ci];
@@ -290,6 +292,7 @@ pub fn return_post(world: &mut WorldState, city_id: &str, size: i32) {
 
 /// The city and all that goes with it change hands, to the realm `to` or, for none, to the city
 /// itself (`changeHands`). Returns how many of its residents went with it.
+// all: all that changes hands with the city.
 fn change_hands(world: &mut WorldState, ci: usize, to: Option<&str>, size: i32) -> usize {
     let city_id = world.cities[ci].id.clone();
     let leaders: HashSet<String> = world.realms.iter().map(|r| r.leader_id.clone()).collect();
@@ -375,6 +378,7 @@ struct ComesAlong {
     carriages: Vec<bool>,
 }
 
+// all: all that changes hands with the city.
 fn comes_with_city(world: &WorldState, ci: usize, joining: &[usize], size: i32) -> ComesAlong {
     let city = &world.cities[ci];
     let from = city.realm_id.as_deref();

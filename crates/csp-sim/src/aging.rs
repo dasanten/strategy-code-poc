@@ -4,6 +4,7 @@
 use csp_shared::balance::{GOOD_WEIGHT, MAP_SIZE};
 use csp_shared::world::{DeathCause, Good, Realm, RealmEventWhat, Resident, Stock, WorldState};
 
+use crate::awake;
 use crate::events::record_event;
 use crate::queries::names::{good_of, held};
 use crate::queries::residents::{
@@ -29,9 +30,7 @@ pub struct AgingResult {
 /// carries their load puts down what is too much on their tile, Food last. `size` is the map's.
 pub fn step_aging(world: &mut WorldState, size: i32) -> AgingResult {
     let tick = world.tick as f64;
-    let grown: Vec<Resident> = world
-        .residents
-        .iter()
+    let grown: Vec<Resident> = awake::residents(world)
         .filter(|r| can_work(r.born_at, tick) && !can_work(r.born_at, tick - 1.0))
         .cloned()
         .collect();
@@ -39,14 +38,12 @@ pub fn step_aging(world: &mut WorldState, size: i32) -> AgingResult {
         let what = RealmEventWhat::GrownUp { resident_id: r.id.clone(), name: r.name.clone() };
         record_event(world, r.owner.as_deref(), what);
     }
-    let died: Vec<String> = world
-        .residents
-        .iter()
+    let died: Vec<String> = awake::residents(world)
         .filter(|r| age_in_years(r.born_at, tick) >= r.lifespan)
         .map(|r| r.id.clone())
         .collect();
     let (died, ended) = die_all(world, &died, DeathCause::OldAge, size, None);
-    for i in 0..world.residents.len() {
+    for i in awake::resident_indices(world) {
         drop_excess(world, i);
     }
     AgingResult { died, ended, grown }

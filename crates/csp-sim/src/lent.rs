@@ -8,6 +8,7 @@
 
 use csp_shared::world::{Resident, WorldState};
 
+use crate::awake;
 use crate::crimes::{building_organization, organization_of};
 use crate::queries::contract::lending_city;
 use crate::running::{On, RunningOrder};
@@ -52,7 +53,7 @@ fn order_against_lender<'r>(world: &WorldState, r: &'r Resident) -> Option<&'r s
 /// Ends every order a lent resident holds against the city that lent them, before anyone acts
 /// on it this tick.
 pub fn drop_orders_against_lender(world: &mut WorldState) {
-    let turned: Vec<usize> = (0..world.residents.len())
+    let turned: Vec<usize> = awake::resident_indices(world)
         .filter(|&i| order_against_lender(world, &world.residents[i]).is_some())
         .collect();
     for i in turned {
