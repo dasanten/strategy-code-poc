@@ -64,7 +64,7 @@ import {
 import { TradeSection, type HorseTradeRequest, type TransferRequest } from './TradeSection.js'
 
 /** The city view as the Cities tab enters and leaves it (`useCityView`). */
-export interface CityViewing {
+interface CityViewing {
   /** The city whose view the Player is in, if any. */
   cityId: string | undefined
   /** Why the Player can't enter a city's view, or undefined. */
