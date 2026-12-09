@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::hash::Hash;
 
 use csp_shared::balance::{
-    FOOD_SPOIL_PER_DAY, HORSE_FILL_PER_FOOD, PATCH_SIZE, TRAINING_WEAR_BLOWS_PER_DAY,
+    FOOD_SPOIL_PER_DAY, HORSE_FILL_PER_FOOD, PATCH_SIZE, REST_HANDS_MOVED, TRAINING_WEAR_BLOWS_PER_DAY,
 };
 use csp_shared::world::{
     BuildingCount, CityCount, CityRest, Good, HorseCount, MeasuredDay, Measuring, Resident,
@@ -22,10 +22,6 @@ use crate::queries::reach::Reaches;
 use crate::queries::residents::{can_work, is_down};
 use crate::ruins::standing;
 use crate::survival::FILL_PER_FOOD;
-
-/// Of so many hands of an NPC city one may do another job at the end of its measured day than at
-/// its start, and the day still shows what the next ones bring.
-const REST_HANDS_MOVED: i64 = 10;
 use crate::world_index::{building_by_id, resident_by_id};
 
 /// What each of `cities` holds now, in their order. All in one pass, as it goes through the whole
@@ -251,7 +247,8 @@ pub fn holds(world: &WorldState, start: &CityCount, now: &CityCount, since: u64)
     };
     start.standing == now.standing
         && start.sites == now.sites
-        && moved(&start.jobs, &now.jobs) * REST_HANDS_MOVED <= now.jobs.values().sum::<i64>()
+        && moved(&start.jobs, &now.jobs) as f64
+            <= REST_HANDS_MOVED * now.jobs.values().sum::<i64>() as f64
         && !now.buildings.iter().any(repaired)
         && same_keys(&start.residents, &now.residents)
         && same_keys(&start.horses, &now.horses)

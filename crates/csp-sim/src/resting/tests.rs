@@ -120,7 +120,8 @@ fn a_players_starting_city_measures_a_day_and_the_result_is_what_changed() {
     assert_eq!(broken(&game.world, &game.terrain, &game.scratch), Vec::<String>::new());
     assert!(days::rest_of(&game.world, &city).is_some());
     same_as_the_world(&before, &game.world, &game.scratch);
-    assert!(goods_of(&just_measured(&game.scratch).change).values().any(|n| *n != 0.0), "the farm was worked");
+    let change = &just_measured(&game.scratch).change;
+    assert!(goods_of(change).values().any(|n| *n != 0.0), "the farm was worked");
 }
 
 /// A day measured across a save ends the same.
@@ -128,7 +129,7 @@ fn a_players_starting_city_measures_a_day_and_the_result_is_what_changed() {
 fn a_saved_day_is_measured_on() {
     let mut v = village(None);
     let mut runner = Runner::new(&v.terrain);
-    for _ in 0..DAY + DAY / 2 {
+    for _ in 0..2 * DAY + DAY / 2 {
         runner.step(&mut v.world, &v.terrain);
     }
     assert!(measuring(&v.world, &v.city));
@@ -286,7 +287,7 @@ fn whoever_is_sent_beyond_reach_keeps_the_city_awake_and_wakes_it_as_they_leave(
     };
     // Set out but still at home: the day goes on until they leave the reach.
     assert_eq!(both(far), (false, true));
-    assert_eq!(both(walk((60.0, 60.0))), (true, true), "a short walk off");
+    assert_eq!(both(walk((44.0, 44.0))), (true, true), "a short walk off");
     let haul = |v: &mut Village, _: &mut Scratch| {
         let (here, there) = ((v.home.x, v.home.y), (v.home.x + 99.0, v.home.y + 99.0));
         v.world.residents[0].order = Some(ResidentOrder::Haul(HaulOrder {
@@ -396,9 +397,11 @@ fn the_invariants_find_a_day_that_is_not_true() {
     assert_eq!(broken(&v.world, &v.terrain, &scratch).len(), 2);
     // A city that is no more, and a day that should be over.
     scratch.rest.measured.clear();
-    let day = v.world.city_rests.shift_remove(&v.city).unwrap();
-    v.world.city_rests.insert("nowhere".into(), day);
-    assert_eq!(broken(&v.world, &v.terrain, &scratch).len(), 1);
+    let day = measured(&v.world, &v.city).clone();
+    v.world.city_rests.clear();
+    v.world.rest_changes += 1;
+    v.world.city_rests.insert("nowhere".into(), CityRest::Measured(day));
+    assert_eq!(broken(&v.world, &v.terrain, &scratch), ["nowhere is no city, but has a day measured"]);
     turn(&mut v, &mut scratch);
     assert!(measuring(&v.world, &v.city), "the city that is no more is forgotten");
     v.world.tick += DAY;

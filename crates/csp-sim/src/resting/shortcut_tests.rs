@@ -8,7 +8,8 @@
 //! the least and the most any of them held from two days before to two days after**, give or take
 //! [`UNITS`] units and [`SHARE`] of it (one measured day's work is that far from an average day's).
 //! What it built since is counted with its goods: on which day a load of Food comes home decides
-//! whether a town begins a stable or saves its Wood. It has as many buildings, give or take one,
+//! whether a town begins a stable or saves its Wood for a founding party (the town below, played
+//! in full from its 58th day, begins one with 5 Food more and none with up to 10 less). It has as many buildings, give or take one,
 //! and the same residents, each born on the same day.
 
 use csp_shared::balance::NPC_TOWN;
@@ -30,8 +31,10 @@ use crate::world::create_world;
 /// How far from the full plays a rested city may be: so many units of a good and this share of it.
 const UNITS: f64 = 3.0;
 const SHARE: f64 = 0.1;
-/// Points of the hunger meter, the residents' average: half a meal each.
-const HUNGER: f64 = 15.0;
+/// Points of the hunger meter, the residents' average.
+const HUNGER: f64 = 10.0;
+/// Share of the residents' average skill.
+const SKILL: f64 = 0.05;
 /// Food more or less in the storages of the full plays.
 const FOOD: [f64; 8] = [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 5.0];
 
@@ -231,7 +234,7 @@ fn same_within(rested: &Fares, in_full: &[Vec<Fares>], day: usize) {
         check(&format!("{good:?}"), &held, UNITS, SHARE);
     }
     check("hunger", &|f| f.hunger, HUNGER, 0.0);
-    check("skill", &|f| f.skills, 0.0, SHARE);
+    check("skill", &|f| f.skills, 0.0, SKILL);
     check("residents", &|f| f.residents, 0.0, 0.0);
     check("buildings", &|f| f.standing, 1.0, 0.0);
     check("decay", &|f| f.decay, 0.0, 0.01);

@@ -319,6 +319,8 @@ fn begin(tick: u64, start: CityCount) -> Measuring {
 }
 
 #[cfg(test)]
+mod rest_tests;
+#[cfg(test)]
 mod shortcut_tests;
 #[cfg(test)]
 mod tests;

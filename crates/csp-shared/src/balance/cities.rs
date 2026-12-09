@@ -25,6 +25,11 @@ pub const CITY_REACH_WALK: f64 = 96.0;
 /// for a day and measured again, so what one day can't tell of the next never adds up for long.
 pub const REST_DAYS_MAX: f64 = 10.0;
 
+/// Most of an NPC city's hands, as a share, that may do another job at the end of its measured
+/// day than at its start (`CONTEXT.md`: Measured day): past it the city was turning to other work,
+/// and the day shows nothing of the next.
+pub const REST_HANDS_MOVED: f64 = 0.1;
+
 /// Most tiles a ring of walls and gates can shut in (`CONTEXT.md`: Walls in combat): ground cut
 /// off by walls from more than this, a square of 400 tiles along each side, counts as outside.
 pub const WALL_ENCLOSES_MAX: f64 = 160_000.0;
