@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { formatGameTime } from '@csp/lang-wasm'
-import { formatGameTimeShort } from '../world/time.js'
+import { CLOCK_TITLE, formatGameTimeShort } from '../world/time.js'
 import { useMapDockHeight } from './Dock.js'
 import type { FirstDay, TraderVisit } from '@csp/shared-types'
 import { PanelStatus } from '../ui/panel-head.js'
@@ -199,7 +199,7 @@ export function TopBar({
       {tick !== undefined && (
         <span
           className="hud-clock mono"
-          title="1 game day = 24 real minutes; 1 game year = 420 game days = 1 real week"
+          title={CLOCK_TITLE}
         >
           {/* A phone has room only for the short form (`formatGameTimeShort`). */}
           <span className="hud-clock-long">{formatGameTime(tick)}</span>

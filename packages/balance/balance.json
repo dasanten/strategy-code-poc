@@ -1,5 +1,6 @@
 {
   "GAME_CLOCK_SPEED": 4.0,
+  "FINE_STEPS": 4,
   "MAP_SIZE": 5760,
   "TERRAIN_SHARES": {
     "lake": 0.03,

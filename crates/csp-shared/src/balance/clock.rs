@@ -9,14 +9,13 @@ balance! {
 /// minutes, for the whole world alike (`CONTEXT.md`: Game time; Daniel, 2026-12-09). Four: a game
 /// day takes six real minutes. A whole divisor of 60, so a game hour is a whole number of ticks.
 pub const GAME_CLOCK_SPEED: f64 = 4.0;
-}
 
 /// How many fine steps a tick plays moving and fighting in (ADR 0049): as many as the clock runs
 /// faster, so nobody moves more than a tile or strikes more than once in one, and whatever lies on
-/// the way (a gate, a foe, a reach) is met at every tile.
-///
-/// Not exported: the client has no use for it.
+/// the way (a gate, a foe, a reach) is met at every tile. The map follows a token over as many
+/// tiles between two states (`CONTEXT.md`: Motion on the map).
 pub const FINE_STEPS: usize = GAME_CLOCK_SPEED as usize;
+}
 
 /// The ticks something counted in game time takes that takes `ticks` at the clock's normal speed.
 pub(super) const fn at_normal_speed(ticks: f64) -> f64 {

@@ -16,8 +16,8 @@ import type { Building, Resident } from '@csp/shared-types'
 
 /**
  * About how long `ticks` last, to plan around (`CONTEXT.md`: Doing, Estimates): real time first,
- * game time in brackets, each rounded to one coarse unit: "about 3 min (3 game hours)", "about
- * 20 min (a game day)". Under a real minute is just "under a minute".
+ * game time in brackets, each rounded to one coarse unit: "about 3 min (half a game day)", "about
+ * 20 min (3 game days)". Under a real minute is just "under a minute".
  */
 export function aboutTime(ticks: number): string {
   const seconds = (ticks * TICK_MS) / 1000

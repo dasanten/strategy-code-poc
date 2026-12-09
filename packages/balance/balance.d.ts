@@ -3,6 +3,7 @@
 /** The shape of `balance.json`: every number the client reads. */
 export interface Balance {
   readonly GAME_CLOCK_SPEED: number
+  readonly FINE_STEPS: number
   readonly MAP_SIZE: number
   readonly TERRAIN_SHARES: {
     lake: number
