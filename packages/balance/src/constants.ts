@@ -5,6 +5,7 @@ import data from '../balance.json'
 /** The whole table, as written by Rust. */
 export const balance = data as unknown as Balance
 
+export const GAME_CLOCK_SPEED = balance.GAME_CLOCK_SPEED
 export const MAP_SIZE = balance.MAP_SIZE
 export const TERRAIN_SHARES = balance.TERRAIN_SHARES
 export const MAINLAND_SHARE = balance.MAINLAND_SHARE

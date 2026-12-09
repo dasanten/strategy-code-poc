@@ -44,8 +44,6 @@ fn lays_out_the_hq_as_the_typescript_did() {
 #[test]
 fn founds_the_hq_the_typescript_founded() {
     let (mut want, _, _) = common::load_world("worlds/hq-0.json");
-    // Its residents aged by today's childhood (Epic 113).
-    csp_sim::fixture_ages::residents_aged_as_today(&mut want);
     const MID: i32 = 320;
     let nodes = [
         (ResourceKind::Forest, MID + 80, MID),
@@ -74,6 +72,7 @@ fn founds_the_hq_the_typescript_founded() {
     let mut rand = Mulberry32::new(7.0);
     let mut next = || rand.next();
     found_trade_org_hq(&mut world, &terrain, MID, MID, &mut next);
+    csp_sim::fixture_ages::same_born_at(&mut want, &world);
     common::assert_same_json(
         "world",
         &serde_json::to_value(&want).unwrap(),

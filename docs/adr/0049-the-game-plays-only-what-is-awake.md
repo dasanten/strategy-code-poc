@@ -122,6 +122,29 @@ on; only the rim of explored terrain needs the tiles between.
 `walkTime` is in ticks and gets a quarter as large. A script that counts ticks to measure game time
 has to count to 360 a day.
 
+### T132.2: the clock runs four times faster (2026-12-09)
+
+One number, `GAME_CLOCK_SPEED` (4), and from it `TICKS_PER_GAME_DAY` (360) and `FINE_STEPS` (4).
+Numbers in game days follow it by themselves, numbers in ticks go through `at_normal_speed`, and the
+social and political ones through `real_days`, which keeps their real length.
+
+- **Fine steps** (`fine_steps.rs`) play moving and fighting as T132.1 said. Haulers who load by hand
+  take their handfuls as often, or loading a carriage took four times the game time.
+- **Follows the game clock:** walking, work, hunger, healing, spoilage, wear, decay of goods, aging,
+  pairing, veins, zeal, training, equipping, fighting, climbing, occupying, the NPC cities' hourly
+  plan and where traders stop.
+- **Keeps its real length:** the memory of crimes, fading standing, persuading, contracts, demands
+  and what a refusal costs, debts, the Trade Organization's punishments, shelter of a new realm,
+  leaving an alliance, lying Down, and the decay and collapse of buildings.
+- **The rim of explored terrain** needed nothing: at a Sight of 48 tiles what is missed between two
+  tick ends is three hundredths of a tile.
+- **The same game, held by a test:** `tests/game_clock.rs` plays a town for two game days and
+  compares it with a record written at the normal speed. The TypeScript worlds stepped tick by tick
+  (`npc_stepped`, `residents_stepped` and the differential weeks) are gone: no tick of theirs is a
+  tick of today's.
+- **An invariant,** `nobody-skips-a-tile`: across a tick nobody is further on than a tile for each
+  fine step.
+
 ## Alternatives
 
 - **Rates are the rules** (Travian, OGame): production as a number per building and worker,

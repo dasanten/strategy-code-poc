@@ -1,12 +1,16 @@
-//! Game time (`CONTEXT.md`: Game time, Tick): one tick is one real second and one game minute.
+//! Game time (`CONTEXT.md`: Game time, Tick): one tick is one real second, and as many game minutes
+//! as the game clock runs faster (`GAME_CLOCK_SPEED`).
 //!
 //! The tick constants are `f64`: balance numbers multiply and divide them with other `f64`
 //! constants, and they are whole numbers well below 2^53.
 
-/// One game day is 24 real minutes: a real second is a game minute (`CONTEXT.md`: Game time).
-pub const TICKS_PER_GAME_DAY: f64 = 1440.0;
+use crate::balance::GAME_CLOCK_SPEED;
 
-/// One game year is 420 game days, one real week.
+/// One game day: 24 real minutes at the clock's normal speed, six at today's (`CONTEXT.md`: Game
+/// time).
+pub const TICKS_PER_GAME_DAY: f64 = 1440.0 / GAME_CLOCK_SPEED;
+
+/// One game year is 420 game days: 42 real hours.
 pub const TICKS_PER_GAME_YEAR: f64 = 420.0 * TICKS_PER_GAME_DAY;
 
 /// Game days in a game year (`CONTEXT.md`: Game time).
@@ -58,11 +62,11 @@ mod tests {
     }
 
     #[test]
-    fn runs_1_game_minute_per_real_second_1_game_day_per_24_real_minutes_420_game_days_a_year() {
-        assert_eq!(TICKS_PER_GAME_DAY, 24.0 * 60.0);
-        assert_eq!(TICKS_PER_GAME_YEAR, 7.0 * 24.0 * 60.0 * 60.0);
+    fn runs_1_game_day_per_6_real_minutes_420_game_days_a_year() {
+        assert_eq!(TICKS_PER_GAME_DAY, 6.0 * 60.0);
+        assert_eq!(TICKS_PER_GAME_YEAR, 42.0 * 60.0 * 60.0);
         assert_eq!(GAME_DAYS_PER_YEAR, 420.0);
-        assert_eq!(TICKS_PER_GAME_HOUR, 60.0);
+        assert_eq!(TICKS_PER_GAME_HOUR, 15.0);
     }
 
     #[test]
@@ -73,9 +77,9 @@ mod tests {
     #[test]
     fn counts_hours_and_minutes_within_a_day() {
         assert_eq!(game_time(HOUR), at(1, 1, 1, 0));
-        // Half a game day is noon; a game minute is a real second.
-        assert_eq!(game_time(DAY / 2.0 + 5.0), at(1, 1, 12, 5));
-        assert_eq!(game_time(DAY - 1.0), at(1, 1, 23, 59));
+        // Half a game day is noon; a real second is four game minutes.
+        assert_eq!(game_time(DAY / 2.0 + 5.0), at(1, 1, 12, 20));
+        assert_eq!(game_time(DAY - 1.0), at(1, 1, 23, 56));
     }
 
     #[test]
@@ -91,6 +95,6 @@ mod tests {
     #[test]
     fn formats_for_the_top_bar() {
         assert_eq!(format_game_time(0.0), "Year 1 · Day 1 · 00:00");
-        assert_eq!(format_game_time(2.0 * DAY + 14.0 * HOUR + 50.0), "Year 1 · Day 3 · 14:50");
+        assert_eq!(format_game_time(2.0 * DAY + 14.0 * HOUR + 5.0), "Year 1 · Day 3 · 14:20");
     }
 }

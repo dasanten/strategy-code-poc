@@ -3,8 +3,8 @@
 
 use csp_shared::balance::{
     AVERAGE_HORSE_STATS, BLOW_BASE, BLOW_PER_STRENGTH, COMBAT_SKILL_LIMIT, DODGE_LIMIT, MAX_HEALTH,
-    MAX_HUNGER, MIN_BLOW_DAMAGE, PROTECTION_DEFENCE, SIGHT_RANGE, STRIKE_TICKS,
-    WALK_TICKS_PER_TILE, WEAPON_ATTACK,
+    MAX_HUNGER, MIN_BLOW_DAMAGE, PROTECTION_DEFENCE, SIGHT_RANGE, WALK_TICKS_PER_TILE,
+    WEAPON_ATTACK,
 };
 use csp_shared::world::{
     Alliance, AllianceMember, Carriage, DeathCause, DriveOrder, Good, Horse, Interrupted,
@@ -18,7 +18,7 @@ use crate::order_sender::OrderSender;
 use crate::queries::combat::protection;
 use crate::queries::residents::{best_weapon, is_armed};
 use crate::test_world::{
-    add_city, building, empty_world, live, live_mut, realm, resident, run, until_hit,
+    add_city, building, empty_world, live, live_mut, realm, resident, run, until_hit, STRIKE_STEPS,
 };
 
 const SIZE: i32 = 256;
@@ -186,7 +186,7 @@ fn strikes_once_every_strike_ticks_for_the_blows_damage_and_both_learn_combat() 
         blow_damage(live(&world, "a1").unwrap(), live(&world, "b1").unwrap(), world.tick as f64);
     let armour = PROTECTION_DEFENCE.get("armour").unwrap();
     assert!((damage - (attack_power(live(&world, "a1").unwrap(), 0.0) - armour)).abs() < 1e-9);
-    run(&mut world, SIZE, STRIKE_TICKS as usize - 1);
+    run(&mut world, SIZE, STRIKE_STEPS - 1);
     assert!((live(&world, "b1").unwrap().health - MAX_HEALTH).abs() < 0.5);
     run(&mut world, SIZE, 1);
     assert!((live(&world, "b1").unwrap().health - (MAX_HEALTH - damage)).abs() < 0.5);
@@ -202,7 +202,7 @@ fn an_agile_resident_dodges_some_blows() {
     let mut landed = 0;
     for _ in 0..40 {
         let before = live(&world, "b1").unwrap().health;
-        run(&mut world, SIZE, STRIKE_TICKS as usize);
+        run(&mut world, SIZE, STRIKE_STEPS);
         if live(&world, "b1").unwrap().health < before - 0.5 {
             landed += 1;
         }
@@ -224,7 +224,7 @@ fn the_target_keeps_who_struck_them_and_when_a_dodged_blow_too() {
     let mut dodged = 0;
     for _ in 0..20 {
         let before = live(&world, "b1").unwrap().health;
-        run(&mut world, SIZE, STRIKE_TICKS as usize);
+        run(&mut world, SIZE, STRIKE_STEPS);
         if live(&world, "b1").unwrap().health >= before - 0.5 {
             dodged += 1;
         }
@@ -366,7 +366,7 @@ fn an_unarmed_passenger_stays_aboard_while_it_is_driven_and_gets_off_once_it_sta
     p.aboard = Some("k1".into());
     assert_eq!(order(&mut world, "a1", "n2"), "ack");
     // The blows alone, without the city's own orders for someone idle.
-    let strike = [StrikeAction { attacker_id: "a1".into(), target_id: "n2".into() }];
+    let strike = [StrikeAction { attacker_id: "a1".into(), target_id: "n2".into(), fine: 0 }];
     assert_eq!(
         resolve_strikes(
             &mut world,
@@ -443,7 +443,7 @@ fn a_killed_resident_leaves_everything_they_carried_as_loot_and_the_fight_ends()
     v.health = 1.0;
     live_mut(&mut world, "a1").carried = stock(&[(Good::Sword, 1.0)]);
     assert_eq!(order(&mut world, "a1", "b2"), "ack");
-    run(&mut world, SIZE, STRIKE_TICKS as usize);
+    run(&mut world, SIZE, STRIKE_STEPS);
     assert!(live(&world, "b2").is_none());
     let pile = world.piles.iter().find(|p| p.x == 10.0 && p.y == 11.0).unwrap();
     assert_eq!(pile.goods, stock(&[(Good::Food, 3.0), (Good::Coins, 40.0), (Good::Shield, 1.0)]));
@@ -461,7 +461,7 @@ fn killing_a_leader_ends_their_realm() {
     let mut world = setup();
     live_mut(&mut world, "b1").health = 1.0;
     assert_eq!(order(&mut world, "a1", "b1"), "ack");
-    run(&mut world, SIZE, STRIKE_TICKS as usize);
+    run(&mut world, SIZE, STRIKE_STEPS);
     assert_eq!(world.realms.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), vec!["r1"]);
 }
 
@@ -489,7 +489,7 @@ fn allied() -> WorldState {
 #[test]
 fn armed_allies_side_by_side_leave_each_other_alone() {
     let mut world = allied();
-    assert_eq!(until_hit(&mut world, SIZE, "a1", STRIKE_TICKS as usize * 3), None);
+    assert_eq!(until_hit(&mut world, SIZE, "a1", STRIKE_STEPS * 3), None);
     assert_eq!(
         (live(&world, "a1").unwrap().order.clone(), live(&world, "b1").unwrap().order.clone()),
         (None, None)
@@ -589,7 +589,7 @@ fn of_two_equal_soldiers_the_one_with_a_steel_sword_wins_most_of_a_hundred_fight
         live_mut(&mut world, iron).carried = stock(&[(Good::Sword, 1.0)]);
         // Both fight on: a struck resident's order ends and their Defence script, which this
         // world doesn't run, would have them fight back, so each is told to again.
-        for _ in 0..200 * STRIKE_TICKS as usize {
+        for _ in 0..200 * STRIKE_STEPS {
             if live(&world, "a2").is_none() || live(&world, "b2").is_none() {
                 break;
             }

@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use csp_shared::balance::{
     AVERAGE_HORSE_STATS, CARAVAN_ESCORTS, CARAVAN_FOOD, NPC_VILLAGE, TRADER_STOP_REACH,
+    TRADER_STOP_TICKS,
 };
 use csp_shared::footprint::covers;
 use csp_shared::world::{Good, Heading, HorseStats, Stock, TradeSide, WorldState};
@@ -364,7 +365,7 @@ fn passes_by_a_city_with_no_town_hall_left_and_leaves_one_that_lost_it() {
 fn stolen_it_starts_over_at_the_hq_with_no_stop_to_make() {
     let Fixture { mut world, terrain, .. } = fixture();
     let c = village(&mut world, &terrain, 300, 500, 9.0);
-    stand_at(&mut world, 0, &c, 290.0, 490.0, 500.0);
+    stand_at(&mut world, 0, &c, 290.0, 490.0, TRADER_STOP_TICKS);
     resident(&mut world, "thief", Some("r1"), 290.0, 490.0);
     let ki = carriage_of(&world, 0);
     crate::stealing::take_over(
@@ -491,7 +492,7 @@ fn at_stop() -> AtStop {
     );
     resident(&mut world, "a1", Some("r1"), 900.0, 900.0);
     resident(&mut world, "p1", Some("r1"), 290.0, 490.0);
-    stand_at(&mut world, 0, &c, 290.0, 490.0, 500.0);
+    stand_at(&mut world, 0, &c, 290.0, 490.0, TRADER_STOP_TICKS);
     let ki = carriage_of(&world, 0);
     world.carriages[ki].load =
         Stock::from([(Good::Food, CARAVAN_FOOD), (Good::Wood, 40.0), (Good::Coins, 200.0)]);

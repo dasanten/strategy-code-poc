@@ -191,7 +191,7 @@ mod building_a_road {
         );
     }
 
-    /// The same resident builds a road on (x, 1), materials in; the ticks it takes.
+    /// The same resident builds a road on (x, 1), materials in; the ticks its work takes.
     fn ticks_to_build(map: &TerrainMap, x: f64) -> f64 {
         let (mut world, mut q) = setup(map, x, 1.0);
         world.residents[0].carried = road_stock();
@@ -204,7 +204,7 @@ mod building_a_road {
             |w: &WorldState| w.buildings.iter().find(|b| b.id == site).and_then(|b| b.site.clone());
         assert_eq!(site_of(&world).expect("a site").delivered, road_stock());
         order(&mut world, map, &mut q, build());
-        let mut t = 2.0;
+        let mut t = 0.0;
         while site_of(&world).is_some() && t < 100.0 * road_work() {
             run(&mut world, map, 1, None);
             t += 1.0;

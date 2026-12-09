@@ -20,7 +20,8 @@ use serde::{Serialize, Serializer};
 
 use crate::goods_made::{tally_goods, GoodsMade};
 use crate::invariants::{
-    check_invariants_with, invariants_for_tick, world_invariants, Invariant, Ledgers,
+    check_invariants_with, invariants_for_tick, nobody_skips_a_tile, where_all_stand,
+    world_invariants, Invariant, Ledgers,
 };
 use crate::sight::{InvariantViolation, SightCache};
 use crate::trading::TradeLedger;
@@ -276,8 +277,8 @@ pub trait RunScripts {
 
 /// Turns walk orders into steps (`Walking`, T86.4); without it nobody walks.
 pub trait Walk {
-    /// Requests this tick's steps and resolves them together (`requestSteps` then `resolve`);
-    /// returns how many steps were requested, which count as actions.
+    /// Requests the steps of one of the tick's fine steps (ADR 0049) and resolves them together
+    /// (`requestSteps` then `resolve`); returns how many steps were requested, which count as actions.
     fn walk(&mut self, world: &mut WorldState, scratch: &mut Scratch) -> usize;
 
     /// The same walking as the road crews' way finder (`WayFinder`), if it finds ways.
@@ -472,7 +473,9 @@ pub fn run_tick(
             Some(s) => s.run_all(world, scratch, check),
             None => Vec::new(),
         });
-        let before = timer.time(TickPhase::Invariants, || check.then(|| tally_goods(world)));
+        let before = timer.time(TickPhase::Invariants, || {
+            check.then(|| (tally_goods(world), where_all_stand(world)))
+        });
         let step = timer.time(TickPhase::World, || {
             scratch.made.take();
             step_world(world, terrain, scratch, reborrow(&mut walking), Some(&timer))
@@ -489,7 +492,8 @@ pub fn run_tick(
                     buy_offs: &step.buy_offs,
                 };
                 violations.extend(check_invariants_with(world, terrain, &slice, &ledgers));
-                if let Some(before) = &before {
+                if let Some((before, stood)) = &before {
+                    violations.extend(nobody_skips_a_tile(stood, world, terrain.size));
                     let made = scratch.made.take();
                     violations.extend(goods_only_from_nothing_at_the_floor(before, world, &made));
                 }

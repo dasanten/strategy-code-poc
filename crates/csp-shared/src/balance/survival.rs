@@ -1,5 +1,6 @@
 //! Food and hunger, health, birth and drifters.
 
+use super::clock::{at_normal_speed, real_days};
 use super::*;
 use crate::terrain::Terrain;
 
@@ -53,7 +54,7 @@ pub const MEAL_UNITS: f64 = 1.0;
 
 /// Game days a full hunger meter lasts without eating, at average Endurance. A unit of food fills
 /// two thirds of it, so a fed resident's meter never drops below a third. With `STARVE_DAYS`, a
-/// resident goes Down about 5 game days (2 real hours) after their last meal.
+/// resident goes Down about 5 game days (half a real hour) after their last meal.
 pub const HUNGER_DAYS: f64 = 3.0;
 
 /// How far one unit of food fills a horse's hunger meter: a full meter holds `HUNGER_DAYS` of food.
@@ -64,7 +65,7 @@ pub const STARVE_DAYS: f64 = 2.0;
 
 /// Game days a resident lies Down before they die of hunger, unless revived (`CONTEXT.md`: Down):
 /// one real day, the window in which a Player can notice and act (ADR 0021).
-pub const DOWN_DAYS: f64 = 60.0;
+pub const DOWN_DAYS: f64 = real_days(60.0);
 
 /// The health a Down resident wakes with once fed (`CONTEXT.md`: Reviving), of `MAX_HEALTH`: low,
 /// coming back while their hunger meter isn't empty.
@@ -77,7 +78,7 @@ pub const FEED_UNITS: f64 = 2.0;
 /// Ticks a resident takes to swap an item into an equipment slot or take one off (`CONTEXT.md`:
 /// Equipment), striking no blows meanwhile: long enough that swapping mid-fight costs a blow or
 /// two, short enough to be done before the next one comes.
-pub const EQUIP_TICKS: f64 = 3.0;
+pub const EQUIP_TICKS: f64 = at_normal_speed(3.0);
 
 /// Game days a fed resident takes to heal from no health back to full.
 pub const HEAL_DAYS: f64 = 3.0;
@@ -122,12 +123,12 @@ pub const CHILD_STAT_SPREAD: f64 = 2.0;
 pub const DRIFTER_REALM_CAP: f64 = 16.0;
 
 /// Game days a realm waits for each drifter (`CONTEXT.md`: Drifter), counted only while one may
-/// come: about 1.2 real hours.
+/// come.
 pub const DRIFTER_WAIT_DAYS: f64 = 3.0;
 
 /// How far from the town hall a drifter comes into being, in tiles (`CONTEXT.md`: Drifter): the
 /// nearest that is out of every Player's sight from here on, so just past the city's own sight
-/// (`SIGHT_RANGE`), seven to ten minutes' walk on plains.
+/// (`SIGHT_RANGE`), about two minutes' walk on plains.
 pub const DRIFTER_DISTANCE_MIN: f64 = 60.0;
 
 /// The farthest from the town hall a drifter comes into being, in tiles (`CONTEXT.md`: Drifter).

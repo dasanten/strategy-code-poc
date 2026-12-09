@@ -11,7 +11,6 @@ import {
 import { STABLE_BREED_TICKS } from '../transport/horse-rules.js'
 import { BUILD_WORK } from '../world/narrowed.js'
 import {
-  TICKS_PER_GAME_HOUR,
   ADULT_AGE,
   CARRYING_TICKS,
   CHILD_YEAR_DAYS,
@@ -26,12 +25,12 @@ describe('aboutTime', () => {
   const min = 60
 
   it('says real time first and game time in brackets, one coarse unit each', () => {
-    expect(aboutTime(3 * min)).toBe('about 3 min (3 game hours)')
-    expect(aboutTime(TICKS_PER_GAME_HOUR)).toBe('about 1 min (a game hour)')
-    expect(aboutTime(12 * min + 20)).toBe('about 12 min (half a game day)')
-    expect(aboutTime(20 * min)).toBe('about 20 min (a game day)')
-    expect(aboutTime(TICKS_PER_GAME_DAY)).toBe('about 24 min (a game day)')
-    expect(aboutTime(5 * TICKS_PER_GAME_DAY)).toBe('about 2 h (5 game days)')
+    expect(aboutTime(3 * min)).toBe('about 3 min (half a game day)')
+    expect(aboutTime(60)).toBe('about 1 min (4 game hours)')
+    expect(aboutTime(12 * min + 20)).toBe('about 12 min (2 game days)')
+    expect(aboutTime(20 * min)).toBe('about 20 min (3 game days)')
+    expect(aboutTime(TICKS_PER_GAME_DAY)).toBe('about 6 min (a game day)')
+    expect(aboutTime(5 * TICKS_PER_GAME_DAY)).toBe('about 30 min (5 game days)')
   })
 
   it('says under a minute below one', () => {
@@ -42,7 +41,7 @@ describe('aboutTime', () => {
 
 describe('meters and countdowns', () => {
   it('say how long is left as aboutTime does', () => {
-    expect(timeLeft(5 * TICKS_PER_GAME_DAY)).toBe('about 2 h (5 game days) left')
+    expect(timeLeft(5 * TICKS_PER_GAME_DAY)).toBe('about 30 min (5 game days) left')
   })
 
   it('breeding: what is left of STABLE_BREED_TICKS at one tick a tick', () => {

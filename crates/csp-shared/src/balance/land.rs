@@ -3,6 +3,7 @@
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
+use super::clock::at_normal_speed;
 use super::*;
 use crate::terrain::Terrain;
 
@@ -233,8 +234,8 @@ pub const RICHER_NODE_REACH: f64 = 0.25;
 pub const GOLD_NODE_DENSITY: f64 = 2.0;
 
 /// How many game days a full crew of average workers (Strength `WORK_STRENGTH_AVERAGE`, no
-/// skill) takes to empty a normal and a rich vein (`CONTEXT.md`: Running dry): a real week is 420
-/// game days, so three real weeks for a rich vein and two for a normal one. A skilled crew empties
+/// skill) takes to empty a normal and a rich vein (`CONTEXT.md`: Running dry): three game
+/// years for a rich vein and two for a normal one. A skilled crew empties
 /// it in down to half that.
 pub const VEIN_CREW_DAYS: VeinCrewDays = VeinCrewDays { normal: 840.0, rich: 1260.0 };
 
@@ -244,7 +245,7 @@ export VEIN_STOCK = vein_stock_json();
 /// How a vein stands for whoever works it (`CONTEXT.md`: Running dry), from the share of its
 /// first stock that is left: "thinning" at or below `VEIN_THINNING`, "nearly gone" at or below
 /// `VEIN_NEARLY_GONE`, "plenty" above. A full crew of average workers on a rich vein so has about
-/// 190 game days (three real days) of warning before it runs dry.
+/// 190 game days (19 real hours) of warning before it runs dry.
 pub const VEIN_THINNING: f64 = 0.5;
 
 pub const VEIN_NEARLY_GONE: f64 = 0.15;
@@ -255,7 +256,7 @@ pub const VEIN_NEARLY_GONE: f64 = 0.15;
 pub const NEW_VEIN_SPOT_REACH: f64 = 32.0;
 
 /// How many game days a node that ran dry waits to come back where it was, when no fitting tile
-/// for it is found anywhere else (`CONTEXT.md`: Running dry; a tiny map). About a real hour.
+/// for it is found anywhere else (`CONTEXT.md`: Running dry; a tiny map). A quarter of a real hour.
 pub const VEIN_RETURN_DAYS: f64 = 2.5;
 
 /// Starting sites in each heartland (`CONTEXT.md`: Starting site): room for this many Players'
@@ -263,22 +264,27 @@ pub const VEIN_RETURN_DAYS: f64 = 2.5;
 pub const STARTING_SITES_PER_HEARTLAND: f64 = 10.0;
 
 /// How far a starting site lies from the nearest other one (`CONTEXT.md`: Starting site): a walk
-/// of 20 to 40 real minutes, placed 170 to 300 tiles apart straight. A smaller map scales the tiles and
+/// of 5 to 10 real minutes, placed 170 to 300 tiles apart straight. A smaller map scales the tiles and
 /// the minutes with its side.
 pub const STARTING_SITE_WALK: StartingSiteWalk =
-    StartingSiteWalk { min_minutes: 20.0, max_minutes: 40.0, min_tiles: 170.0, max_tiles: 300.0 };
+    StartingSiteWalk {
+        min_minutes: at_normal_speed(20.0),
+        max_minutes: at_normal_speed(40.0),
+        min_tiles: 170.0,
+        max_tiles: 300.0,
+    };
 
 /// How far a starting site's middle lies from every pass and land bridge of its heartland, at
-/// least, in tiles (about 20 minutes' walk): the way in is nobody's doorstep.
+/// least, in tiles (about 5 minutes' walk): the way in is nobody's doorstep.
 pub const STARTING_SITE_WAY_DISTANCE: f64 = 120.0;
 
-/// How far from a starting site's middle its stone and iron node lie, at most, in tiles (about 15
+/// How far from a starting site's middle its stone and iron node lie, at most, in tiles (about 4
 /// minutes' walk; Hills and Forest lie a median 80 to 100 tiles from a heartland's Plains). Where
 /// the land holds none that near, one is placed. The same on a map of any size.
 pub const STARTING_SITE_NODE_REACH: f64 = 160.0;
 
 /// How far from a starting site's middle its forest node lies, at most, in tiles (`CONTEXT.md`:
-/// Starting site; Epic 113): a short walk, about 5 minutes on Plains, so a new Player has Wood
+/// Starting site; Epic 113): a short walk, about a minute on Plains, so a new Player has Wood
 /// close by. A site is only picked where Forest lies that near, and a forest node is placed on it
 /// where none is. The same on a map of any size.
 pub const STARTING_SITE_FOREST_REACH: f64 = 40.0;

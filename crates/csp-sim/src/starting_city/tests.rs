@@ -21,11 +21,13 @@ use crate::queues::tests::resident;
 use crate::test_world::{city_terrain, world_with_city};
 use crate::world::create_world;
 
-/// A frozen fixture's world, its residents aged by today's childhood (Epic 113).
-fn fixture(name: &str) -> WorldState {
+/// Asserts that `made` is a frozen fixture's world, its residents aged by today's childhood and
+/// clock (Epics 113 and 132).
+fn assert_is_fixture(made: WorldState, name: &str) {
     let mut world = frozen(name);
-    crate::fixture_ages::residents_aged_as_today(&mut world);
-    world
+    crate::fixture_ages::world_aged_as_today(&mut world);
+    crate::fixture_ages::same_born_at(&mut world, &made);
+    assert_eq!(made, world);
 }
 
 fn frozen(name: &str) -> WorldState {
@@ -92,13 +94,13 @@ fn as_the_typescript(world: WorldState) -> WorldState {
 
 #[test]
 fn founds_the_typescripts_starting_city() {
-    assert_eq!(as_the_typescript(founded_for(1)), fixture("city"));
+    assert_is_fixture(as_the_typescript(founded_for(1)), "city");
 }
 
 #[test]
 fn founds_the_typescripts_starting_cities_for_two_and_three_players() {
-    assert_eq!(as_the_typescript(founded_for(2)), fixture("two-realms"));
-    assert_eq!(as_the_typescript(founded_for(3)), fixture("three-realms"));
+    assert_is_fixture(as_the_typescript(founded_for(2)), "two-realms");
+    assert_is_fixture(as_the_typescript(founded_for(3)), "three-realms");
 }
 
 #[test]

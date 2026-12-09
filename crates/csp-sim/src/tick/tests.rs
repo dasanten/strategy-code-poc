@@ -273,6 +273,24 @@ fn finds_goods_that_came_from_nothing() {
     assert!(goods_only_from_nothing_at_the_floor(&before, &world, &made).is_empty());
 }
 
+/// Everything on the way is met at every tile of it (ADR 0049).
+#[test]
+fn nobody_goes_further_than_a_tile_a_fine_step() {
+    use csp_shared::balance::FINE_STEPS;
+    let (mut world, terrain) = world_with_city();
+    let before = where_all_stand(&world);
+    let size = terrain.size;
+    // Round the edge of the map it is as far as across it.
+    let on = |x: f64, by: usize| (x + by as f64) % f64::from(size);
+    world.residents[0].x = on(world.residents[0].x, FINE_STEPS);
+    assert!(nobody_skips_a_tile(&before, &world, size).is_empty());
+    world.residents[0].x = on(world.residents[0].x, 1);
+    let found = nobody_skips_a_tile(&before, &world, size);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].invariant, "nobody-skips-a-tile");
+    assert_eq!(found[0].entity_ids, [world.residents[0].id.clone()]);
+}
+
 #[test]
 fn reports_a_panic_instead_of_passing_it_on() {
     let terrain = terrain();

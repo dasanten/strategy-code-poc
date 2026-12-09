@@ -13,6 +13,9 @@ use crate::test_world::{empty_world, realm, resident};
 
 const SIZE: i32 = 64;
 
+/// The whole ticks an equip order takes.
+const EQUIP_WAIT: usize = EQUIP_TICKS.ceil() as usize;
+
 fn stock(goods: &[(Good, f64)]) -> Stock {
     goods.iter().copied().collect()
 }
@@ -53,12 +56,9 @@ fn take_off(id: &str, slot: &str) -> serde_json::Value {
 fn an_equip_order_swaps_the_item_in_after_the_ticks_and_the_old_one_stays_carried() {
     let mut g = game(setup());
     assert_eq!(g.order(7, equip("a1", "spear")), "ack");
-    for _ in 1..EQUIP_TICKS as usize {
-        g.tick();
-        assert_eq!(g.r("a1").equipped.weapon, Some(Good::Sword), "not swapped yet");
-        assert!(is_equipping(g.r("a1")));
-    }
-    g.tick();
+    assert_eq!(g.r("a1").equipped.weapon, Some(Good::Sword), "not swapped yet");
+    assert!(is_equipping(g.r("a1")));
+    g.run(EQUIP_WAIT);
     let a = g.r("a1");
     assert_eq!(a.equipped.weapon, Some(Good::Spear));
     assert_eq!(a.carried.get(&Good::Sword), Some(&1.0), "the sword stays carried");
@@ -79,7 +79,7 @@ fn swapping_strikes_no_blows_even_when_struck_and_given_under_attack() {
     );
     assert_eq!(g.order(7, equip("a1", "spear")), "ack");
     let b_health = g.r("b1").health;
-    for _ in 0..EQUIP_TICKS as usize {
+    for _ in 0..EQUIP_WAIT {
         g.tick();
         assert_eq!(g.r("b1").health, b_health, "a1 strikes no blows while swapping");
     }
@@ -100,7 +100,7 @@ fn swapping_strikes_no_blows_even_when_struck_and_given_under_attack() {
 fn taking_off_leaves_the_item_carried_the_slot_empty_and_the_resident_unarmed() {
     let mut g = game(setup());
     assert_eq!(g.order(7, take_off("a1", "weapon")), "ack");
-    g.run(EQUIP_TICKS as usize);
+    g.run(EQUIP_WAIT);
     let a = g.r("a1");
     assert_eq!(a.equipped.weapon, None);
     assert_eq!(equipped(a, Slot::Weapon), None, "the spear doesn't fill the slot");
@@ -119,7 +119,7 @@ fn taking_off_leaves_the_item_carried_the_slot_empty_and_the_resident_unarmed() 
 fn a_slot_kept_empty_fills_on_the_next_pickup_after_something_was_put_down() {
     let mut g = game(setup());
     g.order(7, take_off("a1", "weapon"));
-    g.run(EQUIP_TICKS as usize);
+    g.run(EQUIP_WAIT);
     g.r_mut("a1").carried.shift_remove(&Good::Sword);
     g.tick();
     assert_eq!(g.r("a1").equipped.weapon, None, "putting one down fills nothing");
@@ -132,9 +132,9 @@ fn a_slot_kept_empty_fills_on_the_next_pickup_after_something_was_put_down() {
 fn putting_on_after_taking_off_works_and_ends_keeping_it_empty() {
     let mut g = game(setup());
     g.order(7, take_off("a1", "weapon"));
-    g.run(EQUIP_TICKS as usize);
+    g.run(EQUIP_WAIT);
     assert_eq!(g.order(7, equip("a1", "spear")), "ack");
-    g.run(EQUIP_TICKS as usize);
+    g.run(EQUIP_WAIT);
     assert_eq!(g.r("a1").equipped.weapon, Some(Good::Spear));
     assert!(g.r("a1").equipped.kept_off.is_empty());
 }
@@ -158,7 +158,7 @@ fn a_swap_whose_item_was_put_down_meanwhile_does_nothing() {
     g.order(7, equip("a1", "spear"));
     g.tick();
     g.r_mut("a1").carried.shift_remove(&Good::Spear);
-    g.run(EQUIP_TICKS as usize);
+    g.run(EQUIP_WAIT);
     assert_eq!(g.r("a1").equipped.weapon, Some(Good::Sword));
     assert!(g.r("a1").order.is_none());
 }
@@ -172,7 +172,7 @@ fn a_shield_and_armour_swap_into_their_own_slots() {
     assert_eq!(world.residents[0].equipped.shield, Some(Good::SteelShield));
     let mut g = game(world);
     assert_eq!(g.order(7, equip("a1", "shield")), "ack");
-    g.run(EQUIP_TICKS as usize);
+    g.run(EQUIP_WAIT);
     assert_eq!(g.r("a1").equipped.shield, Some(Good::Shield));
     assert_eq!(g.r("a1").equipped.weapon, Some(Good::Sword), "the weapon is untouched");
 }
@@ -207,7 +207,7 @@ fn the_script_calls_give_the_same_orders_and_answer_why_not() {
     for r in requests {
         assert_eq!(g.order(7, serde_json::to_value(r).unwrap()), "ack");
     }
-    g.run(EQUIP_TICKS as usize);
+    g.run(EQUIP_WAIT);
     assert_eq!(g.r("a1").equipped.weapon, Some(Good::Spear));
 }
 
@@ -221,19 +221,19 @@ fn swapping_in_a_bow_empties_the_shield_slot_and_a_shield_cant_go_on_beside_a_cr
     assert_eq!(world.residents[0].equipped.shield, Some(Good::Shield));
     let mut g = game(world);
     assert_eq!(g.order(7, equip("a1", "bow")), "ack");
-    g.run(EQUIP_TICKS as usize);
+    g.run(EQUIP_WAIT);
     let a = g.r("a1");
     assert_eq!(a.equipped.weapon, Some(Good::Bow));
     assert_eq!(a.equipped.shield, None, "the bow takes both hands");
     assert_eq!(a.carried.get(&Good::Shield), Some(&1.0), "the shield stays carried");
     assert_eq!(g.order(7, equip("a1", "shield")), "the bow takes both hands");
     assert_eq!(g.order(7, equip("a1", "crossbow")), "ack");
-    g.run(EQUIP_TICKS as usize);
+    g.run(EQUIP_WAIT);
     assert_eq!(g.r("a1").equipped.weapon, Some(Good::Crossbow));
     assert_eq!(g.order(7, equip("a1", "shield")), "the crossbow takes both hands");
     // Back to one hand: the shield carried goes on at once.
     assert_eq!(g.order(7, equip("a1", "sword")), "ack");
-    g.run(EQUIP_TICKS as usize);
+    g.run(EQUIP_WAIT);
     assert_eq!(g.r("a1").equipped.weapon, Some(Good::Sword));
     assert_eq!(g.r("a1").equipped.shield, Some(Good::Shield));
 }

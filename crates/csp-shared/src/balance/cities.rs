@@ -1,7 +1,7 @@
 //! A city's area and distances, and how far a resident sees.
 
 balance! {
-/// Starting cities lie at least this many tiles apart (about 2.5 hours' walk on plains), when the
+/// Starting cities lie at least this many tiles apart (over half an hour's walk on plains), when the
 /// map has room; otherwise as far apart as it allows.
 pub const CITY_MIN_DISTANCE: f64 = 1200.0;
 

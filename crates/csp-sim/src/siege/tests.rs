@@ -274,7 +274,8 @@ mod crew_and_push {
     fn a_crew_member_who_walks_off_leaves_the_crew_and_it_stops() {
         let mut game = crewed();
         assert_eq!(push(&mut game, "w1", 12, 4), "ack");
-        game.run(20);
+        // Just after a step of the ram, so they are off its tile before the next.
+        game.run(16);
         let at = m1(&game).x;
         let walk = json!({"kind": "walkTo", "residentId": "c4", "x": 4, "y": 10});
         assert_eq!(game.order(7, walk), "ack");

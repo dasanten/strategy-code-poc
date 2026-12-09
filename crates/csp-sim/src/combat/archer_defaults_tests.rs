@@ -122,7 +122,7 @@ fn wall_siege(arrows: f64) -> (Game, String, String, (f64, f64)) {
 fn an_alarm_sends_an_archer_up_on_the_wall_and_they_shoot_from_there() {
     let (mut game, archer, foe, north) = wall_siege(40.0);
     let mut up_at = None;
-    for _ in 0..400 {
+    for _ in 0..100 {
         game.tick();
         let a = game.r(&archer);
         assert!(

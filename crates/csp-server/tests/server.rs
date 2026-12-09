@@ -329,25 +329,25 @@ async fn skip_ended(controls: &TimeControls) {
 }
 
 #[tokio::test]
-async fn skipping_a_game_day_runs_the_same_1440_ticks_as_the_normal_loop() {
+async fn skipping_a_game_day_runs_the_same_360_ticks_as_the_normal_loop() {
     let conn = open_db(":memory:", None).unwrap();
     let mut normal = game(FakeLog::default());
-    for _ in 0..1440 {
+    for _ in 0..360 {
         normal.tick(&conn, SETTINGS);
     }
     let (thread, controls) = paused_creative_game();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let drive = async {
-        assert!(controls.skip(1440));
+        assert!(controls.skip(360));
         skip_ended(&controls).await;
         let (skipped, holding) =
             thread.run(|g, _| (g.world.clone(), g.broadcasts.holding)).await.unwrap();
-        assert_eq!(skipped.tick, 1440);
+        assert_eq!(skipped.tick, 360);
         assert!(skipped == normal.world, "the skipped world equals the normally ticked one");
         assert!(!holding, "the sockets are told again once it ends");
         // Paused before, paused after.
         tokio::time::sleep(Duration::from_millis(50)).await;
-        assert_eq!(tick_of(&thread).await, 1440);
+        assert_eq!(tick_of(&thread).await, 360);
         assert!(controls.state().paused);
         let _ = stop.send(());
     };

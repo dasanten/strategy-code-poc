@@ -27,7 +27,7 @@ fn every_city_of_the_fixtures_is_short_of_what_it_is_short_of_in_typescript() {
         let name = case["name"].as_str().unwrap();
         let file = read_json(&format!("worlds/{name}.json"));
         let size = terrain_of(&file).size;
-        let world: WorldState = serde_json::from_value(file["world"].clone()).unwrap();
+        let world: WorldState = common::world_of(file["world"].clone());
         for want in case["cities"].as_array().unwrap() {
             let id = want["id"].as_str().unwrap();
             let city = world.cities.iter().find(|c| c.id == id).unwrap();

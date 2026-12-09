@@ -58,19 +58,22 @@ fn ticks_until(world: &mut WorldState, map: &TerrainMap, x: f64, y: f64) -> f64 
     f64::INFINITY
 }
 
-/// A walker of `agility` at (2, 2) on `map`, walking to (3, 2).
+/// Tiles a timed walk goes: enough to tell speeds a few ticks apart.
+const WALK: f64 = 8.0;
+
+/// A walker of `agility` at (2, 2) on `map`, walking `WALK` tiles east.
 fn walker(map: &TerrainMap, agility: f64) -> WorldState {
     let mut world = one_walker(map, 2.0, 2.0, agility);
-    walk_to(&mut world.residents[0], 3.0, 2.0);
+    walk_to(&mut world.residents[0], 2.0 + WALK, 2.0);
     world
 }
 
 #[test]
-fn takes_about_30_s_to_walk_a_plains_tile_unloaded_at_average_agility() {
+fn takes_about_2_s_to_walk_a_plains_tile_unloaded_at_average_agility() {
     let open = open();
     let mut world = walker(&open, 10.0);
-    let t = ticks_until(&mut world, &open, 3.0, 2.0);
-    assert!((t - WALK_TICKS_PER_TILE).abs() <= 2.0);
+    let t = ticks_until(&mut world, &open, 2.0 + WALK, 2.0);
+    assert!((t - WALK * WALK_TICKS_PER_TILE).abs() <= 2.0);
     assert!(w1(&world).order.is_none());
 }
 
@@ -110,9 +113,9 @@ fn walks_the_whole_path_to_the_target_on_passable_tiles_only_then_stops() {
 fn is_slower_in_forest_and_faster_with_high_agility() {
     let open = open();
     let forest = draw(&[&"f".repeat(16); 16].map(|s| s.as_str()));
-    let plains = ticks_until(&mut walker(&open, 10.0), &open, 3.0, 2.0);
-    let woods = ticks_until(&mut walker(&forest, 10.0), &forest, 3.0, 2.0);
-    let nimble = ticks_until(&mut walker(&open, 20.0), &open, 3.0, 2.0);
+    let plains = ticks_until(&mut walker(&open, 10.0), &open, 2.0 + WALK, 2.0);
+    let woods = ticks_until(&mut walker(&forest, 10.0), &forest, 2.0 + WALK, 2.0);
+    let nimble = ticks_until(&mut walker(&open, 20.0), &open, 2.0 + WALK, 2.0);
     assert!(woods > plains * 1.3);
     assert!(nimble < plains);
     // Agility softens the terrain's slowdown too.
@@ -129,10 +132,10 @@ fn is_slower_in_forest_and_faster_with_high_agility() {
 #[test]
 fn takes_root_2_times_as_long_for_a_diagonal_step_as_for_a_straight_one() {
     let open = open();
-    let straight = ticks_until(&mut walker(&open, 10.0), &open, 3.0, 2.0);
+    let straight = ticks_until(&mut walker(&open, 10.0), &open, 2.0 + WALK, 2.0);
     let mut world = one_walker(&open, 2.0, 2.0, 10.0);
-    walk_to(&mut world.residents[0], 3.0, 3.0);
-    let diagonal = ticks_until(&mut world, &open, 3.0, 3.0);
+    walk_to(&mut world.residents[0], 2.0 + WALK, 2.0 + WALK);
+    let diagonal = ticks_until(&mut world, &open, 2.0 + WALK, 2.0 + WALK);
     assert!((diagonal - straight * DIAGONAL_STEP).abs() <= 2.0);
     assert!(w1(&world).order.is_none());
 }

@@ -43,7 +43,7 @@ fn fight() -> WorldState {
 }
 
 fn strike(world: &mut WorldState) {
-    let s = [StrikeAction { attacker_id: "a1".into(), target_id: "b1".into() }];
+    let s = [StrikeAction { attacker_id: "a1".into(), target_id: "b1".into(), fine: 0 }];
     let blows =
         resolve_strikes(world, &s, 256, &mut crate::defence::NoAlarms, &mut Default::default())
             .blows;

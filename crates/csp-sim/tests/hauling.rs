@@ -258,12 +258,7 @@ mod a_haul_route_by_the_haul_order {
         s.pile(2.0, 2.0, json!({ "ironOre": 20 }));
         s.haul(json!(["ironOre"]), 6.0, json!({ "returnGoods": ["food"] })).unwrap();
         // Ore goes to the storage; the Food comes back and is unloaded at the first stop.
-        s.run(4000, |s| {
-            s.route().stop == HaulStop::To
-                && s.route().phase == HaulPhase::Driving
-                && s.storage_units(Good::IronOre) == 20.0
-                && s.world.tick > 1000
-        });
+        s.run(1000, never);
         assert_eq!(s.storage_units(Good::IronOre), 20.0);
         assert_eq!(s.storage_units(Good::Food), 0.0);
         let food = pile_at(&s.world, 2.0, 2.0)
