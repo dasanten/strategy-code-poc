@@ -63,7 +63,7 @@ describe('mercenary contracts in the UI', () => {
   it('says where a contract stands', () => {
     expect(contractStatus(contract, 'r1')).toBe('Waiting for them to accept')
     expect(contractStatus(contract, 'r2')).toBe('Offered to you')
-    const inForce = { ...contract, startedAt: 0, endsAt: 36000, paidWeeks: 1, payBy: 36000 }
+    const inForce = { ...contract, startedAt: 0, endsAt: 9000, paidWeeks: 1, payBy: 9000 }
     expect(contractStatus(inForce, 'r2')).toBe(
       '1 of 2 weeks paid · next week due by Year 1 · Day 26 · 00:00',
     )
@@ -76,7 +76,7 @@ describe('mercenary contracts in the UI', () => {
       paid: 0,
     })
     expect(contractChip(contract, 'r2')).toEqual({ text: 'offered to you', tone: 'y', paid: 0 })
-    const inForce = { ...contract, startedAt: 0, endsAt: 36000, paidWeeks: 1, payBy: 36000 }
+    const inForce = { ...contract, startedAt: 0, endsAt: 9000, paidWeeks: 1, payBy: 9000 }
     expect(contractChip(inForce, 'r1')).toEqual({ text: 'running', tone: 'g', paid: 0.5 })
     expect(contractChip({ ...inForce, weeks: 0 }, 'r1').paid).toBe(0)
   })

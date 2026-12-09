@@ -36,6 +36,7 @@ pub mod events;
 pub mod explored;
 pub mod explored_edge;
 #[doc(hidden)]
+mod fine_steps;
 pub mod fixture_ages;
 #[cfg(test)]
 mod game_test_world;

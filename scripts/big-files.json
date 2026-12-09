@@ -10,7 +10,7 @@
   "crates/csp-server/src/scripts.rs": 809,
   "crates/csp-server/src/server.rs": 953,
   "crates/csp-sim/src/caravans.rs": 1276,
-  "crates/csp-sim/src/combat.rs": 916,
+  "crates/csp-sim/src/combat.rs": 913,
   "crates/csp-sim/src/contracts.rs": 824,
   "crates/csp-sim/src/demands.rs": 913,
   "crates/csp-sim/src/explored.rs": 1039,
@@ -33,7 +33,7 @@
   "crates/csp-sim/src/traders.rs": 835,
   "crates/csp-sim/src/trading.rs": 1275,
   "crates/csp-sim/src/transfers.rs": 1116,
-  "crates/csp-sim/src/walking.rs": 1136,
+  "crates/csp-sim/src/walking.rs": 1134,
   "crates/csp-sim/tests/mirror_parity.rs": 2130,
   "packages/lang-wasm/src/rules.ts": 830
 }

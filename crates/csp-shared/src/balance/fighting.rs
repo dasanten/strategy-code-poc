@@ -11,12 +11,14 @@ pub struct WallStrength {
     pub tower: f64,
 }
 
+use super::clock::at_normal_speed;
 use super::craft_specs::{CATAPULT, RAM};
 
 balance! {
-/// Ticks between two blows of a resident in a fight (`CONTEXT.md`: Combat): a blow every two
-/// seconds, so a fight between two unarmed residents lasts about a minute.
-pub const STRIKE_TICKS: f64 = 2.0;
+/// Ticks between two blows of a resident in a fight (`CONTEXT.md`: Combat): two
+/// blows a second, so a fight between two unarmed residents lasts about a quarter of a minute.
+/// Fighting follows the game clock, so as many blows and shots fall on somebody's way as ever.
+pub const STRIKE_TICKS: f64 = at_normal_speed(2.0);
 
 /// Damage a blow does before Strength, weapon and Combat skill: a little even from the weakest.
 pub const BLOW_BASE: f64 = 1.0;
@@ -40,13 +42,13 @@ pub const WALL_DEFENCE: f64 = 0.25;
 
 /// Damage a wall or gate takes from blows before it falls (`CONTEXT.md`: Walls in combat,
 /// broken). An average unarmed resident (4 a blow, one blow every `STRIKE_TICKS`) breaks a stretch
-/// of wall alone in about 25 minutes, one with a Spear in about 12. A gate holds out half as long
+/// of wall alone in about 6 minutes, one with a Spear in about 3. A gate holds out half as long
 /// again. Long enough that a starting city's defenders get from their town hall up onto the wall
 /// and beat the breakers first, at twice their numbers too (T105.6).
 pub const WALL_STRENGTH: WallStrength = WallStrength { wall: 3000.0, gate: 4500.0, tower: 9000.0 };
 
 /// Damage a stone wall or gate takes before it falls: four times a wooden one's (`CONTEXT.md`:
-/// Wall / Gate, Wood or stone), so a Spear breaks a tile of stone wall alone in about 50 minutes.
+/// Wall / Gate, Wood or stone), so a Spear breaks a tile of stone wall alone in about 12 minutes.
 pub const STONE_WALL_STRENGTH: WallStrength =
     WallStrength { wall: 12000.0, gate: 18000.0, tower: 36000.0 };
 
@@ -101,15 +103,15 @@ pub const CATAPULT_SHOT_TICKS: f64 = CATAPULT.attack_ticks;
 /// Catapult).
 pub const CATAPULT_BLOW: f64 = CATAPULT.blow;
 
-/// Ticks it takes to climb over a wall or gate (`CONTEXT.md`: Walls in combat, climbed): six
-/// minutes, all the while unable to dodge or strike back, so a starting city's defenders get up
+/// Ticks it takes to climb over a wall or gate (`CONTEXT.md`: Walls in combat, climbed): a
+/// minute and a half, all the while unable to dodge or strike back, so a starting city's defenders get up
 /// onto its wall and strike the climbers down before they are over (T105.6).
-pub const CLIMB_TICKS: f64 = 360.0;
+pub const CLIMB_TICKS: f64 = at_normal_speed(360.0);
 
 /// Ticks it takes to get up onto a wall walk from the ground next to the wall, and as long again to
-/// get down (`CONTEXT.md`: Wall walk): twenty seconds, as long as walking about three tiles of
+/// get down (`CONTEXT.md`: Wall walk): five seconds, as long as walking about three tiles of
 /// plains, so nobody goes up on the way somewhere else.
-pub const WALL_WALK_TICKS: f64 = 20.0;
+pub const WALL_WALK_TICKS: f64 = at_normal_speed(20.0);
 
 /// Health someone up on a wall or gate tile loses when the tile breaks under them and they fall to
 /// the ground (`CONTEXT.md`: A tile breaks), of `MAX_HEALTH`: about as much as a few good blows,

@@ -4,6 +4,7 @@
 //! blocks, in `vessels.rs` and `fighting.rs`; what building one takes is in its site's block
 //! (`building_specs.rs`).
 
+use super::clock::at_normal_speed;
 use crate::craft_spec::{SiegeMachineSpec, VesselSpec, Waters};
 use crate::world::{BuildingKind, SiegeMachineKind, VesselKind};
 
@@ -63,9 +64,9 @@ pub(super) const RAM: SiegeMachineSpec = SiegeMachineSpec {
     // What it stands next to.
     reach: 1.0,
     // A heavy beam swung back and forth by its crew, slower than a resident's blows.
-    attack_ticks: 10.0,
-    // Many times harder than a blow: it breaks a tile of wooden wall in 20 strikes, a little over
-    // three minutes, and one of stone in about thirteen, where a Spear alone takes 12 and 50.
+    attack_ticks: at_normal_speed(10.0),
+    // Many times harder than a blow: it breaks a tile of wooden wall in 20 strikes, in
+    // under a minute, and one of stone in a little over three, where a Spear alone takes 3 and 12.
     blow: 150.0,
 };
 
@@ -81,8 +82,8 @@ pub(super) const CATAPULT: SiegeMachineSpec = SiegeMachineSpec {
     reach: 20.0,
     // Its arm wound down and a Stone loaded each time, six times a ram's strikes, so it does less
     // to a wall a minute than a ram at it.
-    attack_ticks: 60.0,
-    // A tile of wooden wall falls to 5 in five minutes, one of stone to 20 in twenty, slower than
+    attack_ticks: at_normal_speed(60.0),
+    // A tile of wooden wall falls to 5 in a little over a minute, one of stone to 20 in five, slower than
     // a ram at the wall but from out of reach.
     blow: 600.0,
 };

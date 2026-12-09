@@ -2,14 +2,14 @@
 //! down at the ground next to the wall, nobody on the ground strikes anyone up, up against up
 //! fights as anywhere, and whoever is up on their own city's wall keeps its cover.
 
-use csp_shared::balance::{MAX_HEALTH, STRIKE_TICKS, WALL_DEFENCE};
+use csp_shared::balance::{MAX_HEALTH, WALL_DEFENCE};
 use csp_shared::world::{BuildingKind, ClimbOrder, Good, ResidentOrder, Task, Tile, UpSide};
 
 use super::*;
 use crate::game_test_world::Game;
 use crate::order_sender::OrderSender;
-use crate::test_world::until_hit;
 use crate::test_world::{add_city, building, empty_world, live, live_mut, realm, resident, run};
+use crate::test_world::{until_hit, STRIKE_STEPS};
 
 const SIZE: i32 = 256;
 
@@ -57,7 +57,7 @@ fn health(world: &WorldState, id: &str) -> f64 {
 fn someone_up_strikes_down_at_the_ground_next_to_the_wall() {
     let mut world = setup();
     assert_eq!(order(&mut world, 7, "a1", "b1"), "ack");
-    assert!(until_hit(&mut world, SIZE, "b1", 2 * STRIKE_TICKS as usize).is_some());
+    assert!(until_hit(&mut world, SIZE, "b1", 2 * STRIKE_STEPS).is_some());
 }
 
 #[test]
@@ -67,13 +67,13 @@ fn nobody_on_the_ground_strikes_anyone_up() {
     assert_eq!(order(&mut world, 8, "b1", "a1"), "they are up on the wall");
     // An attack order from before the target got up ends, no blow struck.
     live_mut(&mut world, "b1").order = Some(ResidentOrder::Attack(attack_order("a1", true, false)));
-    run(&mut world, SIZE, 2 * STRIKE_TICKS as usize);
+    run(&mut world, SIZE, 2 * STRIKE_STEPS);
     assert_eq!(live(&world, "b1").unwrap().order, None);
     assert!((health(&world, "a1") - MAX_HEALTH).abs() < 1e-9);
     // Fighting back from below doesn't reach either: struck, b1 is not given an attack on a1.
     live_mut(&mut world, "b1").carried = stock(&[(Good::Spear, 1.0)]);
     assert_eq!(order(&mut world, 7, "a1", "b1"), "ack");
-    run(&mut world, SIZE, 6 * STRIKE_TICKS as usize);
+    run(&mut world, SIZE, 6 * STRIKE_STEPS);
     assert!(health(&world, "b1") < MAX_HEALTH);
     assert!((health(&world, "a1") - MAX_HEALTH).abs() < 1e-9);
 }
@@ -88,14 +88,14 @@ fn a_climber_is_on_the_ground_until_over() {
     }));
     assert!(!is_up(&world, live(&world, "b1").unwrap()));
     assert_eq!(order(&mut world, 7, "a1", "b1"), "ack");
-    assert!(until_hit(&mut world, SIZE, "b1", 2 * STRIKE_TICKS as usize).is_some());
+    assert!(until_hit(&mut world, SIZE, "b1", 2 * STRIKE_STEPS).is_some());
 }
 
 #[test]
 fn an_attacker_below_can_still_break_the_wall_tile() {
     let mut world = setup();
     assert_eq!(order(&mut world, 8, "b1", "w1"), "ack");
-    run(&mut world, SIZE, STRIKE_TICKS as usize);
+    run(&mut world, SIZE, STRIKE_STEPS);
     let wall = world.buildings.iter().find(|b| b.id == "w1").unwrap();
     assert!(wall.damage.unwrap_or(0.0) > 0.0, "{:?}", wall.damage);
 }
@@ -109,12 +109,12 @@ fn a_climber_who_made_it_fights_those_up_against_the_walls_cover() {
     assert!(is_up(&world, live(&world, "b1").unwrap()));
     assert_eq!(order(&mut world, 8, "b1", "a1"), "ack");
     let damage = blow_damage(live(&world, "b1").unwrap(), live(&world, "a1").unwrap(), 0.0);
-    assert!(until_hit(&mut world, SIZE, "a1", 2 * STRIKE_TICKS as usize).is_some());
+    assert!(until_hit(&mut world, SIZE, "a1", 2 * STRIKE_STEPS).is_some());
     let taken = MAX_HEALTH - health(&world, "a1");
     assert!((taken - damage * WALL_DEFENCE).abs() < 0.01, "{taken} of {damage}");
     // And the other way: a1 strikes them, b1 having no cover on a wall not theirs.
     assert_eq!(order(&mut world, 7, "a1", "b1"), "ack");
-    assert!(until_hit(&mut world, SIZE, "b1", 2 * STRIKE_TICKS as usize).is_some());
+    assert!(until_hit(&mut world, SIZE, "b1", 2 * STRIKE_STEPS).is_some());
 }
 
 #[test]
@@ -123,9 +123,9 @@ fn up_against_up_on_touching_walls_fights_as_anywhere() {
     building(&mut world, "v1", BuildingKind::Wall, Some("c2"), 11.0, 10.0);
     live_mut(&mut world, "b1").up = Some(UpSide::Outside);
     assert_eq!(order(&mut world, 8, "b1", "a1"), "ack");
-    assert!(until_hit(&mut world, SIZE, "a1", 2 * STRIKE_TICKS as usize).is_some());
+    assert!(until_hit(&mut world, SIZE, "a1", 2 * STRIKE_STEPS).is_some());
     assert_eq!(order(&mut world, 7, "a1", "b1"), "ack");
-    assert!(until_hit(&mut world, SIZE, "b1", 2 * STRIKE_TICKS as usize).is_some());
+    assert!(until_hit(&mut world, SIZE, "b1", 2 * STRIKE_STEPS).is_some());
 }
 
 /// The Defend default: an armed Player's resident struck from above with no way to strike back
@@ -139,7 +139,7 @@ fn the_defend_default_struck_from_above_flees_home() {
     game.walks = false;
     let attack = serde_json::json!({ "kind": "attack", "residentId": "a1", "targetId": "b1" });
     assert_eq!(game.order(7, attack), "ack");
-    assert!(game.until_hit("b1", 2 * STRIKE_TICKS as usize).is_some());
+    assert!(game.until_hit("b1", 2 * STRIKE_STEPS).is_some());
     game.tick();
     let b = game.r("b1");
     assert_eq!(b.script.as_ref().and_then(|s| s.task), Some(Task::Defend));
@@ -163,7 +163,7 @@ fn an_npc_citys_armed_resident_struck_from_above_flees_home_unless_at_the_wall()
     n.city_id = Some("c3".into());
     n.carried = stock(&[(Good::Spear, 1.0)]);
     assert_eq!(order(&mut world, 7, "a1", "n1"), "ack");
-    assert!(until_hit(&mut world, SIZE, "n1", 2 * STRIKE_TICKS as usize).is_some());
+    assert!(until_hit(&mut world, SIZE, "n1", 2 * STRIKE_STEPS).is_some());
     assert!(
         matches!(&live(&world, "n1").unwrap().order,
             Some(ResidentOrder::WalkTo(w)) if w.target == Tile { x: 30.0, y: 30.0 }),
@@ -173,7 +173,7 @@ fn an_npc_citys_armed_resident_struck_from_above_flees_home_unless_at_the_wall()
     let n = live_mut(&mut world, "n1");
     n.health = MAX_HEALTH;
     n.order = Some(ResidentOrder::Attack(attack_order("w1", true, false)));
-    assert!(until_hit(&mut world, SIZE, "n1", 2 * STRIKE_TICKS as usize).is_some());
+    assert!(until_hit(&mut world, SIZE, "n1", 2 * STRIKE_STEPS).is_some());
     assert!(matches!(&live(&world, "n1").unwrap().order,
         Some(ResidentOrder::Attack(o)) if o.target_id == "w1"));
 }

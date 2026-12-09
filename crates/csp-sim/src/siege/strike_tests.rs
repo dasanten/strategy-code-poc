@@ -4,8 +4,8 @@
 //! the ground strike the crew and the ram. A strike raises the alarm as a blow at the wall does.
 
 use csp_shared::balance::{
-    LIFESPAN_MAX, OWN_FOOD, RAM_BLOW, RAM_STRIKE_TICKS, STONE_WALL_STRENGTH, STRIKE_TICKS,
-    WALL_STRENGTH,
+    FINE_STEPS, LIFESPAN_MAX, OWN_FOOD, RAM_BLOW, RAM_STRIKE_TICKS, STONE_WALL_STRENGTH,
+    STRIKE_TICKS, WALL_STRENGTH,
 };
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
@@ -289,7 +289,7 @@ fn each_strike_raises_the_alarm_as_a_blow_at_the_wall_does() {
     world.residents[0].order = Some(ResidentOrder::Ram(csp_shared::world::RamOrder {
         machine_id: "m1".into(),
         target_id: "g-4".into(),
-        progress: 1.0 - 1.0 / RAM_STRIKE_TICKS,
+        progress: 1.0 - 1.0 / (RAM_STRIKE_TICKS * FINE_STEPS as f64),
     }));
     let mut alarms = Noted::default();
     let broken = resolve_ram_strikes(&mut world, 30, &mut alarms, &mut GoodsMade::default());

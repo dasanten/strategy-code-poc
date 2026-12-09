@@ -1,9 +1,7 @@
 //! Shooting (`CONTEXT.md`: Ranged combat): an archer with a Bow or Crossbow equipped shoots anyone
 //! they may strike within their weapon's reach, one Arrow a shot; out of Arrows they punch.
 
-use csp_shared::balance::{
-    MAX_HEALTH, MIN_BLOW_DAMAGE, SHOT_DAMAGE, SHOT_REACH, SHOT_TICKS, STRIKE_TICKS,
-};
+use csp_shared::balance::{MAX_HEALTH, MIN_BLOW_DAMAGE, SHOT_DAMAGE, SHOT_REACH};
 use csp_shared::world::{AlarmKind, Good, RealmEventWhat, SkillName, Stat, WorldState};
 
 use super::*;
@@ -13,7 +11,9 @@ use crate::game_test_world::Game;
 use crate::invariants::invariant_named;
 use crate::order_sender::OrderSender;
 use crate::queries::combat::{protection, strike_reach};
-use crate::test_world::{add_city, empty_world, live, live_mut, realm, resident, run};
+use crate::test_world::{
+    add_city, empty_world, live, live_mut, realm, resident, run, shot_steps, STRIKE_STEPS,
+};
 
 const SIZE: i32 = 256;
 const ME: u64 = 7;
@@ -67,7 +67,7 @@ fn a_bowman_hits_a_target_within_reach_and_not_beyond() {
     let r = reach("bow");
     let mut world = archers(Good::Bow, 10.0, r);
     assert_eq!(order(&mut world, "a1", "b1"), "ack");
-    run(&mut world, SIZE, SHOT_TICKS.get("bow").unwrap() as usize);
+    run(&mut world, SIZE, shot_steps("bow"));
     let shot = shot_damage(live(&world, "a1").unwrap(), live(&world, "b1").unwrap(), "bow");
     assert!((health(&world, "b1") - (MAX_HEALTH - shot)).abs() < 1e-9, "hit from {r} tiles");
     assert_eq!(arrows(&world, "a1"), 9.0);
@@ -98,15 +98,15 @@ fn an_archer_walks_only_until_in_reach_and_shoots_from_there() {
 fn each_shot_takes_an_arrow_and_out_of_arrows_they_punch_in_contact() {
     let mut world = archers(Good::Bow, 2.0, 1.0);
     assert_eq!(order(&mut world, "a1", "b1"), "ack");
-    let bow = SHOT_TICKS.get("bow").unwrap() as usize;
+    let bow = shot_steps("bow");
     run(&mut world, SIZE, bow);
     assert_eq!(arrows(&world, "a1"), 1.0, "a shot in contact uses an Arrow too");
     run(&mut world, SIZE, bow);
     assert_eq!(arrows(&world, "a1"), 0.0);
     assert!(!live(&world, "a1").unwrap().carried.contains_key(&Good::Arrows));
-    // Out of Arrows: a blow every STRIKE_TICKS, with the fists (the Bow adds nothing).
+    // Out of Arrows: a blow every STRIKE_STEPS, with the fists (the Bow adds nothing).
     let before = health(&world, "b1");
-    run(&mut world, SIZE, STRIKE_TICKS as usize);
+    run(&mut world, SIZE, STRIKE_STEPS);
     let fist = blow_damage(live(&world, "a1").unwrap(), live(&world, "b1").unwrap(), 0.0);
     assert!((health(&world, "b1") - (before - fist)).abs() < 1e-9);
     assert!((fist - attack_power(live(&world, "a1").unwrap(), 0.0)).abs() < 1e-9);
@@ -162,8 +162,8 @@ fn a_shot_is_a_strike_it_raises_under_attack_the_attacked_alarm_and_the_fight() 
     crate::equipment::settle_equipment(&mut world.residents[w]);
     assert_eq!(order(&mut world, "a1", "b1"), "ack");
     let mut hit = false;
-    for _ in 0..SHOT_TICKS.get("bow").unwrap() as usize {
-        let strikes = request_strikes(&mut world, SIZE);
+    for _ in 0..shot_steps("bow") {
+        let strikes = request_strikes(&mut world, SIZE, 0);
         resolve_strikes(&mut world, &strikes, SIZE, &mut GameAlarms, &mut Default::default());
         hit |= !strikes.is_empty();
     }

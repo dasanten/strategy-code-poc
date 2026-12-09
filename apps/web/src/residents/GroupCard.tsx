@@ -357,7 +357,7 @@ export function GroupCard({
           </div>
           <p className="muted small">
             Each who carries it puts it on in its slot, the one there staying carried. It takes{' '}
-            {EQUIP_TICKS} ticks, and they strike no blows meanwhile.
+            {EQUIP_TICKS} s, and they strike no blows meanwhile.
           </p>
         </section>
       )}

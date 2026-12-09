@@ -1,36 +1,15 @@
-import { DIAGONAL_STEP, TICK_MS } from '@csp/balance'
+import { TICK_MS } from '@csp/balance'
 import { drivenCarriageId } from '../transport/carriages.js'
 import type { Resident, ResidentOrder } from '@csp/shared-types'
 import { residentActivity } from './figures.js'
 import type { MapWorld } from './map-world.js'
+import { drawnAt, follow, inPlace, movesUntil, type Going, type Track } from './track.js'
 
 /**
- * How long a token takes to glide from one tile to the next (`CONTEXT.md`: Motion on the map): the
- * tick, so it arrives about when the next state does.
+ * How long a token whose way isn't known takes to glide from one tile to the next (`CONTEXT.md`:
+ * Motion on the map): the tick, so it arrives about when the next state does.
  */
 export const GLIDE_MS = TICK_MS
-
-/** How long a token on its way eases to where the world says it is, when the next state disagrees. */
-export const EASE_MS = TICK_MS / 2
-
-/**
- * How many ticks past the latest state a token goes on along its way: a state a little late keeps
- * it moving, a world that stopped sending does not run it to the end of its way.
- */
-export const AHEAD_TICKS = 1.5
-
-/** Further than this, in tiles, from where it was drawn, a token on its way is drawn in place. */
-const JUMP_TILES = 3
-
-/** How many tiles along its old way a token is looked for in the next state: one step a tick. */
-const LOOK_AHEAD = 4
-
-/** The way a token is going along: the tiles still to go, and how far into the first step it is. */
-interface Going {
-  path: readonly (readonly [number, number])[]
-  /** In tiles, as an order's `progress`: a diagonal step is `DIAGONAL_STEP` long. */
-  progress: number
-}
 
 /** A token in a state the map was given: a resident, horse or carriage, its tile and its way. */
 export interface Token {
@@ -40,169 +19,33 @@ export interface Token {
   way?: Going
 }
 
-/** The step a token with no way is on: the tile it left, and when the state that moved it arrived. */
-interface Step {
-  x: number
-  y: number
-  since: number
-}
-
-/**
- * A token on its way: its tile and the tiles ahead, each step's length, how far along it was in
- * the state that arrived at `since`, and its pace in tiles a tick.
- */
-interface Track {
-  points: (readonly [number, number])[]
-  lengths: number[]
-  /** For each step, whether it crosses the map edge: the token waits at its start. */
-  wraps: boolean[]
-  along: number
-  pace: number
-  since: number
-}
-
-/** How far a token is drawn off where it goes, easing out from `since`. */
-interface Ease {
-  dx: number
-  dy: number
-  since: number
-}
-
-/** A token's track from its tile along its way. */
-function trackOf(x: number, y: number, way: Going, since: number): Track {
-  const points: (readonly [number, number])[] = [[x, y], ...way.path]
-  const lengths: number[] = []
-  const wraps: boolean[] = []
-  for (let i = 1; i < points.length; i++) {
-    const dx = Math.abs(points[i]![0] - points[i - 1]![0])
-    const dy = Math.abs(points[i]![1] - points[i - 1]![1])
-    // A step of more than one tile is one across the map edge, to the neighbour on the far side.
-    wraps.push(dx > 1 || dy > 1)
-    lengths.push(Math.min(dx, 1) + Math.min(dy, 1) === 2 ? DIAGONAL_STEP : 1)
-  }
-  return { points, lengths, wraps, along: Math.max(0, way.progress), pace: 0, since }
-}
-
-/** Where a token on `track` is at `now`, in tile units. */
-function onTrack(t: Track, now: number): readonly [number, number] {
-  const ticks = Math.min(AHEAD_TICKS, Math.max(0, (now - t.since) / TICK_MS))
-  let d = t.along + t.pace * ticks
-  for (let i = 0; i < t.lengths.length; i++) {
-    const [ax, ay] = t.points[i]!
-    if (t.wraps[i]) return [ax, ay]
-    const len = t.lengths[i]!
-    if (d < len) {
-      const [bx, by] = t.points[i + 1]!
-      const f = d / len
-      return [ax + (bx - ax) * f, ay + (by - ay) * f]
-    }
-    d -= len
-  }
-  return t.points.at(-1)!
-}
-
-/**
- * How far a token went along its old track to where a state shows it, in tiles: undefined when
- * its tile is not among the next few of that track (it turned or jumped) or it went back.
- */
-function travelled(t: Track, x: number, y: number, progress: number): number | undefined {
-  let d = 0
-  for (let k = 0; k < Math.min(t.points.length, LOOK_AHEAD); k++) {
-    const [px, py] = t.points[k]!
-    if (px === x && py === y) {
-      const went = d + progress - t.along
-      return went >= 0 ? went : undefined
-    }
-    d += t.lengths[k] ?? 0
-  }
-  return undefined
-}
-
-/** How much of an ease is left `u` of the way through it, from 1 down to 0, smoothly. */
-function easeLeft(u: number): number {
-  if (u >= 1) return 0
-  const v = Math.max(0, u)
-  return 1 - v * v * (3 - 2 * v)
-}
-
 /**
  * Where the tokens are between ticks (`CONTEXT.md`: Motion on the map). The world moves once a
- * tick, but a token on its way (`Token.way`) is drawn moving steadily along it at the pace seen
- * over the last states, across tile edges, however many ticks a step takes. When the next state
- * disagrees (it stopped, turned, went faster or slower) the token eases from where it was drawn to
- * where the world says it is. A token with no way that stepped to a neighbouring tile glides there
- * over the tick, from the tile it was on in the previous state. A token that moved further,
- * wrapped around the map edge or just appeared is drawn in place. Pure drawing: the world and what
- * it sends change nothing. Times are in ms on one clock (`performance.now()`).
+ * tick, by several tiles for the fastest, but a token on its way (`Token.way`) is drawn moving
+ * steadily along it at the pace seen over the last states, across tile edges and round corners.
+ * When the next state disagrees (it stopped, turned, went faster or slower) the token makes up for
+ * it along the tiles it went (`follow`). A token with no way that moved glides to its new tile over
+ * the tick. A token that moved further than anybody can in a tick, wrapped around the map edge or
+ * just appeared is drawn in place. Pure drawing: the world and what it sends change nothing. Times
+ * are in ms on one clock (`performance.now()`).
  */
 export class Motion {
-  /** Every token's tile in the latest state. */
-  private tiles = new Map<string, { x: number; y: number }>()
-  /** The tokens with no way that are gliding to a neighbouring tile, by id. */
-  private steps = new Map<string, Step>()
-  /** The tokens on their way, by id. */
+  /** Every token's line in the latest state, by id. */
   private tracks = new Map<string, Track>()
-  /** The tokens easing to where the world says they are, by id. */
-  private eases = new Map<string, Ease>()
   /** Until when something moves: the map wants frames until then. */
   private until = -Infinity
 
   /** Takes the state that arrived at `now`. */
   update(tokens: Iterable<Token>, now: number): void {
-    const tiles = new Map<string, { x: number; y: number }>()
     const tracks = new Map<string, Track>()
-    const eases = new Map<string, Ease>()
-    for (const t of tokens) {
-      tiles.set(t.id, { x: t.x, y: t.y })
-      const was = this.tiles.get(t.id)
-      const old = this.tracks.get(t.id)
-      const track = t.way && t.way.path.length > 0 ? trackOf(t.x, t.y, t.way, now) : undefined
-      if (track) {
-        // The pace seen since the last state; a token that turned keeps the pace it had.
-        const went = old && travelled(old, t.x, t.y, track.along)
-        const ticks = old ? Math.max(1, Math.round((now - old.since) / TICK_MS)) : 1
-        track.pace = went !== undefined ? went / ticks : (old?.pace ?? 0)
-        tracks.set(t.id, track)
-      }
-      if (!was) continue
-      if (!old && !track) {
-        this.glide(t, was, now)
-        continue
-      }
-      // On its way now or until now: it eases from where it was drawn, unless it jumped.
-      const [bx, by] = this.at(t.id, was.x, was.y, now)
-      this.steps.delete(t.id)
-      const [nx, ny] = track ? onTrack(track, now) : [t.x, t.y]
-      const [dx, dy] = [bx - nx, by - ny]
-      const near = Math.abs(t.x - was.x) <= 1 && Math.abs(t.y - was.y) <= 1
-      const along = old !== undefined && travelled(old, t.x, t.y, Infinity) !== undefined
-      const jumped = !(near || along) || Math.max(Math.abs(dx), Math.abs(dy)) > JUMP_TILES
-      if (!jumped && Math.abs(dx) + Math.abs(dy) > 1e-3) eases.set(t.id, { dx, dy, since: now })
-    }
-    // Steps of tokens gone from sight, and steps finished, are forgotten.
-    for (const [id, s] of this.steps) {
-      if (!tiles.has(id) || now - s.since >= GLIDE_MS) this.steps.delete(id)
-    }
-    this.tiles = tiles
-    this.tracks = tracks
-    this.eases = eases
     this.until = -Infinity
-    for (const s of this.steps.values()) this.until = Math.max(this.until, s.since + GLIDE_MS)
-    for (const e of eases.values()) this.until = Math.max(this.until, e.since + EASE_MS)
-    for (const k of tracks.values()) {
-      if (k.pace > 0) this.until = Math.max(this.until, k.since + AHEAD_TICKS * TICK_MS)
+    for (const t of tokens) {
+      const old = this.tracks.get(t.id)
+      const track = old ? follow(old, t, now) : inPlace(t, now)
+      tracks.set(t.id, track)
+      this.until = Math.max(this.until, movesUntil(track))
     }
-  }
-
-  /** A token with no way that stepped one tile starts gliding; one that jumped is in place. */
-  private glide(t: Token, was: { x: number; y: number }, now: number): void {
-    if (was.x === t.x && was.y === t.y) return
-    if (Math.abs(t.x - was.x) > 1 || Math.abs(t.y - was.y) > 1) {
-      // A jump, or across the map edge: in place.
-      this.steps.delete(t.id)
-      return
-    }
-    this.steps.set(t.id, { x: was.x, y: was.y, since: now })
+    this.tracks = tracks
   }
 
   /**
@@ -211,29 +54,13 @@ export class Motion {
    */
   at(id: string, x: number, y: number, now: number): readonly [number, number] {
     const track = this.tracks.get(id)
-    const s = this.steps.get(id)
-    let [px, py]: readonly [number, number] = [x, y]
-    if (track) [px, py] = onTrack(track, now)
-    else if (s) {
-      const t = Math.min(1, Math.max(0, (now - s.since) / GLIDE_MS))
-      ;[px, py] = [s.x + (x - s.x) * t, s.y + (y - s.y) * t]
-    }
-    const e = this.eases.get(id)
-    if (!e) return [px, py]
-    const left = easeLeft((now - e.since) / EASE_MS)
-    return [px + e.dx * left, py + e.dy * left]
+    return track ? drawnAt(track, now).at : [x, y]
   }
 
-  /** Whether the token `id` is on its way at `now`: moving along it, gliding or easing. */
+  /** Whether the token `id` is on its way at `now`: moving along it, gliding or catching up. */
   gliding(id: string, now: number): boolean {
-    const s = this.steps.get(id)
-    const k = this.tracks.get(id)
-    const e = this.eases.get(id)
-    return (
-      (s !== undefined && now - s.since < GLIDE_MS) ||
-      (k !== undefined && k.pace > 0 && now - k.since < AHEAD_TICKS * TICK_MS) ||
-      (e !== undefined && now - e.since < EASE_MS)
-    )
+    const track = this.tracks.get(id)
+    return track !== undefined && now < movesUntil(track)
   }
 
   /** Whether a token is still on its way at `now`: the map wants another frame. */

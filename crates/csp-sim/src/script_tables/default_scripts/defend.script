@@ -8,7 +8,7 @@
 // mine reaches, I walk home to my city's town hall, away from the wall, and
 // end there, or once no blow has landed for calm ticks; but driving I end at once and drive on, and
 // aboard a carriage being driven I end at once and stay aboard.
-let calm = 30 // ticks without a blow before I go back, fleeing
+let calm = 8 // ticks without a blow before I go back, fleeing
 
 if (armed() && (!struckFromAbove() || canShoot())) {
   // My drive waits while I fight: kept for the way back to my carriage.

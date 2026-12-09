@@ -568,7 +568,7 @@ fn food_needed(
     match target {
         Some(target) if p.heading != PunishmentHeading::Home && p.arrived_at.is_none() => {
             let tiles = dist(size, xy(r), target) + dist(size, target, hall);
-            trip_food(tiles) + TRADE_ORG_PUNISH.give_up_days * FOOD_PER_DAY
+            trip_food(tiles) + TRADE_ORG_PUNISH.pack_days * FOOD_PER_DAY
         }
         _ => trip_food(dist(size, xy(r), hall)),
     }

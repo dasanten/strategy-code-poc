@@ -21,8 +21,8 @@ pub const WEAPON_ATTACK: Table<f64> = spec_table!(Good: f64, |s| opt!(s.weapon()
 /// Bow further than a Crossbow. Contact counts too.
 pub const SHOT_REACH: Table<f64> = spec_table!(Good: f64, |s| opt!(s.weapon(), w => opt!(w.shot, x => Some(x.reach))));
 
-/// Ticks between two shots (`CONTEXT.md`: Ranged combat): a Bow looses one every three seconds, a
-/// Crossbow, slow to span, one every six. A blow in contact comes every `STRIKE_TICKS`.
+/// Ticks between two shots (`CONTEXT.md`: Ranged combat): a Bow looses four in three seconds, a
+/// Crossbow, slow to span, two. A blow in contact comes every `STRIKE_TICKS`.
 pub const SHOT_TICKS: Table<f64> = spec_table!(Good: f64, |s| opt!(s.weapon(), w => opt!(w.shot, x => Some(x.ticks))));
 
 /// Damage a shot does before Combat skill and armour (`CONTEXT.md`: Ranged combat): Strength adds

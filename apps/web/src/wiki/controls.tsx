@@ -184,7 +184,7 @@ export function ControlsSection() {
         siege machine and hauling by water say only the tiles to go for now. The card’s meters and
         countdowns (building, tearing down, breeding, carrying, pairing, growing up) say about how
         long is left, real time first and game time in brackets: “Walking to 12, 40 ·{' '}
-        {aboutTime(24 * WALK_TICKS_PER_TILE)}”. Each is an estimate from the current pace, so it
+        {aboutTime(96 * WALK_TICKS_PER_TILE)}”. Each is an estimate from the current pace, so it
         changes as that does: a way from the ground still to go (terrain, roads, Agility, the
         horse’s Speed and hunger, Driving skill; unexplored ground counts as Plains), a construction
         site from who works on it now, so it says nobody is building while nobody does.

@@ -698,8 +698,8 @@ describe('who is on the way to a storage or stable (CONTEXT.md: Goods on cards)'
     const list = onTheWay([ben, cara])!
     expect(list.count).toBe('2')
     expect(list.rows.map((r) => [r.name, r.detail, r.opens])).toEqual([
-      ['Cara', 'Fetch · 10 stone · about 1 min (a game hour)', 'resident'],
-      ['Ben', 'Store · wood · about 5 min (5 game hours)', 'resident'],
+      ['Cara', 'Fetch · 10 stone · about 1 min (4 game hours)', 'resident'],
+      ['Ben', 'Store · wood · about 5 min (a game day)', 'resident'],
     ])
   })
 

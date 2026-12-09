@@ -1,9 +1,9 @@
 # Starting city
 
 - **Starting site:** a place in a heartland where a starting city can stand. Each heartland has a
-  set number of them (a balance number), a walk of 20 to 40 real minutes from the next, each with
+  set number of them (a balance number), a walk of 5 to 10 real minutes from the next, each with
   farmland and a poor forest, stone and iron node in reach, the forest node only a short walk
-  away (a few real minutes, a balance number; Epic 113). A new Leader (a Player's first, or one
+  away (about a real minute, a balance number; Epic 113). A new Leader (a Player's first, or one
   after a Leader death with no heir) gets a free site in the **open** heartland with the most
   Players' cities; a heartland opens only once every open one is full. So Players start as
   neighbours.
