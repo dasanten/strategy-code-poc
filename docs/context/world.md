@@ -3,14 +3,15 @@
 - **World:** one persistent world that keeps running while nobody is online.
 - **Map:** a rectangle whose opposite sides join: walk off the east side and you come back in from
   the west, off the north and you come back from the south. The world has no edge and no centre.
-  An unloaded resident walking once around it on flat land takes about **12 real hours**.
-- **Game time:** 1 real second = 1 game minute, so 1 game day = 24 real minutes; 1 game week = 7
-  game days; 1 game year = 420 game days = 1 real week. Walking once around the map takes about
-  30 game days. Work is counted in game days (eating, production, building, skill, spoilage,
+  An unloaded resident walking once around it on flat land takes about **3 real hours**.
+- **Game time:** 1 real second = 4 game minutes, so 1 game day = 6 real minutes; 1 game week = 7
+  game days; 1 game year = 420 game days = 42 real hours. Walking once around the map takes about
+  30 game days. (Four times faster than before, for the whole world alike; Daniel, 2026-12-09,
+  ADR 0049. How much faster is a balance number.) Work is counted in game days (eating, production, building, skill, spoilage,
   breeding); social and political timers (memory, standing, persuasion, contracts, punishment,
   alliance delays) keep their real-time length, so they last more game days than before.
 - **Tile:** one cell of the map, about 10 m across, with one terrain type. An unloaded resident
-  walks one plains tile in about 7.5 seconds, so the map is 5,760 × 5,760 tiles. Every tile
+  walks one plains tile in about 2 seconds, so the map is 5,760 × 5,760 tiles. Every tile
   exists; two places are at most 2,880 tiles apart along each direction.
 - **Terrain:** what a tile is made of. It sets how fast residents move across it and how much
   food they burn there (relative to plains). Agility softens the speed penalty, Endurance the

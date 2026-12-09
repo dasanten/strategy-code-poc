@@ -72,6 +72,8 @@ States: **in force**; **amended by** (a later ADR changes part of it, the rest s
 - [0030](0030-rust-backend.md) The backend is rewritten in Rust: in force; amended by 0040.
 - [0039](0039-npc-jobs-weigh-their-place.md) An NPC city's jobs weigh their place, not only their
   band: to confirm.
+- [0049](0049-the-game-plays-only-what-is-awake.md) The game plays only what is awake: resting
+  cities, a faster clock, an overview and a city view: decided, being built (Epics 132 to 134).
 
 ## Client
 

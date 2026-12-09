@@ -173,3 +173,14 @@
   Scripts see their Player's waypoints and can add and remove them; a waypoint a script adds is
   noted in the realm log (who put it, its name and tile). A Player holds at most so many (a
   balance number); Explore marks its finds with them.
+- **Overview:** the map as the Player moves over it (Daniel, 2026-12-09, ADR 0049). At every zoom
+  a city is drawn as its emblem and name, never its buildings, piles and residents. Everything on
+  the land is drawn as before where the Player has Sight: residents, armies, caravans, carriages,
+  vessels, roads, nodes, workplaces beyond a city's reach, the Region map. What a city holds and
+  does is on the Cities tab and in the realm log.
+- **City view:** the map of one city and its reach (Resting cities) in full detail: buildings,
+  residents, piles and their cards, as the map showed them before. The Player enters it by
+  picking a city's emblem or its row on the Cities tab, and leaves it back to the overview at the
+  same place. Entering watches the city, which wakes it. A Player can enter a city they see now:
+  their own and their allies' always, another only while it is in their Sight. A city they only
+  remember shows what they last saw (Last seen) on its card and can't be entered.

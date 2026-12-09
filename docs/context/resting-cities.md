@@ -1,0 +1,48 @@
+# Resting cities
+
+Settled with Daniel on 2026-12-09 (ADR 0049, Epics 132 to 134). The world is far larger than what
+the game works out each tick: it works out only what is awake.
+
+- **Resting city:** a city whose home routine the game no longer plays tick by tick. It was played
+  in full for a **measured day**, and from then on each game day adds that day's result again.
+  Resting is a shortcut, never a rule of its own: the full simulation stays the truth, and a
+  resting city must fare about as it would have fared played in full. Every kind of city rests by
+  the same rule: a Player's, an NPC city, a trading post, the Trade Org HQ. A Player is not told
+  which cities rest and can't tell from what they hold.
+- **Awake:** a city played tick by tick, as every city was before. A city is awake while it is
+  watched, while a traveller is in its reach, while it is under attack or an alarm runs, and
+  until its next measured day is done.
+- **Home routine:** what the residents of a city do who never leave its reach in a day: working
+  its workplaces, carrying inside it, building, eating, training, pairing. Only the home routine
+  rests.
+- **Reach:** the City area and the city's workplaces a short walk beyond it (a balance number).
+  A workplace further out is not in reach: whoever works it is a traveller.
+- **Traveller:** anyone outside the reach of their own city, or in the reach of another: caravans,
+  traders, wandering traders, haul routes between cities, scouts, armies, vessels and their crews,
+  drifters, and a resident sent anywhere beyond reach. **The land is always real:** a traveller is
+  played every tick wherever they are, seen in Sight, met, robbed and fought as ever. Nothing a
+  traveller carries arrives without being carried.
+- **Measured day:** one game day of a city played in full, of which the game keeps the result:
+  what each storage, pile and workplace gained and lost, what each resident ate, learned and
+  wore out, what its nodes gave. A measured day holds for as long as the next day would go the
+  same way.
+- **Waking:** a resting city wakes, with every resident where they stood when it went to rest and
+  its goods as the days since have left them, when
+  - a Player enters its city view (Watching);
+  - a traveller enters its reach, whoever they belong to, friend or thief, and it stays awake
+    while they are there;
+  - an order, script, queue, workplace setting, build order or Realm order changes for one of
+    its residents or buildings, or one of its residents is sent beyond reach;
+  - its measured day stops being true: a stock runs out or a storage fills, a building is
+    finished, decays or is torn down, a node runs dry, someone is born, grows up, goes Down or
+    dies, its NPC plan picks something new.
+- **Back to rest:** a city that wakes only for a visit, with nothing changed, goes back to rest on
+  the same measured day when the visitor has left. One whose routine changed is measured again
+  first.
+- **Watching:** a Player in a city's city view (Control: the screen). The city is awake while
+  anyone watches it. A Player watches one city at a time.
+- **Sight of a resting city:** its residents see from where they stood when it went to rest, so a
+  Player still sees the land around their resting cities and whoever comes near.
+- A resident of a resting city is not on the map between the city and a workplace in its reach,
+  so nobody meets them on that walk. Whoever wants what they carry walks into the city or the
+  workplace, which wakes it.
