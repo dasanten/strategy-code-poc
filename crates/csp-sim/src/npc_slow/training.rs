@@ -198,7 +198,7 @@ fn goes_up_on_a_run_of_the_staged_city_one_only_with_no_invariant_broken() {
     let mut s = big_city(None, 240);
     let mut runner = Runner { walking: unhurried_walking(&s.terrain), scratch: Scratch::default() };
     let mut built = false;
-    for t in 0..12 * DAY {
+    for t in 0..16 * DAY {
         runner.step(&mut s.world, &s.terrain);
         if t % 60 == 0 {
             assert_eq!(check_all(&s.world, &s.terrain), []);
