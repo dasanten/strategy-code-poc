@@ -130,6 +130,7 @@ pub mod relocating;
 pub mod renaming;
 pub mod repair;
 pub mod residents;
+pub mod resting;
 pub mod reviving;
 pub mod riding;
 pub mod road_line;

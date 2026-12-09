@@ -164,6 +164,7 @@ pub fn trade_org_repairs(world: &mut WorldState) -> usize {
         b.decay = None;
         b.repair = None;
         b.ruined_at = None;
+        crate::resting::reaches::places_changed();
     }
     worn.len()
 }
@@ -368,6 +369,7 @@ pub fn resolve_repairing(
             b.decay = None;
             b.repair = None;
             b.ruined_at = None;
+            crate::resting::reaches::places_changed();
             done.push(b.id.clone());
         }
     }

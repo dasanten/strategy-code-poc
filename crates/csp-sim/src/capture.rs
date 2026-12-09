@@ -212,6 +212,7 @@ fn take_city(world: &mut WorldState, city_id: &str, size: i32, terrain: Option<&
         }
     }
     city.workplace_ids = Some(ids);
+    crate::resting::reaches::places_changed();
     join_trade_org(world, city_id, size, terrain);
     let city = &world.cities[ci];
     let what = RealmEventWhat::CityCaptured {

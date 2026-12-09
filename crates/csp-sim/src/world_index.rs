@@ -340,6 +340,7 @@ thread_local! {
 /// Forgets where the world's buildings stand, for a step that changes a building's `city_id` or
 /// place without adding or removing one (see above).
 pub fn forget_building_lookups() {
+    crate::resting::reaches::places_changed();
     BUILDINGS_BY_CITY.with(|l| l.borrow_mut().stamp = None);
     BUILDINGS_BY_TILE.with(|l| l.borrow_mut().stamp = None);
 }

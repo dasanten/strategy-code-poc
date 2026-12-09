@@ -1,0 +1,164 @@
+//! Cities on their way to rest (`docs/context/resting-cities.md`, ADR 0049): what the world keeps
+//! of them is sound, and a measured day's result is what really changed in that day.
+
+use csp_shared::balance::PATCH_SIZE;
+use csp_shared::terrain::TerrainMap;
+use csp_shared::time::TICKS_PER_GAME_DAY;
+use csp_shared::world::{CityCount, CityRest, Good, MeasuredDay, ResidentCount, Stock, WorldState};
+use indexmap::IndexMap;
+
+use super::shared::Out;
+use super::{invariant, js_number, ledgered, violation, Invariant, Ledgers};
+use crate::gathering::patch_left;
+use crate::world_index::{building_by_id, resident_by_id};
+
+pub(super) const INVARIANTS: &[Invariant] = &[
+    invariant("city-rests-sound", city_rests_sound),
+    ledgered("measured-days-true", measured_days_true),
+];
+
+/// Only a city that is there measures or has measured a day; a day runs from one turn of the day
+/// to the next, one being measured is not over, and what it sank and rose by is counted from what
+/// it began with.
+pub fn city_rests_sound(world: &WorldState, _: &TerrainMap) -> Out {
+    let day = TICKS_PER_GAME_DAY as u64;
+    let mut out = Vec::new();
+    for (id, rest) in &world.city_rests {
+        let mut fail =
+            |m: String| out.push(violation("city-rests-sound", format!("{id} {m}"), &[id]));
+        if !world.cities.iter().any(|c| c.id == *id) {
+            fail("is no city, but has a day measured".into());
+        }
+        match rest {
+            CityRest::Measuring(m) => {
+                if !m.since.is_multiple_of(day) || m.since > world.tick {
+                    fail(format!("measures a day from tick {}", m.since));
+                } else if world.tick >= m.since + day {
+                    fail(format!("still measures the day from tick {}", m.since));
+                }
+            }
+            CityRest::Measured(d) => {
+                if d.to != d.from + day || !d.from.is_multiple_of(day) || d.to > world.tick {
+                    fail(format!("has a measured day from tick {} to {}", d.from, d.to));
+                }
+                let mut least = d.least.values().flat_map(|s| s.values());
+                if least.any(|n| *n > 0.0) || d.most.values().any(|n| *n < 0.0) {
+                    fail("has a measured day that was never as it began".into());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// What each city held when its measured day began, with the day's result, is what it holds at the
+/// tick the day ended: every good in every place, every node and patch, and everyone's hunger,
+/// skills and gear.
+pub fn measured_days_true(world: &WorldState, ledgers: &Ledgers) -> Out {
+    let mut out = Vec::new();
+    for (id, start) in ledgers.measured {
+        let Some(CityRest::Measured(day)) = world.city_rests.get(id) else { continue };
+        let mut off = Off(Vec::new());
+        compare(world, start, day, &mut off);
+        for (what, want, is) in off.0 {
+            let (want, is) = (js_number(want), js_number(is));
+            let m = format!("{id}'s measured day leaves {what} at {want}, but it is {is}");
+            out.push(violation("measured-days-true", m, &[id]));
+        }
+    }
+    out
+}
+
+/// What start and result together do not make what there is: what, how much they make, and how
+/// much there is.
+struct Off(Vec<(String, f64, f64)>);
+
+impl Off {
+    /// `start` and `change` together are `is`, up to what adding fractions loses.
+    fn same(&mut self, what: impl Fn() -> String, start: f64, change: f64, is: f64) {
+        if (start + change - is).abs() > 1e-6 {
+            self.0.push((what(), start + change, is));
+        }
+    }
+
+    fn goods(&mut self, id: &str, of: [Option<&IndexMap<Good, f64>>; 3]) {
+        let mut goods: Vec<Good> = of.iter().flatten().flat_map(|s| s.keys().copied()).collect();
+        goods.sort();
+        goods.dedup();
+        for g in goods {
+            let [start, change, is] = of.map(|s| s.and_then(|s| s.get(&g)).copied().unwrap_or(0.0));
+            self.same(|| format!("the {g:?} of {id}"), start, change, is);
+        }
+    }
+}
+
+fn compare(world: &WorldState, start: &CityCount, day: &MeasuredDay, off: &mut Off) {
+    let change = &day.change;
+    for id in ids(&start.buildings, &change.buildings) {
+        let b = building_by_id(world, id);
+        let (a, c) = (start.buildings.get(id), change.buildings.get(id));
+        let site = b.and_then(|b| b.site.as_ref().or(b.repair.as_ref()));
+        let stock = b.and_then(|b| b.stock.as_ref());
+        off.goods(id, [a.map(|x| &x.stock), c.map(|x| &x.stock), stock]);
+        let delivered = site.map(|s| &s.delivered);
+        off.goods(id, [a.map(|x| &x.delivered), c.map(|x| &x.delivered), delivered]);
+    }
+    for id in ids(&start.piles, &change.piles) {
+        let is = world.piles.iter().find(|p| p.id == *id).map(|p| &p.goods);
+        off.goods(id, [start.piles.get(id), change.piles.get(id), is]);
+    }
+    for id in ids(&start.carriages, &change.carriages) {
+        let is = world.carriages.iter().find(|k| k.id == *id).map(|k| &k.load);
+        off.goods(id, [start.carriages.get(id), change.carriages.get(id), is]);
+    }
+    for id in ids(&start.residents, &change.residents) {
+        let Some(r) = resident_by_id(world, id) else {
+            off.same(|| format!("{id} there"), 1.0, 0.0, 0.0);
+            continue;
+        };
+        let (a, c) = (start.residents.get(id), change.residents.get(id));
+        let carried = |x: Option<&ResidentCount>| x.map(|x| x.carried.clone());
+        let (a_carried, c_carried): (Option<Stock>, Option<Stock>) = (carried(a), carried(c));
+        off.goods(id, [a_carried.as_ref(), c_carried.as_ref(), Some(&r.carried)]);
+        let hunger = |x: Option<&ResidentCount>| x.map_or(0.0, |x| x.hunger);
+        off.same(|| format!("{id}'s hunger"), hunger(a), hunger(c), r.hunger);
+        for (skill, is) in &r.skills {
+            let of = |x: Option<&ResidentCount>| {
+                x.and_then(|x| x.skills.get(skill)).copied().unwrap_or(0.0)
+            };
+            off.same(|| format!("{id}'s {skill:?}"), of(a), of(c), *is);
+        }
+        let stood = day.stood.get(id).is_some_and(|t| (t.x, t.y) == (r.x, r.y));
+        off.same(|| format!("{id} on their tile"), 1.0, 0.0, f64::from(u8::from(stood)));
+    }
+    let of = |m: &IndexMap<String, f64>, id: &str| m.get(id).copied().unwrap_or(0.0);
+    for id in ids(&start.nodes, &change.nodes) {
+        let n = world.nodes.iter().find(|n| n.id == *id).and_then(|n| n.stock.as_ref());
+        let left = n.map_or(0.0, |s| s.left);
+        off.same(|| format!("node {id}"), of(&start.nodes, id), of(&change.nodes, id), left);
+    }
+    for at in ids(&start.patches, &change.patches) {
+        let Some((Ok(x), Ok(y))) = at.split_once(',').map(|(x, y)| (x.parse(), y.parse())) else {
+            continue;
+        };
+        let taken = PATCH_SIZE - patch_left(world, x, y);
+        let (a, c) = (of(&start.patches, at), of(&change.patches, at));
+        off.same(|| format!("what was gathered at {at}"), a, c, taken);
+    }
+    for id in ids(&start.wear, &change.wear) {
+        let is: Option<IndexMap<Good, f64>> = world
+            .wear
+            .get(id)
+            .map(|w| w.iter().map(|(g, pieces)| (*g, pieces.iter().sum())).collect());
+        let what = format!("{id}, worn");
+        off.goods(&what, [start.wear.get(id), change.wear.get(id), is.as_ref()]);
+    }
+}
+
+/// The ids in either, each once.
+fn ids<'a, V>(
+    a: &'a IndexMap<String, V>,
+    b: &'a IndexMap<String, V>,
+) -> impl Iterator<Item = &'a String> {
+    a.keys().chain(b.keys().filter(|k| !a.contains_key(*k)))
+}

@@ -23,6 +23,7 @@ pub(crate) mod npc_fighting;
 pub(crate) mod npc_founding;
 pub(crate) mod realms;
 pub(crate) mod residents;
+pub(crate) mod resting;
 pub(crate) mod scripts;
 mod shared;
 pub(crate) mod survival;
@@ -35,7 +36,7 @@ use std::collections::HashMap;
 
 use csp_shared::balance::FINE_STEPS;
 use csp_shared::terrain::{wrap_delta, TerrainMap};
-use csp_shared::world::{Stock, WorldState};
+use csp_shared::world::{CityCount, Stock, WorldState};
 use serde_json::Value;
 
 use crate::directives::BuyOffRecord;
@@ -74,6 +75,8 @@ pub struct Ledgers<'a> {
     pub debt_payments: Option<&'a DebtLedger>,
     pub buy_offs: &'a [BuyOffRecord],
     pub lent_gear: &'a [crate::npc_hire::LentGear],
+    /// The cities whose measured day ended with the tick, with what each held when it began.
+    pub measured: &'a [(String, CityCount)],
 }
 
 impl Invariant {
@@ -133,6 +136,7 @@ pub const DOMAINS: &[(&str, &[Invariant])] = &[
     ("npc_founding", npc_founding::INVARIANTS),
     ("npc_fighting", npc_fighting::INVARIANTS),
     ("scripts", scripts::INVARIANTS),
+    ("resting", resting::INVARIANTS),
 ];
 
 /// Every world invariant, domain by domain.

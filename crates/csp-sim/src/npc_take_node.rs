@@ -243,6 +243,7 @@ fn keep_taking(world: &mut WorldState, city: &City, size: i32) {
             let ids = c.workplace_ids.get_or_insert_with(Vec::new);
             if !ids.contains(&b.id) {
                 ids.push(b.id.clone());
+                crate::resting::reaches::places_changed();
             }
         }
         if let Some(plan) = world.city_plans.get_mut(&city.id) {
