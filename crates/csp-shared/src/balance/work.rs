@@ -119,6 +119,6 @@ pub const TOOLS_WORK_BONUS: f64 = 0.25;
 pub const TOOLS_WORK_DAYS: f64 = 60.0;
 
 /// Skill a worker of average Intellect gains per game day of work at a workplace: the cap takes
-/// about a game year (one real week).
+/// about a game year (42 real hours).
 pub const WORK_SKILL_PER_DAY: f64 = 100.0 / 420.0;
 }

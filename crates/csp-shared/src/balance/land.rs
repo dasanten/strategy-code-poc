@@ -275,10 +275,10 @@ pub const STARTING_SITE_WALK: StartingSiteWalk =
     };
 
 /// How far a starting site's middle lies from every pass and land bridge of its heartland, at
-/// least, in tiles (about 5 minutes' walk): the way in is nobody's doorstep.
+/// least, in tiles (about 4 minutes' walk): the way in is nobody's doorstep.
 pub const STARTING_SITE_WAY_DISTANCE: f64 = 120.0;
 
-/// How far from a starting site's middle its stone and iron node lie, at most, in tiles (about 4
+/// How far from a starting site's middle its stone and iron node lie, at most, in tiles (about 5
 /// minutes' walk; Hills and Forest lie a median 80 to 100 tiles from a heartland's Plains). Where
 /// the land holds none that near, one is placed. The same on a map of any size.
 pub const STARTING_SITE_NODE_REACH: f64 = 160.0;
