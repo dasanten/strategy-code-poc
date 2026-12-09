@@ -9,16 +9,16 @@ use std::collections::HashSet;
 
 use csp_shared::balance::{
     road_crew_food, set_out_food, GOOD_WEIGHT, NPC_OFFER_REACH, NPC_RESIDENTS_PER_TRADER,
-    NPC_TRADER_GIVE_UP_DAYS, NPC_TRADER_REACH, OWN_FOOD, WALK_TICKS_PER_TILE,
+    NPC_TRADER_GIVE_UP_DAYS, OWN_FOOD, WALK_TICKS_PER_TILE,
 };
 use csp_shared::footprint::is_at;
 use csp_shared::goods::{put_away_units, WEAPONS};
 use csp_shared::terrain::wrap_distance;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{
-    AcceptOfferOrder, Building, BuildingKind, Carriage, City, CityJob, CityJobKind, CityProject,
-    CityTrader, CityTraderOffer, DropOrder, Good, GoodsSpot, Offer, PickUpOrder, ResidentOrder,
-    Stock, TradeOrder, TradeSide, Trader, TraderLeg, WorldState,
+    AcceptOfferOrder, Building, Carriage, City, CityJob, CityJobKind, CityProject, CityTrader,
+    CityTraderOffer, DropOrder, Good, GoodsSpot, Offer, PickUpOrder, ResidentOrder, Stock,
+    TradeOrder, TradeSide, Trader, TraderLeg, WorldState,
 };
 
 use crate::npc_behaviour::{npc_home, walk_to, Jobs};
@@ -35,7 +35,7 @@ use crate::queries::residents::{carry_capacity, good_weight, is_armed};
 use crate::queries::trade_quotes::{npc_offer_times, quote_with_trader, OfferTerms};
 use crate::queries::trader_trade::{trader_prices, trader_standing, trader_stock};
 use crate::queries::walls::wall_side;
-use crate::queries::warehouse::{stock_floor, trade_coin_warehouse};
+use crate::queries::warehouse::{nearest_pricing, stock_floor};
 use crate::queries::warehouse_trade::{hands_of, TradeHolder};
 use crate::sight::InvariantViolation;
 
@@ -206,7 +206,7 @@ fn plan_trader(
         if surplus < 1.0 {
             continue;
         }
-        let Some(w) = nearest_warehouse(world, home_at, good, size) else { continue };
+        let Some(w) = nearest_pricing(world, home_at, good, size) else { continue };
         let wb = &world.buildings[w];
         let units =
             trader_load(world, r, good, wrap_distance(size, home_at, (wb.x as i32, wb.y as i32)));
@@ -508,33 +508,6 @@ pub fn trader_load(world: &WorldState, r: usize, good: Good, tiles: f64) -> f64 
     ((carry_capacity(&world.residents[r], world.tick as f64) - food) / good_weight(good) + 1e-9)
         .floor()
         .max(0.0)
-}
-
-/// The nearest finished Trade Org warehouse within `NPC_TRADER_REACH` of `home` that prices `good`
-/// and has its coins at hand (`nearestWarehouse`).
-pub(crate) fn nearest_warehouse(
-    world: &WorldState,
-    home: (i32, i32),
-    good: Good,
-    size: i32,
-) -> Option<usize> {
-    let mut best: Option<(usize, f64)> = None;
-    for (i, b) in world.buildings.iter().enumerate() {
-        if b.kind != BuildingKind::Warehouse
-            || b.site.is_some()
-            || !stock_floor(world, b).contains_key(&good)
-        {
-            continue;
-        }
-        if trade_coin_warehouse(world, b).is_none() {
-            continue;
-        }
-        let d = wrap_distance(size, home, (b.x as i32, b.y as i32));
-        if d <= NPC_TRADER_REACH && best.is_none_or(|bb| d < bb.1) {
-            best = Some((i, d));
-        }
-    }
-    best.map(|b| b.0)
 }
 
 /// What a trader buys (`buyGood`): the good shortest of the city's reserve that it has no node for,

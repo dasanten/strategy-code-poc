@@ -5,10 +5,11 @@ use csp_shared::terrain::wrap_distance;
 use csp_shared::world::{City, Good, WorldState};
 
 use crate::npc_behaviour::npc_home;
-use crate::npc_trader::{nearest_warehouse, trader_load};
+use crate::npc_trader::trader_load;
 use crate::queries::names::{good_name, held, PRICED_GOODS};
 use crate::queries::npc_trade::{npc_city_stock, npc_reserve};
 use crate::queries::residents::carry_capacity;
+use crate::queries::warehouse::nearest_pricing;
 
 /// The goods a city holds enough of past its reserve for a load to a warehouse that buys them
 /// (`plan_trader`), by what the strongest of its `adults` carries: what it would send a trader with.
@@ -29,7 +30,7 @@ pub fn could_sell(world: &WorldState, city: &City, adults: &[usize], size: i32) 
         if WEAPONS.contains(&good_name(*good)) || surplus < 1.0 {
             return false;
         }
-        nearest_warehouse(world, home_at, *good, size).is_some_and(|w| {
+        nearest_pricing(world, home_at, *good, size).is_some_and(|w| {
             let wb = &world.buildings[w];
             let tiles = wrap_distance(size, home_at, (wb.x as i32, wb.y as i32));
             let units = trader_load(world, r, *good, tiles);

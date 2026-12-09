@@ -285,7 +285,7 @@ fn a_watched_city_is_awake_and_rests_again_on_its_day_when_nobody_watches() {
 #[test]
 fn a_city_building_at_a_site_wakes_before_it_has_more_than_it_needs() {
     // Of stone, less than the same wall of wood would take.
-    let mut v = resting_village();
+    let v = resting_village();
     let mut wall =
         crate::test_support::building("wall", BuildingKind::Wall, Some(&v.city), 0.0, 0.0);
     (wall.x, wall.y) = (v.home.x, v.home.y + 4.0);

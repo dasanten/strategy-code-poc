@@ -214,6 +214,14 @@ pub fn npc_city_ids(world: &WorldState) -> Vec<String> {
     cities(world).filter(|c| c.realm_id.is_none()).map(|c| c.id.clone()).collect()
 }
 
+/// Every city the game runs, by id, in the world's order, the resting ones too: whoever of theirs
+/// is out in the land is awake and led on tick by tick, while those at home rest and nothing is
+/// planned (`CONTEXT.md`: Resting city).
+pub fn led_city_ids(world: &WorldState) -> Vec<String> {
+    // all: their people out in the land.
+    world.cities.iter().filter(|c| c.realm_id.is_none()).map(|c| c.id.clone()).collect()
+}
+
 /// Whether the resident, horse, building, pile, carriage or city with this id rests.
 pub fn rests(world: &WorldState, id: &str) -> bool {
     resting(world).is_some_and(|(_, r)| {
