@@ -58,6 +58,9 @@ use crate::diplomacy::{carried_ways_for, diplomacy_for, realms_seen, storages_se
 use crate::first_day::{first_day_line_of, mark_first_day, read_first_day, FirstDay};
 use crate::sync::{ClientView, HasId, SyncRound};
 
+mod watching;
+use watching::{end_watching, send_script_logs, send_script_memory};
+
 /// Where the client opens its socket (`WS_PATH`).
 pub const WS_PATH: &str = "/ws";
 /// The close code of a socket that sent too many messages (`WS_CLOSE_TOO_MANY_REQUESTS`).
@@ -74,7 +77,7 @@ pub const WS_CLOSE_RELOAD: u16 = 4205;
 /// The protocol version this server speaks (ADR 0034). A client names the version it speaks with
 /// the query flag `v` when it connects (`/ws?v=2`); one that names none speaks version 0, the
 /// protocol from before versions. Raise it when a message changes shape.
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 /// The oldest protocol version the server still serves; an older client is closed with
 /// [`WS_CLOSE_UPDATED`]. Raise it with [`PROTOCOL_VERSION`] when the old shape is no longer sent.
 pub const MIN_PROTOCOL_VERSION: u32 = 2;
@@ -153,6 +156,8 @@ struct Client {
     realm_id: String,
     /// The residents and armies whose Script tab the Player has open, in the order asked.
     watching: Vec<(String, Watched)>,
+    /// The city whose city view its tab is in (`CONTEXT.md`: Watching).
+    watched_city: Option<String>,
     view: ClientView,
     /// What the welcome sent of what the Player remembers out of sight, until the first tick
     /// after it, which sends the difference from it; from then on the socket gets what its
@@ -444,6 +449,7 @@ fn build_welcome(
         protocol,
         realm_id: realm.id.clone(),
         watching: Vec::new(),
+        watched_city: None,
         view: ClientView::new(),
         last_seen_welcome: None,
         last_event_seq: 0,
@@ -964,29 +970,10 @@ impl Realtime {
             }
         }
         if kind == Some("watch") && has_client {
-            let Some(ids) = msg.get("ids").and_then(Value::as_array) else { return };
-            let ids: Vec<String> = ids
-                .iter()
-                .filter_map(|v| v.as_str().map(str::to_owned))
-                .take(SCRIPT_WATCH_MAX)
-                .collect();
-            let mut hub = self.hub();
-            let Hub { sessions, clients, .. } = &mut *hub;
-            let (Some(client), Some(session)) = (clients.get_mut(&socket), sessions.get(&socket))
-            else {
-                return;
-            };
-            // Newly watched ones go out now; those still watched only when they change.
-            let mut before: HashMap<String, Watched> = client.watching.drain(..).collect();
-            client.watching = ids
-                .into_iter()
-                .map(|id| {
-                    let w = before.remove(&id).unwrap_or_default();
-                    (id, w)
-                })
-                .collect();
-            send_script_memory(g.world, session, client);
-            send_script_logs(g.world, session, client);
+            self.watch_scripts(g, socket, msg);
+        }
+        if kind == Some("watchCity") && has_client {
+            self.watch_city(g, socket, msg.get("cityId").and_then(Value::as_str));
         }
     }
 
@@ -1185,6 +1172,7 @@ impl Realtime {
                 let rest = Value::Object(tick).to_string();
                 let fragment = round.fragment(&diff);
                 session.send(format!("{},{fragment}}}", &rest[..rest.len() - 1]));
+                end_watching(world, session, client, &in_sight);
                 send_script_memory(world, session, client);
                 send_script_logs(world, session, client);
             }
@@ -1215,38 +1203,6 @@ impl Realtime {
     /// The number of connected sockets, with or without a realm.
     pub fn socket_count(&self) -> usize {
         self.hub().sessions.len()
-    }
-}
-
-/// Sends the client the memory of each script it watches, and how it last ran, where they
-/// changed since they were last sent.
-fn send_script_memory(world: &WorldState, session: &Session, client: &mut Client) {
-    for (id, last) in &mut client.watching {
-        let memory = script_memory_for(world, &client.realm_id, id);
-        let memory_json = json_of(&memory);
-        if memory_json != last.memory {
-            last.memory = memory_json;
-            session.send(json!({ "type": "scriptMemory", "id": id, "memory": memory }).to_string());
-        }
-        let run = script_run_for(world, &client.realm_id, id);
-        let run_json = json_of(&run);
-        if run_json != last.run {
-            last.run = run_json;
-            session.send(json!({ "type": "scriptRun", "id": id, "run": run }).to_string());
-        }
-    }
-}
-
-/// Sends the client the script log of each resident it watches that changed since last sent.
-fn send_script_logs(world: &WorldState, session: &Session, client: &mut Client) {
-    for (id, last) in &mut client.watching {
-        let lines = script_log_for(world, &client.realm_id, id);
-        let json = json_of(&lines);
-        if json == last.log {
-            continue;
-        }
-        last.log = json;
-        session.send(json!({ "type": "scriptLog", "id": id, "lines": lines }).to_string());
     }
 }
 

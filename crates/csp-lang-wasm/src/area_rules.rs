@@ -9,9 +9,11 @@
 //! each city it asks about (-1 for none), plus 1000 when it is a construction site.
 
 use std::cell::Cell;
+use std::collections::HashMap;
 
 use csp_shared::world::{Building, BuildingKind, City, ConstructionSite, WorldState};
 use csp_sim::queries::city_area;
+use csp_sim::queries::reach::Reaches;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 /// What the client adds to a building's city number when it is a site.
@@ -40,26 +42,115 @@ fn world_of(buildings: &[i32]) -> Result<WorldState, String> {
             .ok_or_else(|| format!("no building kind {}", b[2]))?;
         // A site of no city is -1 + `SITE`.
         let (city, site) = if b[3] >= SITE - 1 { (b[3] - SITE, true) } else { (b[3], false) };
-        world.buildings.push(Building {
-            id: format!("b{i}"),
-            kind,
-            city_id: (city >= 0).then(|| city.to_string()),
-            realm_id: None,
-            x: f64::from(b[0]),
-            y: f64::from(b[1]),
-            stock: None,
-            site: site.then(|| ConstructionSite { delivered: Default::default(), work: 0.0 }),
-            teardown: None,
-            closed: None,
-            damage: None,
-            breedings: None,
-            decay: None,
-            repair: None,
-            ruined_at: None,
-            material: None,
-        });
+        let city_id = (city >= 0).then(|| city.to_string());
+        world.buildings.push(building(i, kind, (b[0], b[1]), city_id, site));
     }
     Ok(world)
+}
+
+/// The building `i` of those passed in, with only what the area rules read of one.
+fn building(
+    i: usize,
+    kind: BuildingKind,
+    (x, y): (i32, i32),
+    city_id: Option<String>,
+    site: bool,
+) -> Building {
+    Building {
+        id: format!("b{i}"),
+        kind,
+        city_id,
+        realm_id: None,
+        x: f64::from(x),
+        y: f64::from(y),
+        stock: None,
+        site: site.then(|| ConstructionSite { delivered: Default::default(), work: 0.0 }),
+        teardown: None,
+        closed: None,
+        damage: None,
+        breedings: None,
+        decay: None,
+        repair: None,
+        ruined_at: None,
+        material: None,
+    }
+}
+
+/// The reaches of the cities a client knows (`Reaches`, `CONTEXT.md`: Reach), worked out once for
+/// its buildings and then asked about whatever moves.
+#[wasm_bindgen]
+pub struct CityReaches {
+    reaches: Reaches,
+    /// The cities' ids, and each one's place among them.
+    ids: Vec<String>,
+    numbers: HashMap<String, i32>,
+    of_buildings: Vec<i32>,
+}
+
+/// What `CityReaches::new` is told of a building that doesn't simply stand.
+const UNFINISHED: i32 = 1;
+const RUINED: i32 = 2;
+
+#[wasm_bindgen]
+impl CityReaches {
+    /// `buildings` are five numbers each: `x`, `y`, the kind's place in `BuildingKind::ALL`, the
+    /// place in `city_ids` of its city or of the city whose books it is on (-1 for none), and 0
+    /// for one that stands, 1 for a construction site, 2 for a ruin. `city_ids` are the cities' ids,
+    /// one per line, read for which city is older on a tie.
+    #[wasm_bindgen(constructor)]
+    pub fn new(buildings: &[i32], city_ids: &str, size: i32) -> Result<CityReaches, String> {
+        if !buildings.len().is_multiple_of(5) {
+            return Err("buildings come five numbers each".into());
+        }
+        let ids: Vec<&str> =
+            if city_ids.is_empty() { Vec::new() } else { city_ids.split('\n').collect() };
+        let mut world = world_of(&[])?;
+        for (i, b) in buildings.as_chunks::<5>().0.iter().enumerate() {
+            let kind = *usize::try_from(b[2])
+                .ok()
+                .and_then(|k| BuildingKind::ALL.get(k))
+                .ok_or_else(|| format!("no building kind {}", b[2]))?;
+            let city_id = usize::try_from(b[3]).ok().and_then(|c| ids.get(c));
+            let city_id = city_id.map(|id| (*id).to_string());
+            let mut made = building(i, kind, (b[0], b[1]), city_id, b[4] == UNFINISHED);
+            made.ruined_at = (b[4] == RUINED).then_some(0.0);
+            world.buildings.push(made);
+        }
+        let reaches = Reaches::of(&world, size);
+        let numbers: HashMap<String, i32> =
+            ids.iter().enumerate().map(|(n, id)| ((*id).to_string(), n as i32)).collect();
+        let of_buildings = (0..world.buildings.len())
+            .map(|i| number(&numbers, reaches.city_of_building(&world, i)))
+            .collect();
+        let ids = ids.into_iter().map(str::to_string).collect();
+        Ok(CityReaches { reaches, ids, numbers, of_buildings })
+    }
+
+    /// The city whose reach each building is in (`Reaches::city_of_building`), by its place in
+    /// `city_ids`, -1 for none, in the buildings' order.
+    #[wasm_bindgen(js_name = ofBuildings)]
+    pub fn of_buildings(&self) -> Vec<i32> {
+        self.of_buildings.clone()
+    }
+
+    /// The city whose reach each of `things` is in (`Reaches::city_of`), by its place in
+    /// `city_ids`, -1 for none. A thing is three numbers: its tile `x`, `y` and the place in
+    /// `city_ids` of its home city, -1 for none: a resident, horse, carriage or a bare tile.
+    #[wasm_bindgen(js_name = ofThings)]
+    pub fn of_things(&self, things: &[i32]) -> Vec<i32> {
+        let things = things.as_chunks::<3>().0.iter();
+        things
+            .map(|t| {
+                let home = usize::try_from(t[2]).ok().and_then(|c| self.ids.get(c));
+                let home = home.map(String::as_str);
+                number(&self.numbers, self.reaches.city_of(home, f64::from(t[0]), f64::from(t[1])))
+            })
+            .collect()
+    }
+}
+
+fn number(numbers: &HashMap<String, i32>, id: Option<&str>) -> i32 {
+    id.and_then(|id| numbers.get(id)).copied().unwrap_or(-1)
 }
 
 /// Every tile in the area of city `city` among `buildings` (`cityAreaTiles`), each once, as
@@ -204,6 +295,27 @@ mod tests {
         assert_eq!(city_ids_at(&b, 31, 31, size).unwrap(), [1]);
         // A site counts toward no area.
         assert!(city_area_tiles(&[12, 10, HOUSE, 1000], 0, size).unwrap().is_empty());
+    }
+
+    #[test]
+    fn reaches_answer_by_the_clients_numbers() {
+        let mine = kind(BuildingKind::Mine);
+        // c7 at home on (10, 10), c2 on (200, 10): a mine, a site and a ruin beside c7, one on
+        // c2's books.
+        let b = [
+            [10, 10, HOUSE, 0, 0],
+            [200, 10, HOUSE, 1, 0],
+            [30, 10, mine, -1, 0],
+            [40, 10, mine, -1, 1],
+            [50, 10, mine, -1, 2],
+            [140, 10, mine, 1, 0],
+        ];
+        let r = CityReaches::new(&b.concat(), "c7\nc2", 512).unwrap();
+        assert_eq!(r.of_buildings(), [0, 1, 0, -1, -1, 1]);
+        // In the city; on the way to the mine, its own and a stranger; far off.
+        let things = [[12, 12, -1], [20, 10, 0], [20, 10, 1], [300, 300, 0]];
+        assert_eq!(r.of_things(&things.concat()), [0, 0, -1, -1]);
+        assert!(CityReaches::new(&[1, 2, 3], "", 512).is_err());
     }
 
     #[test]

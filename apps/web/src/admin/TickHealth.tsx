@@ -53,7 +53,7 @@ export function TickHealthView({ health, fetchedAt, error }: TickHealthState) {
   )
 }
 
-/** One window: the tick, the residents and the script runs, then the phases slowest first. */
+/** One window: the tick, the residents, the script runs and the cities Players watch, then the phases slowest first. */
 function TickWindow({
   title,
   stats,
@@ -85,6 +85,7 @@ function TickWindow({
               <Row name="Tick" p={stats.durationMs} show={formatMs} />
               <Row name="Residents" p={stats.residents} show={count} />
               <Row name="Script runs" p={stats.scriptRuns} show={count} />
+              <Row name="Watched cities" p={stats.watchedCities} show={count} />
             </tbody>
           </table>
           <table className="tb" aria-label={`Phases, ${title.toLowerCase()}`}>

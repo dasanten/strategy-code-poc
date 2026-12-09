@@ -14,7 +14,7 @@
 use std::{
     cell::RefCell,
     path::{Path, PathBuf},
-    sync::{mpsc, Arc, Mutex},
+    sync::{mpsc, Arc, Mutex, MutexGuard},
     time::{Duration, SystemTime},
 };
 
@@ -36,7 +36,6 @@ use csp_sim::{
 };
 use rusqlite::Connection;
 use serde_json::json;
-use std::sync::MutexGuard;
 use tokio::sync::oneshot;
 use tracing::Level;
 
@@ -346,6 +345,7 @@ impl<L: LogSink> Game<L> {
             broadcasts,
             ..
         } = self;
+        scratch.watched = realtime.as_ref().map(|rt| rt.watched_cities()).unwrap_or_default();
         let size = terrain.size;
         let map: &TerrainMap = terrain;
         let explored: &Mutex<ExploredTerrain> = explored;

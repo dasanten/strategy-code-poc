@@ -19,6 +19,7 @@ const stretch = (ticks: number, phases: Record<string, Percentiles>, tick: Perce
     durationMs: tick,
     residents: p(120, 124, 125),
     scriptRuns: p(30, 41, 52),
+    watchedCities: p(1, 2, 3),
     phases,
   }) satisfies WindowStats
 

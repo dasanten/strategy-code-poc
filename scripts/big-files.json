@@ -6,7 +6,7 @@
   "apps/web/src/screen/Hud.tsx": 917,
   "crates/csp-lang/src/interpreter.rs": 1024,
   "crates/csp-server/src/app.rs": 1762,
-  "crates/csp-server/src/realtime.rs": 1448,
+  "crates/csp-server/src/realtime.rs": 1404,
   "crates/csp-server/src/scripts.rs": 809,
   "crates/csp-server/src/server.rs": 953,
   "crates/csp-sim/src/caravans.rs": 1276,
