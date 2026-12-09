@@ -177,6 +177,80 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
   a vessel, an army under way, what an NPC city's plan sends out) and from where their order goes. A
   script is not read ahead: whoever it takes away ends the day as they leave.
 
+## Measurements
+
+### T134.1: a large world, before anything rests (2026-12-09)
+
+What every later ticket of this epic compares with. `large-300`, `large-1000` and `large-3000` are
+today's generated world (seed 1, 5,760 tiles across) with cities added on its free land until it has
+that many: of those added one in ten is a trading post with a caravan on the road, of the others one
+in three a town and the rest villages. Every city is awake, with the index of T134.2 in the code and T134.3
+not yet. Open Plains hold about 1,800 cities of this mix; for 3,000 the
+Forest and Hills under the added cities are levelled.
+
+Release build, AMD Ryzen 9 7900X, the clock of T132.2. Other sessions built now and then, and the
+same run gave 7.0 and 9.4 s a tick at 1,000 cities: a time is good to about a third. Where a run was
+repeated the quicker one stands here.
+
+| The world                        |     300 |    1,000 |    3,000 |
+| -------------------------------- | ------: | -------: | -------: |
+| Cities                           |     300 |    1,000 |    3,000 |
+| Residents                        |   2,810 |    8,830 |   19,155 |
+| Buildings                        |  41,262 |  134,239 |  353,261 |
+| Horses                           |     562 |    1,892 |    5,697 |
+| Caravans / traders               |  42 / 6 |  112 / 6 |  307 / 6 |
+| Built in                         |     9 s |     12 s |     16 s |
+| Memory of the world              |  31 MiB |   94 MiB |  229 MiB |
+| Memory of the whole process      | 478 MiB |  538 MiB |  678 MiB |
+| Snapshot: JSON, on the tick      |   15 ms |    45 ms |   100 ms |
+| Snapshot: gzip, off the tick     |  111 ms |   252 ms |   489 ms |
+| Snapshot: size as JSON / gzipped | 6.4 / 0.7 MiB | 18.1 / 1.6 MiB | 39.8 / 3.1 MiB |
+
+| ms a tick, mean (p95)        |       300 |          1,000 |           3,000 |
+| ---------------------------- | --------: | -------------: | --------------: |
+| npc (planning and scripts)   | 403 (476) | 6,515 (11,851) | 83,962 (94,085) |
+| walking                      |   62 (64) |      103 (115) |       310 (321) |
+| rest                         |   34 (43) |      377 (524) |   4,519 (5,307) |
+| lastSeen (no Player)         | 0.2 (0.3) |      0.8 (0.9) |       1.9 (1.9) |
+| **the whole tick**           | **500 (577)** | **6,999 (12,408)** | **88,796 (98,370)** |
+
+The first two count 60 and 15 ticks after a game hour, so whole planning passes of every NPC city;
+3,000 counts 5 ticks after 1, a third of a pass.
+
+**One Player holding 20 cities** and remembering every building (`bench-broadcast`, 60, 15 and 5
+ticks):
+
+| ms a tick, mean (p95)               |         300 |       1,000 |         3,000 |
+| ----------------------------------- | ----------: | ----------: | ------------: |
+| lastSeen                            |    3.3 (16) |     13 (67) |      68 (332) |
+| sight                               |   0.2 (0.5) |   1.0 (1.5) |     3.0 (4.3) |
+| broadcast                           |    36 (183) |    98 (569) |   647 (1,217) |
+| territory, each time (once an hour) |         800 |       2,700 |        14,000 |
+| sent a tick                         |       96 KB |       87 KB |         90 KB |
+
+**What grows worse than in step with the world.** From 300 to 3,000 the world has 10 times the
+cities, 6.8 times the residents and 8.6 times the buildings. `npc` takes 208 times as long, `rest`
+133, `lastSeen` with a Player 21, broadcasting 18, territory 17 and sight 13. Walking takes 5 times as
+long, saving 7 and memory 7. The steps behind it, timed with throwaway timers that are not in the code:
+
+| ms a tick (mean)                      |  300 | 1,000 |  3,000 | 300 to 3,000 |
+| ------------------------------------- | ---: | ----: | -----: | -----------: |
+| `step_npc_cities` (the planning)      |  271 | 4,930 | 61,849 |        × 228 |
+| `step_npc_defence`                    |   55 | 1,063 | 17,256 |        × 314 |
+| `run_npc_scripts`                     |   71 |   478 |  4,569 |         × 64 |
+| `step_outweighed`                     |   11 |   250 |  2,271 |        × 203 |
+| `step_threat`                         |  5.3 |    49 |    642 |        × 120 |
+| `step_caravans`                       |  3.7 |    33 |    255 |         × 69 |
+| `step_captures`                       |  3.2 |    32 |    210 |         × 66 |
+| `step_wall_walk`                      |  3.2 |    13 |     45 |         × 14 |
+| `step_outsiders`                      |  4.1 |    16 |     45 |         × 11 |
+| `step_moves_and_fights` (the walking) |   63 |   105 |    315 |          × 5 |
+
+`step_stances` runs in the first game hour of a day only, so just the 3,000 run caught it: 1.3 s a tick.
+
+A tick is one real second, so today's code keeps up at 300 cities and falls behind well before 1,000.
+Planning and defence alone are nine tenths of the tick at 3,000.
+
 ## Alternatives
 
 - **Rates are the rules** (Travian, OGame): production as a number per building and worker,
