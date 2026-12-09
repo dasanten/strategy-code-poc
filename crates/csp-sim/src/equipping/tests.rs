@@ -14,7 +14,7 @@ use crate::test_world::{empty_world, realm, resident};
 const SIZE: i32 = 64;
 
 /// The whole ticks an equip order takes.
-const EQUIP_WAIT: usize = EQUIP_TICKS.ceil() as usize;
+const EQUIP_WAIT: usize = EQUIP_TICKS as usize;
 
 fn stock(goods: &[(Good, f64)]) -> Stock {
     goods.iter().copied().collect()

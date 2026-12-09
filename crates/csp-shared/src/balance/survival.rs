@@ -77,8 +77,9 @@ pub const FEED_UNITS: f64 = 2.0;
 
 /// Ticks a resident takes to swap an item into an equipment slot or take one off (`CONTEXT.md`:
 /// Equipment), striking no blows meanwhile: long enough that swapping mid-fight costs a blow or
-/// two, short enough to be done before the next one comes.
-pub const EQUIP_TICKS: f64 = at_normal_speed(3.0);
+/// two. Whole ticks and not fine steps like blows: orders are given once a tick, so however early in
+/// a tick it was done, the next blow would wait for the next one.
+pub const EQUIP_TICKS: f64 = ceil(at_normal_speed(3.0));
 
 /// Game days a fed resident takes to heal from no health back to full.
 pub const HEAL_DAYS: f64 = 3.0;

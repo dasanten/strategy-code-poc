@@ -5,7 +5,7 @@ use super::*;
 use crate::test_support::world_with_city;
 use crate::world::create_world;
 use csp_shared::terrain::{tile_index, Terrain};
-use csp_shared::world::{Good, Pile, Stock};
+use csp_shared::world::{Good, Pile, Stock, UpSide};
 use std::rc::Rc;
 
 fn terrain() -> TerrainMap {
@@ -289,6 +289,15 @@ fn nobody_goes_further_than_a_tile_a_fine_step() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].invariant, "nobody-skips-a-tile");
     assert_eq!(found[0].entity_ids, [world.residents[0].id.clone()]);
+    // Who was up on a wall walk may have fallen a tile as it broke, and no further.
+    let mut before = before;
+    before.get_mut(&world.residents[0].id).expect("them").2 = true;
+    assert!(nobody_skips_a_tile(&before, &world, size).is_empty());
+    world.residents[0].up = Some(UpSide::Inside);
+    assert_eq!(nobody_skips_a_tile(&before, &world, size).len(), 1, "still up, so they walked");
+    world.residents[0].up = None;
+    world.residents[0].x = on(world.residents[0].x, 1);
+    assert_eq!(nobody_skips_a_tile(&before, &world, size).len(), 1);
 }
 
 #[test]
