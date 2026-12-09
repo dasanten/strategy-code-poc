@@ -83,6 +83,17 @@ impl Waiting {
         self.on = kept;
     }
 
+    /// The waits of residents of a city that wakes (`CONTEXT.md`: Waking), as they stood when it went
+    /// to rest: nobody advanced or replaced their orders since, so each waits on the one they have.
+    pub fn resume<'a>(&mut self, world: &WorldState, ids: impl Iterator<Item = &'a String>) {
+        for r in ids.filter_map(|id| crate::world_index::resident_by_id(world, id)) {
+            let waiting = r.script.as_ref().is_some_and(|s| s.waiting_since.is_some());
+            if let (true, Some(order)) = (waiting, &r.order) {
+                self.on.insert(r.id.clone(), order.clone());
+            }
+        }
+    }
+
     /// Invariant (`waiting-has-an-order`): every waiting script of `residents` has an order to
     /// wait on, the one it called `wait()` with, and began waiting no later than now
     /// (`waitingSound`).

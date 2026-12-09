@@ -175,12 +175,20 @@ pub struct WorldState {
     /// Left out of a save while there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drifters: Vec<Drifter>,
-    /// The cities whose day is being measured or that have a measured day to rest on (`CONTEXT.md`:
-    /// Resting city, Measured day), by city id; a city in no entry is awake. Left out of a save
-    /// while there are none.
+    /// The cities that rest, whose day is being measured or that have a measured day to rest on
+    /// (`CONTEXT.md`: Resting city, Measured day), by city id; a city in no entry is awake. Left out
+    /// of a save while there are none.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     #[ts(optional, as = "Option<IndexMap<String, CityRest>>")]
     pub city_rests: IndexMap<String, CityRest>,
+    /// Goes up each time a city goes to rest or wakes, so what is awake is looked up again.
+    #[serde(default, skip_serializing_if = "is_none_yet")]
+    #[ts(optional, as = "Option<f64>")]
+    pub rest_changes: u64,
+}
+
+fn is_none_yet(n: &u64) -> bool {
+    *n == 0
 }
 
 impl WorldState {

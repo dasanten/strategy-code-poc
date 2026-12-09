@@ -1,6 +1,6 @@
 //! How a city comes to rest (`CONTEXT.md`: Resting city, Measured day; ADR 0049): whether its day
-//! is being measured or it has a measured day to rest on, and what that day changed. Which cities
-//! rest is the game's own matter: no Player is sent any of this.
+//! is being measured, it has a measured day to rest on, or it rests, and what each day adds. Which
+//! cities rest is the game's own matter: no Player is sent any of this.
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -15,8 +15,30 @@ use super::{Good, SkillName, StatRecord, Stock, Tile};
 pub enum CityRest {
     /// Its day is being measured: it is played in full until a game day after `since`.
     Measuring(Measuring),
-    /// Its day was measured and holds: it can rest.
+    /// Its day was measured and nothing changed it since, but something keeps it awake: it rests on
+    /// that day again once left alone.
     Measured(MeasuredDay),
+    /// It rests: nobody of its home routine is played.
+    Resting(Resting),
+}
+
+/// A city at rest (`CONTEXT.md`: Resting city).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Resting {
+    /// The tick it went to rest at. Each game day from then on adds the measured day once.
+    pub since: u64,
+    /// The days added so far.
+    pub days: u64,
+    /// The tick its day holds until, worked out when it went to rest: then it wakes by itself.
+    pub until: u64,
+    /// The day it rests on. `stood` is its home routine, each where they stood as it went to rest.
+    pub day: MeasuredDay,
+    /// What else of it rests, by id.
+    pub buildings: Vec<String>,
+    pub piles: Vec<String>,
+    pub horses: Vec<String>,
+    pub carriages: Vec<String>,
 }
 
 /// A day being measured (`CONTEXT.md`: Measured day).
@@ -29,37 +51,42 @@ pub struct Measuring {
     pub start: CityCount,
     /// The least of each good each building held so far, of those it began with.
     pub least: IndexMap<String, Stock>,
-    /// The most goods each building held so far, in units of all goods together.
-    pub most: IndexMap<String, f64>,
 }
 
-/// What one game day of a city played in full changed (`CONTEXT.md`: Measured day).
+/// What one game day of a city played in full made of it (`CONTEXT.md`: Measured day).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MeasuredDay {
     /// The turn of the day it began at, and the one it ended at.
     pub from: u64,
     pub to: u64,
-    /// What the city held at its end less what it held at its start. What did not change is left
-    /// out.
-    pub change: CityCount,
+    /// What each further day like it adds: what the city held at its end less what it held at its
+    /// start, with what was only on its way (in hands, half made, eaten early) counted as if it had
+    /// arrived, and without the Food that spoils and the condition that decays, which go on by the
+    /// day. What does not change is left out.
+    pub adds: CityCount,
     /// How far below what it began with each good in each building sank during the day: 0 or less,
     /// left out where it never did.
     pub least: IndexMap<String, Stock>,
-    /// How far above what it began with each building filled during the day, in units of all goods
-    /// together, left out where it never did.
-    pub most: IndexMap<String, f64>,
+    /// The finished buildings and the sites and repairs it had.
+    pub standing: i64,
+    pub sites: i64,
     /// Where everyone of its home routine stood at its end.
     pub stood: IndexMap<String, Tile>,
 }
 
-/// What a city holds at a moment, or, in a [`MeasuredDay`], what a day changed of it: everything
+/// What a city holds at a moment, or, in a [`MeasuredDay`], what a day adds to it: everything
 /// in its reach that its home routine works on, and the residents of that routine. Each by its id.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CityCount {
     /// Finished buildings that stand.
     pub standing: i64,
+    /// Construction sites and repairs begun.
+    pub sites: i64,
+    /// How many of an NPC city's residents do each job of its plan, by kind and place.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub jobs: IndexMap<String, i64>,
     pub buildings: IndexMap<String, BuildingCount>,
     pub piles: IndexMap<String, Stock>,
     /// What lies on its carriages.
@@ -106,6 +133,10 @@ pub struct ResidentCount {
     #[serde(default, skip_serializing_if = "Stock::is_empty")]
     #[ts(optional, as = "Option<Stock>")]
     pub carried: Stock,
+    /// What their work has made of the next unit or batch so far, its input taken off.
+    #[serde(default, skip_serializing_if = "Stock::is_empty")]
+    #[ts(optional, as = "Option<Stock>")]
+    pub half_made: Stock,
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     #[ts(optional, as = "Option<IndexMap<SkillName, f64>>")]
     pub skills: IndexMap<SkillName, f64>,

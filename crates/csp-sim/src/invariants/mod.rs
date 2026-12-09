@@ -36,7 +36,7 @@ use std::collections::HashMap;
 
 use csp_shared::balance::FINE_STEPS;
 use csp_shared::terrain::{wrap_delta, TerrainMap};
-use csp_shared::world::{CityCount, Stock, WorldState};
+use csp_shared::world::{Stock, WorldState};
 use serde_json::Value;
 
 use crate::directives::BuyOffRecord;
@@ -75,8 +75,8 @@ pub struct Ledgers<'a> {
     pub debt_payments: Option<&'a DebtLedger>,
     pub buy_offs: &'a [BuyOffRecord],
     pub lent_gear: &'a [crate::npc_hire::LentGear],
-    /// The cities whose measured day ended with the tick, with what each held when it began.
-    pub measured: &'a [(String, CityCount)],
+    /// The cities whose measured day ended with the tick, with what it changed.
+    pub measured: &'a [crate::resting::MeasuredNow],
 }
 
 impl Invariant {

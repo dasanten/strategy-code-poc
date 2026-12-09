@@ -16,12 +16,14 @@ use crate::invariants::{check_invariants_with, invariant_named, Ledgers};
 use crate::npc_test_world::{village, Runner, Village};
 use crate::test_support::{building, resident, world_with_city};
 
-/// The measured day of the city, which it must have.
+/// The day the city rests on, which it must.
 fn measured<'w>(world: &'w WorldState, city: &str) -> &'w MeasuredDay {
-    match world.city_rests.get(city) {
-        Some(CityRest::Measured(day)) => day,
-        other => panic!("{city} has no measured day: {other:?}"),
-    }
+    &days::rest_of(world, city).expect("a resting city").day
+}
+
+/// The day that ended with the latest tick.
+fn just_measured(scratch: &Scratch) -> &MeasuredNow {
+    scratch.rest.measured.first().expect("a day that just ended")
 }
 
 fn measuring(world: &WorldState, city: &str) -> bool {
@@ -30,7 +32,7 @@ fn measuring(world: &WorldState, city: &str) -> bool {
 
 /// What the latest tick's measured days break of the invariants over them.
 fn broken(world: &WorldState, terrain: &TerrainMap, scratch: &Scratch) -> Vec<String> {
-    let ledgers = Ledgers { measured: &scratch.measured, ..Ledgers::default() };
+    let ledgers = Ledgers { measured: &scratch.rest.measured, ..Ledgers::default() };
     let both = ["city-rests-sound", "measured-days-true"].map(|n| invariant_named(n).unwrap());
     check_invariants_with(world, terrain, &both, &ledgers).into_iter().map(|v| v.message).collect()
 }
@@ -49,15 +51,17 @@ fn goods_of(change: &CityCount) -> Stock {
 
 /// The day's result is the difference between the world as the day began and as it ended, where
 /// the city is all there is in it.
-fn same_as_the_world(before: &WorldState, after: &WorldState, day: &MeasuredDay) {
+fn same_as_the_world(before: &WorldState, after: &WorldState, scratch: &Scratch) {
+    let change = &just_measured(scratch).change;
+    let day = measured(after, &just_measured(scratch).city);
     let (was, is) = (tally_goods(before), tally_goods(after));
-    let change = goods_of(&day.change);
+    let goods = goods_of(change);
     for good in was.keys().chain(is.keys()) {
         let of = |s: &Stock| s.get(good).copied().unwrap_or(0.0);
-        assert!((of(&is) - of(&was) - of(&change)).abs() < 1e-6, "{good:?}");
+        assert!((of(&is) - of(&was) - of(&goods)).abs() < 1e-6, "{good:?}");
     }
     for (a, b) in before.residents.iter().zip(&after.residents) {
-        let r = day.change.residents.get(&b.id);
+        let r = change.residents.get(&b.id);
         let hunger = r.map_or(0.0, |r| r.hunger);
         assert!((b.hunger - a.hunger - hunger).abs() < 1e-6, "{}'s hunger", b.id);
         for (skill, n) in &b.skills {
@@ -85,7 +89,7 @@ fn a_generated_village_measures_a_day_and_the_result_is_what_changed() {
     let mut v = village(None);
     let mut runner = Runner::new(&v.terrain);
     let mut turns: BTreeMap<u64, WorldState> = BTreeMap::new();
-    while !matches!(v.world.city_rests.get(&v.city), Some(CityRest::Measured(_))) {
+    while days::rest_of(&v.world, &v.city).is_none() {
         runner.step(&mut v.world, &v.terrain);
         assert_eq!(broken(&v.world, &v.terrain, &runner.scratch), Vec::<String>::new());
         if v.world.tick.is_multiple_of(DAY) {
@@ -96,10 +100,11 @@ fn a_generated_village_measures_a_day_and_the_result_is_what_changed() {
     let day = measured(&v.world, &v.city);
     assert_eq!((day.from + DAY, day.to), (day.to, v.world.tick));
     assert_eq!(day.stood.len(), v.world.residents.len());
-    same_as_the_world(&turns[&day.from], &v.world, day);
-    assert!(goods_of(&day.change).values().any(|n| *n != 0.0), "the village did something");
+    same_as_the_world(&turns[&day.from], &v.world, &runner.scratch);
+    let change = &just_measured(&runner.scratch).change;
+    assert!(goods_of(change).values().any(|n| *n != 0.0), "the village did something");
     let counts = CityRestCounts::of(&v.world);
-    assert_eq!(counts, CityRestCounts { awake: 0, measuring: 0, able_to_rest: 1 });
+    assert_eq!(counts, CityRestCounts { awake: 0, measuring: 0, resting: 1 });
 }
 
 #[test]
@@ -113,9 +118,9 @@ fn a_players_starting_city_measures_a_day_and_the_result_is_what_changed() {
     let before = game.world.clone();
     game.run(DAY as usize);
     assert_eq!(broken(&game.world, &game.terrain, &game.scratch), Vec::<String>::new());
-    let day = measured(&game.world, &city);
-    same_as_the_world(&before, &game.world, day);
-    assert!(goods_of(&day.change).values().any(|n| *n != 0.0), "the farm was worked");
+    assert!(days::rest_of(&game.world, &city).is_some());
+    same_as_the_world(&before, &game.world, &game.scratch);
+    assert!(goods_of(&just_measured(&game.scratch).change).values().any(|n| *n != 0.0), "the farm was worked");
 }
 
 /// A day measured across a save ends the same.
@@ -147,7 +152,7 @@ fn at_a_turn() -> (Village, Scratch) {
 }
 
 fn turn(v: &mut Village, scratch: &mut Scratch) {
-    step_resting(&mut v.world, v.terrain.size, scratch);
+    step_resting(&mut v.world, &v.terrain, scratch);
 }
 
 /// Whether the village begins its measured day with the world as `change` leaves it.
@@ -332,7 +337,7 @@ fn counts(change: impl Fn(&mut Village)) -> bool {
     v.world.tick += DAY;
     turn(&mut v, &mut scratch);
     assert_eq!(broken(&v.world, &v.terrain, &scratch), Vec::<String>::new());
-    assert_eq!(scratch.measured.len(), usize::from(!measuring(&v.world, &v.city)));
+    assert_eq!(scratch.rest.measured.len(), usize::from(!measuring(&v.world, &v.city)));
     !measuring(&v.world, &v.city)
 }
 
@@ -356,7 +361,7 @@ fn a_day_in_which_a_child_grows_up_does_not_count() {
 }
 
 #[test]
-fn a_day_keeps_how_low_and_how_full_each_storage_was() {
+fn a_day_keeps_how_low_each_storage_sank() {
     let (mut v, mut scratch) = at_a_turn();
     let s = v.storage();
     let id = v.world.buildings[s].id.clone();
@@ -374,9 +379,8 @@ fn a_day_keeps_how_low_and_how_full_each_storage_was() {
     hold(&mut v, 60.0);
     turn(&mut v, &mut scratch);
     let day = measured(&v.world, &v.city);
-    assert_eq!(day.change.buildings[&id].stock, Stock::from([(Good::Wood, 10.0)]));
+    assert_eq!(day.adds.buildings[&id].stock, Stock::from([(Good::Wood, 10.0)]));
     assert_eq!(day.least[&id], Stock::from([(Good::Wood, -30.0)]));
-    assert_eq!(day.most[&id], 40.0);
 }
 
 #[test]
@@ -391,7 +395,7 @@ fn the_invariants_find_a_day_that_is_not_true() {
     v.world.residents[0].hunger -= 1.0;
     assert_eq!(broken(&v.world, &v.terrain, &scratch).len(), 2);
     // A city that is no more, and a day that should be over.
-    scratch.measured.clear();
+    scratch.rest.measured.clear();
     let day = v.world.city_rests.shift_remove(&v.city).unwrap();
     v.world.city_rests.insert("nowhere".into(), day);
     assert_eq!(broken(&v.world, &v.terrain, &scratch).len(), 1);

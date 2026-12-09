@@ -1,21 +1,31 @@
-//! What a city holds and what a day of it changed (`CONTEXT.md`: Measured day): the count of
-//! everything its home routine works on, taken at the start and the end of its measured day.
+//! What a city holds and what a day of it made (`CONTEXT.md`: Measured day): the count of
+//! everything its home routine works on, taken at the start and the end of its measured day, and
+//! from the two what each further day adds ([`day_of`]).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::hash::Hash;
 
-use csp_shared::balance::PATCH_SIZE;
+use csp_shared::balance::{
+    FOOD_SPOIL_PER_DAY, HORSE_FILL_PER_FOOD, PATCH_SIZE, TRAINING_WEAR_BLOWS_PER_DAY,
+};
 use csp_shared::world::{
     BuildingCount, CityCount, CityRest, Good, HorseCount, MeasuredDay, Measuring, Resident,
-    ResidentCount, StatRecord, Stock, Tile, WorldState,
+    ResidentCount, ResidentOrder, StatRecord, Stock, Tile, WorldState,
 };
 use indexmap::IndexMap;
 
 use super::home::at_home;
 use crate::gathering::patch_now;
+use crate::queries::building::{recipe_for, recipe_input, recipe_output, workplace_good};
+use crate::queries::names::{good_name, kind_name};
 use crate::queries::reach::Reaches;
 use crate::queries::residents::{can_work, is_down};
 use crate::ruins::standing;
+use crate::survival::FILL_PER_FOOD;
+
+/// Of so many hands of an NPC city one may do another job at the end of its measured day than at
+/// its start, and the day still shows what the next ones bring.
+const REST_HANDS_MOVED: i64 = 10;
 use crate::world_index::{building_by_id, resident_by_id};
 
 /// What each of `cities` holds now, in their order. All in one pass, as it goes through the whole
@@ -43,6 +53,7 @@ pub fn count_cities(
         };
         c.standing += i64::from(standing(b));
         let work = b.site.as_ref().or(b.repair.as_ref());
+        c.sites += i64::from(work.is_some());
         let count = BuildingCount {
             stock: b.stock.clone().unwrap_or_default(),
             delivered: work.map(|s| s.delivered.clone()).unwrap_or_default(),
@@ -80,7 +91,7 @@ pub fn count_cities(
     }
     for r in &world.residents {
         if let Some(c) = at_home(reaches, r).and_then(|c| out.get_mut(c)) {
-            c.residents.insert(r.id.clone(), count_resident(r));
+            c.residents.insert(r.id.clone(), count_resident(world, r));
             count_wear(&r.id, c);
         }
     }
@@ -90,15 +101,113 @@ pub fn count_cities(
             c.horses.insert(h.id.clone(), HorseCount { hunger: h.hunger, health: h.health });
         }
     }
+    for (id, c) in &mut out {
+        let jobs = world.city_plans.get(id).into_iter().flat_map(|p| p.jobs.values());
+        for job in jobs {
+            let place = job.building_id.as_ref().and_then(|b| building_by_id(world, b));
+            let at = place.map_or("", |b| kind_name(b.kind));
+            *c.jobs.entry(format!("{:?} {at}", job.kind)).or_default() += 1;
+        }
+    }
+    out
+}
+
+/// What the resident's work has made of the next unit or batch so far, its input taken off: what
+/// shows only once it is whole, which may take longer than a day.
+fn half_made(world: &WorldState, r: &Resident) -> Stock {
+    let mut out = Stock::new();
+    match &r.order {
+        Some(ResidentOrder::Gather(o)) => {
+            out.insert(o.good, o.progress);
+        }
+        Some(ResidentOrder::WorkAt(o)) if !o.mends => {
+            let Some(place) = building_by_id(world, &o.building_id) else { return out };
+            match recipe_for(place.kind, o.makes.map(good_name)) {
+                Some(recipe) => {
+                    for (g, n) in recipe_output(recipe) {
+                        *out.entry(g).or_default() += n * o.progress;
+                    }
+                    for (g, n) in recipe_input(recipe) {
+                        *out.entry(g).or_default() -= n * o.progress;
+                    }
+                }
+                None => {
+                    if let Some(good) = workplace_good(world, place, o.makes) {
+                        out.insert(good, o.progress);
+                    }
+                }
+            }
+        }
+        _ => (),
+    }
+    out.retain(|_, n| *n != 0.0);
+    out
+}
+
+/// What of a city rests with it, and how many of its buildings stand or are built at.
+#[derive(Debug, Clone, Default)]
+pub struct Parts {
+    pub standing: i64,
+    pub sites: i64,
+    pub stood: IndexMap<String, Tile>,
+    pub buildings: Vec<String>,
+    pub piles: Vec<String>,
+    pub horses: Vec<String>,
+    pub carriages: Vec<String>,
+}
+
+/// What of each of `cities` would rest now: all that is in its reach, and those at home in it. In
+/// one pass, as `count_cities`, and only as a city goes to rest.
+// all: what is in a city's reach, for the cities about to rest.
+pub fn parts_of(
+    world: &WorldState,
+    reaches: &Reaches,
+    cities: &BTreeSet<String>,
+) -> HashMap<String, Parts> {
+    let mut out: HashMap<String, Parts> =
+        cities.iter().map(|c| (c.clone(), Parts::default())).collect();
+    if out.is_empty() {
+        return out;
+    }
+    for (i, b) in world.buildings.iter().enumerate() {
+        if let Some(c) = reaches.city_of_building(world, i).and_then(|c| out.get_mut(c)) {
+            c.standing += i64::from(standing(b));
+            c.sites += i64::from(b.site.is_some() || b.repair.is_some());
+            c.buildings.push(b.id.clone());
+        }
+    }
+    for p in &world.piles {
+        if let Some(c) = reaches.city_at(p.x as i32, p.y as i32).and_then(|c| out.get_mut(c)) {
+            c.piles.push(p.id.clone());
+        }
+    }
+    for k in &world.carriages {
+        let at = reaches.city_of(k.city_id.as_deref(), k.x, k.y);
+        if let Some(c) = at.and_then(|c| out.get_mut(c)) {
+            c.carriages.push(k.id.clone());
+        }
+    }
+    for h in &world.horses {
+        let at = reaches.city_of(h.city_id.as_deref(), h.x, h.y);
+        if let Some(c) = at.and_then(|c| out.get_mut(c)) {
+            c.horses.push(h.id.clone());
+        }
+    }
+    for r in &world.residents {
+        if let Some(c) = at_home(reaches, r).and_then(|c| out.get_mut(c)) {
+            c.stood.insert(r.id.clone(), Tile { x: r.x, y: r.y });
+        }
+    }
     out
 }
 
 /// What a resident carries, needs and knows.
-fn count_resident(r: &Resident) -> ResidentCount {
+fn count_resident(world: &WorldState, r: &Resident) -> ResidentCount {
     ResidentCount {
         hunger: r.hunger,
         health: r.health,
         carried: r.carried.clone(),
+        half_made: half_made(world, r),
         skills: r.skills.clone(),
         trained: StatRecord {
             strength: r.stats.strength.trained,
@@ -109,7 +218,7 @@ fn count_resident(r: &Resident) -> ResidentCount {
     }
 }
 
-/// Notes how low and how full the buildings of every measuring city are now.
+/// Notes how low the stocks of every measuring city are now.
 pub fn note_levels(world: &mut WorldState) {
     let mut rests = std::mem::take(&mut world.city_rests);
     for rest in rests.values_mut() {
@@ -121,17 +230,13 @@ pub fn note_levels(world: &mut WorldState) {
                 *n = n.min(held(good));
             }
         }
-        for (id, most) in &mut m.most {
-            let Some(b) = building_by_id(world, id) else { continue };
-            *most = most.max(b.stock.iter().flat_map(|s| s.values()).sum());
-        }
     }
     world.city_rests = rests;
 }
 
 /// Whether the day from `start` to `now` is one the next can go like (`CONTEXT.md`: Measured day):
-/// the same people and horses were there at both ends, nobody grew up or went Down, and as many
-/// buildings stand.
+/// the same people and horses were there at both ends, nobody grew up, went Down or starved, no
+/// building was begun, finished, repaired or fell.
 pub fn holds(world: &WorldState, start: &CityCount, now: &CityCount, since: u64) -> bool {
     fn same_keys<V>(a: &IndexMap<String, V>, b: &IndexMap<String, V>) -> bool {
         a.len() == b.len() && a.keys().all(|k| b.contains_key(k))
@@ -139,23 +244,24 @@ pub fn holds(world: &WorldState, start: &CityCount, now: &CityCount, since: u64)
     let steady = |id: &String| {
         let Some(r) = resident_by_id(world, id) else { return false };
         let grew = can_work(r.born_at, world.tick as f64) != can_work(r.born_at, since as f64);
-        !is_down(r.down_until) && !grew
+        !is_down(r.down_until) && !grew && r.hunger > 0.0 && r.health >= start.residents[id].health
+    };
+    let repaired = |(id, b): (&String, &BuildingCount)| {
+        start.buildings.get(id).is_some_and(|was| b.decay < was.decay)
     };
     start.standing == now.standing
+        && start.sites == now.sites
+        && moved(&start.jobs, &now.jobs) * REST_HANDS_MOVED <= now.jobs.values().sum::<i64>()
+        && !now.buildings.iter().any(repaired)
         && same_keys(&start.residents, &now.residents)
         && same_keys(&start.horses, &now.horses)
         && now.residents.keys().all(steady)
 }
 
-/// The result of the day `m` measured, with what the city holds `now` (`CONTEXT.md`: Measured day).
+/// The day `m` measured, with what the city holds `now` (`CONTEXT.md`: Measured day).
 pub fn day_of(world: &WorldState, m: &Measuring, now: &CityCount) -> MeasuredDay {
     let began = |id: &str| m.start.buildings.get(id).map(|b| b.stock.clone()).unwrap_or_default();
     let least = m.least.iter().map(|(id, least)| (id.clone(), less(least, &began(id))));
-    let most = m
-        .most
-        .iter()
-        .map(|(id, most)| (id.clone(), most - began(id).values().sum::<f64>()))
-        .filter(|(_, n)| *n > 0.0);
     let stood = now.residents.keys().filter_map(|id| {
         let r = resident_by_id(world, id)?;
         Some((id.clone(), Tile { x: r.x, y: r.y }))
@@ -163,11 +269,112 @@ pub fn day_of(world: &WorldState, m: &Measuring, now: &CityCount) -> MeasuredDay
     MeasuredDay {
         from: m.since,
         to: world.tick,
-        change: change(&m.start, now),
+        adds: adds(&m.start, now),
         least: least.filter(|(_, l)| !l.is_empty()).collect(),
-        most: most.collect(),
+        standing: now.standing,
+        sites: now.sites,
         stood: stood.collect(),
     }
+}
+
+/// The most of its life a piece of `good` wears away in a game day of work or training.
+fn wears_a_day(good: Good) -> f64 {
+    let a_day = if good == Good::Tools { 1.0 } else { TRAINING_WEAR_BLOWS_PER_DAY };
+    crate::wear::lasts(good).map_or(0.0, |life| a_day / life)
+}
+
+/// What each further day like the one from `start` to `now` adds. One day alone says it only
+/// roughly: whoever comes home with a load just after its end, has half a batch made or ate a meal
+/// more than they needed would show up, day after day, as goods that never are. So what hands,
+/// work under way and hunger gained is counted as goods at the place that gained or lost most of
+/// them, and stays as it is itself.
+fn adds(start: &CityCount, now: &CityCount) -> CityCount {
+    let mut day = change(start, now);
+    let mut on_its_way = Stock::new();
+    let mut put = |good: Good, n: f64| *on_its_way.entry(good).or_default() += n;
+    for r in day.residents.values_mut() {
+        for (good, n) in r.carried.drain(..).chain(r.half_made.drain(..)) {
+            put(good, n);
+        }
+        put(Good::Food, std::mem::take(&mut r.hunger) / FILL_PER_FOOD);
+    }
+    for h in day.horses.values_mut() {
+        put(Good::Food, std::mem::take(&mut h.hunger) / HORSE_FILL_PER_FOOD);
+    }
+    for load in day.carriages.drain(..).map(|(_, load)| load) {
+        load.into_iter().for_each(|(good, n)| put(good, n));
+    }
+    // A pile is a stop on the way to a storage: one that shrinks or comes and goes is emptied by
+    // whoever hauls it, and only one that just grows does so every day.
+    day.piles.retain(|id, goods| {
+        let grows = start.piles.contains_key(id) && goods.values().all(|n| *n >= 0.0);
+        if !grows {
+            goods.iter().for_each(|(good, n)| put(*good, *n));
+        }
+        grows
+    });
+    // Worn gear breaks by the day on its own (`days::wear`), so a piece that broke in this one is
+    // not missing. Only what a resident wears by work or training goes on; the rest only moved.
+    day.wear.retain(|holder, worn| {
+        if !now.residents.contains_key(holder) {
+            return false;
+        }
+        for (good, n) in worn.iter_mut() {
+            if *n < 0.0 {
+                put(*good, 1.0);
+                *n = (*n + 1.0).max(0.0);
+            }
+            *n = n.min(wears_a_day(*good));
+        }
+        true
+    });
+    // What spoils goes on by the day too (`spoilage`).
+    for (id, b) in &now.buildings {
+        let food = b.stock.get(&Good::Food).copied().unwrap_or(0.0);
+        if food > 0.0 {
+            let spoiled = food * FOOD_SPOIL_PER_DAY / (1.0 - FOOD_SPOIL_PER_DAY);
+            *day.buildings.entry(id.clone()).or_default().stock.entry(Good::Food).or_default() +=
+                spoiled;
+        }
+    }
+    for b in day.buildings.values_mut() {
+        b.decay = 0.0;
+    }
+    for (good, n) in on_its_way {
+        if n == 0.0 {
+            continue;
+        }
+        // Where the day changed most of it, else where most of it lies, else, a good the city had
+        // none of before, where most of everything lies.
+        let of = |b: Option<&BuildingCount>| {
+            b.and_then(|b| b.stock.get(&good)).copied().unwrap_or(0.0)
+        };
+        let all = |id: &String| now.buildings[id].stock.values().sum::<f64>();
+        let key = |id: &String| {
+            (of(day.buildings.get(id)).abs(), of(now.buildings.get(id)), all(id))
+        };
+        let most = now
+            .buildings
+            .keys()
+            .filter(|id| key(id) != (0.0, 0.0, 0.0))
+            .max_by(|a, b| key(a).partial_cmp(&key(b)).unwrap_or(std::cmp::Ordering::Equal));
+        if let Some(id) = most.cloned() {
+            *day.buildings.entry(id).or_default().stock.entry(good).or_default() += n;
+        }
+    }
+    // Most of a city never changes: only what does is kept, and saved.
+    let nothing = BuildingCount::default();
+    day.buildings.retain(|_, b| {
+        b.stock.retain(|_, n| *n != 0.0);
+        *b != nothing
+    });
+    day
+}
+
+/// How many hands do another job in `now` than in `start`, with the same people in both.
+fn moved(start: &IndexMap<String, i64>, now: &IndexMap<String, i64>) -> i64 {
+    let had = |job: &String| start.get(job).copied().unwrap_or(0);
+    now.iter().map(|(job, n)| (n - had(job)).max(0)).sum()
 }
 
 /// The keys of both, each once, `before`'s first.
@@ -207,6 +414,7 @@ pub fn change(before: &CityCount, now: &CityCount) -> CityCount {
         hunger: 0.0,
         health: 0.0,
         carried: Stock::new(),
+        half_made: Stock::new(),
         skills: IndexMap::new(),
         trained: StatRecord { strength: 0.0, endurance: 0.0, agility: 0.0, intellect: 0.0 },
     };
@@ -220,6 +428,7 @@ pub fn change(before: &CityCount, now: &CityCount) -> CityCount {
         hunger: n.hunger - b.hunger,
         health: n.health - b.health,
         carried: less(&n.carried, &b.carried),
+        half_made: less(&n.half_made, &b.half_made),
         skills: less(&n.skills, &b.skills),
         trained: StatRecord {
             strength: n.trained.strength - b.trained.strength,
@@ -235,6 +444,9 @@ pub fn change(before: &CityCount, now: &CityCount) -> CityCount {
     let no_horse = HorseCount { hunger: 0.0, health: 0.0 };
     CityCount {
         standing: now.standing - before.standing,
+        sites: now.sites - before.sites,
+        // How its hands were shared out is no amount: `holds` asks for the same.
+        jobs: IndexMap::new(),
         buildings: each(&before.buildings, &now.buildings, &BuildingCount::default(), building),
         piles: each(&before.piles, &now.piles, &empty, less),
         carriages: each(&before.carriages, &now.carriages, &empty, less),

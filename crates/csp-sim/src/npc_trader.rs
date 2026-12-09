@@ -243,6 +243,35 @@ fn plan_trader(
     true
 }
 
+/// The goods a city holds enough of past its reserve for a load to a warehouse that buys them
+/// (`plan_trader`), by what the strongest of its `adults` carries: what it would send a trader with.
+pub fn could_sell(world: &WorldState, city: &City, adults: &[usize], size: i32) -> Vec<Good> {
+    let tick = world.tick as f64;
+    let strongest = adults.iter().copied().max_by(|&a, &b| {
+        let carries = |i: usize| carry_capacity(&world.residents[i], tick);
+        carries(a).total_cmp(&carries(b))
+    });
+    let (Some(r), Some(home)) = (strongest, npc_home(world, &city.id)) else { return Vec::new() };
+    if city.trade_org.is_some() {
+        return Vec::new();
+    }
+    let (stock, reserve) = (npc_city_stock(world, city), npc_reserve(world, city));
+    let home_at = (home.x as i32, home.y as i32);
+    let sells = |good: &Good| {
+        let surplus = held(&stock, *good) - held(&reserve, *good);
+        if is_weapon(*good) || surplus < 1.0 {
+            return false;
+        }
+        nearest_warehouse(world, home_at, *good, size).is_some_and(|w| {
+            let wb = &world.buildings[w];
+            let tiles = wrap_distance(size, home_at, (wb.x as i32, wb.y as i32));
+            let units = trader_load(world, r, *good, tiles);
+            units >= 1.0 && surplus >= units
+        })
+    };
+    PRICED_GOODS.into_iter().filter(sells).collect()
+}
+
 /// The spare hand a city sends to trade (`spareHand`), idle ones first, never a soldier.
 fn spare_hand(world: &WorldState, city: &City, adults: &[usize], jobs: &Jobs) -> Option<usize> {
     let kind = |i: usize| jobs.get(&world.residents[i].id).map(|j| j.kind);
