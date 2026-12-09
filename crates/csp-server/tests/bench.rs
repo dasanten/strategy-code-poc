@@ -1,12 +1,16 @@
 //! The benchmarks build their worlds and step them (`bench-world`, `bench-sim`; T87.8).
 use csp_server::bench::{
-    bench_sim, bench_world, hq, save_from, village, villages, Scene, SceneName,
+    bench_broadcast, bench_sim, bench_world, fill, hq, save_from, village, villages, Scene,
+    SceneName,
 };
 use csp_server::db::open_db;
 use csp_server::saves::{save_terrain, save_world};
+use csp_shared::terrain::wrap_distance;
+use csp_shared::world::{City, TradeOrgCity};
+use csp_sim::invariants::check_all;
 use csp_sim::terrain_gen::generate_terrain;
 use csp_sim::tick::TICK_PHASES;
-use csp_sim::world::create_world;
+use csp_sim::world::{create_world, generate_world};
 
 fn lines(run: impl FnOnce(&mut dyn FnMut(&str))) -> Vec<String> {
     let mut lines = Vec::new();
@@ -82,6 +86,63 @@ fn the_villages_scene_builds_and_steps_a_few_ticks() {
 #[test]
 fn the_hq_scene_builds_and_steps_a_few_ticks() {
     steps_a_few_ticks(SceneName::Hq, hq());
+}
+
+/// The large scenes (T134.1) in small: a generated world 1,152 across with six cities added, where
+/// the bench fills the full-size one.
+fn a_small_large_scene() -> (usize, Scene) {
+    let terrain = generate_terrain(1, 1152);
+    let world = generate_world(&terrain, 1);
+    let before = world.cities.len();
+    let scene = fill(Scene { world, terrain, warm_up: 1 }, before + 6);
+    assert_eq!(scene.world.cities.len(), before + 6);
+    (before, scene)
+}
+
+#[test]
+fn a_large_scene_fills_the_land_with_sound_cities_and_caravans_on_the_road() {
+    let (before, scene) = a_small_large_scene();
+    let world = &scene.world;
+    for city in &world.cities[before..] {
+        assert!(world.residents.iter().any(|r| r.city_id.as_ref() == Some(&city.id)));
+        assert!(world.buildings.iter().any(|b| b.id == city.town_hall_id));
+    }
+    assert_eq!(check_all(world, &scene.terrain), []);
+    // The first added city is a trading post, with a caravan between it and the HQ.
+    let hall = |id: &str| {
+        let city = world.cities.iter().find(|c| c.id == id).unwrap();
+        let b = world.buildings.iter().find(|b| b.id == city.town_hall_id).unwrap();
+        (b.x as i32, b.y as i32)
+    };
+    let hq = world.cities.iter().find(|c| c.trade_org == Some(TradeOrgCity::Hq)).unwrap();
+    let post = &world.cities[before].id;
+    let caravan = world.caravans.iter().find(|c| c.post_id == *post).unwrap();
+    let at = world.carriages.iter().find(|k| k.id == caravan.carriage_id).unwrap();
+    for end in [hall(&hq.id), hall(post)] {
+        assert!(wrap_distance(scene.terrain.size, end, (at.x as i32, at.y as i32)) > 5.0);
+    }
+    steps_a_few_ticks(SceneName::Large(before + 6), scene);
+}
+
+#[test]
+fn the_first_player_holds_cities_in_a_large_scene() {
+    let (_, scene) = a_small_large_scene();
+    let free = |c: &&City| c.realm_id.is_none() && c.trade_org.is_none();
+    let npc = scene.world.cities.iter().filter(free).count();
+    let mut ran = None;
+    let out = lines(|out| ran = Some(bench_broadcast(SceneName::Large(6), scene, 1, 2, out)));
+    // Their starting city and every NPC city: fewer than the 20 a large world gives them.
+    assert_eq!(ran.unwrap().holds, 1 + npc);
+    assert!(out[0].starts_with("broadcast large-6, 2 ticks, 1 clients, the first holding "));
+    assert!(out.iter().any(|l| l.starts_with("| sight ")));
+}
+
+#[test]
+fn scene_names_read_back() {
+    for name in ["village", "villages", "hq", "save", "large-3000"] {
+        assert_eq!(SceneName::parse(name).unwrap().name(), name);
+    }
+    assert!(SceneName::parse("large-").is_none() && SceneName::parse("many").is_none());
 }
 
 #[test]

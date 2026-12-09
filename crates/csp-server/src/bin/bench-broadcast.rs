@@ -2,10 +2,11 @@
 //! building (T99.7):
 //!
 //! ```text
-//! cargo run --release -p csp-server --bin bench-broadcast -- <village|villages|hq|save> [clients] [ticks]
+//! cargo run --release -p csp-server --bin bench-broadcast -- <village|villages|hq|save|large-<cities>> [clients] [ticks]
 //! ```
 //!
-//! `save` reads the newest save of the database at `DB_PATH`, from a copy. With `BENCH_DUMP` set to
+//! `save` reads the newest save of the database at `DB_PATH`, from a copy. `large-300`, `large-1000`
+//! and so on are full-size worlds with that many cities (T134.1). With `BENCH_DUMP` set to
 //! a folder, the first Player's messages are written there, one file each.
 use std::process::ExitCode;
 
@@ -36,6 +37,6 @@ fn main() -> ExitCode {
 }
 
 fn usage() -> ExitCode {
-    eprintln!("usage: bench-broadcast <village|villages|hq|save> [clients] [ticks]");
+    eprintln!("usage: bench-broadcast <{}> [clients] [ticks]", SceneName::USAGE);
     ExitCode::from(2)
 }
