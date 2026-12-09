@@ -58,12 +58,13 @@
   against what it needs, per good. Doing lines and the realm log stay sentences.
 - **Motion on the map:** the world moves once a tick, but the map shows it smoothly. A token on
   its way (walking, driving, riding along a path it was sent) moves steadily along that path at
-  its current pace between ticks, across tile edges, without stopping at each tile, however many
-  ticks a step takes on that ground. When the next state disagrees (it stopped, turned or was
-  blocked) the token eases to where the world says it is. Any other token that changed tile
-  glides from the old tile to the new one over the tick, and the tokens of residents at work move
-  a little on their tile, so a crew looks busy rather than frozen. Pure drawing in the browser:
-  the world and what it sends change nothing.
+  its current pace between ticks, across tile edges and round corners, without stopping at each
+  tile, whether a step takes several ticks or a tick takes it several tiles on. When the next state
+  disagrees (it stopped, turned or was blocked) the token eases to where the world says it is, along
+  the tiles it went rather than across a corner. Any other token that changed tile glides from the
+  old tile to the new one over the tick, and the tokens of residents at work move a little on their
+  tile, so a crew looks busy rather than frozen. Pure drawing in the browser: the world and what it
+  sends change nothing.
 - **Way on the map:** while residents are picked (one, or each member of a group), the map draws
   the way each is going for any order that goes along a path: walk to, drive, haul, Store, Fetch,
   a road or wall line, going after someone. So a script that hands over to Fetch to get food

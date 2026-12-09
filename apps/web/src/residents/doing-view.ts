@@ -162,7 +162,7 @@ function doingOfOrder(
 
 /**
  * The Gather task's Doing line (`CONTEXT.md`: Gather): "Gathering wood" at a tile, "Gathering
- * wood: walking to the forest · about 3 min (3 game hours)" (the hills for stone) on the way, and
+ * wood: walking to the forest · about 3 min (half a game day)" (the hills for stone) on the way, and
  * the step's own line while storing a load or fetching Food.
  */
 function gatherDoing(

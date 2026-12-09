@@ -265,7 +265,7 @@ export interface CarriageView {
   /**
    * The haul route its driver drives, when that driver is the Player's (`CONTEXT.md`: Haul route,
    * Estimates): "Eastmere storage → Eastmere mine", and the leg it is on or what it does at a
-   * stop: "Leg 1 of 2 · about 3 min (3 game hours)", "Loading at Eastmere storage".
+   * stop: "Leg 1 of 2 · about 3 min (half a game day)", "Loading at Eastmere storage".
    */
   route?: { stops: string; leg: string }
 }
