@@ -49,17 +49,36 @@ function nearestIn(box: ReachBox, size: number, at: { x: number; y: number }) {
   }
 }
 
+/** The map a city view is held on (`MapView`). */
+interface HeldMap {
+  /** Tiles along each side of the map. */
+  size: number
+  view(): Size
+  /** The reach of the city whose view the Player is in; undefined in the overview. */
+  box(): ReachBox | undefined
+}
+
 /**
  * Holds the map to a city in its view: the middle of the screen stays in the reach and its margin,
  * so whatever the sidebar or a card covers can be moved out from under it, and the zoom stops
- * where the whole reach shows. Zooming out further against that edge leaves.
+ * where the whole reach shows. Zooming out further against that edge leaves, back to where the
+ * overview was. In the overview it holds nothing.
  */
 export class CityHold {
+  readonly #map: HeldMap
+  /** Where the overview was when the Player went into a city view. */
+  #overview: Camera | undefined
   #push = 1
 
+  constructor(map: HeldMap) {
+    this.#map = map
+  }
+
   /** The camera after `cam` in place of `next`, or `leave` when the Player zooms out of the view. */
-  move(cam: Camera, next: Camera, box: ReachBox, view: Size, size: number): Camera | 'leave' {
-    const least = cityMinScale(box, view)
+  move(cam: Camera, next: Camera): Camera | 'leave' {
+    const box = this.#map.box()
+    if (!box) return next
+    const least = cityMinScale(box, this.#map.view())
     // A hair under it is the edge itself: zooming by a factor and back isn't exact.
     if (next.scale < least * 0.999) {
       this.#push *= next.scale / least
@@ -68,13 +87,44 @@ export class CityHold {
         return 'leave'
       }
       // Against the edge the map stands still, whatever the pointer is over.
-      if (cam.scale <= least * 1.001) return this.held(cam, box, view, size)
+      if (cam.scale <= least * 1.001) return this.held(cam)
     } else this.#push = 1
-    return this.held(next, box, view, size)
+    return this.held(next)
   }
 
-  /** A camera moved into the city's view. */
-  held(next: Camera, box: ReachBox, view: Size, size: number): Camera {
-    return { ...nearestIn(box, size, next), scale: Math.max(cityMinScale(box, view), next.scale) }
+  /** A camera moved into the city's view, which is no zooming out of it. */
+  held(cam: Camera): Camera {
+    const box = this.#map.box()
+    if (!box) return cam
+    const least = cityMinScale(box, this.#map.view())
+    return { ...nearestIn(box, this.#map.size, cam), scale: Math.max(least, cam.scale) }
+  }
+
+  /** The camera once the Player has gone into a city's view (`inCity`), or back to the overview. */
+  change(cam: Camera, inCity: boolean): Camera {
+    if (inCity) {
+      this.#overview ??= cam
+      return this.held(cam)
+    }
+    const back = this.#overview ?? cam
+    this.#overview = undefined
+    return back
+  }
+
+  /**
+   * The camera centred on a place picked on the minimap, or `leave` for one beyond the city's
+   * reach: the overview then comes back there.
+   */
+  lookAt(cam: Camera, at: { x: number; y: number }): Camera | 'leave' {
+    const box = this.#map.box()
+    if (!box || inReachBox(box, this.#map.size, at)) return { ...cam, ...at }
+    this.#overview = { ...(this.#overview ?? cam), ...at }
+    return 'leave'
+  }
+
+  /** The middle of the city whose view the Player is in. */
+  centre(): { x: number; y: number } | undefined {
+    const box = this.#map.box()
+    return box && { x: box.x + 0.5, y: box.y + 0.5 }
   }
 }

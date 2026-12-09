@@ -50,7 +50,7 @@ import { drawOverlay, hoverKey, type FarRoads, type OverlayLayers } from '../map
 import { pickedTile, type PickScene } from '../map/map-picks.js'
 import { mapInput, type MapInputProps } from '../map/map-input.js'
 import { homeCentre } from '../map/viewer.js'
-import { CityHold, inReachBox } from '../map/city-hold.js'
+import { CityHold } from '../map/city-hold.js'
 import { overviewOf } from '../map/city-reach.js'
 import { MapDock, type MapMode } from './MapDock.js'
 
@@ -363,15 +363,16 @@ export function MapView({
       return { width, height }
     }
     let cam: Camera = startRef.current ?? { ...homeCentre(worldRef.current), scale: START_SCALE }
-    // Where the overview was when the Player went into a city view, to come back to.
-    let overviewCam: Camera | undefined
-    const hold = new CityHold()
-    /** What the map is held to while in a city view. */
-    const heldTo = () => {
-      const city = cityViewRef.current
-      if (city === undefined) return undefined
-      return overviewOf(worldRef.current, selectedRef.current, city).reachBox(city)
-    }
+    // In a city view the map is held to the city's reach (`map/city-hold.ts`).
+    const hold = new CityHold({
+      size: mapSize,
+      view: () => size(),
+      box: () => {
+        const city = cityViewRef.current
+        if (city === undefined) return undefined
+        return overviewOf(worldRef.current, selectedRef.current, city).reachBox(city)
+      },
+    })
     let disposed = false
     let ready = false
     let frame = 0
@@ -555,12 +556,9 @@ export function MapView({
 
     minimapAtRef.current = (px, py) => {
       const t = minimap.tileAt(px, py)
-      if (!t) return
-      const at = { x: t.x + 0.5, y: t.y + 0.5 }
-      const box = heldTo()
-      if (!box || inReachBox(box, mapSize, at)) return setCam({ ...cam, ...at })
-      overviewCam = { ...(overviewCam ?? cam), ...at }
-      onLeaveCityRef.current?.()
+      const to = t && hold.lookAt(cam, { x: t.x + 0.5, y: t.y + 0.5 })
+      if (to === 'leave') onLeaveCityRef.current?.()
+      else if (to) setCam(to)
     }
 
     /** The overview fills the screen, its map's top left corner where tile (0, 0) appears. */
@@ -587,8 +585,7 @@ export function MapView({
     })
 
     function setCam(next: Camera) {
-      const box = heldTo()
-      const to = box ? hold.move(cam, next, box, size(), mapSize) : next
+      const to = hold.move(cam, next)
       if (to === 'leave') return onLeaveCityRef.current?.()
       cam = to
       setScale(to.scale)
@@ -666,23 +663,8 @@ export function MapView({
         const view = size()
         setCam(zoomAt(cam, view, mapSize, factor, view.width / 2, view.height / 2))
       },
-      centre: () => {
-        const box = heldTo()
-        setCam({
-          ...cam,
-          ...(box ? { x: box.x + 0.5, y: box.y + 0.5 } : homeCentre(worldRef.current)),
-        })
-      },
-      changeView: () => {
-        if (cityViewRef.current !== undefined) {
-          overviewCam ??= cam
-          const box = heldTo()
-          // Going in from further out is no zooming out of it.
-          return setCam(box ? hold.held(cam, box, size(), mapSize) : cam)
-        }
-        setCam(overviewCam ?? cam)
-        overviewCam = undefined
-      },
+      centre: () => setCam({ ...cam, ...(hold.centre() ?? homeCentre(worldRef.current)) }),
+      changeView: () => setCam(hold.change(cam, cityViewRef.current !== undefined)),
       goTo: (x, y, scale, cover = { left: 0, right: 0 }) =>
         setCam(
           centreBeside(
@@ -718,8 +700,7 @@ export function MapView({
       app.canvas.addEventListener('wheel', input.onWheel, { passive: false })
       app.canvas.addEventListener('contextmenu', (e) => e.preventDefault())
       app.renderer.on('resize', () => {
-        const box = heldTo()
-        if (box) cam = hold.held(cam, box, size(), mapSize)
+        cam = hold.held(cam)
         onViewRef.current?.(cam, size())
         redraw()
       })
