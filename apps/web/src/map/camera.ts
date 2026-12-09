@@ -93,7 +93,8 @@ export function zoomAt(
 
 /**
  * The camera that shows a tile in the middle of what is left of the screen when pixels on its
- * left (the open sidebar tab) and right (the dock) are covered, at the given zoom.
+ * left (the open sidebar tab) and right (the dock), and on a phone above (the notices) and below (a
+ * card's sheet), are covered, at the given zoom.
  */
 export function centreBeside(
   tx: number,
@@ -103,13 +104,20 @@ export function centreBeside(
   size: number,
 ): Camera {
   const offset = (cover.left - cover.right) / 2
-  return { x: wrap(tx + 0.5 - offset / scale, size), y: wrap(ty + 0.5, size), scale }
+  const down = ((cover.top ?? 0) - (cover.bottom ?? 0)) / 2
+  return {
+    x: wrap(tx + 0.5 - offset / scale, size),
+    y: wrap(ty + 0.5 - down / scale, size),
+    scale,
+  }
 }
 
-/** Screen pixels covered from the left and from the right of the map. */
+/** Screen pixels covered from each side of the map; above and below only on a phone. */
 export interface Covered {
   left: number
   right: number
+  top?: number
+  bottom?: number
 }
 
 /** Moves the view by a screen distance, as dragging the map does; it never stops at a side. */

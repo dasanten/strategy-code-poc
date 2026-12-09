@@ -15,7 +15,7 @@ describe('the notices of cities with an alarm on', () => {
     ] as const)
     expect(alarmNotices({ cities }, alarms)).toEqual([
       { key: 'c:attack', cityId: 'c', line: 'Eastwick is under attack' },
-      { key: 'a:alarm', cityId: 'a', line: 'An alarm has been raised in Ashford' },
+      { key: 'a:alarm', cityId: 'a', line: 'Alarm in Ashford' },
     ])
   })
 

@@ -17,8 +17,7 @@ export function alarmNotices(
     .flatMap((c) => {
       const kind = alarms.get(c.id)
       if (!kind) return []
-      const line =
-        kind === 'attack' ? `${c.name} is under attack` : `An alarm has been raised in ${c.name}`
+      const line = kind === 'attack' ? `${c.name} is under attack` : `Alarm in ${c.name}`
       return [{ key: `${c.id}:${kind}`, cityId: c.id, line, attack: kind === 'attack' }]
     })
     .sort((a, b) => Number(b.attack) - Number(a.attack))

@@ -321,9 +321,17 @@
 .game.phone .first-day-dismiss {
   order: 2;
 }
-.game.phone .first-day ul,
-.game.phone .first-day li {
-  display: inline;
+.game.phone .first-day ul {
+  display: block;
+}
+.game.phone .first-day-show {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.game.phone .first-day-tick {
+  flex: none;
 }
 .game.phone .first-day li:not(.next) {
   display: none;

@@ -41,13 +41,15 @@ test('a tap on an emblem opens the city, whose row goes in; pinching it away goe
   await logIn(page)
   await enterCity(page)
   await leaveCity(page)
-  // Opening the row in the overview centres the map on the city; folded, its emblem is there.
+  // Opening the row in the overview centres the city under the notices.
   await openTab(page, 'Cities')
   const mine = sidebar(page).getByRole('list', { name: 'Your cities' })
   const row = mine.getByRole('button').first()
   if ((await row.getAttribute('aria-expanded')) !== 'true') await press(page, row)
   await closeTab(page)
-  await page.touchscreen.tap(190, 410)
+  const lane = await page.locator('.notice-lane').boundingBox()
+  const height = page.viewportSize()?.height ?? 0
+  await page.touchscreen.tap(190, ((lane?.y ?? 0) + (lane?.height ?? 0) + height) / 2)
   await press(page, mine.getByRole('button', { name: /^Enter / }).first())
   await expect(cityBar(page)).toBeVisible()
   await expect(sheetHandle(page)).toHaveCount(0)

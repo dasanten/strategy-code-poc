@@ -33,6 +33,9 @@ describe('camera', () => {
     // And a card covers 200 px on the right: the middle of 400..600.
     const between = centreBeside(100, 200, { left: 400, right: 200 }, 10, size)
     expect(tileToScreen(between, view, size, 100.5, 200.5)).toEqual([500, 300])
+    // On a phone notices cover 200 px at the top and a card's sheet 300 px at the bottom.
+    const phone = centreBeside(100, 200, { left: 0, right: 0, top: 200, bottom: 300 }, 10, size)
+    expect(tileToScreen(phone, view, size, 100.5, 200.5)).toEqual([400, 250])
     // Across the west join the camera wraps onto the map.
     const west = centreBeside(0, 200, { left: 400, right: 0 }, 10, size)
     expect(west.x).toBeGreaterThan(size - 20)
