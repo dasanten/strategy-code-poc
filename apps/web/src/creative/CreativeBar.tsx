@@ -11,6 +11,7 @@ import {
   skipTicks,
 } from './creative-bar.js'
 import { formatGameTime } from '@csp/lang-wasm'
+import { gameTimeIn } from '../world/time.js'
 
 /**
  * The Creative bar (`CONTEXT.md`: Creative mode): pause or resume the whole world, step one tick,
@@ -80,7 +81,7 @@ export function CreativeBar({ tick }: { tick: number | undefined }) {
           <button
             type="button"
             disabled={busy}
-            title="Pause and run exactly one tick (one game minute)"
+            title={`Pause and run exactly one tick (${gameTimeIn(1)})`}
             onClick={() => act(api.creativeStep)}
           >
             Step
