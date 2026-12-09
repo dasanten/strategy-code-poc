@@ -98,7 +98,7 @@ const EQUIP_ACTION: ScriptAction = ScriptAction {
     group: ActionGroup::Fighting,
     request: Request::Fields(&[arg("good")]),
     cost: 10.0,
-    description: "Swap a weapon, shield or armour I carry, like \"sword\", into the slot it fits; what was there stays carried. It takes a few ticks, and I strike no blows meanwhile.",
+    description: "Swap a weapon, shield or armour I carry, like \"sword\", into the slot it fits; what was there stays carried. It takes a tick, and I strike no blows meanwhile.",
     returns: ScriptType::String,
 };
 
@@ -160,7 +160,7 @@ const TAKE_OFF_ACTION: ScriptAction = ScriptAction {
     group: ActionGroup::Fighting,
     request: Request::Fields(&[arg("slot")]),
     cost: 10.0,
-    description: "Take off what I have in a slot, \"weapon\", \"shield\" or \"armour\"; it stays carried, and the slot stays empty until I pick up more that fits it. It takes a few ticks, and I strike no blows meanwhile.",
+    description: "Take off what I have in a slot, \"weapon\", \"shield\" or \"armour\"; it stays carried, and the slot stays empty until I pick up more that fits it. It takes a tick, and I strike no blows meanwhile.",
     returns: ScriptType::String,
 };
 
