@@ -39,8 +39,12 @@ fn every_side_sees_what_it_sees_in_typescript() {
             let what = format!("{world_file} as seen by {side}");
             let seen = entities_in_sight(&world, &index, Some(side), None);
             let as_now = |v: Value| without_wall_stone(&world, without_hire_spare(v));
-            let want = &as_now(want.clone());
+            let mut want = as_now(want.clone());
             let seen_json = as_now(serde_json::to_value(&*seen).unwrap());
+            // The residents it shows are as old by today's clock (Epics 113 and 132).
+            csp_sim::fixture_ages::json_aged_as_today(&mut want, world.tick as f64);
+            csp_sim::fixture_ages::json_same_born_at(&mut want, &seen_json);
+            let want = &want;
             let (want_now, seen_now) = as_equipment_shows(want, &seen_json);
             assert_same_json(&what, &want_now, &common::without_coal(&seen_now));
             compared += seen.len();

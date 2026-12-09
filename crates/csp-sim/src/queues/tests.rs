@@ -240,21 +240,22 @@ fn does_its_steps_in_order_then_ends() {
 #[test]
 fn hands_a_timed_step_over_to_the_next_once_its_minutes_are_up() {
     let mut s = setup();
-    // A walk too far to finish in one game minute.
-    let first = json!({ "order": { "kind": "walkTo", "x": 30, "y": 6 }, "minutes": 1 });
+    // A walk too far to finish in two ticks, of four game minutes each.
+    let minutes = 2.0 / TICKS_PER_GAME_MINUTE;
+    let first = json!({ "order": { "kind": "walkTo", "x": 30, "y": 6 }, "minutes": minutes });
     s.give(json!({ "kind": "queue", "steps": [first, walk(6, 9)] }));
     s.tick();
     let started = s.r().queue.as_ref().unwrap().started_at.unwrap();
-    while (s.world.tick as f64) < started + TICKS_PER_GAME_MINUTE {
+    while (s.world.tick as f64) < started + 2.0 {
         s.tick();
     }
     assert_eq!(s.r().queue.as_ref().unwrap().current_index(), Some(0));
     s.tick();
-    // A game minute in, the first walk ends and the second starts.
+    // Its minutes up, the first walk ends and the second starts.
     let Some(ResidentOrder::WalkTo(w)) = &s.r().order else { panic!("walking") };
     assert_eq!(w.target, Tile { x: 6.0, y: 9.0 });
     let q = s.r().queue.as_ref().unwrap();
-    assert_eq!((q.current_index(), q.started_at), (Some(1), Some(started + TICKS_PER_GAME_MINUTE)));
+    assert_eq!((q.current_index(), q.started_at), (Some(1), Some(started + 2.0)));
 }
 
 #[test]

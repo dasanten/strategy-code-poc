@@ -32,7 +32,7 @@ pub const LIFESPAN_MAX: f64 = 65.0;
 pub const ADULT_AGE: f64 = 14.0;
 
 /// Game days each year of age up to `ADULT_AGE` takes: children age faster, so a newborn is grown
-/// after 56 game days (~22 real hours; Epic 113). Later years take a full game year (`CONTEXT.md`:
+/// after 56 game days (under six real hours; Epic 113). Later years take a full game year (`CONTEXT.md`:
 /// Aging).
 pub const CHILD_YEAR_DAYS: f64 = 4.0;
 

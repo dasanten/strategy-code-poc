@@ -698,7 +698,7 @@ fn packs_food_for_the_way_there_and_back_at_the_hq_leaving_room_to_carry_goods_h
     });
     run(&mut s, 2, &never);
     let wanted =
-        csp_shared::balance::trip_food(2.0 * 240.0) + TRADE_ORG_PUNISH.give_up_days * FOOD_PER_DAY;
+        csp_shared::balance::trip_food(2.0 * 240.0) + TRADE_ORG_PUNISH.pack_days * FOOD_PER_DAY;
     for m in &punishment(&s.world, &pid).members {
         let r = at(&s.world, &m.resident_id);
         assert!(held(&r.carried, Good::Food) >= wanted - 1.0, "{} carries {:?}", r.id, r.carried);

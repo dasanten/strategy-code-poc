@@ -486,14 +486,14 @@ mod tests {
     #[test]
     fn counts_a_skip_in_game_hours_or_days_up_to_a_year() {
         let ticks = |amount, unit| CreativeSkipRequest { amount, unit }.ticks();
-        assert_eq!(ticks(1, SkipUnit::Days), Some(1440));
-        assert_eq!(ticks(3, SkipUnit::Hours), Some(180));
+        assert_eq!(ticks(1, SkipUnit::Days), Some(360));
+        assert_eq!(ticks(3, SkipUnit::Hours), Some(45));
         assert_eq!(ticks(0, SkipUnit::Hours), None);
         assert_eq!(ticks(420, SkipUnit::Days), Some(MAX_SKIP_TICKS));
         assert_eq!(ticks(421, SkipUnit::Days), None);
         let request: CreativeSkipRequest =
             serde_json::from_value(serde_json::json!({ "amount": 2, "unit": "hours" })).unwrap();
-        assert_eq!(request.ticks(), Some(120));
+        assert_eq!(request.ticks(), Some(30));
     }
 
     #[test]

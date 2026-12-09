@@ -3,11 +3,18 @@
 import { TICKS_PER_GAME_DAY, TICKS_PER_GAME_HOUR, TICKS_PER_GAME_YEAR } from '@csp/balance'
 import type { Account, CreativeSpeed, SkipProgress, SkipUnit } from '@csp/shared-types'
 
+/** Game minutes a tick, one real second at normal speed, plays. */
+export const GAME_MINUTES_PER_TICK = 60 / TICKS_PER_GAME_HOUR
+
 /** The speeds in the order the bar shows them, with their labels and what they do. */
 export const CREATIVE_SPEEDS: readonly { speed: CreativeSpeed; label: string; title: string }[] = [
-  { speed: 'normal', label: '×1', title: 'Normal speed: one game minute a second' },
-  { speed: 'x10', label: '×10', title: 'Ten game minutes a second' },
-  { speed: 'x60', label: '×60', title: 'One game hour a second' },
+  {
+    speed: 'normal',
+    label: '×1',
+    title: `Normal speed: ${GAME_MINUTES_PER_TICK} game minutes a second`,
+  },
+  { speed: 'x10', label: '×10', title: `${10 * GAME_MINUTES_PER_TICK} game minutes a second` },
+  { speed: 'x60', label: '×60', title: `${GAME_MINUTES_PER_TICK} game hours a second` },
   { speed: 'max', label: 'Max', title: 'As fast as the machine allows' },
 ]
 
@@ -54,7 +61,7 @@ export function skipLine(skip: SkipProgress): string {
 export function gameSpan(ticks: number): string {
   const days = Math.floor(ticks / TICKS_PER_GAME_DAY)
   const hours = Math.floor((ticks - days * TICKS_PER_GAME_DAY) / TICKS_PER_GAME_HOUR)
-  const minutes = Math.floor(ticks - days * TICKS_PER_GAME_DAY - hours * TICKS_PER_GAME_HOUR)
+  const minutes = Math.floor(((ticks % TICKS_PER_GAME_HOUR) * 60) / TICKS_PER_GAME_HOUR)
   const parts = [
     days > 0 && `${days} ${days === 1 ? 'day' : 'days'}`,
     hours > 0 && `${hours} h`,

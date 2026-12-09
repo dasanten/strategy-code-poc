@@ -3,6 +3,7 @@
 //! blocks (`good_spec.rs`), so a new good is its name in `Good` (and `PricedGood`, `Weapon`, which are
 //! checked) and its block here. What each number means is said at its table and at `GoodSpec`.
 
+use super::clock::at_normal_speed;
 use crate::good_spec::{Gear, GoodSpec, Protection, ProtectionKind, Shot, WeaponSpec};
 use crate::world::Good;
 
@@ -213,7 +214,13 @@ const BOW: GoodSpec = GoodSpec {
     gear: Some(Gear::Weapon(WeaponSpec {
         attack: 0.0,
         two_handed: true,
-        shot: Some(Shot { reach: 8.0, ticks: 3.0, damage: 6.0, skill_limit: 2.0, pierce: 0.0 }),
+        shot: Some(Shot {
+            reach: 8.0,
+            ticks: at_normal_speed(3.0),
+            damage: 6.0,
+            skill_limit: 2.0,
+            pierce: 0.0,
+        }),
     })),
     wear_blows: None,
 };
@@ -227,7 +234,13 @@ const CROSSBOW: GoodSpec = GoodSpec {
     gear: Some(Gear::Weapon(WeaponSpec {
         attack: 0.0,
         two_handed: true,
-        shot: Some(Shot { reach: 5.0, ticks: 6.0, damage: 14.0, skill_limit: 0.25, pierce: 0.5 }),
+        shot: Some(Shot {
+            reach: 5.0,
+            ticks: at_normal_speed(6.0),
+            damage: 14.0,
+            skill_limit: 0.25,
+            pierce: 0.5,
+        }),
     })),
     wear_blows: None,
 };

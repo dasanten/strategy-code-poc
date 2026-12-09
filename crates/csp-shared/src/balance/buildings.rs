@@ -53,7 +53,7 @@ pub const CONSTRUCTION_SKILL_LIMIT: f64 = 1.0;
 pub const CONSTRUCTION_SKILL_MAX: f64 = CONSTRUCTION_SKILL_LIMIT / CONSTRUCTION_SKILL_EFFECT;
 
 /// Construction skill a resident of average Intellect gains per game day of building work: the
-/// cap takes about a game year (one real week).
+/// cap takes about a game year (42 real hours).
 pub const CONSTRUCTION_SKILL_PER_DAY: f64 = 100.0 / 420.0;
 
 /// The Intellect at which a resident learns at the usual pace (`CONTEXT.md`: Stats).

@@ -13,13 +13,13 @@ import {
   SCRIPT_STEP_BUDGET,
   SCRIPT_TILE_QUERY_COST,
 } from '@csp/balance'
-import { num } from './wiki-view.js'
+import { duration, num } from './wiki-view.js'
 
 export function ScriptsSection() {
   return (
     <>
       <p>
-        Scripts run once a tick (a real second) for each resident or army running them. Each
+        Scripts run once a tick ({duration(1)}) for each resident or army running them. Each
         evaluated step costs one; asking for a list of things costs {num(SCRIPT_LIST_QUERY_COST)}{' '}
         more, a question about a tile {num(SCRIPT_TILE_QUERY_COST)} more, and requesting an action{' '}
         {num(SCRIPT_ACTION_COST)} more. Declaring a function costs nothing; calling it costs the

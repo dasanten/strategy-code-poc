@@ -2,6 +2,7 @@
 
 use serde::Serialize;
 
+use super::clock::at_normal_speed;
 use super::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -111,10 +112,10 @@ pub const HORSE_PRICE_GLUT: f64 = 0.25;
 pub const HORSE_PRICE_PAID_SHARE: f64 = 0.6;
 
 /// Ticks without a blow after which the Defend default ends for a resident fleeing home
-/// (`CONTEXT.md`: Defence script): half a minute, so a lone blow from someone who walks off
+/// (`CONTEXT.md`: Defence script): half a game hour, so a lone blow from someone who walks off
 /// doesn't send them all the way home. Written into the default's source, where a Player can
 /// change it.
-pub const DEFEND_CALM_TICKS: f64 = 30.0;
+pub const DEFEND_CALM_TICKS: f64 = ceil(at_normal_speed(30.0));
 
 /// Most horses a stable has room for; no foal is bred there once that many stand in it.
 pub const STABLE_CAPACITY: f64 = 6.0;

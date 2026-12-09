@@ -155,7 +155,7 @@ describe('the queue list', () => {
         label: 'Work the farm',
         current: true,
         minutes: QUEUE_DEFAULT_STEP_MINUTES,
-        real: '1 min',
+        real: '15 s',
         endless: true,
         group: 'work',
       },

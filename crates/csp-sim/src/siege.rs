@@ -9,7 +9,7 @@
 
 use csp_shared::balance::{
     carriage_can_enter, BROKEN_MATERIALS_RETURNED, CARRIAGE_SPEED, CATAPULT_BLOW, CATAPULT_REACH,
-    CATAPULT_SHOT_TICKS, MAP_SIZE, RAM_BLOW, RAM_STRIKE_TICKS, SIEGE_PUSH_SHARE,
+    CATAPULT_SHOT_TICKS, FINE_STEPS, MAP_SIZE, RAM_BLOW, RAM_STRIKE_TICKS, SIEGE_PUSH_SHARE,
     TEARDOWN_MATERIALS_RETURNED, TEARDOWN_WORK_SHARE, WALK_TICKS_PER_TILE,
 };
 use csp_shared::footprint::near_footprint;
@@ -530,8 +530,8 @@ impl RunningOrder for RamOrder {
     no_ties_mut!();
 }
 
-/// Resolves this tick's ram strikes (`CONTEXT.md`: Ram, ADR 0002): each ram order that still holds
-/// gets `1 / RAM_STRIKE_TICKS` closer to its next strike; a strike raises the alarm as a blow at
+/// Resolves a fine step's ram strikes (ADR 0049) (`CONTEXT.md`: Ram, ADR 0002): each ram order that still holds
+/// gets a fine step of `RAM_STRIKE_TICKS` closer to its next strike; a strike raises the alarm as a blow at
 /// the wall does and does `RAM_BLOW` to it. A wall or gate that has taken its strength falls,
 /// leaving `BROKEN_MATERIALS_RETURNED` of its materials, and breaking another Organization's is a
 /// crime of tearing down by whoever swung the last strike. An order that no longer holds ends.
@@ -553,7 +553,7 @@ pub fn resolve_ram_strikes(
             continue;
         }
         let Some(ResidentOrder::Ram(o)) = &mut world.residents[i].order else { continue };
-        o.progress += 1.0 / RAM_STRIKE_TICKS;
+        o.progress += 1.0 / (RAM_STRIKE_TICKS * FINE_STEPS as f64);
         if o.progress < 1.0 - 1e-9 {
             continue;
         }
@@ -771,8 +771,8 @@ impl RunningOrder for ThrowOrder {
     no_ties_mut!();
 }
 
-/// Resolves this tick's catapult shots (`CONTEXT.md`: Catapult, ADR 0002): each throw order that
-/// still holds gets `1 / CATAPULT_SHOT_TICKS` closer to its next shot; a shot takes one Stone and
+/// Resolves a fine step's catapult shots (ADR 0049; `CONTEXT.md`: Catapult, ADR 0002): each throw order that
+/// still holds gets a fine step of `CATAPULT_SHOT_TICKS` closer to its next shot; a shot takes one Stone and
 /// hits the wall, gate or tower for `CATAPULT_BLOW`, as a ram's strike does (`hit_wall`). It hits
 /// buildings only: nobody standing by takes anything. An order that no longer holds (out of Stone,
 /// say) ends. Returns the walls and gates that fell.
@@ -795,7 +795,7 @@ pub fn resolve_catapult_shots(
             continue;
         };
         let Some(ResidentOrder::Throw(o)) = &mut world.residents[i].order else { continue };
-        o.progress += 1.0 / CATAPULT_SHOT_TICKS;
+        o.progress += 1.0 / (CATAPULT_SHOT_TICKS * FINE_STEPS as f64);
         if o.progress < 1.0 - 1e-9 {
             continue;
         }

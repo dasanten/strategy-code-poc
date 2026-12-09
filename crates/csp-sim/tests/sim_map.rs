@@ -1,6 +1,7 @@
 //! `docs/architecture/sim.md`, the map of this crate, is checked against the code (T124.1): every
 //! top-level module of `src/lib.rs` is named in it, and its tick order names the steps
-//! `step_world` and `step_rest` (`src/world.rs`) call, in the order they call them.
+//! `step_world` and `step_rest` (`src/world.rs`) and `fight` (`src/fine_steps.rs`) call, in the order
+//! they call them.
 //!
 //! A step is a call that takes the world or the scratch as its first argument (`name(world`,
 //! `name(&mut world`, `name(scratch`), a call on the scratch (`scratch.name(`), or the tick turning
@@ -106,8 +107,8 @@ fn steps_in_doc(doc: &str, heading: &str) -> Vec<String> {
     steps
 }
 
-fn assert_same_steps(function: &str) {
-    let source = read("src/world.rs");
+fn assert_same_steps(file: &str, function: &str) {
+    let source = read(file);
     let code = steps_in_code(body_of(&source, function));
     let doc = steps_in_doc(&doc(), &format!("`{function}`"));
     if code != doc {
@@ -130,12 +131,17 @@ fn assert_same_steps(function: &str) {
 
 #[test]
 fn the_map_names_every_step_world_step_in_order() {
-    assert_same_steps("step_world");
+    assert_same_steps("src/world.rs", "step_world");
 }
 
 #[test]
 fn the_map_names_every_step_rest_step_in_order() {
-    assert_same_steps("step_rest");
+    assert_same_steps("src/world.rs", "step_rest");
+}
+
+#[test]
+fn the_map_names_every_step_of_a_fine_steps_fighting_in_order() {
+    assert_same_steps("src/fine_steps.rs", "fight");
 }
 
 #[test]

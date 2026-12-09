@@ -4,6 +4,7 @@ use serde::Serialize;
 
 use super::*;
 use crate::building_spec::spec_table;
+use crate::time::TICKS_PER_GAME_DAY;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -233,7 +234,7 @@ pub const TRADER_STOP_REACH: f64 = 200.0;
 
 /// How many ticks a wandering trader stands at a stop (`CONTEXT.md`: Trader stop): a game day, long
 /// enough for a Player who gets the notice to send someone over.
-pub const TRADER_STOP_TICKS: f64 = 1440.0;
+pub const TRADER_STOP_TICKS: f64 = TICKS_PER_GAME_DAY;
 
 /// The share of a warehouse's floor (`WAREHOUSE_FLOOR`) a wandering trader prices each good from
 /// (`CONTEXT.md`: Trader stop): a carriage holds far less than a warehouse, so a quarter makes

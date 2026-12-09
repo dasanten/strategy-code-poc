@@ -117,7 +117,7 @@ export const LAST_HOUR = 23;
 export const GAME_DAYS_PER_WEEK = 7;
 
 /** Ticks in one game week. */
-export const TICKS_PER_GAME_WEEK = 10080;
+export const TICKS_PER_GAME_WEEK = 2520;
 
 /** The Trade Organization where a realm's id would go (`CONTEXT.md`: Trade Org army): in mercenary contracts it is a side like a realm, lending its army or hiring mercenaries. */
 export const TRADE_ORG = "trade-org";

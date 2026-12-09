@@ -11,7 +11,7 @@ pub struct TradeOrgArmy {
     pub workers: f64,
     /// Soldiers that always stay at the HQ: it never hires out more than the rest.
     pub guard: f64,
-    /// What it asks for each soldier and game week, in coins: about a spear's price each seven real hours.
+    /// What it asks for each soldier and game week, in coins: about a spear's price every two and a half weeks.
     pub price_per_soldier_week: f64,
     /// It has lost too many once its soldiers, the adults it could still arm and its mercenaries
     /// are fewer than this share of `size`.
@@ -32,6 +32,8 @@ pub struct TradeOrgArmy {
     pub gate_watch_range: f64,
 }
 
+use super::clock::real_days;
+
 balance! {
 /// How many tiles further along an army's way a member may get than the one furthest behind
 /// (`CONTEXT.md`: Army): one ahead waits, so the army keeps together at the pace of the slowest.
@@ -39,7 +41,7 @@ pub const ARMY_SPREAD: f64 = 4.0;
 
 /// The longest a mercenary contract may run, in game days (`CONTEXT.md`: Mercenary contract): two
 /// real days, so a contract is a campaign, not a permanent transfer of residents.
-pub const CONTRACT_MAX_DAYS: f64 = 120.0;
+pub const CONTRACT_MAX_DAYS: f64 = real_days(120.0);
 
 /// The Trade Org army (`CONTEXT.md`: Trade Org army).
 pub const TRADE_ORG_ARMY: TradeOrgArmy = TradeOrgArmy {
@@ -49,7 +51,7 @@ pub const TRADE_ORG_ARMY: TradeOrgArmy = TradeOrgArmy {
     price_per_soldier_week: 8.0,
     hire_below: 0.6,
     hire_price_per_soldier_week: 5.0,
-    hire_days: 35.0,
+    hire_days: real_days(35.0),
     strongest_multiple: 1.5,
     gate_share: 0.5,
     gate_watch_range: 32.0,

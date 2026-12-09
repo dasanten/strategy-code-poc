@@ -53,7 +53,7 @@ fn crime_log(world: &WorldState, user_id: u64) -> Vec<&RealmEvent> {
 }
 
 fn strike(world: &mut WorldState, a: &str, t: &str) {
-    let strike = [StrikeAction { attacker_id: a.into(), target_id: t.into() }];
+    let strike = [StrikeAction { attacker_id: a.into(), target_id: t.into(), fine: 0 }];
     resolve_strikes(world, &strike, SIZE, &mut NoAlarms, &mut Default::default());
 }
 

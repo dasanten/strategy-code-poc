@@ -111,7 +111,8 @@ fn hauls_between_a_shore_and_a_haven_both_ways() {
 #[test]
 fn the_rower_gets_off_at_each_stop_and_rows_at_the_oars_between() {
     let mut game = game();
-    pile(&mut game, "p-west", (1.0, 4.0), &[(Good::Wood, 4.0)]);
+    // More than the rower puts ashore by hand within one tick.
+    pile(&mut game, "p-west", (1.0, 4.0), &[(Good::Wood, 60.0)]);
     assert_eq!(haul(&mut game, (16, 4), &["wood"], &[]), "ack");
     run_until(&mut game, 200, |g| route(g).phase == HaulPhase::Driving);
     // Leaving, they board and take the oars; the boat heads for the water beside the other stop.

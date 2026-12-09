@@ -10,9 +10,9 @@
 //! `balance::NAME`, whichever file they are in. A few numbers sit in the file before or after their
 //! domain's (T120.3): there they keep their place in the export.
 //!
-//! Work (eating, production, building, skill, spoilage, breeding) is counted in game days; social
-//! and political timers (memory, standing, persuasion, contracts, punishment, alliance delays) keep
-//! their real-time length (`CONTEXT.md`: Game time).
+//! Work (eating, production, building, skill, spoilage, breeding), moving and fighting follow the
+//! game clock (`clock.rs`); social and political timers (memory, standing, persuasion, contracts,
+//! punishment, demands, alliance delays) keep their real-time length (`CONTEXT.md`: Game time).
 //!
 //! Numbers are `f64` as in the client's TypeScript; the exceptions are the tile counts that are
 //! grid sizes (`MAP_SIZE`), which are `i32`. Structured constants are structs (serialised in camel
@@ -50,6 +50,7 @@ mod armies;
 mod building_specs;
 mod buildings;
 mod cities;
+mod clock;
 mod craft_specs;
 mod decay;
 mod demands;
@@ -91,6 +92,7 @@ macro_rules! domains {
 }
 
 domains! {
+    clock
     land
     residents
     starting_city

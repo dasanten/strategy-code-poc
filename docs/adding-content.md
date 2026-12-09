@@ -66,8 +66,8 @@ Trial: a Kiln (wood into coal), 5 files edited by hand and 4 regenerated. The ep
 4. Where it comes from (a recipe in a building's block, a node) and who uses it. These are rules.
 
 A good with a price changes the economy: warehouses keep a floor of it, and NPC cities may find
-themselves short of it. The fixture comparisons that this changes (`npc_chain`, `sight_fixtures`,
-`residents_stepped`) then fail. They are frozen TypeScript output: never edit a fixture. Replace
+themselves short of it. The fixture comparisons that this changes (`npc_chain`,
+`sight_fixtures`) then fail. They are frozen TypeScript output: never edit a fixture. Replace
 the failing comparison with a Rust test of the new rule, and say so in the PR (`CLAUDE.md`: The
 server is Rust).
 

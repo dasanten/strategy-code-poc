@@ -214,7 +214,7 @@ fn rejects_offers_that_are_not_sound() {
         "the residents must all be of one realm"
     );
     assert_eq!(bad(json!({"realmId": "r1"}), LENDER), "offer them to another realm");
-    assert_eq!(bad(json!({"days": 0}), LENDER), "a contract runs 1 to 120 game days");
+    assert_eq!(bad(json!({"days": 0}), LENDER), "a contract runs 1 to 480 game days");
     assert_eq!(
         bad(json!({"pricePerWeek": 0}), LENDER),
         "the price is a whole number of coins a week, at least 1"
