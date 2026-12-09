@@ -196,26 +196,32 @@ pub fn should_check_invariants(sample_rate: f64, rand: &mut dyn FnMut() -> f64) 
     sample_rate >= 1.0 || rand() < sample_rate
 }
 
+/// Where somebody stands, and whether that is up on a wall walk.
+pub type Stood = (f64, f64, bool);
+
 /// Where everybody who goes by themselves stands, by id, for [`nobody_skips_a_tile`].
-pub fn where_all_stand(world: &WorldState) -> HashMap<String, (f64, f64)> {
+pub fn where_all_stand(world: &WorldState) -> HashMap<String, Stood> {
     let afoot = world.residents.iter().filter(|r| r.aboard.is_none());
-    afoot.map(|r| (r.id.clone(), (r.x, r.y))).collect()
+    afoot.map(|r| (r.id.clone(), (r.x, r.y, r.up.is_some()))).collect()
 }
 
 /// Everything on the way is met at every tile of it (ADR 0049): across one tick, which is
 /// `FINE_STEPS` fine steps, nobody is further on than a tile for each. Boarding and getting off are
-/// no walking, so whoever was `aboard` at either end is left out.
+/// no walking, so whoever was `aboard` at either end is left out; whoever came down from a wall walk
+/// may have fallen when it broke, which is one tile more (`wall_walk::fall_from_broken`). A climber
+/// lands two tiles on after standing still.
 pub fn nobody_skips_a_tile(
-    before: &HashMap<String, (f64, f64)>,
+    before: &HashMap<String, Stood>,
     world: &WorldState,
     size: i32,
 ) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     for r in world.residents.iter().filter(|r| r.aboard.is_none()) {
-        let Some(&(x, y)) = before.get(&r.id) else { continue };
+        let Some(&(x, y, up)) = before.get(&r.id) else { continue };
         let along = |from: f64, to: f64| wrap_delta(from as i32, to as i32, size).abs();
         let tiles = along(x, r.x).max(along(y, r.y));
-        if tiles > FINE_STEPS as i32 {
+        let fell = i32::from(up && r.up.is_none());
+        if tiles > FINE_STEPS as i32 + fell {
             out.push(InvariantViolation {
                 invariant: "nobody-skips-a-tile".into(),
                 message: format!(

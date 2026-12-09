@@ -102,7 +102,7 @@ export function ResidentGoods({
         </ul>
         {onEquip && (
           <p className="muted small">
-            Swapping or taking off takes {EQUIP_TICKS} ticks, and they strike no blows meanwhile.
+            Swapping or taking off takes {EQUIP_TICKS} s, and they strike no blows meanwhile.
             What comes off stays carried.
           </p>
         )}

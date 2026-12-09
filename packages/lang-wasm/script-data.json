@@ -3367,7 +3367,7 @@
         "good"
       ],
       "cost": 10,
-      "description": "Swap a weapon, shield or armour I carry, like \"sword\", into the slot it fits; what was there stays carried. It takes a few ticks, and I strike no blows meanwhile.",
+      "description": "Swap a weapon, shield or armour I carry, like \"sword\", into the slot it fits; what was there stays carried. It takes a tick, and I strike no blows meanwhile.",
       "returns": "string"
     },
     {
@@ -3377,7 +3377,7 @@
         "slot"
       ],
       "cost": 10,
-      "description": "Take off what I have in a slot, \"weapon\", \"shield\" or \"armour\"; it stays carried, and the slot stays empty until I pick up more that fits it. It takes a few ticks, and I strike no blows meanwhile.",
+      "description": "Take off what I have in a slot, \"weapon\", \"shield\" or \"armour\"; it stays carried, and the slot stays empty until I pick up more that fits it. It takes a tick, and I strike no blows meanwhile.",
       "returns": "string"
     },
     {
