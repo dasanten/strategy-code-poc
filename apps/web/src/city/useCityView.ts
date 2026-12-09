@@ -52,7 +52,7 @@ export function useCityView(
   }, [realmId])
 
   useEffect(() => {
-    if (!watchEnded || cityId === undefined || !world) return
+    if (!watchEnded || cityId !== watchEnded.cityId || !world) return
     const city = knownOf(world.cities, world.lastSeen.cities).find((c) => c.id === cityId)
     changeTo(undefined)
     setEnded(`You are out of ${city?.name ?? 'the city'}’s view: ${watchEnded.reason}.`)

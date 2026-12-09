@@ -36,6 +36,7 @@ import { appendEvents } from '../realm/realm-log.js'
 import { applyRegionMap, type RegionState } from '../map/region.js'
 import { decodeExploredCounts } from '../map/chunk-codec.js'
 import { lastSeenByKind, type LastSeen } from '../building/last-seen.js'
+import { CityWatch, type WatchEnded } from './city-watch.js'
 import { feedMirror } from './world-mirror.js'
 
 /**
@@ -157,9 +158,9 @@ function sendWatch(socket: WebSocket | null, watched: ReadonlyMap<string, number
 }
 
 /** Tells the server which city's view the Player is in, or that it is none (`watchCity`). */
-function sendWatchCity(socket: WebSocket | null, cityId: string | undefined) {
+function sendWatchCity(socket: WebSocket | null, cityId: string | null) {
   if (socket?.readyState !== WebSocket.OPEN) return
-  socket.send(JSON.stringify({ type: 'watchCity', cityId: cityId ?? null }))
+  socket.send(JSON.stringify({ type: 'watchCity', cityId }))
 }
 
 /**
@@ -183,8 +184,8 @@ export function useWorld(onLoggedOut: () => void) {
   const [runs, setRuns] = useState<ReadonlyMap<string, ScriptRunSeen | null>>(new Map())
   // The city whose view this tab is in (`CONTEXT.md`: Watching), and the last time the server ended
   // that by itself, with why.
-  const watchedCity = useRef<string>(undefined)
-  const [watchEnded, setWatchEnded] = useState<{ reason: string }>()
+  const [cityWatch] = useState(() => new CityWatch((id) => sendWatchCity(socketRef.current, id)))
+  const [watchEnded, setWatchEnded] = useState<WatchEnded>()
   const [scriptLogs, setScriptLogs] = useState<ReadonlyMap<string, ScriptLogLine[] | null>>(
     new Map(),
   )
@@ -254,11 +255,10 @@ export function useWorld(onLoggedOut: () => void) {
             lastSeen: lastSeenByKind(remembered.values()),
           })
           if (watched.current.size > 0) sendWatch(socket, watched.current)
-          if (watchedCity.current !== undefined) sendWatchCity(socket, watchedCity.current)
+          cityWatch.again()
         } else if (msg.type === 'watching') {
-          if (msg.cityId !== null || msg.reason === undefined) return
-          watchedCity.current = undefined
-          setWatchEnded({ reason: msg.reason })
+          const ended = cityWatch.endedBy(msg)
+          if (ended) setWatchEnded(ended)
         } else if (msg.type === 'scriptMemory') {
           if (!watched.current.has(msg.id)) return
           setMemories((m) => new Map(m).set(msg.id, msg.memory))
@@ -390,9 +390,7 @@ export function useWorld(onLoggedOut: () => void) {
    * connects again, or none. `watchEnded` says when the server ended it and why.
    */
   const watchCity = useCallback((cityId: string | undefined) => {
-    if (watchedCity.current === cityId) return
-    watchedCity.current = cityId
-    sendWatchCity(socketRef.current, cityId)
+    cityWatch.watch(cityId)
   }, [])
 
   /**

@@ -4,6 +4,7 @@
 
 import type { FirstDay, FirstDayLine } from '@csp/shared-types'
 import { FIRST_DAY_LINES } from '@csp/shared-types'
+import { wrapDistance } from '../world/terrain.js'
 import type { ClientWorld } from '../world/useWorld.js'
 
 /**
@@ -27,14 +28,14 @@ export type FirstDayPlaces = Partial<
  * isn't the Leader.
  */
 export function firstDayPlaces(
-  world: Pick<ClientWorld, 'cities' | 'buildings' | 'residents' | 'home'>,
+  world: Pick<ClientWorld, 'cities' | 'buildings' | 'residents' | 'home' | 'map'>,
   picked: readonly string[],
 ): FirstDayPlaces {
   const { cityId, leaderId } = world.home
   const city = world.cities.find((c) => c.id === cityId)
   const hall = city && world.buildings.find((b) => b.id === city.townHallId)
   if (!city || !hall) return {}
-  const far = (r: { x: number; y: number }) => Math.hypot(r.x - hall.x, r.y - hall.y)
+  const far = (r: { x: number; y: number }) => wrapDistance(world.map.size, hall, r)
   const own = world.residents.filter((r) => r.cityId === city.id)
   const someone =
     own.find((r) => picked.includes(r.id)) ??

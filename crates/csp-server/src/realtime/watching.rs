@@ -15,25 +15,19 @@ use super::{
 };
 use crate::app::GameView;
 
-/// Why a Player can't watch a city or go on watching it (`CONTEXT.md`: Watching), or none.
-/// `in_sight` is what their socket is sent, everything for a reveal.
-fn watching_problem(
-    world: &WorldState,
-    realm_id: &str,
-    city_id: &str,
-    in_sight: &[Seen],
-) -> Option<&'static str> {
-    let seen = in_sight.iter().any(|e| matches!(e, Seen::City(c) if c.city.id == city_id));
-    watch_problem(world, realm_id, city_id, seen)
+/// Whether a city is among what a socket is sent.
+fn sees(in_sight: &[Seen], city_id: &str) -> bool {
+    in_sight.iter().any(|e| matches!(e, Seen::City(c) if c.city.id == city_id))
 }
 
-/// The `watching` message (`ServerMessage::Watching`).
-fn watching_message(city_id: Option<&str>, reason: Option<&str>) -> String {
-    let mut msg = json!({ "type": "watching", "cityId": city_id });
-    if let Some(reason) = reason {
-        msg["reason"] = json!(reason);
-    }
-    msg.to_string()
+/// The `watching` message (`ServerMessage::Watching`) for the city watched now, or none.
+fn watching_message(city_id: Option<&str>) -> String {
+    json!({ "type": "watching", "cityId": city_id }).to_string()
+}
+
+/// The `watching` message that a city is not watched, or no longer, and why.
+fn ended_message(city_id: &str, reason: &str) -> String {
+    json!({ "type": "watching", "cityId": null, "ended": city_id, "reason": reason }).to_string()
 }
 
 /// Told to a tab whose Player began to watch another city in another one.
@@ -77,26 +71,33 @@ impl Realtime {
         let Hub { sessions, clients, .. } = &mut *hub;
         let Some(client) = clients.get_mut(&socket) else { return };
         let problem = city_id.and_then(|city| {
-            let in_sight = if client.revealed {
-                entities_revealed(world, index, &client.realm_id)
-            } else {
-                entities_in_sight(world, index, Some(&client.realm_id), None)
+            let seen = || {
+                let in_sight = if client.revealed {
+                    entities_revealed(world, index, &client.realm_id)
+                } else {
+                    entities_in_sight(world, index, Some(&client.realm_id), None)
+                };
+                sees(&in_sight, city)
             };
-            watching_problem(world, &client.realm_id, city, &in_sight)
+            watch_problem(world, &client.realm_id, city, seen).map(|reason| (city, reason))
         });
         let watched = city_id.filter(|_| problem.is_none());
         client.watched_city = watched.map(str::to_owned);
         let user_id = client.user_id;
         if let Some(s) = sessions.get(&socket) {
-            s.send(watching_message(watched, problem));
+            s.send(match problem {
+                Some((city, reason)) => ended_message(city, reason),
+                None => watching_message(watched),
+            });
         }
         let Some(watched) = watched else { return };
         for (other, client) in clients.iter_mut() {
-            let elsewhere = client.watched_city.as_deref().is_some_and(|c| c != watched);
-            if client.user_id == user_id && elsewhere {
-                client.watched_city = None;
+            if client.user_id != user_id {
+                continue;
+            }
+            if let Some(city) = client.watched_city.take_if(|c| c != watched) {
                 if let Some(s) = sessions.get(other) {
-                    s.send(watching_message(None, Some(WATCHES_ANOTHER)));
+                    s.send(ended_message(&city, WATCHES_ANOTHER));
                 }
             }
         }
@@ -116,9 +117,10 @@ pub(super) fn end_watching(
     in_sight: &[Seen],
 ) {
     let Some(city) = client.watched_city.as_deref() else { return };
-    if let Some(reason) = watching_problem(world, &client.realm_id, city, in_sight) {
+    let problem = watch_problem(world, &client.realm_id, city, || sees(in_sight, city));
+    if let Some(reason) = problem {
+        session.send(ended_message(city, reason));
         client.watched_city = None;
-        session.send(watching_message(None, Some(reason)));
     }
 }
 

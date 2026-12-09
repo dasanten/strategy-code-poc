@@ -259,19 +259,19 @@ impl Reaches {
 }
 
 /// Why a realm's Player can't watch a city (`CONTEXT.md`: Watching, City view), or none: their own
-/// cities and their allies' always, another only while it is `in_sight`. A city they never heard
+/// cities and their allies' always, another only while it is `in_sight` (asked only then). A city they never heard
 /// of gets the same answer as one out of sight.
 pub fn watch_problem(
     world: &WorldState,
     realm_id: &str,
     city_id: &str,
-    in_sight: bool,
+    in_sight: impl FnOnce() -> bool,
 ) -> Option<&'static str> {
     let theirs = || {
         let city = world.cities.iter().find(|c| c.id == city_id);
         city.is_some_and(|c| allied(world, realm_id, city_organization(c)))
     };
-    if in_sight || theirs() {
+    if theirs() || in_sight() {
         None
     } else {
         Some(NOT_IN_SIGHT)

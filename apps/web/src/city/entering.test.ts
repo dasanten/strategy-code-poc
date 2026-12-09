@@ -16,17 +16,18 @@ const city = (id: string, realmId: string | null) => ({
   townHallId: `${id}-hall`,
 })
 
-/** The Player's city `home` at 100, an NPC city in sight at 300; `ally` and `far` out of sight. */
+/** The Player's city `home` at 100, an NPC city in sight at 300; the others out of sight: `ally` and the
+ * NPC city `friends` in the Player's alliance, `far` and the NPC city `village` not. */
 const world = {
   map: { size: 1024 },
   home: { realmId: 'r1', leaderId: null, cityId: 'home', x: 100, y: 100 },
   cities: [city('home', 'r1'), city('seen', null)],
   buildings: [hall('home', 100), hall('seen', 300)],
   lastSeen: {
-    cities: [city('ally', 'r2'), city('far', 'r3')],
+    cities: [city('ally', 'r2'), city('far', 'r3'), city('friends', null), city('village', null)],
     buildings: [hall('ally', 500), hall('far', 700)],
   },
-  diplomacy: { alliance: { members: [{ realmId: 'r1' }, { realmId: 'r2' }] } },
+  diplomacy: { alliance: { members: ['r1', 'r2', 'friends'].map((realmId) => ({ realmId })) } },
   residents: [],
   horses: [],
   carriages: [],
@@ -47,11 +48,14 @@ const storage = () => {
 
 describe('enterProblem', () => {
   it("lets the Player into their own, their allies' and any city they see", () => {
-    for (const id of ['home', 'seen', 'ally']) expect(enterProblem(world, id)).toBeUndefined()
+    for (const id of ['home', 'seen', 'ally', 'friends'])
+      expect(enterProblem(world, id)).toBeUndefined()
   })
 
   it('says why a foreign city they only remember is shut', () => {
-    expect(enterProblem(world, 'far')).toBe(ONLY_REMEMBERED)
+    for (const id of ['far', 'village', 'unheard-of']) {
+      expect(enterProblem(world, id)).toBe(ONLY_REMEMBERED)
+    }
   })
 })
 
