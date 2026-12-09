@@ -10,13 +10,12 @@ import {
   type Camera,
   type Size,
 } from './camera.js'
-import { artStyle } from './art-style.js'
-import { MARKER_RADIUS, emblemRadius, farMarkers, type CityEmblem } from './far.js'
-import { pixelCity, pixelTint } from './pixel-art.js'
+import { drawCities, drawCityGrounds, drawCityHover, drawCityPick } from './cities-draw.js'
+import { overviewOf } from './city-reach.js'
+import { MARKER_RADIUS, farMarkers } from './far.js'
 import type { LabelLayer } from './labels.js'
 import type { LandLabel } from './land.js'
 import { workSway, type Motion } from './motion.js'
-import { BASE_ART, CITY_ART } from './art.js'
 import { INK_COLOR, LEADER_COLOR, PAPER_COLOR, ROAD_COLOR, WAYPOINT_COLOR } from './palette.js'
 import { PIN_HEIGHT, PIN_RADIUS } from './pins.js'
 import { drawPlaces, pickedPlaces } from './places.js'
@@ -36,7 +35,7 @@ import {
 } from './tokens.js'
 import { drawUnits, type Spot } from './unit-tokens.js'
 import { cityAt, pickUnder, type PickScene } from './map-picks.js'
-import { LAST_SEEN_FADE, emblemsOf, lastSeenEmblemsOf, leadersOf, viewerOf } from './viewer.js'
+import { LAST_SEEN_FADE, leadersOf, viewerOf } from './viewer.js'
 import { selectedWay, wayInView, wayLine } from './way.js'
 
 /** How strongly the hover outline tints what a click would pick, so it shows on its own colour. */
@@ -56,9 +55,7 @@ export interface OverlayLayers {
 
 /** What one frame of the overlay is drawn from, besides what a click sees (`PickScene`). */
 export interface OverlayFrame extends PickScene {
-  /** The residents shown with a ring and their ways. */
-  selected: readonly string[]
-  /** The city whose emblem shows with a ring in the far tier. */
+  /** The city whose emblem shows with a ring. */
   selectedCity: string | undefined
   /** What the pick waiting for a tile would do under the pointer. */
   preview: PickPreview | undefined
@@ -136,7 +133,8 @@ export function hoverKey(scene: PickScene, pointer: Point | undefined): string {
  * Far out: the known roads as thin lines, an emblem with a name per city, armies and caravans
  * as small markers, and the picked residents' ways.
  */
-function drawFar({ under, tokens, labels, over: g }: OverlayLayers, frame: OverlayFrame) {
+function drawFar(layers: OverlayLayers, frame: OverlayFrame) {
+  const { under, over: g } = layers
   const { cam, view, mapSize, world } = frame
   const seen = world.lastSeen?.buildings
   let farRoads = frame.farRoads.last
@@ -156,30 +154,9 @@ function drawFar({ under, tokens, labels, over: g }: OverlayLayers, frame: Overl
       .fill(relationshipColor(m.rel))
       .stroke({ width: 1.5, color: INK_COLOR })
   }
-  // Cities remembered out of sight first, faded, under those in sight.
-  const emblems = [
-    ...lastSeenEmblemsOf(world).map((e) => ({ ...e, fade: LAST_SEEN_FADE })),
-    ...emblemsOf(world).map((e) => ({ ...e, fade: 1 })),
-  ]
-  const pixel = artStyle() === 'pixel'
-  for (const e of emblems) {
-    const [sx, sy] = tileToScreen(cam, view, mapSize, e.x + 0.5, e.y + 0.5)
-    const r = emblemRadius(e.size, pixel)
-    if (sx < -r * 8 || sy < -r * 4 || sx > view.width + r * 8 || sy > view.height + r * 4) continue
-    drawEmblem(tokens, sx, sy, r, e, e.fade, pixel)
-    labels.place(e.name, sx, sy + r + 12)
-    if (e.id === frame.selectedCity)
-      g.circle(sx, sy, r + 6).stroke({ width: 2.5, color: PAPER_COLOR })
-  }
+  drawCities(layers, frame)
   // The city a click would pick, outlined in its relationship colour.
-  const hovered = frame.pointer && cityAt(frame, frame.pointer)
-  if (hovered) {
-    const [sx, sy] = tileToScreen(cam, view, mapSize, hovered.x + 0.5, hovered.y + 0.5)
-    g.circle(sx, sy, emblemRadius(hovered.size, pixel) + 10).stroke({
-      width: 2,
-      color: relationshipColor(hovered.rel),
-    })
-  }
+  if (frame.pointer) drawCityHover(g, frame, frame.pointer)
 }
 
 /**
@@ -223,7 +200,7 @@ function drawWaypoints(
 /**
  * Outlines what a click under the hovering pointer would pick (`CONTEXT.md`: Picking on the
  * map), in its relationship colour: the resident's token, each token of a stack, a building's
- * footprint, a carriage's or horse's token, or else the tile. Nothing while a target is picked.
+ * footprint, a carriage's or horse's token, a city's emblem, or else the tile. Nothing while a target is picked.
  */
 function drawHover(g: Graphics, frame: OverlayFrame) {
   const { pointer, world, cam, view, mapSize, spots: drawnSpots } = frame
@@ -240,6 +217,7 @@ function drawHover(g: Graphics, frame: OverlayFrame) {
     // A stroke with nothing drawn since the last one paints the last one's shapes again.
     if (any) g.fill({ color, alpha: HOVER_FILL }).stroke({ width: 2, color })
   }
+  if (pick.kind === 'city') return drawCityPick(g, frame, pick.id)
   if (pick.kind !== 'tile') {
     const ids = pick.kind === 'resident' ? [pick.id] : pick.ids
     return ring(
@@ -267,13 +245,17 @@ function drawHover(g: Graphics, frame: OverlayFrame) {
 
 /**
  * The middle and close tiers: up close the grid and patches, then nodes, what stands on the land,
- * plans, residents and what is picked.
+ * plans, the cities' emblems, residents and what is picked. What is in a city's reach and at home
+ * there is not drawn (`CONTEXT.md`: Overview).
  */
 function drawMiddle(
-  { under, tokens, badges, over: g }: OverlayLayers,
+  layers: OverlayLayers,
   frame: OverlayFrame,
 ): { spots: Map<string, Spot>; again: boolean } {
+  const { under, tokens, badges, over: g } = layers
   const { cam, view, mapSize, world, motion } = frame
+  const overview = overviewOf(world, frame.selected)
+  const { land, shut } = overview
   if (cam.scale >= CLOSE_SCALE) {
     const { x0, y0, x1, y1 } = visibleTiles(cam, view)
     for (let x = x0; x <= x1 + 1; x++) {
@@ -302,22 +284,29 @@ function drawMiddle(
     }
   }
 
-  const remembered = world.lastSeen
+  if (!world.admin) drawCityGrounds(under, cam, view, world, overview)
+  const remembered = land.lastSeen
   if (remembered) {
-    const past = { ...world, ...remembered, piles: [] }
-    drawStructures(under, g, tokens, cam, view, past, LAST_SEEN_FADE)
+    const past = { ...land, ...remembered, piles: [] }
+    drawStructures(under, g, tokens, cam, view, past, LAST_SEEN_FADE, shut)
   }
-  drawStructures(under, g, tokens, cam, view, world)
+  drawStructures(under, g, tokens, cam, view, land, 1, shut)
 
+  const onTheLand = <T extends { x: number; y: number }>(places: readonly T[]) => {
+    const cities = overview.citiesAt(places)
+    return places.filter((_, i) => cities[i] === undefined)
+  }
   // The Player's planned roads, walls and buildings, as ghosts (`CONTEXT.md`: Planned building).
   if (!world.admin) {
     const plans = plannedBuilding(world, frame.selected)
-    drawPlans(under, cam, view, mapSize, plans, world.buildings, relationshipColor('own'))
+    const onLand = { lines: onTheLand(plans.lines), footprints: onTheLand(plans.footprints) }
+    drawPlans(under, cam, view, mapSize, onLand, land.buildings, relationshipColor('own'))
+    drawCities(layers, frame)
   }
   const now = performance.now()
   // Residents at work sway on their tile; one gliding to the next tile does not.
   const sways = new Map<string, readonly [number, number]>()
-  for (const r of world.residents) {
+  for (const r of land.residents) {
     const sway = workSway(r, now)
     if (sway[0] !== 0 || sway[1] !== 0) sways.set(r.id, sway)
   }
@@ -326,7 +315,7 @@ function drawMiddle(
     badges,
     cam,
     view,
-    world,
+    land,
     viewerOf(world),
     leadersOf(world),
     (id, x, y) => {
@@ -452,28 +441,4 @@ function drawFarRoads(
   }
   if (dots) under.fill(ROAD_COLOR)
   if (lines) under.stroke({ width: FAR_ROAD_WIDTH, color: ROAD_COLOR, cap: 'round' })
-}
-/**
- * A city's emblem in the far tier (ADR 0008): a castle on a dark hex badge with a wide ring, or
- * in the Pixel art style its picture, the frame on its tint layer in the relationship colour.
- */
-function drawEmblem(
-  tokens: TokenLayer,
-  x: number,
-  y: number,
-  r: number,
-  { size, hq, rel }: Pick<CityEmblem, 'size' | 'hq' | 'rel'>,
-  alpha: number,
-  pixel: boolean,
-) {
-  const art = pixelCity(size, hq ?? false)
-  if (pixel && tokens.has(art)) {
-    tokens.place(art, x, y, r * 2, 0xffffff, alpha)
-    tokens.place(pixelTint(art), x, y, r * 2, relationshipColor(rel), alpha)
-    return
-  }
-  const base = (r * 1.08 * 24) / 11
-  tokens.place(BASE_ART.hex, x, y, base, 0xffffff, alpha)
-  tokens.place(CITY_ART.ring, x, y, base, relationshipColor(rel), alpha)
-  tokens.place(CITY_ART.glyph, x, y, r * 1.2, GLYPH_COLOR, alpha)
 }

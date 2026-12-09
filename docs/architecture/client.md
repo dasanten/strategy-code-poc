@@ -59,7 +59,8 @@ screen together. `env.d.ts` declares Vite's imports.
    draws on request, one frame at a time: terrain, coarse terrain zoomed out, territory, then the
    overlay (structures, units, paths, marks), the labels and the minimap: territory in
    `map/region-layer.ts`, the overlay in `map/overlay-draw.ts` (what stands on the land in
-   `map/structures-draw.ts`), the minimap in `map/minimap-draw.ts`, pointer input in
+   `map/structures-draw.ts`, the cities' emblems in `map/cities-draw.ts`; what a city holds is left
+   out by `map/city-reach.ts`), the minimap in `map/minimap-draw.ts`, pointer input in
    `map/map-input.ts` (what a click picks in `map/map-picks.ts`), and the dock with the legend in
    `screen/MapDock.tsx`.
 

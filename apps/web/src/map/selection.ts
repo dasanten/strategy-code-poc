@@ -74,12 +74,14 @@ type PickBuilding = Pick<Building, 'id' | 'kind' | 'x' | 'y' | 'cityId'>
 
 /**
  * What a click on the map picks (`CONTEXT.md`: Picking on the map): one of the Player's
- * residents, a stack of them as a group, or a tile for its tile card, with what on it the click
- * stands for: a building, or a carriage or loose horse of the Player's.
+ * residents, a stack of them as a group, a city in whose reach the click falls, or a tile for its
+ * tile card, with what on it the click stands for: a building, or a carriage or loose horse of the
+ * Player's.
  */
 export type MapPick =
   | { kind: 'resident'; id: string }
   | { kind: 'group'; ids: string[] }
+  | { kind: 'city'; id: string }
   | {
       kind: 'tile'
       x: number
@@ -179,6 +181,7 @@ export function tilePick(tx: number, ty: number, world: PickWorld): MapPick {
 export function pickKey(pick: MapPick | undefined): string {
   if (!pick) return ''
   if (pick.kind === 'resident') return `r:${pick.id}`
+  if (pick.kind === 'city') return `c:${pick.id}`
   if (pick.kind === 'group') return `g:${pick.ids.join(',')}`
   return `t:${pick.x},${pick.y}`
 }
