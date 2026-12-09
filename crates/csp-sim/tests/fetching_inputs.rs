@@ -299,7 +299,7 @@ fn brings_the_ore_to_the_pile_and_goes_back_to_work_one_fetcher_at_a_time() {
     let mut smelted = false;
     // Two loads take a few game days to smelt.
     for _ in 0..12_000 {
-        if trips >= 2 {
+        if trips >= 2 && smelted {
             break;
         }
         for r in &mut world.residents {

@@ -40,9 +40,9 @@ fn a_new_player_starts_full_and_a_full_pool_keeps_no_entry() {
 }
 
 #[test]
-fn the_balance_fills_an_empty_pool_in_two_real_hours() {
+fn the_balance_fills_an_empty_pool_in_half_a_real_hour() {
     // One tick is one real second (`CONTEXT.md`: Game time).
-    assert_eq!(ZEAL_FILL_TICKS, 7200.0);
+    assert_eq!(ZEAL_FILL_TICKS, 1800.0);
     assert_eq!(ZEAL_CAP_HOURS, 48.0);
     assert!(close(ZEAL_PER_TICK * ZEAL_FILL_TICKS, ZEAL_CAP_HOURS));
 }

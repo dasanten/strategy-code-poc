@@ -802,7 +802,7 @@ describe('horses on the tile card', () => {
     const card = tile({ horses: [horse(), { ...down, down: true }], tick })
     expect(card.lists?.[0]).toMatchObject({ title: 'Horses (yours)', count: '2 · 1 Down' })
     expect(card.lists?.[0]?.rows[1]?.detail).toBe(
-      `Down from hunger: ${timeLeft(23 * 3600)} · a resident with Food can Feed it · Speed 12, Strength 8, Endurance 10 · 0 game days old`,
+      `Down from hunger: ${timeLeft(23 * 3600)} · a resident with Food can Feed it · Speed 12, Strength 8, Endurance 10 · 2 game days old`,
     )
     // As sight sends a stranger's Down horse: Down, but not when it dies.
     const seen = unknown({ ...down, realmId: 'r-other' })
@@ -814,7 +814,7 @@ describe('horses on the tile card', () => {
     // Hitched, the carriage's horse row says so too.
     const hitched = tile({ carriages: [{ ...carriage, horseId: 'h2' }], horses: [down], tick })
     expect(hitched.carriage?.horse?.rows[0]?.detail).toBe(
-      `Down from hunger: ${timeLeft(23 * 3600)} · a resident with Food can Feed it · Speed 12, Strength 8, Endurance 10 · 0 game days old`,
+      `Down from hunger: ${timeLeft(23 * 3600)} · a resident with Food can Feed it · Speed 12, Strength 8, Endurance 10 · 2 game days old`,
     )
   })
 
@@ -841,7 +841,7 @@ describe('horses on the tile card', () => {
       reason: 'children can’t repair buildings',
     })
     const repairing = tile({
-      buildings: [house({ decay: 0.8, repair: { delivered: { wood: 5 }, work: 180 } })],
+      buildings: [house({ decay: 0.8, repair: { delivered: { wood: 5 }, work: 45 } })],
       tick,
     })
     expect(repairing.lines).toContain(

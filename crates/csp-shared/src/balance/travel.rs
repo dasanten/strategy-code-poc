@@ -1,12 +1,13 @@
 //! Walking, carriages and driving.
 
+use super::clock::at_normal_speed;
 use super::*;
 use crate::terrain::Terrain;
 
 balance! {
 /// Ticks (real seconds) an unloaded resident of average Agility takes to walk a plains tile
-/// (`CONTEXT.md`: Tile). Carriages go at a multiple of this (`CARRIAGE_SPEED`).
-pub const WALK_TICKS_PER_TILE: f64 = 7.5;
+/// (`CONTEXT.md`: Tile): about two. Carriages go at a multiple of this (`CARRIAGE_SPEED`).
+pub const WALK_TICKS_PER_TILE: f64 = at_normal_speed(7.5);
 
 /// How dear a way may be before a path search gives up on it: this many times the cheapest the
 /// way could possibly cost (every step on the cheapest ground), plus `PATH_DETOUR_SLACK`. A goal
@@ -45,14 +46,14 @@ pub const CARRIAGE_HALF_LOAD: f64 = 2.0 / 3.0;
 pub const DELIVERY_LOAD: f64 = CARRIAGE_CAPACITY - CARAVAN_FOOD;
 
 /// The horse's share of the Food a haul route keeps on board, in units (`CONTEXT.md`: Haul route,
-/// Refilling from a carriage): five game days (two real hours) of the horse's eating, rounded up.
+/// Refilling from a carriage): five game days of the horse's eating, rounded up.
 /// The driver refills from the rest of what is kept, never from this.
 pub const HAUL_HORSE_FOOD: f64 = ceil(5.0 * HORSE_FOOD_PER_DAY);
 
 /// Food a haul route keeps on board for its horse and its driver unless the Player picks another
-/// amount, in units (`CONTEXT.md`: Haul route, Refilling from a carriage): five game days (two
-/// real hours) of the horse's eating and the driver's, topped up at each stop that has Food. A trip
-/// takes real time, so this keeps its real-time length; rounded up to whole units.
+/// amount, in units (`CONTEXT.md`: Haul route, Refilling from a carriage): five game days
+/// of the horse's eating and the driver's, topped up at each stop that has Food; rounded up to whole
+/// units.
 pub const HAUL_KEEP_FOOD: f64 = ceil(5.0 * (HORSE_FOOD_PER_DAY + FOOD_PER_DAY));
 
 /// How fast a carriage crosses each terrain, relative to an unloaded resident of average Agility on

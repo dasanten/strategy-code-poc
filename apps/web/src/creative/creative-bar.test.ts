@@ -33,8 +33,8 @@ describe('the Creative bar', () => {
 
 describe('skip ahead', () => {
   it('counts game hours or days in ticks, up to a game year', () => {
-    expect(skipTicks(1, 'days')).toBe(1440)
-    expect(skipTicks(3, 'hours')).toBe(180)
+    expect(skipTicks(1, 'days')).toBe(360)
+    expect(skipTicks(3, 'hours')).toBe(45)
     expect(skipTicks(0, 'hours')).toBeUndefined()
     expect(skipTicks(1.5, 'days')).toBeUndefined()
     expect(skipTicks(420, 'days')).toBe(MAX_SKIP_TICKS)
@@ -42,9 +42,9 @@ describe('skip ahead', () => {
   })
 
   it('says how far it has come in game time', () => {
-    expect(skipLine({ done: 380, total: 1440 })).toBe('Skipping ahead: 6 h 20 min of 1 day (26%)')
-    expect(skipLine({ done: 0, total: 120 })).toBe('Skipping ahead: 0 min of 2 h (0%)')
-    expect(gameSpan(2 * 1440 + 61)).toBe('2 days 1 h 1 min')
+    expect(skipLine({ done: 95, total: 360 })).toBe('Skipping ahead: 6 h 20 min of 1 day (26%)')
+    expect(skipLine({ done: 0, total: 30 })).toBe('Skipping ahead: 0 min of 2 h (0%)')
+    expect(gameSpan(2 * 360 + 16)).toBe('2 days 1 h 4 min')
     expect(skipShare({ done: 5, total: 0 })).toBe(1)
   })
 })

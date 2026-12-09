@@ -2,6 +2,7 @@
 
 /** The shape of `balance.json`: every number the client reads. */
 export interface Balance {
+  readonly GAME_CLOCK_SPEED: number
   readonly MAP_SIZE: number
   readonly TERRAIN_SHARES: {
     lake: number
@@ -755,6 +756,7 @@ export interface Balance {
     times: number
     soldiers: number
     giveUpDays: number
+    packDays: number
     walkMargin: number
     packRoom: number
     postReach: number

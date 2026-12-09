@@ -491,7 +491,7 @@ fn kills_them_with_the_first_blow_lying_down_they_cant_dodge() {
     let b = at(&mut s.world, "b1");
     (b.x, b.y) = (x, y);
     b.order = Some(ResidentOrder::Attack(attack_order("a2", false, false)));
-    let strikes = [StrikeAction { attacker_id: "b1".into(), target_id: "a2".into() }];
+    let strikes = [StrikeAction { attacker_id: "b1".into(), target_id: "a2".into(), fine: 0 }];
     let result =
         resolve_strikes(&mut s.world, &strikes, SIZE, &mut NoAlarms, &mut Default::default());
     assert_eq!(result.died, ["a2"]);

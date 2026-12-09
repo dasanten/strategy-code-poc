@@ -54,7 +54,9 @@ export function skipLine(skip: SkipProgress): string {
 export function gameSpan(ticks: number): string {
   const days = Math.floor(ticks / TICKS_PER_GAME_DAY)
   const hours = Math.floor((ticks - days * TICKS_PER_GAME_DAY) / TICKS_PER_GAME_HOUR)
-  const minutes = Math.floor(ticks - days * TICKS_PER_GAME_DAY - hours * TICKS_PER_GAME_HOUR)
+  const minutes = Math.floor(
+    ((ticks % TICKS_PER_GAME_HOUR) * 60) / TICKS_PER_GAME_HOUR,
+  )
   const parts = [
     days > 0 && `${days} ${days === 1 ? 'day' : 'days'}`,
     hours > 0 && `${hours} h`,

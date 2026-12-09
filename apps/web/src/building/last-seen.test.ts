@@ -3,19 +3,19 @@ import { describe, expect, it } from 'vitest'
 import { lastSeenByKind, lastSeenText } from './last-seen.js'
 
 describe('lastSeenText', () => {
-  const day12 = 11 * TICKS_PER_GAME_DAY + 14.5 * TICKS_PER_GAME_HOUR
+  const day12 = 11 * TICKS_PER_GAME_DAY + 14.2 * TICKS_PER_GAME_HOUR
 
   it('says the game day and time it was seen and how long ago', () => {
     expect(lastSeenText(day12, day12 + 3 * TICKS_PER_GAME_DAY)).toBe(
-      'Last seen: day 12, 14:30 (3 days ago)',
+      'Last seen: day 12, 14:12 (3 days ago)',
     )
     expect(lastSeenText(day12, day12 + TICKS_PER_GAME_HOUR)).toBe(
-      'Last seen: day 12, 14:30 (1 hour ago)',
+      'Last seen: day 12, 14:12 (1 hour ago)',
     )
     expect(lastSeenText(day12, day12 + 5 * (TICKS_PER_GAME_HOUR / 60))).toBe(
-      'Last seen: day 12, 14:30 (5 minutes ago)',
+      'Last seen: day 12, 14:12 (5 minutes ago)',
     )
-    expect(lastSeenText(day12, day12)).toBe('Last seen: day 12, 14:30 (just now)')
+    expect(lastSeenText(day12, day12)).toBe('Last seen: day 12, 14:12 (just now)')
   })
 
   it('names the year when it was another one', () => {

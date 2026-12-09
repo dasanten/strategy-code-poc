@@ -8,11 +8,11 @@ import {
 import { formatGameTime, gameTime } from '@csp/lang-wasm'
 import { formatGameTimeShort } from './time.js'
 describe('game time', () => {
-  it('runs 1 game minute per real second, 1 game day per 24 real minutes, 420 game days a year', () => {
-    expect(TICKS_PER_GAME_DAY).toBe(24 * 60)
-    expect(TICKS_PER_GAME_YEAR).toBe(7 * 24 * 60 * 60)
+  it('runs 4 game minutes per real second, 1 game day per 6 real minutes, 420 game days a year', () => {
+    expect(TICKS_PER_GAME_DAY).toBe(6 * 60)
+    expect(TICKS_PER_GAME_YEAR).toBe(42 * 60 * 60)
     expect(GAME_DAYS_PER_YEAR).toBe(420)
-    expect(TICKS_PER_GAME_HOUR).toBe(60)
+    expect(TICKS_PER_GAME_HOUR).toBe(15)
   })
 
   it('starts at year 1, day 1, midnight', () => {
@@ -21,9 +21,9 @@ describe('game time', () => {
 
   it('counts hours and minutes within a day', () => {
     expect(gameTime(TICKS_PER_GAME_HOUR)).toEqual({ year: 1, day: 1, hour: 1, minute: 0 })
-    // Half a game day is noon; a game minute is a real second.
-    expect(gameTime(TICKS_PER_GAME_DAY / 2 + 5)).toEqual({ year: 1, day: 1, hour: 12, minute: 5 })
-    expect(gameTime(TICKS_PER_GAME_DAY - 1)).toEqual({ year: 1, day: 1, hour: 23, minute: 59 })
+    // Half a game day is noon; a real second is four game minutes.
+    expect(gameTime(TICKS_PER_GAME_DAY / 2 + 5)).toEqual({ year: 1, day: 1, hour: 12, minute: 20 })
+    expect(gameTime(TICKS_PER_GAME_DAY - 1)).toEqual({ year: 1, day: 1, hour: 23, minute: 56 })
   })
 
   it('rolls over into the next day and the next year', () => {
@@ -38,14 +38,14 @@ describe('game time', () => {
 
   it('formats for the top bar', () => {
     expect(formatGameTime(0)).toBe('Year 1 · Day 1 · 00:00')
-    expect(formatGameTime(2 * TICKS_PER_GAME_DAY + 14 * TICKS_PER_GAME_HOUR + 50)).toBe(
-      'Year 1 · Day 3 · 14:50',
+    expect(formatGameTime(2 * TICKS_PER_GAME_DAY + 14 * TICKS_PER_GAME_HOUR + 5)).toBe(
+      'Year 1 · Day 3 · 14:20',
     )
   })
 
   it('formats short for a phone', () => {
     expect(formatGameTimeShort(0)).toBe('Y1 · D1 · 00:00')
-    const tick = TICKS_PER_GAME_YEAR + 130 * TICKS_PER_GAME_DAY + 14 * TICKS_PER_GAME_HOUR + 21
-    expect(formatGameTimeShort(tick)).toBe('Y2 · D131 · 14:21')
+    const tick = TICKS_PER_GAME_YEAR + 130 * TICKS_PER_GAME_DAY + 14 * TICKS_PER_GAME_HOUR + 5
+    expect(formatGameTimeShort(tick)).toBe('Y2 · D131 · 14:20')
   })
 })

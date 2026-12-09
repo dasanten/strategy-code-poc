@@ -189,7 +189,7 @@ fn an_order_that_slipped_through_ends_before_any_blow_and_the_invariant_catches_
     let health = world.residents.iter().find(|r| r.id == "home").unwrap().health;
     for _ in 0..20 {
         drop_orders_against_lender(&mut world);
-        assert_eq!(request_strikes(&mut world, SIZE), vec![]);
+        assert_eq!(request_strikes(&mut world, SIZE, 0), vec![]);
     }
     assert_eq!(world.residents.iter().find(|r| r.id == "home").unwrap().health, health);
 }

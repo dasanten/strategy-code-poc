@@ -212,6 +212,7 @@ fn makes_about_its_food_a_game_day_onto_the_farms_pile_and_teaches_farming() {
 fn is_worked_from_any_tile_of_the_farm_onto_its_one_pile_on_the_north_west_tile() {
     let (mut world, t, mut orders) = setup();
     let corner = 3.0 + farm_side() - 1.0; // its south-east tile
+    at(&mut world, "w1").carried = Stock::from([(Good::Food, HOME_FOOD_LOW)]);
     at(&mut world, "w1").x = corner;
     at(&mut world, "w1").y = corner;
     work(&mut world, &t, &mut orders, "w1", &me()).unwrap();

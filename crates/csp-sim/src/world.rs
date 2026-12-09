@@ -18,18 +18,17 @@ use crate::building::{request_building, resolve_building};
 use crate::buying::resolve_purchases;
 use crate::capture::{step_captures, Capture};
 use crate::carrying::{request_carrying, resolve_carrying_on, CarryAction};
-use crate::climbing::{request_climbing, resolve_climbing};
-use crate::combat::{request_strikes, resolve_strikes, CombatResult};
+use crate::combat::CombatResult;
 use crate::contracts::{resolve_payments, step_contracts};
 use crate::crimes::step_crimes;
 use crate::directives::{resolve_buy_offs, step_directives, BuyOffRecord};
+use crate::fine_steps::{haul_on, step_moves_and_fights, Moved};
 use crate::hauling::request_hauling;
 use crate::horses::step_horses;
 use crate::node_gen::place_resource_nodes;
 use crate::pairing::{request_births, resolve_births};
 use crate::passengers::step_passengers;
 use crate::persuasion::{step_outweighed, step_persuasion};
-use crate::relocating::step_relocating;
 use crate::reviving::step_feeding;
 use crate::riding::step_riders;
 use crate::script_runner::run_npc_scripts;
@@ -240,11 +239,9 @@ pub fn step_world(
         keep_down_still(world);
         runs
     });
-    let steps = time(timer, TickPhase::Walking, || match reborrow(&mut walking) {
-        Some(w) => w.walk(world, scratch),
-        None => 0,
-    });
-    let result = time(timer, TickPhase::Rest, || step_rest(world, terrain, scratch, steps));
+    // Everyone moves and fights, a fine step at a time (ADR 0049).
+    let moved = step_moves_and_fights(world, terrain, scratch, reborrow(&mut walking), timer);
+    let result = time(timer, TickPhase::Rest, || step_rest(world, terrain, scratch, moved));
     time(timer, TickPhase::LastSeen, || {
         // Who sees what has changed since the NPC scripts ran: Last seen and sync share the new
         // sight (`SightCache`). Nobody moves or changes hands after this.
@@ -270,53 +267,23 @@ pub fn step_world(
     StepResult { npc_script_runs, npc_plan_ms, survival, horses_died, ..result }
 }
 
-/// The rest of `step_world` once the residents walked (`stepRest`): everything else they do,
-/// then the tick turns, up to Last seen. `steps` is how many steps the walking requested.
+/// The rest of `step_world` once the residents moved and fought (`stepRest`): everything else they do,
+/// then the tick turns, up to Last seen. `moved` is what the moving and fighting did.
 fn step_rest(
     world: &mut WorldState,
     terrain: &TerrainMap,
     scratch: &mut Scratch,
-    steps: usize,
+    moved: Moved,
 ) -> StepResult {
     let size = terrain.size;
-    // Relocating residents who stepped into their new city's area move in (`CONTEXT.md`:
-    // Relocate).
-    step_relocating(world, terrain);
-    // A lent resident never acts against the city that lent them (`CONTEXT.md`: Hiring from an
-    // NPC city).
-    crate::lent::drop_orders_against_lender(world);
-    // Whatever the scripts moved is equipped before blows are struck.
-    crate::equipment::settle_all(world);
-    let strikes = request_strikes(world, size);
-    let strikes_len = strikes.len();
-    let mut combat = resolve_strikes(world, &strikes, size, &mut GameAlarms, &mut scratch.made);
-    // Crewed rams strike the walls and gates next to them (`CONTEXT.md`: Ram).
-    let rammed = crate::siege::resolve_ram_strikes(world, size, &mut GameAlarms, &mut scratch.made);
-    if !rammed.is_empty() {
-        crate::cities::update_city_membership(world, size);
-    }
-    combat.broken.extend(rammed);
-    // Crewed catapults throw Stone at the walls and gates in their reach (`CONTEXT.md`: Catapult).
-    let thrown =
-        crate::siege::resolve_catapult_shots(world, size, &mut GameAlarms, &mut scratch.made);
-    if !thrown.is_empty() {
-        crate::cities::update_city_membership(world, size);
-    }
-    combat.broken.extend(thrown);
-    // Whoever was up on a tile that broke falls (`CONTEXT.md`: A tile breaks).
-    let (fell, ended) = crate::wall_walk::fall_from_broken(world, terrain, &combat.broken);
-    combat.died.extend(fell);
-    combat.ended.extend(ended);
-    let climbs = request_climbing(world);
-    let climbs_len = climbs.len();
-    resolve_climbing(world, &climbs, terrain, &mut GameAlarms);
     let mut carries = request_carrying(world);
     carries.extend(request_storing(world));
     carries.extend(request_hauling(world, size));
-    carries.extend(request_water_hauling(world, terrain));
+    carries.extend(request_water_hauling(world, terrain, false));
     carries.extend(request_road_materials(world, scratch));
     let carries_len = carries.len();
     resolve_carrying_on(world, &carries, size, Some(terrain));
+    let carries_len = carries_len + haul_on(world, terrain);
     // Gear picked up or put down this tick fills or empties its slot at once.
     crate::equipment::settle_all(world);
     step_feeding(world, size, scratch);
@@ -411,9 +378,7 @@ fn step_rest(
     crate::npc_demands::step_npc_demands(world);
     // Who is up on a wall walk, now that walls broke, changed hands and residents moved this tick.
     crate::wall_walk::step_wall_walk(world);
-    let actions = steps
-        + strikes_len
-        + climbs_len
+    let actions = moved.actions
         + carries_len
         + builds_len
         + teardowns_len
@@ -430,7 +395,7 @@ fn step_rest(
         + debts_paid;
     StepResult {
         actions,
-        combat,
+        combat: moved.combat,
         captures,
         outsiders_ms,
         aging,

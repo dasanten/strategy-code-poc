@@ -16,6 +16,7 @@ use csp_shared::world::{
     VesselKind, WalkOrder, WorldState,
 };
 
+use crate::fine_steps::{learn_seafaring, FINE};
 use crate::order_meta::{running_meta, OrderMeta, StepGroup};
 use crate::passengers::get_off_vessel;
 use crate::queries::vessels::{
@@ -42,7 +43,7 @@ use crate::queries::army::army_spot;
 use crate::queries::carriages::{horse_for, passengers_of};
 use crate::queries::driving::carriage_can_go_to;
 use crate::queries::pace::{
-    drive_speed, driving_learned, ride_speed, row_speed, sail_speed, seafaring_learned, walk_speed,
+    drive_speed, driving_learned, ride_speed, row_speed, sail_speed, walk_speed,
 };
 use crate::queries::residents::is_down;
 use crate::queries::riding::horse_ridden;
@@ -573,7 +574,8 @@ impl Walking {
         PathResult::Searching
     }
 
-    /// Requests this tick's steps for every walking resident, rider and driver (`requestSteps`).
+    /// Requests the steps of one fine step of the tick (ADR 0049) for everyone walking, riding or
+    /// driving: each gets that share of a tick's progress, and planning of `budget_ms`.
     pub fn request_steps(
         &mut self,
         world: &mut WorldState,
@@ -593,7 +595,7 @@ impl Walking {
                 holding.insert(world.residents[i].id.clone());
             }
         }
-        self.plan(world, budget_ms, &holding);
+        self.plan(world, budget_ms / FINE, &holding);
         for i in 0..world.residents.len() {
             let r = &world.residents[i];
             let Some(going) = moving(r.order.as_ref()) else { continue };
@@ -673,19 +675,15 @@ impl Walking {
                         .filter_map(|c| world.residents.iter().position(|x| x.id == c.id))
                         .collect();
                     let gain =
-                        sail_speed(&crew.iter().map(|&c| &world.residents[c]).collect::<Vec<_>>());
+                        sail_speed(&crew.iter().map(|&c| &world.residents[c]).collect::<Vec<_>>())
+                            / FINE;
                     for c in crew {
-                        let learned = seafaring_learned(&world.residents[c], tick);
-                        let skills = &mut world.residents[c].skills;
-                        let skill = skills.get(&SkillName::Seafaring).copied().unwrap_or(0.0);
-                        skills.insert(SkillName::Seafaring, skill + learned);
+                        learn_seafaring(&mut world.residents[c], tick);
                     }
                     gain
                 } else {
-                    let (gain, learned) = (row_speed(r, tick), seafaring_learned(r, tick));
-                    let skills = &mut world.residents[i].skills;
-                    let skill = skills.get(&SkillName::Seafaring).copied().unwrap_or(0.0);
-                    skills.insert(SkillName::Seafaring, skill + learned);
+                    let gain = row_speed(r, tick) / FINE;
+                    learn_seafaring(&mut world.residents[i], tick);
                     gain
                 };
                 let r = &mut world.residents[i];
@@ -766,7 +764,7 @@ impl Walking {
             // Getting up onto a wall walk or down from it takes its ticks, however fast they walk
             // (`CONTEXT.md`: Wall walk).
             let climbs = foot && riding.is_none() && gets_up_or_down(&walls, size, r, path);
-            let gain = if climbs { 1.0 } else { gain };
+            let gain = if climbs { 1.0 } else { gain } / FINE;
             let horse_id = riding.map(|h| h.id.clone());
             let (rx, ry) = (r.x, r.y);
             let r = &mut world.residents[i];
@@ -775,7 +773,7 @@ impl Walking {
             let progress = *going.progress;
             if driven.is_some() || horse_id.is_some() {
                 let skill = r.skills.get(&SkillName::Driving).copied().unwrap_or(0.0);
-                r.skills.insert(SkillName::Driving, skill + learned);
+                r.skills.insert(SkillName::Driving, skill + learned / FINE);
             }
             // A diagonal step is further, so it waits for that much more progress (`CONTEXT.md`: Step).
             let length = match step_length(size, rx as i32, ry as i32, next.0 as i32, next.1 as i32)

@@ -3,6 +3,7 @@
 
 use serde::Serialize;
 
+use super::clock::{at_normal_speed, real_days};
 use super::*;
 use crate::time::TICKS_PER_GAME_DAY;
 
@@ -51,6 +52,9 @@ pub struct TradeOrgPunish {
     pub times: f64,
     pub soldiers: f64,
     pub give_up_days: f64,
+    /// Game days of the stay at the city each soldier packs Food for (`CONTEXT.md`: Punishment
+    /// trip): what they can carry. Staying longer they live off the city they punish.
+    pub pack_days: f64,
     /// How much longer a walk takes than the same distance straight over Plains, for the Food packed:
     /// Forest and Hills go at 0.7 of the speed, and the way winds around what can't be crossed.
     pub walk_margin: f64,
@@ -98,7 +102,7 @@ pub const REALM_LOG_LENGTH: f64 = 100.0;
 /// How long, in game days, an Organization remembers a crime once it is known and nobody carries
 /// news of it any more (`CONTEXT.md`: Crime). About seven real hours: long enough to count as
 /// "recent".
-pub const CRIME_MEMORY_DAYS: f64 = 18.0;
+pub const CRIME_MEMORY_DAYS: f64 = real_days(18.0);
 
 /// How far standing goes each way from neutral (`CONTEXT.md`: Standing): -100 to +100.
 pub const STANDING_RANGE: f64 = 100.0;
@@ -109,25 +113,28 @@ pub const CRIME_STANDING_LOSS: CrimeStandingLoss =
     CrimeStandingLoss { theft: 10.0, attack: 15.0, tear_down: 20.0, killing: 30.0, capture: 50.0 };
 
 /// Coins of trade that raise standing by one point, both ways between the trader's realm and the
-/// Trade Organization, or between two realms (`CONTEXT.md`: Standing). About two spears' worth.
-pub const STANDING_TRADE_COINS_PER_POINT: f64 = 50.0;
+/// Trade Organization, or between two realms (`CONTEXT.md`: Standing). About eight spears' worth: goods are
+/// made at the pace of the game clock, standing fades in real time, so a point takes more coins the
+/// faster the clock.
+pub const STANDING_TRADE_COINS_PER_POINT: f64 = 50.0 * GAME_CLOCK_SPEED;
 
 /// Coins of trade that raise standing by one point, both ways between the trader's realm and an NPC
 /// city (`CONTEXT.md`: Standing, Trading with an NPC city). A village's surplus grows by about 12
 /// coins' worth a game day, so buying half of it and selling back half of that holds about 0.9 points
-/// a game day against a drift of `STANDING_DRIFT_PER_DAY`: `PERSUADE_STANDING` in about two real days
+/// each four game days against a drift of `STANDING_DRIFT_PER_DAY`: `PERSUADE_STANDING` in about two real days
 /// for a Player who trades there regularly.
-pub const STANDING_NPC_TRADE_COINS_PER_POINT: f64 = 10.0;
+pub const STANDING_NPC_TRADE_COINS_PER_POINT: f64 = 10.0 * GAME_CLOCK_SPEED;
 
-/// Standing each paid game week of a mercenary contract raises, both ways between its sides.
-pub const STANDING_PER_PAID_WEEK: f64 = 0.8;
+/// Standing each paid game week of a mercenary contract raises, both ways between its sides: as
+/// much in a real week of paying however fast the clock.
+pub const STANDING_PER_PAID_WEEK: f64 = 0.8 / GAME_CLOCK_SPEED;
 
 /// What a contract broken by an unpaid week costs in the lender's standing toward the hirer.
 pub const STANDING_CONTRACT_BROKEN_LOSS: f64 = 20.0;
 
 /// Points standing drifts back toward neutral each game day (`CONTEXT.md`: Standing): a killing is
-/// forgotten in about 75 game days, a little over a real day.
-pub const STANDING_DRIFT_PER_DAY: f64 = 0.4;
+/// forgotten in a little over a real day (300 game days).
+pub const STANDING_DRIFT_PER_DAY: f64 = 0.4 / GAME_CLOCK_SPEED;
 
 /// Below this standing toward an Organization an NPC city won't trade with it or hire out to it
 /// and keeps its gates shut to its residents (`CONTEXT.md`: NPC city reaction). A killing known
@@ -157,23 +164,23 @@ pub const NPC_TRADE: NpcTrade = NpcTrade {
 pub const PERSUADE_STANDING: f64 = 50.0;
 
 /// How often, in ticks, an NPC city weighs whether to ask a realm to join (`CONTEXT.md`:
-/// Persuading a city): once a game hour (a real minute), so standing and respect aren't counted
+/// Persuading a city): once a real minute, so standing and respect aren't counted
 /// every tick.
 pub const PERSUADE_CHECK_TICKS: f64 = 60.0;
 
 /// Game days an NPC city waits after a realm declined it before it asks that realm again
 /// (`CONTEXT.md`: Persuading a city). As long as a remembered crime.
-pub const PERSUADE_ASK_AGAIN_DAYS: f64 = 18.0;
+pub const PERSUADE_ASK_AGAIN_DAYS: f64 = real_days(18.0);
 
 /// The standing a self-managed city starts out holding its former Player in (`CONTEXT.md`:
-/// Self-managed city): good, and like any standing gone in about 150 game days, two and a half
-/// real days.
+/// Self-managed city): good, and like any standing gone in about two and a half real
+/// days.
 pub const FORMER_PLAYER_STANDING: f64 = 60.0;
 
 /// Below this standing toward an Organization the Trade Organization refuses to trade with it
 /// (`CONTEXT.md`: Trade Org reaction): no buying or selling at its warehouses, no hiring its
 /// soldiers, no hiring theirs. Any known crime against it gets there; a theft is forgiven in about
-/// 12 game days.
+/// five real hours.
 pub const TRADE_ORG_REFUSES_TRADE_BELOW: f64 = -5.0;
 
 /// Below this standing toward an Organization the Trade Organization sends its army to punish it
@@ -209,7 +216,8 @@ pub const HORSE_STOLEN_WORTH: f64 = 100.0;
 pub const TRADE_ORG_PUNISH: TradeOrgPunish = TradeOrgPunish {
     times: 2.0,
     soldiers: 8.0,
-    give_up_days: 12.0,
+    give_up_days: real_days(12.0),
+    pack_days: 12.0,
     walk_margin: 1.4,
     pack_room: 3.0,
     post_reach: 60.0,
@@ -218,7 +226,7 @@ pub const TRADE_ORG_PUNISH: TradeOrgPunish = TradeOrgPunish {
     road_times: 3.0,
     wagon_room: 100.0,
     wagon_reach: 60.0,
-    wagon_retry_ticks: 60.0,
+    wagon_retry_ticks: at_normal_speed(60.0),
     wagon_follow_reach: 48.0,
 };
 
@@ -249,7 +257,7 @@ pub fn trip_food(tiles: f64) -> f64 {
 /// `TRADE_ORG_PUNISH.wagonRoom` free.
 pub fn wagon_food_for(tiles: f64, soldiers: f64) -> f64 {
     let walk = trip_food(2.0 * tiles);
-    let stay = TRADE_ORG_PUNISH.give_up_days * FOOD_PER_DAY;
+    let stay = TRADE_ORG_PUNISH.pack_days * FOOD_PER_DAY;
     let horse = ((walk + stay) / FOOD_PER_DAY) * HORSE_FOOD_PER_DAY;
     ((soldiers + 1.0) * (walk + stay) + horse).ceil()
 }

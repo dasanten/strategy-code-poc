@@ -48,8 +48,6 @@ mod deliveries;
 mod deliveries_robbed;
 #[path = "demand_goods.rs"]
 mod demand_goods;
-#[path = "differential.rs"]
-mod differential;
 #[path = "down.rs"]
 mod down;
 #[path = "equipment.rs"]
@@ -64,6 +62,10 @@ mod feeding_stable;
 mod fetching_inputs;
 #[path = "fetching_materials.rs"]
 mod fetching_materials;
+#[path = "fixture_weeks.rs"]
+mod fixture_weeks;
+#[path = "game_clock.rs"]
+mod game_clock;
 #[path = "gather_task.rs"]
 mod gather_task;
 #[path = "gathering.rs"]
@@ -114,8 +116,6 @@ mod npc_patrols;
 mod npc_posts;
 #[path = "npc_standing_idle.rs"]
 mod npc_standing_idle;
-#[path = "npc_stepped.rs"]
-mod npc_stepped;
 #[path = "offers_pick_up.rs"]
 mod offers_pick_up;
 #[path = "outpost_storage.rs"]
@@ -132,8 +132,6 @@ mod queries;
 mod relocate_steps;
 #[path = "repairing.rs"]
 mod repairing;
-#[path = "residents_stepped.rs"]
-mod residents_stepped;
 #[path = "road_line.rs"]
 mod road_line;
 #[path = "roads.rs"]

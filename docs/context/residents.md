@@ -71,11 +71,11 @@
   including money, so nobody walks around with a fortune in their pocket.
 - **Pairing:** two adult residents of the same city set to have children (a Player order, or on
   its own in NPC cities). Each pair has one child at most. The only way, besides integrating,
-  that residents come into being. Once 5 game days (2 real hours) have passed since they paired
+  that residents come into being. Once 5 game days (half a real hour) have passed since they paired
   (Daniel, 2026-11-19, Epic 113), and their city
   has free housing and a food surplus, one partner, chosen at random,
   starts **Carrying** the child; the other keeps working as before.
-- **Carrying:** a partner carrying a child can't work for 10 game days (4 real hours); then the
+- **Carrying:** a partner carrying a child can't work for 10 game days (one real hour); then the
   child is born and the pair ends. For another child the Player pairs them again (NPC cities do
   it on their own).
 - **Child:** a resident born to a pair. Each base stat is the parents' average plus a small
@@ -106,11 +106,11 @@
   it.
 - **Aging:** residents grow old; their stats decline late in life, and they die of old age at
   around 60 game years. Children age faster: each year of age up to 14 takes 4 game days
-  (about 1.6 real hours), so a child is grown after about 56 game days (~22 real hours); from 14
+  (about 24 real minutes), so a child is grown after about 56 game days (~5.6 real hours); from 14
   on, a year of age is a game year (Daniel, 2026-11-19, Epic 113).
 - **Hunger:** each resident eats a fixed amount of Food per game day, more on hard terrain and
   less with high Endurance. An empty hunger meter costs health; without food a resident goes
-  Down after about 5 game days (2 real hours), and dies if nobody revives them. While the meter
+  Down after about 5 game days (half a real hour), and dies if nobody revives them. While the meter
   isn't empty, lost health slowly comes back.
 - **Down:** a resident whose health hunger has used up doesn't die at once but lies unconscious
   on their tile for a while (a balance number, about one real day). Down, they do nothing: their

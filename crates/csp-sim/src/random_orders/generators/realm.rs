@@ -203,8 +203,8 @@ pub(super) const REALM: &[(&str, Make)] = &[
         obj(json!({ "armyId": g.army(), "targetId": target }))
     }),
     // NPC cities asking to join.
-    ("acceptJoin", |g| join(g)),
-    ("declineJoin", |g| join(g)),
+    ("acceptJoin", |g| join(g, true)),
+    ("declineJoin", |g| join(g, false)),
 ];
 
 fn waypoint(g: &mut Gen) -> Value {
@@ -254,13 +254,15 @@ fn contract(g: &mut Gen, accept: bool) -> Map<String, Value> {
     obj(json!({ "contractId": g.pick(&open) }))
 }
 
-fn join(g: &mut Gen) -> Map<String, Value> {
+/// Accept join request and Decline join request: a city asking the realm; for Accept one it declined
+/// before, as accepting ends the asking for good.
+fn join(g: &mut Gen, accept: bool) -> Map<String, Value> {
     let realm = g.realm;
     let cities: Vec<&str> = g
         .world
         .join_requests
         .iter()
-        .filter(|j| j.realm_id == realm)
+        .filter(|j| j.realm_id == realm && (!accept || j.at > 0.0))
         .map(|j| j.city_id.as_str())
         .collect();
     obj(json!({ "cityId": g.pick(&cities) }))

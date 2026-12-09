@@ -106,14 +106,17 @@ pub fn play(
 }
 
 /// What one answer would end for the rest of the run is asked again, so every answer to it is
-/// tried: a declined join request of a city still of no realm stands again, and a Player's realm
+/// tried: a declined join request of a city still of no realm stands again (asked `at` this tick,
+/// which is how Accept tells it from one not declined yet), and a Player's realm
 /// in no alliance is invited again by an alliance a Player's realm leads.
 fn keep_asking(world: &mut WorldState) {
     let of_no_realm: Vec<String> =
         world.cities.iter().filter(|c| c.realm_id.is_none()).map(|c| c.id.clone()).collect();
+    let tick = world.tick as f64;
     for j in &mut world.join_requests {
         if j.declined && of_no_realm.contains(&j.city_id) {
             j.declined = false;
+            j.at = tick;
         }
     }
     let players: Vec<String> = world.realms.iter().map(|r| r.id.clone()).collect();

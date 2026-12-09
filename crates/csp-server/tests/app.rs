@@ -445,12 +445,12 @@ async fn starts_one_skip_ahead_at_a_time_and_cancels_it() {
     let started = skip(json!({ "amount": 2, "unit": "days" })).await;
     assert_eq!(
         started.json(),
-        json!({ "paused": false, "speed": "normal", "skip": { "done": 0, "total": 2880 } })
+        json!({ "paused": false, "speed": "normal", "skip": { "done": 0, "total": 720 } })
     );
     let again = skip(json!({ "amount": 1, "unit": "hours" })).await;
     assert_eq!(again.status, StatusCode::BAD_REQUEST, "one at a time");
     let state = call(&app, "GET", "/api/admin/creative", Some(&admin), None).await;
-    assert_eq!(state.json()["skip"], json!({ "done": 0, "total": 2880 }));
+    assert_eq!(state.json()["skip"], json!({ "done": 0, "total": 720 }));
 
     let cancelled = call(&app, "POST", "/api/admin/creative/skip/cancel", Some(&admin), None).await;
     assert_eq!(cancelled.json(), json!({ "paused": false, "speed": "normal" }));
