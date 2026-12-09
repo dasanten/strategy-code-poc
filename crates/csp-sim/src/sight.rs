@@ -838,6 +838,9 @@ fn places(
         };
         let horses = listed(npc_horse_offers);
         let to_sell = listed(horses_to_sell);
+        // Its alarm of an attack shows on its emblem to its own side (`CONTEXT.md`: Overview).
+        let ours = insight.ours(world, c.realm_id.as_deref(), Some(&c.id));
+        let under_attack = (ours && crate::alarms::under_attack(world, c)).then_some(true);
         let mut shown = c.clone();
         // Who occupies its town hall only with the hall in sight (`CONTEXT.md`: Occupying a town
         // hall).
@@ -874,6 +877,7 @@ fn places(
         out.push(SeenEntity::City(Box::new(SeenCity {
             city: shown,
             retaliating_against,
+            under_attack,
             price,
             wont_sell,
             refuses: refuses.then_some(true),

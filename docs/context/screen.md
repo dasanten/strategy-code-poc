@@ -94,7 +94,9 @@
   group; a stack with others' residents shows the tile card, which lists them. A click beside
   their tokens on a tile with another realm's carriage shows the tile card too, where it can be
   driven off (Stealing a carriage or horse). With a pointer, what a click would pick is outlined
-  on hover.
+  on hover. In the overview a click anywhere in a city's reach, or on its emblem, picks the city;
+  only the Player's own passing through (a resident of another city, a carriage, a horse) are
+  picked there first.
 - **Control mode:** how the Player gives orders, picked with a Unit | Realm switch that is always
   in the top bar (and the Tab key), kept per browser; a new Player starts in unit control mode. Only
   the UI (ADR 0041): either way the same order requests go to residents, and nothing new is kept
@@ -177,7 +179,12 @@
   a city is drawn as its emblem and name, never its buildings, piles and residents. Everything on
   the land is drawn as before where the Player has Sight: residents, armies, caravans, carriages,
   vessels, roads, nodes, workplaces beyond a city's reach, the Region map. What a city holds and
-  does is on the Cities tab and in the realm log.
+  does is on the Cities tab and in the realm log. Nearer in the emblem stands on the city's ground:
+  its City area as a plain shape in its relation's colour, with its walls, gates and roads. A
+  resident is left out while in the reach of their own city; an army's members show as soon as they
+  are outside the City area, a caravan always, and whoever is picked always. An emblem carries the
+  occupier's flag while the town hall is occupied, and a warning mark while the Player's own or an
+  ally's city is attacked or an alarm runs among the Player's residents there (Alarm).
 - **City view:** the map of one city and its reach (Resting cities) in full detail: buildings,
   residents, piles and their cards, as the map showed them before. The Player enters it by
   picking a city's emblem or its row on the Cities tab, and leaves it back to the overview at the

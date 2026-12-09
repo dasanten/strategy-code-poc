@@ -267,6 +267,13 @@ pub fn raise_outsider(world: &mut WorldState, city_id: &str, who_id: &str, size:
     start_for(world, reached, &a);
 }
 
+/// Whether someone is attacking `city` now: the last blow that raised or kept up its `attacked`
+/// alarm is less than the calm time ago (`CONTEXT.md`: Alarm).
+pub fn under_attack(world: &WorldState, city: &City) -> bool {
+    let tick = world.tick as f64;
+    city.alarmed_attackers.iter().flatten().any(|(_, t)| tick - t < DEFEND_CALM_TICKS)
+}
+
 /// `a` just attacked something of the city at `at` (`raiseAttacked`): a wall or gate, or `struck`,
 /// a resident of its Organization standing in its area. It reaches those at home who see it,
 /// leaving alone those already fighting. Raised once per attacker while their blows keep coming.

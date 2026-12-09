@@ -156,6 +156,32 @@ fn a_neighbour_attacked_brings_armed_ones_in_sight_once_per_attacker() {
 }
 
 #[test]
+fn a_city_under_attack_says_so_to_its_own_side_until_the_blows_have_stopped_for_the_calm_time() {
+    let mut world = setup();
+    let mut w2 = resident("w2", Some("r1"), 7.0, 6.0);
+    w2.city_id = Some("c1".into());
+    world.residents.push(w2);
+    world.residents[1].x = 8.0;
+    world.residents[1].y = 6.0;
+    let told = |world: &WorldState, realm: &str| {
+        let index = crate::world_index::WorldIndex::new(world, SIZE);
+        let seen = crate::sight::entities_in_sight(world, &index, Some(realm), None);
+        let city = seen.iter().find_map(|e| match e {
+            csp_shared::protocol::SeenEntity::City(c) => Some(c.under_attack),
+            _ => None,
+        });
+        city.expect("c1 is in sight")
+    };
+    assert_eq!(told(&world, "r1"), None);
+    raise_resident_attacked(&mut world, "x1", "w2", SIZE);
+    assert_eq!(told(&world, "r1"), Some(true));
+    // The attacker sees the city, not its alarms.
+    assert_eq!(told(&world, "r2"), None);
+    world.tick = DEFEND_CALM_TICKS as u64;
+    assert_eq!(told(&world, "r1"), None);
+}
+
+#[test]
 fn a_blow_struck_by_someone_of_the_realm_or_in_fighting_back_raises_nothing() {
     let mut world = setup();
     let mut w2 = resident("w2", Some("r1"), 7.0, 6.0);

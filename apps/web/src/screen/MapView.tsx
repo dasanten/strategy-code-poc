@@ -111,9 +111,9 @@ export function MapView({
   onSelectMany?: (ids: string[]) => void
   /** Called with a tile clicked where there is no resident of the Player's realm. */
   onSelectTile?: (x: number, y: number) => void
-  /** The city whose emblem shows with a ring in the far tier, if any. */
+  /** The city whose emblem shows with a ring, if any. */
   selectedCityId?: string
-  /** Called with a city whose emblem was clicked in the far tier. */
+  /** Called with a city clicked: its emblem, or nearer in anywhere in its reach. */
   onSelectCity?: (id: string) => void
   /** Waiting for a tile: the next click picks one instead of selecting. */
   picking?: boolean
@@ -501,7 +501,6 @@ export function MapView({
       const drawn = drawOverlay(layers, {
         ...scene(view),
         onScreen,
-        selected: selectedRef.current,
         selectedCity: selectedCityRef.current,
         preview: previewRef.current,
         marks: marksRef.current,
@@ -542,6 +541,7 @@ export function MapView({
       world: worldRef.current,
       spots: drawnSpots,
       controlMode: controlModeRef.current,
+      selected: selectedRef.current,
     })
 
     function setCam(next: Camera) {
