@@ -31,7 +31,6 @@ use csp_sim::player_start::StartPlace;
 use csp_sim::queries::alliance::commander_of;
 use csp_sim::queries::city::town_hall_of;
 use csp_sim::queries::people::founding_problem;
-use csp_sim::queries::reach::watch_problem;
 use csp_sim::queries::region_map::{
     region_update, RegionChanges, RegionIndex, RegionMap, RegionSent,
 };
@@ -58,6 +57,9 @@ use crate::config::{Origins, RealtimeLimits};
 use crate::diplomacy::{carried_ways_for, diplomacy_for, realms_seen, storages_seen};
 use crate::first_day::{first_day_line_of, mark_first_day, read_first_day, FirstDay};
 use crate::sync::{ClientView, HasId, SyncRound};
+
+mod watching;
+use watching::{end_watching, send_script_logs, send_script_memory};
 
 /// Where the client opens its socket (`WS_PATH`).
 pub const WS_PATH: &str = "/ws";
@@ -407,30 +409,6 @@ fn region_for(
     let grown: Vec<i32> = grown.iter().map(|&c| c as i32).collect();
     region_update(&cache.index, changes, &grown, &mut client.region, &is_explored)
 }
-
-/// Why a Player can't watch a city or go on watching it (`CONTEXT.md`: Watching), or none.
-/// `in_sight` is what their socket is sent, everything for a reveal.
-fn watching_problem(
-    world: &WorldState,
-    realm_id: &str,
-    city_id: &str,
-    in_sight: &[Seen],
-) -> Option<&'static str> {
-    let seen = in_sight.iter().any(|e| matches!(e, Seen::City(c) if c.city.id == city_id));
-    watch_problem(world, realm_id, city_id, seen)
-}
-
-/// The `watching` message (`ServerMessage::Watching`).
-fn watching_message(city_id: Option<&str>, reason: Option<&str>) -> String {
-    let mut msg = json!({ "type": "watching", "cityId": city_id });
-    if let Some(reason) = reason {
-        msg["reason"] = json!(reason);
-    }
-    msg.to_string()
-}
-
-/// Told to a tab whose Player began to watch another city in another one.
-const WATCHES_ANOTHER: &str = "you entered another city in another tab";
 
 /// Why the names given to found a realm won't do (`foundingProblem`), or none: a name that is no
 /// string is none given.
@@ -992,73 +970,11 @@ impl Realtime {
             }
         }
         if kind == Some("watch") && has_client {
-            let Some(ids) = msg.get("ids").and_then(Value::as_array) else { return };
-            let ids: Vec<String> = ids
-                .iter()
-                .filter_map(|v| v.as_str().map(str::to_owned))
-                .take(SCRIPT_WATCH_MAX)
-                .collect();
-            let mut hub = self.hub();
-            let Hub { sessions, clients, .. } = &mut *hub;
-            let (Some(client), Some(session)) = (clients.get_mut(&socket), sessions.get(&socket))
-            else {
-                return;
-            };
-            // Newly watched ones go out now; those still watched only when they change.
-            let mut before: HashMap<String, Watched> = client.watching.drain(..).collect();
-            client.watching = ids
-                .into_iter()
-                .map(|id| {
-                    let w = before.remove(&id).unwrap_or_default();
-                    (id, w)
-                })
-                .collect();
-            send_script_memory(g.world, session, client);
-            send_script_logs(g.world, session, client);
+            self.watch_scripts(g, socket, msg);
         }
         if kind == Some("watchCity") && has_client {
             self.watch_city(g, socket, msg.get("cityId").and_then(Value::as_str));
         }
-    }
-
-    /// Watches a city for the socket's Player, or none (`CONTEXT.md`: Watching), and answers with
-    /// what they watch now. A Player watches one city at a time: their other tabs in another
-    /// city's view are told they no longer watch it.
-    fn watch_city(&self, g: &mut GameView<'_>, socket: u64, city_id: Option<&str>) {
-        let world = &*g.world;
-        let index = world_index(&mut g.scratch.index, world, g.terrain.size);
-        let mut hub = self.hub();
-        let Hub { sessions, clients, .. } = &mut *hub;
-        let Some(client) = clients.get_mut(&socket) else { return };
-        let problem = city_id.and_then(|city| {
-            let in_sight = if client.revealed {
-                entities_revealed(world, index, &client.realm_id)
-            } else {
-                entities_in_sight(world, index, Some(&client.realm_id), None)
-            };
-            watching_problem(world, &client.realm_id, city, &in_sight)
-        });
-        let watched = city_id.filter(|_| problem.is_none());
-        client.watched_city = watched.map(str::to_owned);
-        let user_id = client.user_id;
-        if let Some(s) = sessions.get(&socket) {
-            s.send(watching_message(watched, problem));
-        }
-        let Some(watched) = watched else { return };
-        for (other, client) in clients.iter_mut() {
-            let elsewhere = client.watched_city.as_deref().is_some_and(|c| c != watched);
-            if client.user_id == user_id && elsewhere {
-                client.watched_city = None;
-                if let Some(s) = sessions.get(other) {
-                    s.send(watching_message(None, Some(WATCHES_ANOTHER)));
-                }
-            }
-        }
-    }
-
-    /// The cities Players watch now (`CONTEXT.md`: Watching), each once.
-    pub fn watched_cities(&self) -> BTreeSet<String> {
-        self.hub().clients.values().filter_map(|c| c.watched_city.clone()).collect()
     }
 
     /// Sends every client the changes in its sight since the last tick, and the chunks whose
@@ -1256,15 +1172,7 @@ impl Realtime {
                 let rest = Value::Object(tick).to_string();
                 let fragment = round.fragment(&diff);
                 session.send(format!("{},{fragment}}}", &rest[..rest.len() - 1]));
-                // Watching ends when the city leaves the Player's sight, or is gone.
-                let ended = client
-                    .watched_city
-                    .as_deref()
-                    .and_then(|city| watching_problem(world, &client.realm_id, city, &in_sight));
-                if let Some(reason) = ended {
-                    client.watched_city = None;
-                    session.send(watching_message(None, Some(reason)));
-                }
+                end_watching(world, session, client, &in_sight);
                 send_script_memory(world, session, client);
                 send_script_logs(world, session, client);
             }
@@ -1295,38 +1203,6 @@ impl Realtime {
     /// The number of connected sockets, with or without a realm.
     pub fn socket_count(&self) -> usize {
         self.hub().sessions.len()
-    }
-}
-
-/// Sends the client the memory of each script it watches, and how it last ran, where they
-/// changed since they were last sent.
-fn send_script_memory(world: &WorldState, session: &Session, client: &mut Client) {
-    for (id, last) in &mut client.watching {
-        let memory = script_memory_for(world, &client.realm_id, id);
-        let memory_json = json_of(&memory);
-        if memory_json != last.memory {
-            last.memory = memory_json;
-            session.send(json!({ "type": "scriptMemory", "id": id, "memory": memory }).to_string());
-        }
-        let run = script_run_for(world, &client.realm_id, id);
-        let run_json = json_of(&run);
-        if run_json != last.run {
-            last.run = run_json;
-            session.send(json!({ "type": "scriptRun", "id": id, "run": run }).to_string());
-        }
-    }
-}
-
-/// Sends the client the script log of each resident it watches that changed since last sent.
-fn send_script_logs(world: &WorldState, session: &Session, client: &mut Client) {
-    for (id, last) in &mut client.watching {
-        let lines = script_log_for(world, &client.realm_id, id);
-        let json = json_of(&lines);
-        if json == last.log {
-            continue;
-        }
-        last.log = json;
-        session.send(json!({ "type": "scriptLog", "id": id, "lines": lines }).to_string());
     }
 }
 

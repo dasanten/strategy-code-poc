@@ -14,7 +14,7 @@
 use std::{
     cell::RefCell,
     path::{Path, PathBuf},
-    sync::{mpsc, Arc, Mutex},
+    sync::{mpsc, Arc, Mutex, MutexGuard},
     time::{Duration, SystemTime},
 };
 
@@ -36,7 +36,6 @@ use csp_sim::{
 };
 use rusqlite::Connection;
 use serde_json::json;
-use std::sync::MutexGuard;
 use tokio::sync::oneshot;
 use tracing::Level;
 
