@@ -209,6 +209,8 @@ fn stands_at_a_house_for_days_eating_and_leaves_when_given_a_job() {
     let before = world.residents[0].carried.get(&Good::Food).copied().unwrap_or(0.0);
     assert!(before > 0.0);
     let mut scratch = Scratch::default();
+    // Every tick of their days is looked at, so the city plays awake.
+    scratch.rest.all_awake = true;
     for _ in 0..2 * TICKS_PER_GAME_DAY as usize {
         // Keeping them idle by hand, as the planner would find them work in a village this
         // small.

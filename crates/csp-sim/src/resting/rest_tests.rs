@@ -261,6 +261,43 @@ fn a_world_of_resting_cities_does_no_work_per_resident_in_a_tick() {
     assert!(VISITED.get() > v.world.residents.len() as u64);
 }
 
+/// Their scripts rest too: nobody's order, memory or place changes while the days are added.
+#[test]
+fn nobody_in_a_resting_players_city_runs_a_script_or_gets_an_order() {
+    let (world, terrain) = crate::test_support::world_with_city();
+    let mut game =
+        crate::game_test_world::Game::new(world, terrain).checking(&["city-rests-sound"]);
+    game.fed = false;
+    let city = game.world.cities[0].id.clone();
+    while days::rest_of(&game.world, &city).is_none() {
+        game.tick();
+        assert!(game.world.tick < 10 * DAY, "the city never rests");
+    }
+    let lives = |w: &WorldState| -> Vec<_> {
+        let of = |r: &csp_shared::world::Resident| {
+            (r.x, r.y, r.order.clone(), r.script.clone(), r.script_log.clone())
+        };
+        // A drifter may come by, of no city.
+        w.residents.iter().filter(|r| r.city_id.as_ref() == Some(&city)).map(of).collect()
+    };
+    let before = lives(&game.world);
+    assert!(before.iter().any(|r| r.3.is_some()), "they run scripts");
+    let mut rested = 0;
+    loop {
+        game.tick();
+        if days::rest_of(&game.world, &city).is_none() {
+            break;
+        }
+        rested += 1;
+        for (a, b) in lives(&game.world).iter().zip(&before) {
+            assert_eq!(a, b, "at tick {}", game.world.tick);
+        }
+        assert_eq!(lives(&game.world).len(), before.len());
+    }
+    assert!(rested > DAY, "only {rested} ticks");
+    assert!(lives(&game.world) != before, "awake, they go on");
+}
+
 #[test]
 fn a_watched_city_is_awake_and_rests_again_on_its_day_when_nobody_watches() {
     let mut v = resting_village();

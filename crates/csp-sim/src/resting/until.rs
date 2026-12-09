@@ -132,7 +132,8 @@ fn days_ahead(world: &WorldState, rest: &Resting) -> u64 {
     for (at, a_day) in &day.adds.patches {
         if let Some((Ok(x), Ok(y))) = at.split_once(',').map(|(x, y)| (x.parse(), y.parse())) {
             let taken = PATCH_SIZE - patch_left(world, x, y);
-            days = days.min(until(taken, *a_day, PATCH_SIZE - 1.0));
+            // One gathered bare gives no more.
+            days = days.min(until(taken, *a_day, taken.max(PATCH_SIZE - 1.0)));
         }
     }
     days.max(0.0) as u64

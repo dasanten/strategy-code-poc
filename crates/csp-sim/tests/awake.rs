@@ -8,7 +8,7 @@
 //! - a function with that comment right above it, among its doc comments;
 //! - a file of [`QUESTIONS`], which says why, but for its steps: a function whose name starts with
 //!   one of [`STEPS`] always says it itself;
-//! - an invariant (a function that returns `InvariantViolation`s): each tick checks a slice of them
+//! - an invariant (a function that returns `InvariantViolation`s and changes nothing): each tick checks a slice of them
 //!   over the whole world (ADR 0004);
 //! - the directories of [`WHOLE`];
 //! - tests.
@@ -255,7 +255,7 @@ fn unexplained(source: &str, asks: bool) -> Vec<String> {
         let fn_at = code[..i].rfind("fn ").unwrap_or(0);
         let fn_name: String = code[fn_at + 3..].chars().take_while(|c| is_ident(*c)).collect();
         let signature = &code[fn_at..fn_at + code[fn_at..].find('{').unwrap_or(0)];
-        if signature.contains("InvariantViolation") {
+        if signature.contains("InvariantViolation") && !signature.contains("&mut WorldState") {
             continue;
         }
         let fn_line = source[..fn_at].matches('\n').count();
