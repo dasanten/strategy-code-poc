@@ -132,7 +132,7 @@ fn setup(armed: usize) -> Setup {
 fn city_demand() -> Value {
     json!({
         "kind": "sendDemand", "realmId": "n1", "terms": { "kind": "city", "cityId": "n1" },
-        "note": "Open your gates.", "days": 3,
+        "note": "Open your gates.", "days": 12,
     })
 }
 

@@ -102,6 +102,7 @@ pub fn running_scripts_sound(world: &WorldState) -> Vec<InvariantViolation> {
 
 /// The residents counted whose script memory has `away` set, by the `key` in their memory they
 /// share, where more than one share it (`oneAwayAtATime`).
+// all: checked for an invariant.
 pub(super) fn one_away_at_a_time(
     world: &WorldState,
     counts: &dyn Fn(&Resident) -> bool,

@@ -11,6 +11,7 @@
 //! loop and handed to every rule that needs it.
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::Instant;
 
@@ -20,7 +21,8 @@ use serde::{Serialize, Serializer};
 
 use crate::goods_made::{tally_goods, GoodsMade};
 use crate::invariants::{
-    check_invariants_with, invariants_for_tick, world_invariants, Invariant, Ledgers,
+    check_invariants_with, invariants_for_tick, nobody_skips_a_tile, where_all_stand,
+    world_invariants, Invariant, Ledgers,
 };
 use crate::sight::{InvariantViolation, SightCache};
 use crate::trading::TradeLedger;
@@ -162,6 +164,8 @@ pub struct TickHealth {
     /// How many times a side's sight was worked out this tick (`SightCache.builds`): about one
     /// per realm or NPC city looking, per phase; one per socket would show here.
     pub sight_builds: u32,
+    /// The cities a Player watches (`CONTEXT.md`: Watching).
+    pub watched_cities: usize,
     /// The tick took longer than the slow-tick threshold.
     pub slow: bool,
 }
@@ -276,8 +280,8 @@ pub trait RunScripts {
 
 /// Turns walk orders into steps (`Walking`, T86.4); without it nobody walks.
 pub trait Walk {
-    /// Requests this tick's steps and resolves them together (`requestSteps` then `resolve`);
-    /// returns how many steps were requested, which count as actions.
+    /// Requests the steps of one of the tick's fine steps (ADR 0049) and resolves them together
+    /// (`requestSteps` then `resolve`); returns how many steps were requested, which count as actions.
     fn walk(&mut self, world: &mut WorldState, scratch: &mut Scratch) -> usize;
 
     /// The same walking as the road crews' way finder (`WayFinder`), if it finds ways.
@@ -329,6 +333,9 @@ pub struct Scratch {
     /// What the server logs of the veins this tick: a node waiting to come back where it ran dry,
     /// as no tile fits it elsewhere, and its coming back (`CONTEXT.md`: Running dry).
     pub vein_log: Vec<String>,
+    /// The cities Players watch now (`CONTEXT.md`: Watching), as the sockets had it when the tick
+    /// began: the server fills it in before each tick, and nothing of it is saved.
+    pub watched: BTreeSet<String>,
 }
 
 impl Scratch {
@@ -472,7 +479,9 @@ pub fn run_tick(
             Some(s) => s.run_all(world, scratch, check),
             None => Vec::new(),
         });
-        let before = timer.time(TickPhase::Invariants, || check.then(|| tally_goods(world)));
+        let before = timer.time(TickPhase::Invariants, || {
+            check.then(|| (tally_goods(world), where_all_stand(world)))
+        });
         let step = timer.time(TickPhase::World, || {
             scratch.made.take();
             step_world(world, terrain, scratch, reborrow(&mut walking), Some(&timer))
@@ -489,7 +498,8 @@ pub fn run_tick(
                     buy_offs: &step.buy_offs,
                 };
                 violations.extend(check_invariants_with(world, terrain, &slice, &ledgers));
-                if let Some(before) = &before {
+                if let Some((before, stood)) = &before {
+                    violations.extend(nobody_skips_a_tile(stood, world, terrain.size));
                     let made = scratch.made.take();
                     violations.extend(goods_only_from_nothing_at_the_floor(before, world, &made));
                 }
@@ -512,6 +522,7 @@ pub fn run_tick(
             outsiders_ms: step.outsiders_ms,
             script_runs: scripts.as_deref().map_or(0, |s| s.runs()) + step.npc_script_runs,
             sight_builds: scratch.sight.as_ref().map_or(0, |s| s.builds),
+            watched_cities: scratch.watched.len(),
             slow: duration_ms > slow_tick_ms,
         };
         reporter.tick_health(world, &health);

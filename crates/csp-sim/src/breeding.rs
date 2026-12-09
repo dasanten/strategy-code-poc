@@ -12,6 +12,7 @@ use csp_shared::world::{
     ResidentOrder, Tile, WorldState,
 };
 
+use crate::awake;
 use crate::events::record_event;
 use crate::horses::horse_name;
 use crate::order_meta::OrderMeta;
@@ -157,9 +158,7 @@ impl RunningOrder for BreedOrder {
 
 /// Requests this tick's tending from residents' breed orders (`requestBreeding`).
 pub fn request_breeding(world: &WorldState) -> Vec<BreedAction> {
-    world
-        .residents
-        .iter()
+    awake::residents(world)
         .filter(|r| matches!(r.order, Some(ResidentOrder::Breed(_))))
         .map(|r| BreedAction { resident_id: r.id.clone() })
         .collect()
@@ -184,8 +183,10 @@ pub fn breeding_goes_on(world: &WorldState, ri: usize, size: i32) -> bool {
 
 /// Drops the breeding progress stables keep for pairs that broke up (`dropLostBreedings`).
 pub fn drop_lost_breedings(world: &mut WorldState, size: i32) {
+    // all: the horses of the stables gone through.
     let horses = &world.horses;
-    for stable in &mut world.buildings {
+    for i in awake::building_indices(world) {
+        let stable = &mut world.buildings[i];
         let Some(breedings) = stable.breedings.take() else { continue };
         let kept: Vec<KeptBreeding> = breedings
             .into_iter()
@@ -207,6 +208,7 @@ pub fn drop_lost_breedings(world: &mut WorldState, size: i32) {
 }
 
 /// Ends the breeding a horse is part of as it changes hands (`endBreedingOf`).
+// all: the stable and breeder of a horse that went.
 pub fn end_breeding_of(world: &mut WorldState, horse_id: &str) {
     for r in &mut world.residents {
         if matches!(&r.order, Some(ResidentOrder::Breed(o)) if o.horse_ids.iter().any(|h| h == horse_id))
@@ -255,6 +257,7 @@ pub fn resolve_breeding(world: &mut WorldState, actions: &[BreedAction], size: i
             world.buildings.iter().position(|b| b.id == o.stable_id).expect("breeding goes on");
         let kept = kept_breeding(&world.buildings[si], &o.horse_ids).map(|k| k.progress);
         set_progress(world, ri, kept.unwrap_or(0.0));
+        // all: what stands in this stable.
         if horses_in(&world.horses, &world.buildings[si]).len() as f64 >= STABLE_CAPACITY {
             continue;
         }

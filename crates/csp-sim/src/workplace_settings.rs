@@ -172,6 +172,7 @@ fn drop_kept(r: &mut Resident, script_id: u64) {
 /// Switches everyone the realm commands who works the workplace by its settings, and runs another
 /// script than its work script now, to that one (`switchWorkers`), as if given Work there again;
 /// a script a defence script interrupted too, which goes on as the new one.
+// all: whoever works there.
 fn switch_workers(
     world: &mut WorldState,
     host: &dyn WorkSettingsHost,

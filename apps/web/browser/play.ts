@@ -153,6 +153,28 @@ export async function pickResident(
   return name
 }
 
+/** The bar that says which city's view the map is in; none in the overview. */
+export const cityBar = (page: Page) => page.getByRole('region', { name: 'City view' })
+
+/**
+ * Goes into the view of the realm's first city from the Cities tab, if the map isn't in it: a tab
+ * starts in the overview, which draws a city as its emblem, unless the realm is new.
+ */
+export async function enterCity(page: Page) {
+  await openTab(page, 'Cities')
+  const row = sidebar(page).getByRole('list', { name: 'Your cities' }).getByRole('listitem').first()
+  const enter = row.getByRole('button', { name: /^Enter / })
+  if ((await enter.count()) > 0) await press(page, enter)
+  await closeTab(page)
+  await expect(cityBar(page)).toBeVisible()
+}
+
+/** Goes back to the overview. */
+export async function leaveCity(page: Page) {
+  await press(page, cityBar(page).getByRole('button', { name: 'Leave' }))
+  await expect(cityBar(page)).toHaveCount(0)
+}
+
 /** The game time the Creative bar shows. */
 const gameTime = (bar: Locator) => bar.getByText(/^Year \d+ · Day \d+ · \d+:\d+$/)
 
@@ -334,9 +356,11 @@ async function showTileOnce(page: Page, tile: { x: number; y: number }): Promise
       await page.mouse.move(end.x, end.y, { steps: 8 })
       await page.mouse.up()
     } else {
-      // Near: step the pointer instead, a tile's width at a time.
-      x += Math.sign(dx) * Math.min(Math.abs(dx), scale)
-      y += Math.sign(dy) * Math.min(Math.abs(dy), scale)
+      // Near: step the pointer instead, a tile's width at a time. Far still: the map is held to
+      // the city it is in the view of, so the pointer goes all the way.
+      const step = Math.hypot(dx, dy) > scale * 2 ? Infinity : scale
+      x += Math.sign(dx) * Math.min(Math.abs(dx), step)
+      y += Math.sign(dy) * Math.min(Math.abs(dy), step)
     }
   }
   throw new Error(`Tile ${tile.x}, ${tile.y} could not be brought under the pointer`)

@@ -3,6 +3,7 @@
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{BuildingKind, Stock, WorldState};
 
+use crate::awake;
 use crate::goods_made::GoodsMade;
 use crate::queries::names::held_in;
 use crate::queries::trade_org::trade_org_hq;
@@ -19,7 +20,7 @@ pub fn step_stock_floor(world: &mut WorldState, made: &mut GoodsMade) {
         return;
     }
     let Some(hq) = trade_org_hq(world).map(|c| c.id.clone()) else { return };
-    for i in 0..world.buildings.len() {
+    for i in awake::building_indices(world) {
         let b = &world.buildings[i];
         if b.kind != BuildingKind::Warehouse || b.city_id.as_ref() != Some(&hq) {
             continue;

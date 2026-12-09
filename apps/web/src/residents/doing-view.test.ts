@@ -73,7 +73,7 @@ describe('doingLine', () => {
   it('says someone is Down, and how long is left when that is seen (`CONTEXT.md`: Down)', () => {
     const until = 5000 + 23 * 3600
     expect(doingLine({ order: null, downUntil: until }, { tick: 5000 })).toBe(
-      'Down from hunger: about 23 h (58 game days) left',
+      'Down from hunger: about 23 h (230 game days) left',
     )
     // Another realm's resident: Down is seen, when it ends isn't.
     expect(doingLine({ order: null, down: true }, { tick: 5000 })).toBe('Down from hunger')
@@ -366,7 +366,7 @@ describe('doingLine', () => {
 
   it('says about when a walker, rider or driver arrives (CONTEXT.md: Doing, Estimates)', () => {
     const soon = (r: DoingOf, arrives: number) => doingLine(r, { scripts, buildings, arrives })
-    expect(soon({ order: walk }, 180)).toBe('Walking to 4, 5 · about 3 min (3 game hours)')
+    expect(soon({ order: walk }, 180)).toBe('Walking to 4, 5 · about 3 min (half a game day)')
     expect(soon({ order: walk, riding: 'h1' }, 30)).toBe('Riding to 4, 5 · under a minute')
     const drive: ResidentOrder = {
       kind: 'drive',
@@ -375,20 +375,20 @@ describe('doingLine', () => {
       path: [],
       progress: 0,
     }
-    expect(soon({ order: drive }, 1200)).toBe('Driving to 4, 5 · about 20 min (a game day)')
+    expect(soon({ order: drive }, 1200)).toBe('Driving to 4, 5 · about 20 min (3 game days)')
     const row: ResidentOrder = { kind: 'row', vesselId: 'boat1', target: at, path: [], progress: 0 }
     expect(soon({ order: row, aboard: 'boat1' }, 60)).toBe(
-      'Rowing to 4, 5 · about 1 min (a game hour)',
+      'Rowing to 4, 5 · about 1 min (4 game hours)',
     )
     expect(soon({ order: { ...row, path: null }, aboard: 'boat1' }, 60)).toBe(
       'Finding a way over the water to 4, 5',
     )
     const hauling = { ...haul, path: [[4, 5]] as [number, number][] }
     expect(soon({ order: hauling, script: { scriptId: 3 } }, 180)).toBe(
-      'Hauling wood to 4, 5 · about 3 min (3 game hours)',
+      'Hauling wood to 4, 5 · about 3 min (half a game day)',
     )
     expect(soon({ order: walk, script: { scriptId: 1, building: 'mine' } }, 180)).toBe(
-      'Working the mine: walking to 4, 5 · about 3 min (3 game hours)',
+      'Working the mine: walking to 4, 5 · about 3 min (half a game day)',
     )
   })
 
@@ -397,7 +397,7 @@ describe('doingLine', () => {
     const path: [number, number][] = [[4, 5]]
     const crew: ResidentOrder = { kind: 'crew', machineId: 'm1', path, progress: 0 }
     expect(soon({ order: crew }, 180)).toBe(
-      'Walking to the ram to crew it · about 3 min (3 game hours)',
+      'Walking to the ram to crew it · about 3 min (half a game day)',
     )
     const road: ResidentOrder = {
       kind: 'roadLine',
@@ -408,7 +408,7 @@ describe('doingLine', () => {
       siteId: null,
     }
     expect(soon({ order: road }, 180)).toBe(
-      'Walking to lay road at 4, 5 · about 3 min (3 game hours) · 1 road tile to go',
+      'Walking to lay road at 4, 5 · about 3 min (half a game day) · 1 road tile to go',
     )
     const attack: ResidentOrder = {
       kind: 'attack',
@@ -418,7 +418,7 @@ describe('doingLine', () => {
       strike: 0,
       started: false,
     }
-    expect(soon({ order: attack }, 60)).toBe('Going after their target · about 1 min (a game hour)')
+    expect(soon({ order: attack }, 60)).toBe('Going after their target · about 1 min (4 game hours)')
     expect(doingLine({ order: attack }, { scripts, buildings })).toBe('Going after their target')
   })
 })

@@ -24,7 +24,7 @@ export const WS_CLOSE_UPDATED = 4426;
 export const WS_CLOSE_RELOAD = 4205;
 
 /** The protocol version this client speaks, named when it connects (`/ws?v=…`, ADR 0034). */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** The fewest characters a password may have. */
 export const MIN_PASSWORD_LENGTH = 10;
@@ -117,7 +117,7 @@ export const LAST_HOUR = 23;
 export const GAME_DAYS_PER_WEEK = 7;
 
 /** Ticks in one game week. */
-export const TICKS_PER_GAME_WEEK = 10080;
+export const TICKS_PER_GAME_WEEK = 2520;
 
 /** The Trade Organization where a realm's id would go (`CONTEXT.md`: Trade Org army): in mercenary contracts it is a side like a realm, lending its army or hiring mercenaries. */
 export const TRADE_ORG = "trade-org";

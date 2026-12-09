@@ -21,6 +21,7 @@ use csp_shared::world::{
 };
 use serde_json::Value;
 
+use crate::awake;
 use crate::carrying::CarryAction;
 use crate::hauling::{read_goods, stop_action, OnBoard, RouteGoods, CARRYING_A_CHILD};
 use crate::loading::move_straight;
@@ -276,10 +277,15 @@ pub fn stop_tile(o: &WaterHaulOrder, stop: HaulStop) -> Tile {
 /// stop; there they load by hand, from beside the boat, as a carriage's driver does; done, they
 /// board again, take the oars and row to the free water beside the other stop. The route ends
 /// when the boat is gone or no longer beside the stop, or the rower can't get off onto it or
-/// row it on.
-pub fn request_water_hauling(world: &mut WorldState, map: &TerrainMap) -> Vec<CarryAction> {
+/// row it on. With `by_hand` only boats: the tick's other fine steps (`fine_steps::haul_on`), in
+/// which a ship, loaded straight from its haven, has nothing more to do.
+pub fn request_water_hauling(
+    world: &mut WorldState,
+    map: &TerrainMap,
+    by_hand: bool,
+) -> Vec<CarryAction> {
     let mut actions = Vec::new();
-    for ri in 0..world.residents.len() {
+    for ri in awake::resident_indices(world) {
         let Some(ResidentOrder::HaulByWater(o)) = world.residents[ri].order.clone() else {
             continue;
         };
@@ -290,6 +296,9 @@ pub fn request_water_hauling(world: &mut WorldState, map: &TerrainMap) -> Vec<Ca
             end_order(world, ri, Some("the boat is gone".into()));
             continue;
         };
+        if by_hand && world.vessels[vi].kind == VesselKind::Ship {
+            continue;
+        }
         let stop = stop_tile(&o, o.stop);
         let (sx, sy) = (stop.x as i32, stop.y as i32);
         let r = &world.residents[ri];

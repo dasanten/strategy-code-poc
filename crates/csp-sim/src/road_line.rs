@@ -11,6 +11,7 @@ use csp_shared::world::{
     WallMaterial, WorldState,
 };
 
+use crate::awake;
 use crate::building::{material_field, material_problem};
 use crate::carrying::{CarryAction, CarryKind};
 use crate::order_meta::{OrderMeta, StepGroup};
@@ -250,7 +251,7 @@ impl RunningOrder for LineOrder {
 /// on the site of their tile puts in what they carry of what it still needs.
 pub fn request_road_materials(world: &WorldState) -> Vec<CarryAction> {
     let mut actions = Vec::new();
-    for r in &world.residents {
+    for r in awake::residents(world) {
         let (Some(ResidentOrder::RoadLine(o)) | Some(ResidentOrder::WallLine(o))) = &r.order else {
             continue;
         };

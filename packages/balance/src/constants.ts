@@ -5,6 +5,8 @@ import data from '../balance.json'
 /** The whole table, as written by Rust. */
 export const balance = data as unknown as Balance
 
+export const GAME_CLOCK_SPEED = balance.GAME_CLOCK_SPEED
+export const FINE_STEPS = balance.FINE_STEPS
 export const MAP_SIZE = balance.MAP_SIZE
 export const TERRAIN_SHARES = balance.TERRAIN_SHARES
 export const MAINLAND_SHARE = balance.MAINLAND_SHARE
@@ -122,6 +124,7 @@ export const HORSE_ENDURANCE_LIMIT = balance.HORSE_ENDURANCE_LIMIT
 export const CITY_MIN_DISTANCE = balance.CITY_MIN_DISTANCE
 export const CITY_BUILDING_REACH = balance.CITY_BUILDING_REACH
 export const CITY_AREA_MARGIN = balance.CITY_AREA_MARGIN
+export const CITY_REACH_WALK = balance.CITY_REACH_WALK
 export const WALL_ENCLOSES_MAX = balance.WALL_ENCLOSES_MAX
 export const SIGHT_RANGE = balance.SIGHT_RANGE
 export const LAST_SEEN_EVERY_TICKS = balance.LAST_SEEN_EVERY_TICKS

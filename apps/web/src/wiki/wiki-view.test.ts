@@ -193,10 +193,10 @@ describe('wiki figures', () => {
   })
 
   it('says game time first and real time after', () => {
-    expect(duration(4 * TICKS_PER_GAME_DAY)).toBe('4 game days (1 h 36 min)')
-    expect(duration(TICKS_PER_GAME_DAY)).toBe('1 game day (24 min)')
-    expect(duration(TICKS_PER_GAME_DAY / 8)).toBe('3 game hours (3 min)')
-    expect(duration(2)).toBe('2 game minutes (2 s)')
+    expect(duration(4 * TICKS_PER_GAME_DAY)).toBe('4 game days (24 min)')
+    expect(duration(TICKS_PER_GAME_DAY)).toBe('1 game day (6 min)')
+    expect(duration(TICKS_PER_GAME_DAY / 8)).toBe('3 game hours (45 s)')
+    expect(duration(2)).toBe('8 game minutes (2 s)')
   })
 })
 

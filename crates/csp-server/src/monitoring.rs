@@ -26,6 +26,10 @@ use crate::{
     tick_window::{TickHealthSummary, TickHealthWindow, MINUTE_MS},
 };
 
+/// How often the NPC cities' figures go out, in ticks: once a real minute, however fast the game
+/// clock runs.
+const NPC_REPORT_TICKS: u64 = 60;
+
 /// Where the reporter writes its log lines; [`TracingLog`] in the server.
 pub trait LogSink {
     fn log(&self, level: Level, fields: Value, message: &str);
@@ -200,9 +204,9 @@ impl<L: LogSink> TickReporter for ServerReporter<L> {
         metrics::gauge("tick.residents", health.residents as f64)
             .attribute("world_seed", seed)
             .capture();
-        // Once a game hour: the share of the game-run cities' adults standing idle, soldiers just
+        // Once a real minute: the share of the game-run cities' adults standing idle, soldiers just
         // standing on a post counted (`CONTEXT.md`: Standing idle; T97.9).
-        if world.tick.is_multiple_of(csp_shared::balance::NPC_PLAN_TICKS as u64) {
+        if world.tick.is_multiple_of(NPC_REPORT_TICKS) {
             metrics::gauge("npc.idle_share", csp_sim::queries::npc_idle::npc_idle_share(world))
                 .attribute("world_seed", seed)
                 .capture();
@@ -233,6 +237,9 @@ impl<L: LogSink> TickReporter for ServerReporter<L> {
             .attribute("world_seed", seed)
             .capture();
         metrics::gauge("tick.scriptRuns", health.script_runs as f64)
+            .attribute("world_seed", seed)
+            .capture();
+        metrics::gauge("tick.watchedCities", health.watched_cities as f64)
             .attribute("world_seed", seed)
             .capture();
         let slowest_first = phases_slowest_first(&health.phases);
@@ -400,6 +407,7 @@ mod tests {
             outsiders_ms: 0.0,
             script_runs: 0,
             sight_builds: 0,
+            watched_cities: 0,
             slow,
         }
     }

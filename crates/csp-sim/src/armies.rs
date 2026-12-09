@@ -16,6 +16,7 @@ use csp_shared::world::{
 
 use serde_json::Value;
 
+use crate::awake;
 use crate::combat::attack_order;
 use crate::order_meta::OrderMeta;
 use crate::order_sender::{commands, OrderSender};
@@ -25,6 +26,7 @@ use crate::queries::army::{army_of, ARMY_NAME_MAX_LENGTH};
 use crate::queries::combat::in_contact;
 use crate::running::RunningOrder;
 use crate::sight::InvariantViolation;
+use crate::world_index::resident_index;
 
 /// The fields an army order may carry (`OrderRequest` as the army kinds read it).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -64,6 +66,7 @@ fn own_army(world: &WorldState, realm_id: &str, order: &ArmyRequest) -> Result<u
 }
 
 /// Whether any of the realm's residents sees the spot (`inSightOf`).
+// all: whoever of theirs sees it.
 fn in_sight_of(world: &WorldState, realm_id: &str, at: &Resident, size: i32) -> bool {
     world.residents.iter().any(|x| {
         commands(world, realm_id, Some(x))
@@ -110,6 +113,7 @@ fn tagged(o: Option<&ResidentOrder>) -> Option<&str> {
 }
 
 /// Ends the army's own orders for its members (`stopMembers`).
+// all: the army’s members, wherever they are.
 fn stop_members(world: &mut WorldState, army_id: &str) {
     for r in &mut world.residents {
         if for_army(r.order.as_ref(), army_id) {
@@ -334,6 +338,7 @@ pub(crate) static FORM_ARMY_META: OrderMeta = OrderMeta::fns(
 
 /// Each army member's order as it is now (`memberOrders`), to tell later whether they got one
 /// of their own.
+// all: the army’s members, wherever they are.
 pub fn member_orders(world: &WorldState) -> HashMap<String, Option<ResidentOrder>> {
     let mut out = HashMap::new();
     if world.armies.is_empty() {
@@ -351,6 +356,7 @@ pub fn member_orders(world: &WorldState) -> HashMap<String, Option<ResidentOrder
 /// Members whose order changed since `before` got an order of their own, and leave their army
 /// (`leaveOnOwnOrders`). The TypeScript tells a changed order by identity; here it is one unequal
 /// to the one before.
+// all: the army’s members, wherever they are.
 pub fn leave_on_own_orders(
     world: &mut WorldState,
     before: &HashMap<String, Option<ResidentOrder>>,
@@ -381,13 +387,11 @@ fn walk_for(army_id: &str, x: f64, y: f64) -> ResidentOrder {
 /// Keeps armies sound and carries out their orders, on a map of `size` tiles, as a tick ends
 /// (`stepArmies`).
 pub fn step_armies(world: &mut WorldState, size: i32) {
-    let by_id: HashMap<String, usize> =
-        world.residents.iter().enumerate().map(|(i, r)| (r.id.clone(), i)).collect();
     let realms: HashSet<String> = world.realms.iter().map(|r| r.id.clone()).collect();
     let mut armies = std::mem::take(&mut world.armies);
     for a in &mut armies {
         a.member_ids.retain(|id| {
-            by_id.get(id).is_some_and(|&i| {
+            resident_index(world, id).is_some_and(|i| {
                 let r = &world.residents[i];
                 commander_of(world, &r.id, r.owner.as_deref()).as_deref()
                     == Some(a.realm_id.as_str())
@@ -401,14 +405,15 @@ pub fn step_armies(world: &mut WorldState, size: i32) {
         .iter()
         .flat_map(|a| a.member_ids.iter().map(|id| (id.clone(), a.id.clone())))
         .collect();
-    for r in &mut world.residents {
+    for i in awake::resident_indices(world) {
+        let r = &mut world.residents[i];
         let mine = army_id_of.get(&r.id);
         let army = r.order.as_mut().and_then(|o| o.ties_mut().army);
         if let Some(army) = army.filter(|a| a.is_some() && mine != a.as_ref()) {
             *army = None;
         }
     }
-    let unsupplied: Vec<usize> = (0..world.residents.len())
+    let unsupplied: Vec<usize> = awake::resident_indices(world)
         .filter(|&i| {
             supplied_army(&world.residents[i]).is_some()
                 && !supplies_own_army(world, &world.residents[i])
@@ -418,7 +423,8 @@ pub fn step_armies(world: &mut WorldState, size: i32) {
         world.residents[i].order = None;
     }
     for a in 0..world.armies.len() {
-        let members: Vec<usize> = world.armies[a].member_ids.iter().map(|id| by_id[id]).collect();
+        let members: Vec<usize> =
+            world.armies[a].member_ids.iter().filter_map(|id| resident_index(world, id)).collect();
         carry_out(world, a, &members, size);
     }
 }
@@ -555,6 +561,7 @@ fn carry_out(world: &mut WorldState, a: usize, members: &[usize], size: i32) {
 /// Which residents walking for an army wait this tick (`waitingForArmy`): while any member walking
 /// for the same army is still finding their way, all wait; otherwise one with more than
 /// `ARMY_SPREAD` tiles fewer to go than the one furthest behind waits. `holding` don't walk anyway.
+// all: the army’s members, wherever they are.
 pub fn waiting_for_army(world: &WorldState, holding: &HashSet<String>) -> HashSet<String> {
     type Group<'w> = (&'w str, Vec<(&'w str, Option<usize>)>);
     let mut groups: Vec<Group> = Vec::new();

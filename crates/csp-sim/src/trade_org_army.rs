@@ -5,7 +5,7 @@
 //! Players' residents itself when it has lost too many. Like an NPC city it only gives orders a
 //! Player could give (ADR 0002), and opens and closes its own gates.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use csp_shared::balance::{TRADE_ORG_ARMY, TRADE_ORG_HQ};
 use csp_shared::footprint::middle_of;
@@ -34,6 +34,7 @@ use crate::queries::trade_org::{in_inner_ring_around, punishers, trade_org_hq, t
 use crate::queries::warehouse::warehouse_keeps;
 use crate::sight::InvariantViolation;
 use crate::trade_org::hq_layout;
+use crate::world_index::resident_index;
 
 /// Whether the resident is one of the HQ's own (`ofHq`).
 fn of_hq(hq: &City, r: &Resident) -> bool {
@@ -307,13 +308,11 @@ fn guard_inner_ring(world: &mut WorldState, hq: &City, size: i32) {
 
 /// The residents the Trade Organization has hired, in the order it hired them (`mercenaries`).
 fn mercenaries(world: &WorldState) -> Vec<usize> {
-    let by_id: HashMap<&str, usize> =
-        world.residents.iter().enumerate().map(|(i, r)| (r.id.as_str(), i)).collect();
     world
         .contracts
         .iter()
         .filter(|c| c.hirer_id == TRADE_ORG && c.started_at.is_some())
-        .flat_map(|c| c.resident_ids.iter().filter_map(|id| by_id.get(id.as_str()).copied()))
+        .flat_map(|c| c.resident_ids.iter().filter_map(|id| resident_index(world, id)))
         .collect()
 }
 

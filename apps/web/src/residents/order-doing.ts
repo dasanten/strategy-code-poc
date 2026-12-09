@@ -147,7 +147,7 @@ function lineDoing(o: OrderOf<'roadLine' | 'wallLine'>, { walking, about }: Doin
 
 /**
  * What a resident's built-in order has them doing (`ORDER_DOING`). A rider rides where others walk
- * (`CONTEXT.md`: Riding): "Riding to 4, 5 · about 3 min (3 game hours)", or tiles to go without an
+ * (`CONTEXT.md`: Riding): "Riding to 4, 5 · about 3 min (half a game day)", or tiles to go without an
  * estimate (`arrivalTicks`). A relocating resident names their new city from `cities`
  * (`CONTEXT.md`: Relocate).
  */

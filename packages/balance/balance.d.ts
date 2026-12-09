@@ -2,6 +2,8 @@
 
 /** The shape of `balance.json`: every number the client reads. */
 export interface Balance {
+  readonly GAME_CLOCK_SPEED: number
+  readonly FINE_STEPS: number
   readonly MAP_SIZE: number
   readonly TERRAIN_SHARES: {
     lake: number
@@ -221,6 +223,7 @@ export interface Balance {
   readonly CITY_MIN_DISTANCE: number
   readonly CITY_BUILDING_REACH: number
   readonly CITY_AREA_MARGIN: number
+  readonly CITY_REACH_WALK: number
   readonly WALL_ENCLOSES_MAX: number
   readonly SIGHT_RANGE: number
   readonly LAST_SEEN_EVERY_TICKS: number
@@ -755,6 +758,7 @@ export interface Balance {
     times: number
     soldiers: number
     giveUpDays: number
+    packDays: number
     walkMargin: number
     packRoom: number
     postReach: number

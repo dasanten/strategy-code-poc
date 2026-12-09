@@ -61,6 +61,108 @@ Player sees for rule checks and does not step the world (ADR 0045).
 - **Sight, saving and broadcasting cost by what is awake too:** a resting city's Sight is kept
   from when it went to rest, and a save writes a resting city without working it out again.
 
+### T132.1: the clock runs on fewer ticks a game day (2026-12-09)
+
+**Picked: 360 ticks a game day, a tick still one real second.** It costs what today costs; the
+other way (1,440 ticks, four a second) costs four times as much for everything a tick does, and the
+two end the same.
+
+Measured on an AMD Ryzen 9 7900X (release build) while other sessions built, so a time is good to
+about a third. `villages` is 60 villages with 360 residents on a 432 map; `save` a fresh full-size
+world (seed 1: 19 NPC cities, 15 posts, the HQ, 15 caravans; 389 residents). Both over one game
+day. The throwaway switch changed `TICKS_PER_GAME_DAY`, `WALK_TICKS_PER_TILE`, `NPC_PLAN_TICKS` and
+`TRADER_STOP_TICKS`, and let the walking take up to four steps a tick.
+
+| ms a tick (mean)                 | `villages`, 1,440 a day | `villages`, 360 a day | `save`, 1,440 a day | `save`, 360 a day |
+| -------------------------------- | ----------------------: | --------------------: | ------------------: | ----------------: |
+| npc (planning and scripts)       |                    33.3 |                  23.9 |                17.1 |              15.9 |
+| walking                          |                     1.3 |                   1.9 |                 1.7 |               5.4 |
+| rest                             |                     4.7 |                   4.9 |                 2.7 |               2.7 |
+| the whole tick                   |                    39.6 |                  30.8 |                21.6 |              24.1 |
+| broadcast, 1 client              |                     3.7 |                   3.0 |                 0.9 |               1.1 |
+| broadcast, 5 clients             |                    16.3 |                  19.0 |                 3.6 |               3.9 |
+| sent to 1 client                 |                 13.1 KB |               13.1 KB |             11.4 KB |           11.3 KB |
+| wasm mirror's update             |                    0.13 |                  0.12 |                0.12 |              0.13 |
+| **the simulation a real second** |       **158 (4 ticks)** |       **31 (1 tick)** |    **86 (4 ticks)** |   **24 (1 tick)** |
+
+The villages plan four times as many a tick at 360, and the tick is no dearer for it: most of `npc`
+is the residents' scripts, which run once a tick either way.
+
+**The game comes out the same.** The `village` scene and a 768 map with six NPC cities, a post and
+the HQ, played for 10 and 30 game days both ways: the same residents, hunger and health; on the map
+food 1,508 against 1,578, wood 782 against 721, farming learned 313 against 300, buildings 1,517
+against 1,518. One village alone had 138 food and 125 wood against 90 and 204: the same work, spread
+otherwise. A script deciding four times less often a game day does not slow a city by itself.
+
+**What moves more than a tile a tick** at 360 ticks a day (a Plains tile 1.875 ticks), in tiles a
+tick, for an average mover and at every limit of stats, skill and horse:
+
+| Mover                                |     Average |     At most |
+| ------------------------------------ | ----------: | ----------: |
+| Walking on Plains / a road           | 0.53 / 0.69 | 0.69 / 0.90 |
+| Riding or driving on Plains / a road | 1.07 / 1.39 | 2.40 / 3.12 |
+| Rowing                               |        0.64 |        1.25 |
+| Sailing                              |        0.85 |        1.28 |
+| Pushing a siege machine on a road    |        0.35 |        0.35 |
+
+Walking, driving, riding, rowing and sailing all go through `walking.rs`, which takes at most one
+step a tick: a faster mover's progress piles up unused. So moving needs more than one step a tick,
+with everything that looks at where somebody is looking at each of them.
+
+**How T132.2 builds it: fine steps.** A tick moves and fights in as many fine steps as the clock
+runs faster (four): in each, movers gain a quarter of the tick's progress and take at most one step
+(3.12 / 4 is under a tile), and blows, shots, rams, catapults and climbing gain a quarter of theirs.
+Walls, gates, corners, towers, contact and reach are so checked at every tile on the way, as finely
+as before, by the code that does it now. Paths are planned, orders given, and scripts run once a
+tick. Sight reaches 48 tiles, so whoever a mover passes sees them from the tile they end the tick
+on; only the rim of explored terrain needs the tiles between.
+
+**For scripts:** the step budget stays 2,000 a tick, so 720,000 a game day instead of 2,880,000;
+`tick` counts real seconds as before; `wait()` waits for the order's end, so it needs nothing;
+`walkTime` is in ticks and gets a quarter as large. A script that counts ticks to measure game time
+has to count to 360 a day.
+
+### T132.2: the clock runs four times faster (2026-12-09)
+
+One number, `GAME_CLOCK_SPEED` (4), and from it `TICKS_PER_GAME_DAY` (360) and `FINE_STEPS` (4).
+Numbers in game days follow it by themselves, numbers in ticks go through `at_normal_speed`, and the
+social and political ones through `real_days`, which keeps their real length.
+
+- **Fine steps** (`fine_steps.rs`) play moving and fighting as T132.1 said. Haulers who load by hand
+  take their handfuls as often, or loading a carriage took four times the game time.
+- **Follows the game clock:** walking, work, hunger, healing, spoilage, wear, decay of goods, aging,
+  pairing, veins, zeal, training, equipping, fighting, climbing, occupying, the NPC cities' hourly
+  plan and where traders stop.
+- **Keeps its real length:** the memory of crimes, fading standing, persuading, contracts, demands
+  and what a refusal costs, debts, the Trade Organization's punishments, shelter of a new realm,
+  leaving an alliance, lying Down, and the decay and collapse of buildings.
+- **The rim of explored terrain** needed nothing: at a Sight of 48 tiles what is missed between two
+  tick ends is three hundredths of a tile.
+- **The same game, held by a test:** `tests/game_clock.rs` plays a town for two game days and
+  compares it with a record written at the normal speed. The TypeScript worlds stepped tick by tick
+  (`npc_stepped`, `residents_stepped` and the differential weeks) are gone: no tick of theirs is a
+  tick of today's.
+- **An invariant,** `nobody-skips-a-tile`: across a tick nobody is further on than a tile for each
+  fine step.
+
+### T132.3: what was tuned to ticks (2026-12-09)
+
+Kept, since a tick is still a real second: Last seen (each realm every 5 ticks), territory,
+invariant sampling, saves (every 30 ticks), the script step budget and the path budget a tick.
+Kept once a game hour: the NPC cities' planning (ADR 0016). Kept once a game day, so four times as
+often: stances, spoilage, decay, new patches. Changed: the NPC figures in monitoring go out once a
+real minute instead of with the planning. `wait()` takes no length, and of the default scripts only
+Defend counts ticks (its calm, 8 now).
+
+| ms a tick (mean), one game day | `villages`, before | `villages`, now | `save`, before | `save`, now |
+| ------------------------------ | -----------------: | --------------: | -------------: | ----------: |
+| npc                            |               25.2 |            22.8 |           23.3 |        15.7 |
+| walking                        |                1.2 |             2.1 |            1.9 |         4.5 |
+| rest                           |                3.7 |             4.5 |            3.8 |         3.0 |
+| the whole tick                 |               30.2 |            29.5 |           29.3 |        23.3 |
+
+Other sessions built meanwhile, so a time is good to about a third: a tick costs what it did.
+
 ## Alternatives
 
 - **Rates are the rules** (Travian, OGame): production as a number per building and worker,

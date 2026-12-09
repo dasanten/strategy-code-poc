@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use csp_shared::balance::{
-    NPC_SOLDIERS_ON_HALL, NPC_TRAIN_TURN_TICKS, TRAINING_GROUND_MAX_TRAINEES,
+    NPC_PLAN_TICKS, NPC_SOLDIERS_ON_HALL, NPC_TRAIN_TURN_TICKS, TRAINING_GROUND_MAX_TRAINEES,
 };
 use csp_shared::footprint::is_at;
 use csp_shared::time::TICKS_PER_GAME_DAY;
@@ -198,7 +198,7 @@ fn goes_up_on_a_run_of_the_staged_city_one_only_with_no_invariant_broken() {
     let mut s = big_city(None, 240);
     let mut runner = Runner { walking: unhurried_walking(&s.terrain), scratch: Scratch::default() };
     let mut built = false;
-    for t in 0..12 * DAY {
+    for t in 0..16 * DAY {
         runner.step(&mut s.world, &s.terrain);
         if t % 60 == 0 {
             assert_eq!(check_all(&s.world, &s.terrain), []);
@@ -297,7 +297,7 @@ fn wait_with_no_teacher_and_leave_once_the_pass_finds_none() {
             r.carried.shift_remove(&Good::Spear);
         }
     }
-    run.step(90);
+    run.step(NPC_PLAN_TICKS as usize * 3 / 2);
     assert_eq!(teacher(&run.s, &run.ground), None);
     assert_eq!(trainees(&run.s, &run.ground), Vec::<String>::new());
     for id in soldiers_of(&run.s.world, &run.s.city) {

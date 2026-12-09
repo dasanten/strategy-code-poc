@@ -152,6 +152,10 @@ fn defend_their_caravan_against_a_robber_which_is_no_crime() {
     let realm = s.realm.clone();
     let thief = outsider(&mut s.world, &realm, "thief", 240.0, 240.0);
     let kid = s.world.carriages[ki].id.clone();
+    // Too far off to strike before the thief has their hands on the load.
+    for id in s.world.caravans[s.caravan].escort_ids.clone() {
+        by_id_mut(&mut s.world, &id).x -= 8.0;
+    }
     s.world.residents[thief].order = Some(order_of(json!({
         "kind": "pickUp", "from": { "kind": "carriage", "carriageId": kid }, "goods": { "iron": 5 },
     })));

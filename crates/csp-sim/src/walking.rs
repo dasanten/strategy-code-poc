@@ -16,6 +16,7 @@ use csp_shared::world::{
     VesselKind, WalkOrder, WorldState,
 };
 
+use crate::fine_steps::{learn_seafaring, FINE};
 use crate::order_meta::{running_meta, OrderMeta, StepGroup};
 use crate::passengers::get_off_vessel;
 use crate::queries::vessels::{
@@ -42,17 +43,17 @@ use crate::queries::army::army_spot;
 use crate::queries::carriages::{horse_for, passengers_of};
 use crate::queries::driving::carriage_can_go_to;
 use crate::queries::pace::{
-    drive_speed, driving_learned, ride_speed, row_speed, sail_speed, seafaring_learned, walk_speed,
+    drive_speed, driving_learned, ride_speed, row_speed, sail_speed, walk_speed,
 };
 use crate::queries::residents::is_down;
 use crate::queries::riding::horse_ridden;
 use crate::storing::{end_order, place_tile};
 use crate::tick::{Scratch, Walk};
 use crate::trade_org_punishment::waiting_on_the_road;
-use crate::walls::wall_side;
 use crate::walls::{
-    may_move, may_step, stranded_on_wall, up_after, wall_map, walls_fingerprint, WallMap,
+    may_move, may_step, stranded_on_wall, up_after, wall_map, wall_side, walls_fingerprint, WallMap,
 };
+use crate::world_index::resident_index;
 
 /// Time the pathfinder may use per tick (`PATH_BUDGET_MS`, ADR 0004).
 pub const PATH_BUDGET_MS: f64 = 50.0;
@@ -260,7 +261,7 @@ fn is_ship(world: &WorldState, vessel_id: &str) -> bool {
 /// (`CONTEXT.md`: Fighting at a vessel).
 fn land_moving_passengers(world: &mut WorldState, terrain: &TerrainMap) {
     let size = terrain.size;
-    for i in 0..world.residents.len() {
+    for i in crate::awake::resident_indices(world) {
         let r = &world.residents[i];
         if r.aboard.is_none() {
             continue;
@@ -301,6 +302,7 @@ fn land_moving_passengers(world: &mut WorldState, terrain: &TerrainMap) {
 /// new tile. Whether it moved. A boat whose rower lost the oars or the boat, or that was steered
 /// at land, stops; one whose next tile holds another vessel waits, or stops beside it when that
 /// tile was the last.
+// all: whoever is aboard.
 fn row_step(
     world: &mut WorldState,
     terrain: &TerrainMap,
@@ -573,7 +575,8 @@ impl Walking {
         PathResult::Searching
     }
 
-    /// Requests this tick's steps for every walking resident, rider and driver (`requestSteps`).
+    /// Requests the steps of one fine step of the tick (ADR 0049) for everyone walking, riding or
+    /// driving: each gets that share of a tick's progress, and planning of `budget_ms`.
     pub fn request_steps(
         &mut self,
         world: &mut WorldState,
@@ -585,7 +588,7 @@ impl Walking {
         let roads = scratch.index(world, size).roads(world);
         let walls = self.set_ground(world, roads.clone());
         let mut holding: HashSet<String> = HashSet::new();
-        for i in 0..world.residents.len() {
+        for i in crate::awake::resident_indices(world) {
             let r = &world.residents[i];
             let after = moving(r.order.as_ref()).and_then(|g| g.after);
             let Some(army) = after.map(str::to_string) else { continue };
@@ -593,8 +596,8 @@ impl Walking {
                 holding.insert(world.residents[i].id.clone());
             }
         }
-        self.plan(world, budget_ms, &holding);
-        for i in 0..world.residents.len() {
+        self.plan(world, budget_ms / FINE, &holding);
+        for i in crate::awake::resident_indices(world) {
             let r = &world.residents[i];
             let Some(going) = moving(r.order.as_ref()) else { continue };
             match going.to {
@@ -629,7 +632,7 @@ impl Walking {
         waiting.extend(waiting_on_the_road(world, size));
         let mut steps = Vec::new();
         let tick = world.tick as f64;
-        for i in 0..world.residents.len() {
+        for i in crate::awake::resident_indices(world) {
             let r = &world.residents[i];
             if holding.contains(&r.id) {
                 continue;
@@ -673,19 +676,15 @@ impl Walking {
                         .filter_map(|c| world.residents.iter().position(|x| x.id == c.id))
                         .collect();
                     let gain =
-                        sail_speed(&crew.iter().map(|&c| &world.residents[c]).collect::<Vec<_>>());
+                        sail_speed(&crew.iter().map(|&c| &world.residents[c]).collect::<Vec<_>>())
+                            / FINE;
                     for c in crew {
-                        let learned = seafaring_learned(&world.residents[c], tick);
-                        let skills = &mut world.residents[c].skills;
-                        let skill = skills.get(&SkillName::Seafaring).copied().unwrap_or(0.0);
-                        skills.insert(SkillName::Seafaring, skill + learned);
+                        learn_seafaring(&mut world.residents[c], tick);
                     }
                     gain
                 } else {
-                    let (gain, learned) = (row_speed(r, tick), seafaring_learned(r, tick));
-                    let skills = &mut world.residents[i].skills;
-                    let skill = skills.get(&SkillName::Seafaring).copied().unwrap_or(0.0);
-                    skills.insert(SkillName::Seafaring, skill + learned);
+                    let gain = row_speed(r, tick) / FINE;
+                    learn_seafaring(&mut world.residents[i], tick);
                     gain
                 };
                 let r = &mut world.residents[i];
@@ -766,7 +765,7 @@ impl Walking {
             // Getting up onto a wall walk or down from it takes its ticks, however fast they walk
             // (`CONTEXT.md`: Wall walk).
             let climbs = foot && riding.is_none() && gets_up_or_down(&walls, size, r, path);
-            let gain = if climbs { 1.0 } else { gain };
+            let gain = if climbs { 1.0 } else { gain } / FINE;
             let horse_id = riding.map(|h| h.id.clone());
             let (rx, ry) = (r.x, r.y);
             let r = &mut world.residents[i];
@@ -775,7 +774,7 @@ impl Walking {
             let progress = *going.progress;
             if driven.is_some() || horse_id.is_some() {
                 let skill = r.skills.get(&SkillName::Driving).copied().unwrap_or(0.0);
-                r.skills.insert(SkillName::Driving, skill + learned);
+                r.skills.insert(SkillName::Driving, skill + learned / FINE);
             }
             // A diagonal step is further, so it waits for that much more progress (`CONTEXT.md`: Step).
             let length = match step_length(size, rx as i32, ry as i32, next.0 as i32, next.1 as i32)
@@ -801,7 +800,7 @@ impl Walking {
 
     /// Finds paths for new moving orders; drops orders whose target can't be reached (`plan`).
     fn plan(&mut self, world: &mut WorldState, budget_ms: f64, holding: &HashSet<String>) {
-        for r in &world.residents {
+        for r in crate::awake::residents(world) {
             let Some(going) = moving(r.order.as_ref()) else { continue };
             if going.path.is_some() || holding.contains(&r.id) {
                 continue;
@@ -897,9 +896,7 @@ impl Walking {
         let roads = scratch.index(world, size).roads(world);
         let walls = self.walls_of(world);
         let terrain = self.terrain.clone();
-        let residents: HashMap<String, usize> =
-            world.residents.iter().enumerate().map(|(i, r)| (r.id.clone(), i)).collect();
-        // Who is up on each tower now, kept up to date step by step (`CONTEXT.md`: Tower).
+        // all: who is up on each tower now, kept up to date step by step (`CONTEXT.md`: Tower).
         let mut towers_up: HashMap<String, usize> = HashMap::new();
         for r in world.residents.iter().filter(|r| r.up.is_some()) {
             let t = tile_index(size, r.x as i32, r.y as i32);
@@ -908,7 +905,7 @@ impl Walking {
             }
         }
         for step in steps {
-            let Some(&i) = residents.get(&step.resident_id) else { continue };
+            let Some(i) = resident_index(world, &step.resident_id) else { continue };
             if let Some(vid) = &step.vessel_id {
                 if row_step(world, &terrain, i, vid, step.to) {
                     taken += 1;
@@ -1001,7 +998,7 @@ impl Walking {
                 let crew: Vec<usize> = world.siege_machines[mi]
                     .crew_ids
                     .iter()
-                    .filter_map(|id| residents.get(id).copied())
+                    .filter_map(|id| resident_index(world, id))
                     .filter(|&c| {
                         c != i
                             && (world.residents[c].x as i32, world.residents[c].y as i32)
@@ -1058,7 +1055,8 @@ impl Walking {
                     .map(|p| p.id.clone())
                     .collect();
                 for id in riders {
-                    let p = &mut world.residents[residents[&id]];
+                    let at = resident_index(world, &id).expect("looked up above");
+                    let p = &mut world.residents[at];
                     (p.x, p.y) = step.to;
                 }
             }

@@ -11,6 +11,7 @@ use csp_shared::balance::SCRIPT_STEP_BUDGET;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{City, Resident, ResidentOrder, Task, WorldState};
 
+use crate::awake;
 use crate::default_scripts::default_script;
 use crate::order_sender::{npc_sender, ordered_resident};
 use crate::orders::{order_kinds, OrderKind, OrderKinds};
@@ -94,9 +95,10 @@ pub fn run_npc_scripts(
     scratch: &mut Scratch,
 ) -> usize {
     let kinds = npc_order_kinds();
+    // all: one away from a resting city goes on with their script.
     let npc: Vec<&City> = world.cities.iter().filter(|c| c.realm_id.is_none()).collect();
     let mut by_city: Vec<(City, Vec<String>)> = Vec::new();
-    for r in &world.residents {
+    for r in awake::residents(world) {
         let Some(city) = r.city_id.as_ref().and_then(|id| npc.iter().find(|c| &c.id == id)) else {
             continue;
         };

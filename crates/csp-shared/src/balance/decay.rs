@@ -3,6 +3,8 @@
 use super::*;
 use crate::building_spec::spec_table;
 
+use super::clock::real_days;
+
 balance! {
 /// Tearing down takes less work than building (`CONTEXT.md`: Tearing down): this share of the
 /// building's `BUILD_WORK`, or of the work put into an unfinished site so far.
@@ -13,8 +15,8 @@ pub const TEARDOWN_WORK_SHARE: f64 = 0.5;
 pub const TEARDOWN_MATERIALS_RETURNED: f64 = 0.5;
 
 /// Game days a finished building of each kind takes to lose all its condition, unrepaired
-/// (`CONTEXT.md`: Decay): it loses an even share each game day, used or not. A city left alone for
-/// a real month (1800 game days) is still there: its buildings may be worn, but none has fallen to
+/// (`CONTEXT.md`: Decay): it loses an even share each game day, used or not. Counted to keep its
+/// real length however fast the game clock: a city left alone for a real month is still there: its buildings may be worn, but none has fallen to
 /// ruin from decay alone (Daniel, 2026-11-17). Decay only: Food and defence while away are the
 /// Player's own scripts. Roads and the wooden walls and gates go fastest, in 45 real days; farms
 /// in 60; timber buildings and towers in 75; storages, workplaces on a node, training grounds and
@@ -39,7 +41,7 @@ pub const REPAIR_WORK_SHARE: f64 = 0.25;
 
 /// Game days a ruin stands before it collapses (`CONTEXT.md`: Ruin): "a long while more", a real
 /// month (Daniel, 2026-11-17), time enough to notice it and rebuild it.
-pub const RUIN_COLLAPSE_DAYS: f64 = 1800.0;
+pub const RUIN_COLLAPSE_DAYS: f64 = real_days(1800.0);
 
 /// Share of a building's materials rebuilding its ruin takes (`CONTEXT.md`: Ruin), rounded up to
 /// whole units: more than a repair, less than a new one.

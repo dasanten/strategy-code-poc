@@ -17,6 +17,7 @@ use csp_shared::balance::{
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{City, Demand, DemandTerms, Good, Temperament, WorldState};
 
+use crate::awake;
 use crate::demands::send_npc_demand;
 use crate::queries::city::for_sale;
 use crate::queries::demand::{answered_by_game, AnsweredBy};
@@ -91,7 +92,7 @@ pub fn demands_of(world: &WorldState, city: &City, org: &str) -> bool {
 /// One tick of NPC demands (`stepNpcDemands`), after stances: at its first planning pass of a game
 /// day, an NPC city that sends demands sends one to each realm it knows of and would.
 pub fn step_npc_demands(world: &mut WorldState) {
-    for ci in 0..world.cities.len() {
+    for ci in awake::city_indices(world) {
         let city = &world.cities[ci];
         // A city in Retaliate sends them to the realm it turned on (`CONTEXT.md`: Retaliating).
         let against = city.retaliating.clone().filter(|_| for_sale(city));

@@ -14,6 +14,7 @@ use csp_shared::world::{
     Stock, Tile, WorldState,
 };
 
+use crate::awake;
 use crate::order_meta::OrderMeta;
 use crate::order_sender::{commands, realm_of, OrderSender};
 use crate::queries::balance::{build_work, construction_learned, skill_of};
@@ -87,7 +88,8 @@ pub fn step_decay(world: &mut WorldState) {
     if world.tick == 0 || world.tick as f64 % TICKS_PER_GAME_DAY != 0.0 {
         return;
     }
-    for b in &mut world.buildings {
+    for i in awake::building_indices(world) {
+        let b = &mut world.buildings[i];
         if b.site.is_some() {
             continue;
         }
@@ -107,11 +109,11 @@ pub fn trade_org_repairs(world: &mut WorldState) -> usize {
         return 0;
     }
     let theirs: Vec<String> =
-        world.cities.iter().filter(|c| c.trade_org.is_some()).map(|c| c.id.clone()).collect();
+        awake::cities(world).filter(|c| c.trade_org.is_some()).map(|c| c.id.clone()).collect();
     if theirs.is_empty() {
         return 0;
     }
-    let worn: Vec<usize> = (0..world.buildings.len())
+    let worn: Vec<usize> = awake::building_indices(world)
         .filter(|&i| {
             let b = &world.buildings[i];
             b.city_id.as_ref().is_some_and(|c| theirs.contains(c))
@@ -134,6 +136,7 @@ pub fn trade_org_repairs(world: &mut WorldState) -> usize {
             .unwrap_or_default();
         let mut lacks = Stock::new();
         for (good, units) in repair_materials_of(&world.buildings[i]) {
+            // all: the storages of this city.
             let held_there: f64 = world
                 .buildings
                 .iter()
@@ -145,6 +148,7 @@ pub fn trade_org_repairs(world: &mut WorldState) -> usize {
                 lacks.insert(good, spare);
             }
         }
+        // all: the storages of this city.
         for s in &mut world.buildings {
             if lacks.is_empty() {
                 break;
@@ -185,6 +189,7 @@ fn take_from(stock: &mut Stock, wanted: &mut Stock) {
 /// The buildings of `city_id` that need repairing, worst first (most condition lost), then by
 /// id: its roads alone with `roads`, else all but its roads (`CONTEXT.md`: Repairing: an NPC
 /// city's builders repair its buildings, its road crew its roads).
+// all: one city’s buildings.
 pub fn worn_of_city<'w>(world: &'w WorldState, city_id: &str, roads: bool) -> Vec<&'w Building> {
     let mut out: Vec<&Building> = world
         .buildings
@@ -284,9 +289,7 @@ pub struct RepairAction {
 
 /// Requests this tick's repairing.
 pub fn request_repairing(world: &WorldState) -> Vec<RepairAction> {
-    world
-        .residents
-        .iter()
+    awake::residents(world)
         .filter(|r| matches!(r.order, Some(ResidentOrder::Repair(_))))
         .map(|r| RepairAction { resident_id: r.id.clone() })
         .collect()
@@ -369,6 +372,7 @@ pub fn resolve_repairing(
         }
     }
     if !done.is_empty() {
+        // all: whoever had an order on it, wherever they are.
         for r in &mut world.residents {
             if matches!(&r.order, Some(ResidentOrder::Repair(o)) if done.contains(&o.building_id)) {
                 r.order = None;

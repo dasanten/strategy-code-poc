@@ -11,6 +11,7 @@ use csp_shared::world::{
 };
 use serde_json::Value;
 
+use crate::awake;
 use crate::goods_deps::{
     building_organization, carriage_organization, collects_from, collects_transfer_from,
     commit_theft, drop_goods, finish_site, ordered_resident, organization_of, raise_theft,
@@ -275,7 +276,7 @@ impl RunningOrder for DropOrder {
 /// Requests this tick's take and put actions from pick-up and drop orders (`requestCarrying`).
 pub fn request_carrying(world: &WorldState) -> Vec<CarryAction> {
     let mut actions = Vec::new();
-    for r in &world.residents {
+    for r in awake::residents(world) {
         match &r.order {
             Some(ResidentOrder::PickUp(o)) => actions.push(CarryAction {
                 kind: CarryKind::Take,
@@ -374,6 +375,7 @@ fn spot_holder(world: &mut WorldState, ri: usize, spot: &GoodsSpot) -> Option<Ho
     }
 }
 
+// all: an empty pile goes, wherever it lies.
 fn take(
     world: &mut WorldState,
     ri: usize,

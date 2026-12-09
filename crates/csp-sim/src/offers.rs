@@ -801,7 +801,7 @@ fn offer_worth(offer: &Offer, gives: f64, wants: f64) -> f64 {
 pub fn resolve_offers(world: &mut WorldState, ledger: &mut OfferLedger) -> usize {
     ledger.records.clear();
     let mut done = 0;
-    for i in 0..world.residents.len() {
+    for i in crate::awake::resident_indices(world) {
         let Some(ResidentOrder::AcceptOffer(o)) = world.residents[i].order.clone() else {
             continue;
         };

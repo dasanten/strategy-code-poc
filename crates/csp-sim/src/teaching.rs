@@ -10,6 +10,7 @@ use csp_shared::world::{
     BuildingKind, OrderRequest, ResidentOrder, TeachOrder, TrainingSubject, WorldState,
 };
 
+use crate::awake;
 use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{npc_training_problem, ordered_resident, OrderSender};
 use crate::queries::building::{building_at, teach_problem, teacher_at};
@@ -51,6 +52,7 @@ pub fn validate_teach(
 
 /// Gives the resident the teach order (`teach.apply`). Two teach orders for one ground in a
 /// tick: the first applied teaches, the other fails.
+// all: who already teaches there.
 pub fn apply_teach(world: &mut WorldState, order: &OrderRequest) {
     let (Some(building_id), Some(subject)) = (str_field(order, "buildingId"), subject_of(order))
     else {
@@ -101,7 +103,7 @@ impl RunningOrder for TeachOrder {
 /// footprint, whose ground is gone, or who is one teacher too many there stops.
 pub fn step_teaching(world: &mut WorldState, size: i32) {
     let mut taught: HashSet<String> = HashSet::new();
-    for i in 0..world.residents.len() {
+    for i in awake::resident_indices(world) {
         let r = &world.residents[i];
         let Some(ResidentOrder::Teach(o)) = &r.order else { continue };
         let ground = world.buildings.iter().find(|b| b.id == o.building_id);

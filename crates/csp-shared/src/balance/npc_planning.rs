@@ -3,6 +3,7 @@
 use serde::Serialize;
 
 use super::*;
+use crate::time::TICKS_PER_GAME_HOUR;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -115,9 +116,10 @@ pub struct NpcRetaliate {
 
 balance! {
 /// Ticks between a game-run city's planning passes (`CONTEXT.md`: NPC city; ADR 0016): a game
-/// hour, so a city reacts to a change within a real minute. Cities are staggered by their id, so
-/// about one plans per tick.
-pub const NPC_PLAN_TICKS: f64 = 60.0;
+/// hour, so a city reacts to a change within a quarter of a real minute. Cities are staggered by
+/// their id. More of them plan on a tick the faster the game clock, which costs a tick nothing one
+/// can measure (ADR 0016).
+pub const NPC_PLAN_TICKS: f64 = TICKS_PER_GAME_HOUR;
 
 /// What each job of an NPC city is worth to a free adult (`CONTEXT.md`: NPC city; ADR 0029): each
 /// goes to the highest-scoring job with room. Only the order and the gaps mean anything: `short` runs
@@ -249,7 +251,7 @@ pub const NPC_STONE_WALL_RESIDENTS: f64 = NPC_TOWN.residents;
 pub const NPC_WALL_STONE_SET_ASIDE_TILES: f64 = 2.0 * NPC_WALL_TILES_PER_TRIP;
 
 /// How far from its home an NPC city looks for a resource node to build a workplace on when it
-/// needs a material it has no workplace for (`CONTEXT.md`: NPC city), in tiles: about twenty
+/// needs a material it has no workplace for (`CONTEXT.md`: NPC city), in tiles: about five
 /// minutes' walk on plains.
 pub const NPC_NODE_REACH: f64 = 160.0;
 
@@ -258,7 +260,7 @@ pub const NPC_NODE_REACH: f64 = 160.0;
 pub const NPC_RESIDENTS_PER_SCOUT: f64 = 12.0;
 
 /// How far from its home an NPC city comes to know resource nodes through its scouts (`CONTEXT.md`:
-/// Scout), in tiles: 2.5 times its set reach (`NPC_NODE_REACH`), about 50 minutes' walk on plains.
+/// Scout), in tiles: 2.5 times its set reach (`NPC_NODE_REACH`), about 12 minutes' walk on plains.
 pub const NPC_SCOUT_LIMIT: f64 = 400.0;
 
 /// The squares of map an NPC city's knowledge from its scouts goes by (`CONTEXT.md`: Scout), in tiles

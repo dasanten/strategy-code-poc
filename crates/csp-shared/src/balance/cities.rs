@@ -1,7 +1,7 @@
 //! A city's area and distances, and how far a resident sees.
 
 balance! {
-/// Starting cities lie at least this many tiles apart (about 2.5 hours' walk on plains), when the
+/// Starting cities lie at least this many tiles apart (over half an hour's walk on plains), when the
 /// map has room; otherwise as far apart as it allows.
 pub const CITY_MIN_DISTANCE: f64 = 1200.0;
 
@@ -14,6 +14,12 @@ pub const CITY_BUILDING_REACH: f64 = 12.0;
 /// How far around each of its buildings' footprints a city's area reaches (`CONTEXT.md`: City
 /// area), in tiles along each direction: about the old 40 m tile right next to them.
 pub const CITY_AREA_MARGIN: f64 = 4.0;
+
+/// How far beyond a city's area its workplaces are still in its reach (`CONTEXT.md`: Reach), in
+/// tiles along each direction: a short walk, about 12 minutes on plains, as far as the nearest
+/// Hills and Forest mostly lie. A workplace further out is the land's, and whoever works it a
+/// traveller.
+pub const CITY_REACH_WALK: f64 = 96.0;
 
 /// Most tiles a ring of walls and gates can shut in (`CONTEXT.md`: Walls in combat): ground cut
 /// off by walls from more than this, a square of 400 tiles along each side, counts as outside.

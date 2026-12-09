@@ -9,6 +9,7 @@ use csp_shared::world::{
     Resident, ResidentOrder, Tile, WorldState,
 };
 
+use crate::awake;
 use crate::events::record_event;
 use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, OrderSender};
@@ -156,6 +157,7 @@ impl RunningOrder for RelocateOrder {
 
 /// The tile of a city's area nearest to `from` that a resident can stand on (`nearestAreaTile`):
 /// passable land, as far as `terrain` tells, with no wall or gate. None when its area has none.
+// all: the walls of the city they go to.
 pub fn nearest_area_tile(
     world: &WorldState,
     city: usize,
@@ -192,7 +194,7 @@ pub fn nearest_area_tile(
 /// free housing; if not, their order ends and the realm log says why. One whose city is gone stops
 /// too. One heading for a tile its city's area no longer holds heads for the nearest one it does.
 pub fn step_relocating(world: &mut WorldState, terrain: &TerrainMap) {
-    for ri in 0..world.residents.len() {
+    for ri in awake::resident_indices(world) {
         let Some(ResidentOrder::Relocate(o)) = &world.residents[ri].order else { continue };
         let (city_id, target) = (o.city_id.clone(), o.target);
         let Some(ci) = world.cities.iter().position(|c| c.id == city_id) else {

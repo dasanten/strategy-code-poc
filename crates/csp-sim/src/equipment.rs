@@ -20,6 +20,7 @@ use csp_shared::balance::{PROTECTION_DEFENCE, WEAPON_ATTACK};
 use csp_shared::goods::{PROTECTION_KINDS, TWO_HANDED};
 use csp_shared::world::{Equipment, Good, KeptOff, Resident, Stock, WorldState};
 
+use crate::awake;
 use crate::queries::names::{good_name, held};
 
 /// One of a resident's three equipment slots.
@@ -201,7 +202,8 @@ pub fn set_slot(r: &mut Resident, slot: Slot, good: Option<Good>) {
 
 /// [`settle_equipment`] for every resident.
 pub fn settle_all(world: &mut WorldState) {
-    for r in &mut world.residents {
+    for i in awake::resident_indices(world) {
+        let r = &mut world.residents[i];
         // Most residents carry no gear and have nothing stored: nothing to look at.
         if r.equipped.is_empty() && !r.carried.keys().any(|g| is_gear(*g)) {
             continue;

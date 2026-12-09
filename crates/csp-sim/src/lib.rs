@@ -7,6 +7,7 @@ pub mod aging;
 pub mod alarms;
 pub mod alliances;
 pub mod armies;
+pub mod awake;
 pub mod breeding;
 pub mod building;
 pub mod buying;
@@ -35,6 +36,7 @@ pub mod events;
 pub mod explored;
 pub mod explored_edge;
 #[doc(hidden)]
+mod fine_steps;
 pub mod fixture_ages;
 #[cfg(test)]
 mod game_test_world;

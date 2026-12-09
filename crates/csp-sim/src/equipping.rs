@@ -9,6 +9,7 @@ use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{EquipOrder, Good, OrderRequest, Resident, ResidentOrder, WorldState};
 use serde_json::Value;
 
+use crate::awake;
 use crate::equipment::{equipped, hands_full, set_slot, slot_name, slot_named, slot_of, Slot};
 use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, OrderSender};
@@ -98,7 +99,7 @@ const EQUIP_ACTION: ScriptAction = ScriptAction {
     group: ActionGroup::Fighting,
     request: Request::Fields(&[arg("good")]),
     cost: 10.0,
-    description: "Swap a weapon, shield or armour I carry, like \"sword\", into the slot it fits; what was there stays carried. It takes a few ticks, and I strike no blows meanwhile.",
+    description: "Swap a weapon, shield or armour I carry, like \"sword\", into the slot it fits; what was there stays carried. It takes a tick, and I strike no blows meanwhile.",
     returns: ScriptType::String,
 };
 
@@ -160,7 +161,7 @@ const TAKE_OFF_ACTION: ScriptAction = ScriptAction {
     group: ActionGroup::Fighting,
     request: Request::Fields(&[arg("slot")]),
     cost: 10.0,
-    description: "Take off what I have in a slot, \"weapon\", \"shield\" or \"armour\"; it stays carried, and the slot stays empty until I pick up more that fits it. It takes a few ticks, and I strike no blows meanwhile.",
+    description: "Take off what I have in a slot, \"weapon\", \"shield\" or \"armour\"; it stays carried, and the slot stays empty until I pick up more that fits it. It takes a tick, and I strike no blows meanwhile.",
     returns: ScriptType::String,
 };
 
@@ -173,7 +174,8 @@ pub fn is_equipping(r: &Resident) -> bool {
 /// `EQUIP_TICKS` the item goes into its slot (or the slot's comes off) and the order is done. A
 /// swap whose item is no longer carried, or a take-off of a slot already empty, does nothing.
 pub fn step_equipping(world: &mut WorldState) {
-    for r in &mut world.residents {
+    for i in awake::resident_indices(world) {
+        let r = &mut world.residents[i];
         let Some(ResidentOrder::Equip(o)) = &mut r.order else { continue };
         o.progress += 1.0;
         if o.progress < EQUIP_TICKS {

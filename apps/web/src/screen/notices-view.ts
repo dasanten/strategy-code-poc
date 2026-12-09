@@ -14,8 +14,10 @@ export const NOTICE_ORDER = [
   'incoming',
   'demand',
   'firstDay',
+  'cityAlarm',
   'traderVisit',
   'groupReport',
+  'cityViewEnded',
 ] as const
 
 /** A notice in the lane: the pick banner or one of `NOTICE_ORDER`. */

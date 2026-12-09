@@ -10,6 +10,7 @@ mod scripts_common;
 use build_common::*;
 use csp_shared::balance::{vein_stock, VEIN_CREW_DAYS, WORKPLACE_MAX_WORKERS, WORK_OUTPUT_PER_DAY};
 use csp_shared::terrain::{Terrain, TerrainMap};
+use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{
     BuildingKind, DryNode, Good, RealmEventWhat, ResidentOrder, ResourceKind, ResourceNode,
     Richness, VeinStock, WorldState,
@@ -186,7 +187,7 @@ fn workers_of_two_realms_make_nothing_more_once_the_last_unit_is_made_and_each_r
             .unwrap(),
         );
     }
-    run(&mut world, &terrain, 1440);
+    run(&mut world, &terrain, TICKS_PER_GAME_DAY as usize);
     assert_eq!(piled(&world, Good::Coal), 5.0);
     assert!(world.nodes.is_empty());
     assert!(world.residents.iter().all(|r| r.order.is_none()));
@@ -240,7 +241,7 @@ fn nothing_can_be_built_on_the_dry_spot_as_a_mine() {
         }))
         .unwrap(),
     );
-    run(&mut world, &terrain, 1440);
+    run(&mut world, &terrain, TICKS_PER_GAME_DAY as usize);
     assert!(world.nodes.is_empty());
     // Torn down, the spot takes no mine again.
     world.buildings.retain(|b| b.id != "mine");

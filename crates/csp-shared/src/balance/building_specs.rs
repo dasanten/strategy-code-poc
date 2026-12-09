@@ -3,6 +3,7 @@
 //! made from these blocks (`building_spec.rs`), so a new kind is its name in `BuildingKind` and its
 //! block here. What each number means is said at its table and at `BuildingSpec`.
 
+use super::clock::real_days;
 use super::*;
 use crate::building_spec::{
     BuildMenu, BuildSpec, BuildingSpec, Processing, Stands, StoneBuild, Workplace,
@@ -57,7 +58,7 @@ const TOWN_HALL: BuildingSpec = BuildingSpec {
     }),
     workplace: None,
     housing_room: None,
-    decay_days: Some(7200.0),
+    decay_days: Some(real_days(7200.0)),
 };
 
 const HOUSE: BuildingSpec = BuildingSpec {
@@ -78,7 +79,7 @@ const HOUSE: BuildingSpec = BuildingSpec {
     }),
     workplace: None,
     housing_room: Some(4.0),
-    decay_days: Some(4500.0),
+    decay_days: Some(real_days(4500.0)),
 };
 
 const STORAGE: BuildingSpec = BuildingSpec {
@@ -100,7 +101,7 @@ const STORAGE: BuildingSpec = BuildingSpec {
     }),
     workplace: None,
     housing_room: None,
-    decay_days: Some(5400.0),
+    decay_days: Some(real_days(5400.0)),
 };
 
 const WAREHOUSE: BuildingSpec = BuildingSpec {
@@ -114,7 +115,7 @@ const WAREHOUSE: BuildingSpec = BuildingSpec {
     build: None,
     workplace: None,
     housing_room: None,
-    decay_days: Some(10800.0),
+    decay_days: Some(real_days(10800.0)),
 };
 
 const WALL: BuildingSpec = BuildingSpec {
@@ -137,7 +138,7 @@ const WALL: BuildingSpec = BuildingSpec {
     }),
     workplace: None,
     housing_room: None,
-    decay_days: Some(2700.0),
+    decay_days: Some(real_days(2700.0)),
 };
 
 const GATE: BuildingSpec = BuildingSpec {
@@ -161,7 +162,7 @@ const GATE: BuildingSpec = BuildingSpec {
     }),
     workplace: None,
     housing_room: None,
-    decay_days: Some(2700.0),
+    decay_days: Some(real_days(2700.0)),
 };
 
 const TOWER: BuildingSpec = BuildingSpec {
@@ -190,7 +191,7 @@ const TOWER: BuildingSpec = BuildingSpec {
     workplace: None,
     housing_room: None,
     // As fast as a timber building (#1615), slower than a tile of wall.
-    decay_days: Some(4500.0),
+    decay_days: Some(real_days(4500.0)),
 };
 
 const FARM: BuildingSpec = BuildingSpec {
@@ -215,7 +216,7 @@ const FARM: BuildingSpec = BuildingSpec {
         processing: None,
     }),
     housing_room: None,
-    decay_days: Some(3600.0),
+    decay_days: Some(real_days(3600.0)),
 };
 
 const STABLE: BuildingSpec = BuildingSpec {
@@ -234,7 +235,7 @@ const STABLE: BuildingSpec = BuildingSpec {
     }),
     workplace: None,
     housing_room: None,
-    decay_days: Some(4500.0),
+    decay_days: Some(real_days(4500.0)),
 };
 
 const MINE: BuildingSpec = BuildingSpec {
@@ -258,7 +259,7 @@ const MINE: BuildingSpec = BuildingSpec {
         processing: None,
     }),
     housing_room: None,
-    decay_days: Some(5400.0),
+    decay_days: Some(real_days(5400.0)),
 };
 
 const QUARRY: BuildingSpec = BuildingSpec {
@@ -282,7 +283,7 @@ const QUARRY: BuildingSpec = BuildingSpec {
         processing: None,
     }),
     housing_room: None,
-    decay_days: Some(5400.0),
+    decay_days: Some(real_days(5400.0)),
 };
 
 const LUMBER_CAMP: BuildingSpec = BuildingSpec {
@@ -306,7 +307,7 @@ const LUMBER_CAMP: BuildingSpec = BuildingSpec {
         processing: None,
     }),
     housing_room: None,
-    decay_days: Some(4500.0),
+    decay_days: Some(real_days(4500.0)),
 };
 
 const SMELTER: BuildingSpec = BuildingSpec {
@@ -339,7 +340,7 @@ const SMELTER: BuildingSpec = BuildingSpec {
         }),
     }),
     housing_room: None,
-    decay_days: Some(10800.0),
+    decay_days: Some(real_days(10800.0)),
 };
 
 const MINT: BuildingSpec = BuildingSpec {
@@ -369,7 +370,7 @@ const MINT: BuildingSpec = BuildingSpec {
         }),
     }),
     housing_room: None,
-    decay_days: Some(10800.0),
+    decay_days: Some(real_days(10800.0)),
 };
 
 const SMITHY: BuildingSpec = BuildingSpec {
@@ -439,7 +440,7 @@ const SMITHY: BuildingSpec = BuildingSpec {
         }),
     }),
     housing_room: None,
-    decay_days: Some(10800.0),
+    decay_days: Some(real_days(10800.0)),
 };
 
 const TRAINING_GROUND: BuildingSpec = BuildingSpec {
@@ -463,7 +464,7 @@ const TRAINING_GROUND: BuildingSpec = BuildingSpec {
     }),
     workplace: None,
     housing_room: None,
-    decay_days: Some(5400.0),
+    decay_days: Some(real_days(5400.0)),
 };
 
 const ROAD: BuildingSpec = BuildingSpec {
@@ -485,7 +486,7 @@ const ROAD: BuildingSpec = BuildingSpec {
     }),
     workplace: None,
     housing_room: None,
-    decay_days: Some(2700.0),
+    decay_days: Some(real_days(2700.0)),
 };
 
 const CARRIAGE: BuildingSpec = BuildingSpec {
@@ -532,7 +533,7 @@ const HAVEN: BuildingSpec = BuildingSpec {
     }),
     workplace: None,
     housing_room: None,
-    decay_days: Some(5400.0),
+    decay_days: Some(real_days(5400.0)),
 };
 
 const BOAT: BuildingSpec = BuildingSpec {

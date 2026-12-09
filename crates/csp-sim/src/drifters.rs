@@ -154,8 +154,9 @@ pub fn step_drifters(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut
     // A realm that is gone waits no more; a drifter who died is no longer on the way.
     let realms: HashSet<String> = world.realms.iter().map(|r| r.id.clone()).collect();
     world.drifter_waits.retain(|id, _| realms.contains(id));
-    let alive: HashSet<String> = world.residents.iter().map(|r| r.id.clone()).collect();
-    world.drifters.retain(|d| alive.contains(&d.resident_id));
+    let mut drifters = std::mem::take(&mut world.drifters);
+    drifters.retain(|d| resident_index(world, &d.resident_id).is_some());
+    world.drifters = drifters;
     walk_on(world, terrain, scratch);
     set_out(world, terrain, scratch);
 }

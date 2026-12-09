@@ -56,14 +56,12 @@ pub fn step_npc_cities(
     terrain: Option<&TerrainMap>,
     mut ways: Option<&mut dyn WayFinder>,
 ) -> f64 {
-    let runs: HashSet<String> =
+    let runs: HashSet<String> = // all: a resting city keeps its plan.
         world.cities.iter().filter(|c| c.realm_id.is_none()).map(|c| c.id.clone()).collect();
     world.city_plans.retain(|id, _| runs.contains(id));
     let residents = run_residents(world);
     let mut plan_ms = 0.0;
-    let ids: Vec<String> =
-        world.cities.iter().filter(|c| c.realm_id.is_none()).map(|c| c.id.clone()).collect();
-    for id in ids {
+    for id in crate::awake::npc_city_ids(world) {
         if let Some(people) = residents.get(&id) {
             plan_ms += run_city(
                 world,
@@ -76,7 +74,7 @@ pub fn step_npc_cities(
         }
     }
     // Once every city has planned, so a mother that stopped supplying this tick counts.
-    let all: Vec<usize> = (0..world.residents.len()).collect();
+    let all: Vec<usize> = crate::awake::resident_indices(world).collect();
     crate::npc_founding::end_stale_mother_fetches(world, &all);
     plan_ms
 }
@@ -116,8 +114,8 @@ fn run_city(
         plan_ms += start.elapsed().as_secs_f64() * 1000.0;
     }
     let tick = world.tick as f64;
-    let storage = world.buildings.iter().position(|b| {
-        b.kind == BuildingKind::Storage && b.site.is_none() && b.city_id.as_deref() == Some(city_id)
+    let storage = crate::world_index::building_of_city(world, city_id, |b| {
+        b.kind == BuildingKind::Storage && b.site.is_none()
     });
     // Its founding party moves to the daughter once the town hall stands, and goes by the founding
     // until then, apart from the rest.
@@ -356,14 +354,10 @@ fn run_city(
 
     crate::npc_mending::steer_menders(world, &city);
     // Where its soldiers fetch and put back their gear (`upgrade_soldiers`).
-    let stores: Vec<(f64, f64)> = world
-        .buildings
-        .iter()
-        .filter(|b| {
-            matches!(b.kind, BuildingKind::Storage | BuildingKind::Warehouse)
-                && b.site.is_none()
-                && b.city_id.as_deref() == Some(city_id)
-        })
+    let stores: Vec<(f64, f64)> = crate::world_index::buildings_of_city(world, city_id)
+        .map(|(_, b)| b)
+        .filter(|b| matches!(b.kind, BuildingKind::Storage | BuildingKind::Warehouse))
+        .filter(|b| b.site.is_none())
         .map(|b| (b.x, b.y))
         .collect();
     for &i in &adults {

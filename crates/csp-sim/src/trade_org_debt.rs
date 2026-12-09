@@ -11,6 +11,7 @@ use csp_shared::world::{
 };
 use serde_json::Value;
 
+use crate::awake;
 use crate::demands::{
     debt_goes_up, is_debt_demand, is_post_demand, send_debt_demand, send_post_demand,
 };
@@ -261,7 +262,7 @@ pub struct DebtLedger {
 /// done. Returns how many paid.
 pub fn resolve_debt_payments(world: &mut WorldState, ledger: &mut DebtLedger) -> usize {
     ledger.records.clear();
-    for i in 0..world.residents.len() {
+    for i in awake::resident_indices(world) {
         let Some(ResidentOrder::PayDebt(o)) = world.residents[i].order.clone() else { continue };
         world.residents[i].order = None;
         let r = &world.residents[i];

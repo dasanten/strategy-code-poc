@@ -18,6 +18,7 @@ use csp_shared::footprint::is_at;
 use csp_shared::terrain::wrap_distance;
 use csp_shared::world::{CityMarch, ResidentOrder, Stance, WorldState};
 
+use crate::awake;
 use crate::npc_behaviour::{npc_home, walk_to};
 use crate::npc_demands::{org_strength, sheltered};
 use crate::npc_plan::plan_due;
@@ -87,7 +88,7 @@ pub fn marching_for(world: &WorldState, id: &str, city_id: Option<&str>) -> Opti
 /// its planning pass whether it is over, marches at its first pass of a game day if it would, and
 /// keeps its march going. A march of a city no longer in Retaliate is called off.
 pub fn step_npc_retaliate(world: &mut WorldState, size: i32) {
-    for ci in 0..world.cities.len() {
+    for ci in awake::city_indices(world) {
         let city = &world.cities[ci];
         let id = city.id.clone();
         let Some(org) = city.retaliating.clone().filter(|_| for_sale(city)) else {

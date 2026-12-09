@@ -10,6 +10,7 @@ use csp_shared::world::{
 };
 use rustc_hash::FxHashMap;
 
+use crate::awake;
 use crate::invariants::{violation, InvariantViolation};
 use crate::queries::city::town_hall_of;
 use crate::queries::combat::{in_contact, ranged_weapon};
@@ -20,6 +21,7 @@ use crate::survival::die_all;
 use crate::walls::{is_wall_or_gate, neighbours, of_wall_side, plain_ground, side_of, wall_map};
 
 /// The finished walls, gates and towers by tile, a tower on every tile of its footprint.
+// all: every wall anyone awake may stand on.
 fn walls_by_tile(world: &WorldState) -> FxHashMap<(i64, i64), &Building> {
     world
         .buildings
@@ -38,14 +40,14 @@ fn walls_by_tile(world: &WorldState) -> FxHashMap<(i64, i64), &Building> {
 /// no longer of their side; one of its side standing on a wall tile, put there other than by a
 /// step, is up on it, as having come from inside.
 pub fn step_wall_walk(world: &mut WorldState) {
-    if world.residents.iter().all(|r| r.up.is_none())
-        && !world.buildings.iter().any(is_wall_or_gate)
+    if awake::residents(world).all(|r| r.up.is_none())
+        && !awake::buildings(world).any(is_wall_or_gate)
     {
         return;
     }
     let walls = walls_by_tile(world);
     let mut changes: Vec<(usize, Option<UpSide>)> = Vec::new();
-    for (i, r) in world.residents.iter().enumerate() {
+    for (i, r) in awake::residents_at(world) {
         let wall = walls.get(&(r.x as i64, r.y as i64));
         let up = match (wall, r.up) {
             (None, Some(_)) => None,
@@ -67,6 +69,7 @@ pub fn step_wall_walk(world: &mut WorldState) {
 /// for a stretch with no inside to the ground nearest its city, and loses `FALL_DAMAGE`. Someone
 /// left with no health, a Down resident too, dies of the fall like of a blow: the realm log says
 /// so and what they carried drops as Loot. Returns who died and the realms that ended with them.
+// all: whoever stood on what broke.
 pub fn fall_from_broken(
     world: &mut WorldState,
     terrain: &TerrainMap,

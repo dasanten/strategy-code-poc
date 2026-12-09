@@ -2,7 +2,7 @@
 //! under attack): the attack order, the blows it requests (ADR 0002) and their resolution one
 //! after another at the end of the tick.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use csp_shared::balance::{MAP_SIZE, SIGHT_RANGE, STRIKE_TICKS, WALL_DEFENCE};
 use csp_shared::footprint::{is_at, near_footprint};
@@ -22,6 +22,7 @@ use crate::crimes::{
 use crate::defence::{defends_by_script, end_hold_if_over, start_defence, Alarms};
 use crate::equipment::Slot;
 use crate::events::record_event;
+use crate::fine_steps::{dodge_roll, FINE};
 use crate::goods_made::GoodsMade;
 use crate::order_meta::OrderMeta;
 use crate::order_sender::commands;
@@ -46,7 +47,6 @@ use crate::queries::walls::{
     broken_returns, foreign_wall, is_up, is_wall_or_gate, on_own_wall, reaches_for_height,
     wall_strength, wall_strength_left,
 };
-use crate::random::{hash_str, Mulberry32};
 use crate::running::{
     same_when_equal, Arrival, By, Going, GoingMut, RunningOrder, Ties, TiesMut, To,
 };
@@ -61,6 +61,8 @@ use crate::wear::wear_slot;
 pub struct StrikeAction {
     pub attacker_id: String,
     pub target_id: String,
+    /// The tick's fine step it falls in (ADR 0049): each blow of a tick is dodged or not by itself.
+    pub fine: usize,
 }
 
 /// What an attack order goes after (`attackTarget`): a resident, or else a finished wall or gate,
@@ -465,19 +467,15 @@ impl RunningOrder for AttackOrder {
     }
 }
 
-/// Requests this tick's blows from residents' attack orders (`requestStrikes`), on a map of
+/// Requests the blows of the tick's fine step `fine` from residents' attack orders, on a map of
 /// `size` tiles. An order whose target is gone or out of the attacker's sight ends. An attacker in
-/// contact stops walking and gets `1 / STRIKE_TICKS` closer to their next blow; once there, they
-/// strike.
-pub fn request_strikes(world: &mut WorldState, size: i32) -> Vec<StrikeAction> {
-    let by_id: HashMap<String, usize> =
-        world.residents.iter().enumerate().map(|(i, r)| (r.id.clone(), i)).collect();
+/// contact stops walking and gets a fine step closer to their next blow; once there, they strike.
+pub fn request_strikes(world: &mut WorldState, size: i32, fine: usize) -> Vec<StrikeAction> {
     let mut strikes = Vec::new();
-    for ri in 0..world.residents.len() {
+    for ri in crate::awake::resident_indices(world) {
         let Some(ResidentOrder::Attack(o)) = &world.residents[ri].order else { continue };
-        let target = by_id
-            .get(&o.target_id)
-            .map(|&i| Target::Resident(i))
+        let target = crate::world_index::resident_index(world, &o.target_id)
+            .map(Target::Resident)
             .or_else(|| attack_target(world, &o.target_id));
         let me = (world.residents[ri].x, world.residents[ri].y);
         let gone = match target {
@@ -525,12 +523,12 @@ pub fn request_strikes(world: &mut WorldState, size: i32) -> Vec<StrikeAction> {
         let Some(ResidentOrder::Attack(o)) = &mut r.order else { continue };
         o.path = None;
         o.progress = 0.0;
-        o.strike += 1.0 / ticks;
+        o.strike += 1.0 / (ticks * FINE);
         if o.strike < 1.0 - 1e-9 {
             continue;
         }
         o.strike = 0.0;
-        strikes.push(StrikeAction { attacker_id: r.id.clone(), target_id });
+        strikes.push(StrikeAction { attacker_id: r.id.clone(), target_id, fine });
     }
     strikes
 }
@@ -568,7 +566,7 @@ pub fn resolve_strikes(
     let mut broken: Vec<Building> = Vec::new();
     let mut machines_broken: Vec<String> = Vec::new();
     let mut blows = 0;
-    for StrikeAction { attacker_id, target_id } in strikes {
+    for StrikeAction { attacker_id, target_id, fine } in strikes {
         let Some(ai) = world.residents.iter().position(|x| x.id == *attacker_id) else { continue };
         let Some(target) = attack_target(world, target_id) else { continue };
         if world.residents[ai].health <= 0.0 {
@@ -665,11 +663,7 @@ pub fn resolve_strikes(
         let learned_t = combat_learned(&world.residents[ti], tf);
         *world.residents[ti].skills.entry(csp_shared::world::SkillName::Combat).or_insert(0.0) +=
             learned_t;
-        let roll = Mulberry32::new(f64::from(hash_str(&format!(
-            "{}:{}:{}:strike",
-            world.seed, tick, attacker_id
-        ))))
-        .next();
+        let roll = dodge_roll(world.seed, tick, attacker_id, *fine);
         let t = &world.residents[ti];
         let climbing = matches!(t.order, Some(ResidentOrder::Climb(_)));
         if !down && !climbing && roll < dodge_chance(t, tf) {
@@ -715,6 +709,7 @@ pub fn resolve_strikes(
         .chain(broken.iter().map(|b| b.id.as_str()))
         .chain(machines_broken.iter().map(String::as_str))
         .collect();
+    // all: whoever had an order on it, wherever they are.
     for r in &mut world.residents {
         if matches!(&r.order, Some(ResidentOrder::Attack(o)) if gone.contains(o.target_id.as_str()))
         {

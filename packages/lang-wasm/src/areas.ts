@@ -115,3 +115,60 @@ export function cityMembershipOf(
   })
   return out
 }
+
+/** What a building is to `ReachIndex`. */
+export type ReachBuilding = AreaBuilding & Pick<Building, 'ruinedAt'>
+
+/** Something with a place and perhaps a home city: a resident, a horse, a carriage, a bare tile. */
+export interface ReachThing {
+  x: number
+  y: number
+  cityId?: string | null
+}
+
+/**
+ * The reaches of the cities the client knows (`CONTEXT.md`: Reach), worked out once for the
+ * buildings it knows and then asked about whatever moves. `cityId` of a workplace is its own or
+ * that of the city whose books it is on, where the client knows it. `free()` it when the
+ * buildings have changed and another takes its place.
+ */
+export class ReachIndex {
+  readonly #reaches: wasm.CityReaches
+  readonly #ids: string[]
+  readonly #number: Map<string, number>
+
+  constructor(buildings: readonly ReachBuilding[], size: number) {
+    this.#ids = [...new Set(buildings.flatMap((b) => (b.cityId === null ? [] : [b.cityId])))]
+    this.#number = new Map(this.#ids.map((id, i) => [id, i]))
+    const flat = new Int32Array(buildings.length * 5)
+    buildings.forEach((b, i) => {
+      const state = b.site ? 1 : b.ruinedAt !== undefined ? 2 : 0
+      flat.set([b.x, b.y, KIND_NUMBER.get(b.kind)!, this.#numberOf(b.cityId), state], i * 5)
+    })
+    this.#reaches = new wasm.CityReaches(flat, this.#ids.join('\n'), size)
+  }
+
+  #numberOf(cityId: string | null | undefined): number {
+    return (cityId ? this.#number.get(cityId) : undefined) ?? -1
+  }
+
+  /** The city whose reach each building it was made from is in, in their order; null for none. */
+  ofBuildings(): (string | null)[] {
+    return Array.from(this.#reaches.ofBuildings(), (n) => this.#ids[n] ?? null)
+  }
+
+  /**
+   * The city whose reach each thing is in, null for none: what is at home is also in its own
+   * city's reach on the way to a workplace.
+   */
+  ofThings(things: readonly ReachThing[]): (string | null)[] {
+    const flat = new Int32Array(things.length * 3)
+    things.forEach((t, i) => flat.set([t.x, t.y, this.#numberOf(t.cityId)], i * 3))
+    return Array.from(this.#reaches.ofThings(flat), (n) => this.#ids[n] ?? null)
+  }
+
+  /** Gives its memory in the module back. */
+  free() {
+    this.#reaches.free()
+  }
+}

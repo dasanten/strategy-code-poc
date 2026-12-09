@@ -117,7 +117,7 @@ describe('the preview under the pointer', () => {
     ])
     expect(p.ways).toHaveLength(2)
     expect(p.ways[0]!.path.at(-1)).toEqual([8, 0])
-    expect(p.label).toBe('Plains, 8 tiles · about 8 min (8 game hours)')
+    expect(p.label).toBe('Plains, 8 tiles · about 8 min (a game day)')
   })
 
   it('goes round a lake on the way', () => {

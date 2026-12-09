@@ -1,15 +1,17 @@
 //! Zeal and rallying.
 
+use super::clock::at_normal_speed;
 use crate::time::TICKS_PER_GAME_HOUR;
 
 balance! {
 /// How much Zeal a Player's pool holds when full, in game hours of rallying (`CONTEXT.md`: Zeal):
-/// two game days, 48 real minutes of a rallied crew.
+/// two game days, 12 real minutes of a rallied crew.
 pub const ZEAL_CAP_HOURS: f64 = 48.0;
 
-/// Ticks a Player's Zeal takes to fill from empty to full (`CONTEXT.md`: Zeal): two real hours, so
-/// a Player who comes back a few times a day finds it full, and nobody is punished for sleeping.
-pub const ZEAL_FILL_TICKS: f64 = 2.0 * 60.0 * 60.0;
+/// Ticks a Player's Zeal takes to fill from empty to full (`CONTEXT.md`: Zeal): five game
+/// days (half a real hour), so a Player who comes back a few times a day finds it full, and nobody
+/// is punished for sleeping.
+pub const ZEAL_FILL_TICKS: f64 = at_normal_speed(2.0 * 60.0 * 60.0);
 
 /// What a rallied crew's work is multiplied by (`CONTEXT.md`: Rallying the crew): with skill,
 /// Strength and Tools, never instead of them.

@@ -37,7 +37,7 @@ export function ControlsSection() {
       <p>
         Escape leaves the top-most thing first: picking a target on the map, then a panel open on
         the card (Build, Goods, Run script, …), then a tile’s card in the dock, then the resident’s
-        or group’s card, then the open tab of the sidebar.
+        or group’s card, then the open tab of the sidebar, then the city view you are in.
       </p>
       <p>
         In unit control mode, what a click picks on a tile goes in this order, at every zoom: one of
@@ -45,9 +45,10 @@ export function ControlsSection() {
         of yours, or a horse of yours nobody rides, counts like a building. A click on a stack of
         your residents (a token with a count, or the +N badge up close) picks them all as a group;
         its card’s Members tab picks one of them. A stack with someone else’s residents in it opens
-        the tile card instead, which lists them all. With a mouse, what a click would pick is
-        outlined while you hover over it, in its owner’s colour; on a touch screen a tap picks by
-        the same order.
+        the tile card instead, which lists them all. A click on a city’s emblem or anywhere in its
+        reach opens the city on the Cities tab, unless it falls on someone or something of yours
+        that is only passing through. With a mouse, what a click would pick is outlined while you
+        hover over it, in its owner’s colour; on a touch screen a tap picks by the same order.
       </p>
       <h3>Control modes</h3>
       <p>
@@ -183,7 +184,7 @@ export function ControlsSection() {
         siege machine and hauling by water say only the tiles to go for now. The card’s meters and
         countdowns (building, tearing down, breeding, carrying, pairing, growing up) say about how
         long is left, real time first and game time in brackets: “Walking to 12, 40 ·{' '}
-        {aboutTime(24 * WALK_TICKS_PER_TILE)}”. Each is an estimate from the current pace, so it
+        {aboutTime(96 * WALK_TICKS_PER_TILE)}”. Each is an estimate from the current pace, so it
         changes as that does: a way from the ground still to go (terrain, roads, Agility, the
         horse’s Speed and hunger, Driving skill; unexplored ground counts as Plains), a construction
         site from who works on it now, so it says nobody is building while nobody does.
@@ -223,16 +224,39 @@ export function ControlsSection() {
         elsewhere moves the preview.
       </p>
       <p>
-        The map has three zoom tiers: far shows terrain, territory, the finished roads you see or
-        last saw as thin lines, and one emblem per city; middle adds buildings, nodes and residents;
-        close shows each figure. Far out territory is filled in its owner’s colour, nearer in only
-        its borders are drawn; the Region map button fills it at every zoom. The map dock bottom
-        right holds the minimap, the zoom and Centre buttons, Select, Region map and Legend; its
-        last line names the terrain, the tile and the tier under the pointer. The minimap shows the
-        terrain you explored, your cities, your residents and carriages away from them, and the
-        cities you know, with the part on screen as a rectangle; click it to look there. The minimap
-        folds to a button, the legend opens over the dock, and your browser remembers how you left
-        them.
+        At every zoom a city is its emblem with its name; nearer in they stand on the city’s ground,
+        a plain shape in its owner’s colour with its walls, gates and roads. What the city holds is
+        not drawn there: not its buildings and workplaces in reach, its piles, or its people, horses
+        and carriages at home. Everyone travelling is drawn wherever you see them, as are armies
+        outside their city, caravans, vessels, workplaces far from any city and whoever you picked.
+        A flag on an emblem is the colour of whoever occupies the town hall; a red triangle warns
+        that your city, or an ally’s, is attacked, a yellow one that an alarm runs in your city.
+      </p>
+      <p>
+        To see a city itself, go into its <b>city view</b>: press Enter on its row on the Cities
+        tab, or click its emblem a second time once its card is open there (on a phone a tap on the
+        emblem opens the tab, and Enter is on the row). Picking a resident or a horse in the
+        sidebar, or showing a place a notice or the realm log names, takes you into the view of the
+        city it lies in. When a city of yours or an ally’s is attacked, or your residents in one
+        raise an alarm, a notice says so, and its Enter takes you in as well. In a city view the map
+        draws the buildings, residents and goods of that city and its workplaces in reach, and stays
+        with them; everything on their cards works as ever, in both control modes. Leave, Escape
+        with nothing else open, or zooming out past the far edge (on a touch screen, pinching the
+        city away) brings you back to the land where you were. You can always enter your own cities
+        and your allies’, any other only while you see it: one you only remember says so on its
+        card. A new realm starts in its city’s view, and reloading the page keeps you in the view
+        you were in.
+      </p>
+      <p>
+        The map has three zoom tiers: far shows terrain, territory and the finished roads you see or
+        last saw as thin lines; middle adds nodes, what stands on the land and who travels it; close
+        shows each figure. Far out territory is filled in its owner’s colour, nearer in only its
+        borders are drawn; the Region map button fills it at every zoom. The map dock bottom right
+        holds the minimap, the zoom and Centre buttons, Select, Region map and Legend; its last line
+        names the terrain, the tile and the tier under the pointer. The minimap shows the terrain
+        you explored, your cities, your residents and carriages away from them, and the cities you
+        know, with the part on screen as a rectangle; click it to look there. The minimap folds to a
+        button, the legend opens over the dock, and your browser remembers how you left them.
       </p>
       <p>
         The top bar shows the Food, Wood, Stone, Coal, Steel and Coins held in your storages, for

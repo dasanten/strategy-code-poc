@@ -94,7 +94,7 @@ pub fn runners(world: &WorldState) -> (IndexMap<String, Vec<usize>>, Vec<usize>)
     away.extend(world.supply_wagons.iter().filter_map(|w| w.driver_id.clone()));
     let mut out: IndexMap<String, Vec<usize>> = IndexMap::new();
     let mut gone = Vec::new();
-    for (i, r) in world.residents.iter().enumerate() {
+    for (i, r) in crate::awake::residents_at(world) {
         let Some(city) = r.city_id.clone() else { continue };
         if r.owner.is_some() {
             continue;
