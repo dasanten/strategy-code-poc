@@ -177,7 +177,7 @@
   width: auto;
   padding: 4px 6px 4px 10px;
 }
-.notice.group-report.skipped {
+.notice:is(.group-report.skipped, .city-alarm) {
   border-left: 6px solid var(--ui-warn);
 }
 .hud-offer-refused {
@@ -232,8 +232,18 @@
   align-items: center;
   gap: 6px;
 }
-.first-day li a {
+.first-day li :is(a, .first-day-show) {
   color: var(--navy);
+}
+.first-day-show {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
 }
 .first-day li.done {
   color: var(--ui-muted);
@@ -311,9 +321,17 @@
 .game.phone .first-day-dismiss {
   order: 2;
 }
-.game.phone .first-day ul,
-.game.phone .first-day li {
-  display: inline;
+.game.phone .first-day ul {
+  display: block;
+}
+.game.phone .first-day-show {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.game.phone .first-day-tick {
+  flex: none;
 }
 .game.phone .first-day li:not(.next) {
   display: none;

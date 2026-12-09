@@ -10,7 +10,7 @@ import {
 import { formatGameTime } from '@csp/lang-wasm'
 import { formatGameTimeShort } from '../world/time.js'
 import { useMapDockHeight } from './Dock.js'
-import type { FirstDay, TraderVisit } from '@csp/shared-types'
+import type { TraderVisit } from '@csp/shared-types'
 import { PanelStatus } from '../ui/panel-head.js'
 import { zealShown } from '../realm/zeal.js'
 import {
@@ -32,13 +32,7 @@ import {
 } from './hud-view.js'
 import { dockCovers } from './dock-view.js'
 import { groupSentLine, type Skipped } from '../residents/group-orders.js'
-import {
-  FIRST_DAY_RALLY_TIP,
-  firstDayView,
-  laneSpot,
-  skippedByWhy,
-  traderVisitLine,
-} from './notices-view.js'
+import { laneSpot, skippedByWhy, traderVisitLine } from './notices-view.js'
 import type { ConnectionStatus } from '../world/useWorld.js'
 import { WIKI_PATH } from '../wiki/wiki-view.js'
 import { Icon } from '../ui/Icon.js'
@@ -669,10 +663,13 @@ export function HorseOfferNotice({
  */
 export function IncomingNotice({
   line,
+  onShow,
   onOpen,
   onDismiss,
 }: {
   line: string
+  /** Shows where it waits, for what is at a place the Player can see. */
+  onShow?: () => void
   onOpen: () => void
   onDismiss: () => void
 }) {
@@ -681,6 +678,11 @@ export function IncomingNotice({
       <span className="notice-text" title={line}>
         {line}
       </span>
+      {onShow && (
+        <button type="button" className="btn sm" title="Show it on the map" onClick={onShow}>
+          Show
+        </button>
+      )}
       <button type="button" className="btn sm" onClick={onOpen}>
         Open
       </button>
@@ -828,66 +830,6 @@ export function GroupReportNotice({
       >
         OK
       </button>
-    </aside>
-  )
-}
-
-/**
- * The first-day card in the lane, under the Horse offer (`CONTEXT.md`: First day): a new realm's
- * checklist, each line ticked once the game sees it done, with ✕ to dismiss it for good. On a
- * phone it is one line: how far along, and the first line still to do.
- */
-export function FirstDayCard({
-  card,
-  onWiki,
-  onDismiss,
-}: {
-  card: FirstDay
-  onWiki: () => void
-  onDismiss: () => void
-}) {
-  const { lines, next, ticked } = firstDayView(card)
-  return (
-    <aside className="pn notice first-day" aria-label="First day">
-      <div className="hd first-day-head">
-        <span className="grow">
-          First day ·{' '}
-          <span className="first-day-count">
-            {ticked} of {lines.length}
-          </span>
-        </span>
-        <button
-          type="button"
-          className="btn sm sq dk first-day-dismiss"
-          aria-label="Don't show again"
-          title="Don't show again"
-          onClick={onDismiss}
-        >
-          <Icon name="close" size={16} />
-        </button>
-      </div>
-      <div className="notice-text first-day-body">
-        <ul>
-          {lines.map((l) => (
-            <li
-              key={l.line}
-              className={l.done ? 'done' : l.line === next ? 'next' : undefined}
-              aria-label={l.done ? `${l.label}: done` : undefined}
-            >
-              <span className={`cb first-day-tick${l.done ? ' on' : ''}`} aria-hidden="true" />{' '}
-              {l.line === 'openWiki' ? (
-                // A new tab, so the game keeps running behind it (`CONTEXT.md`: Wiki).
-                <a href={WIKI_PATH} target="_blank" rel="noopener" onClick={onWiki}>
-                  {l.label}
-                </a>
-              ) : (
-                l.label
-              )}
-            </li>
-          ))}
-        </ul>
-        <p className="first-day-tip small mu">{FIRST_DAY_RALLY_TIP}</p>
-      </div>
     </aside>
   )
 }

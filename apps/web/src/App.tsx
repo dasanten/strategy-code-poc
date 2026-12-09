@@ -333,7 +333,7 @@ function Game({ account, onLoggedOut }: { account: Account; onLoggedOut: () => v
         />
         <GameNotices
           {...{ world, account, phone, picker, preview, tabs, notices, firstDay, groupOrders }}
-          {...{ city, cityView, sendOrder }}
+          {...{ city, cityView, sendOrder, selectedIds }}
         />
         {world && tileMenu && (
           <TileMenu

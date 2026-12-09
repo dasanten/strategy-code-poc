@@ -28,3 +28,26 @@ export function CityViewEnded({ line, onDismiss }: { line: string; onDismiss: ()
     </aside>
   )
 }
+
+/** Says a city has an alarm on, with the way into its view (`CONTEXT.md`: Notices). */
+export function CityAlarmNotice({
+  line,
+  onEnter,
+  onDismiss,
+}: {
+  line: string
+  onEnter: () => void
+  onDismiss: () => void
+}) {
+  return (
+    <aside className="pn notice city-alarm" role="alert">
+      <span className="notice-text">{line}</span>
+      <button type="button" className="btn sm" title="Go into its city view" onClick={onEnter}>
+        Enter
+      </button>
+      <button type="button" className="btn sm" aria-label="Dismiss the alarm" onClick={onDismiss}>
+        OK
+      </button>
+    </aside>
+  )
+}

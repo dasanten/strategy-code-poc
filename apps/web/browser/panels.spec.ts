@@ -8,6 +8,7 @@ import {
   creativeBar,
   dockCard,
   everyTab,
+  enterCity,
   findSpot,
   openTab,
   pickResident,
@@ -75,6 +76,7 @@ test('every sidebar tab and every control of the map dock', async ({ page }) => 
 
 test('the cards of a resident, a building, a tile and a stranger’s city', async ({ page }) => {
   await logIn(page)
+  await enterCity(page)
   // A resident: every tab of their card.
   await pickResident(page, { doing: 'Working the farm' })
   const tabs = await everyTab(card(page).getByRole('tablist', { name: 'Card' }))

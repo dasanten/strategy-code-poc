@@ -4,6 +4,7 @@ import { Terrain } from '../world/terrain.js'
 import type { ZoomTier } from '../map/camera.js'
 import { regionGroups, type RegionLook, type RegionState } from '../map/region.js'
 import { MINIMAP_SIDE } from '../map/minimap.js'
+import { PHONE_QUERY } from './sheet-view.js'
 import { legendOpenAtStart, readoutText, rememberLegendOpen, type Hover } from '../map/legend.js'
 import {
   CARAVAN_COLOR,
@@ -82,7 +83,10 @@ export function MapDock({
   onMode: (mode: MapMode) => void
 }) {
   const style = useSyncExternalStore(onArtStyle, artStyle, artStyle)
-  const [legendOpen, setLegendOpen] = useState(() => legendOpenAtStart(realmId, newRealm))
+  const [legendOpen, setLegendOpen] = useState(() =>
+    // On a phone it would cover half the map.
+    legendOpenAtStart(realmId, newRealm && !window.matchMedia?.(PHONE_QUERY).matches),
+  )
   const toggleLegend = (open: boolean) => {
     setLegendOpen(open)
     rememberLegendOpen(realmId, open)
