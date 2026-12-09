@@ -10,6 +10,7 @@ use crate::goods_made::GoodsMade;
 use crate::queries::balance::skill_value;
 use crate::queries::goods::take_out;
 use crate::queries::names::held;
+use crate::wear::settle_holder;
 use crate::world_index::{building_index, resident_index};
 
 /// Whole units of something that comes at `a_day` between two moments, counted in days of the
@@ -100,6 +101,9 @@ pub fn add(
         for (good, n) in worn {
             in_full &= wear(world, rest, id, *good, n * share);
         }
+    }
+    for id in adds.buildings.keys().chain(adds.piles.keys()).chain(adds.wear.keys()) {
+        settle_holder(world, id);
     }
     in_full
 }

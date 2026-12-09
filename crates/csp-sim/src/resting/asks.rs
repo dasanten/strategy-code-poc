@@ -6,19 +6,19 @@ use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{Building, City, CityProject, Good, Pile, Resting, Stock, WorldState};
 
+use super::sells::could_sell;
 use crate::npc_behaviour::npc_home;
 use crate::npc_chain::{chain_good, chain_store_index, own_workplaces, shortages, SurplusWork};
 use crate::npc_founding::{founding_lacks, holds_food_first, is_full};
 use crate::npc_growth::{city_grows, city_project, farms_full, no_farm};
 use crate::npc_plan::{farmers_wanted, food_short};
 use crate::npc_repair::repair_due;
-use crate::npc_trader::could_sell;
 use crate::queries::building::materials_needed;
 use crate::queries::city::city_residents;
 use crate::queries::city_area::{free_housing, has_food_surplus};
 use crate::queries::names::held;
 use crate::queries::residents::{can_work, is_down};
-use crate::repair::worn_of_city;
+use crate::repair::{repair_materials_needed, worn_of_city};
 use crate::world_index::building_by_id;
 
 /// The answers.
@@ -73,6 +73,15 @@ pub fn asks(world: &WorldState, terrain: &TerrainMap, city: &str, rest: &Resting
     }
 }
 
+/// What a site or a building under repair still needs.
+pub fn needs_of(b: &Building) -> Stock {
+    if b.site.is_some() {
+        materials_needed(b)
+    } else {
+        repair_materials_needed(b)
+    }
+}
+
 fn sites(world: &WorldState, rest: &Resting) -> Vec<(Vec<Good>, bool)> {
     let buildings: Vec<&Building> =
         rest.buildings.iter().filter_map(|id| building_by_id(world, id)).collect();
@@ -83,7 +92,7 @@ fn sites(world: &WorldState, rest: &Resting) -> Vec<(Vec<Good>, bool)> {
     let waits = |b: &&Building| {
         (b.site.is_some() || b.repair.is_some()).then(|| {
             let needs: Vec<(Good, f64)> =
-                materials_needed(b).into_iter().filter(|(_, n)| *n > 0.0).collect();
+                needs_of(b).into_iter().filter(|(_, n)| *n > 0.0).collect();
             let some = needs.iter().filter(|(g, _)| held(&has, *g) >= 1.0).map(|(g, _)| *g);
             (set(some), needs.iter().all(|(g, n)| held(&has, *g) >= *n))
         })

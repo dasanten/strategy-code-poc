@@ -31,7 +31,7 @@ fn resting_village() -> Village {
     v
 }
 
-fn rest_mut<'w>(v: &'w mut Village) -> &'w mut Resting {
+fn rest_mut(v: &mut Village) -> &mut Resting {
     match v.world.city_rests.get_mut(&v.city) {
         Some(CityRest::Resting(r)) => r,
         other => panic!("the village does not rest: {other:?}"),

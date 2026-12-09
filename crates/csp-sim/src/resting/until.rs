@@ -14,14 +14,14 @@ use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{Good, ResidentOrder, Resting, WorldState};
 
-use super::asks::{asks, waits_on_a_pile};
+use super::asks::{asks, needs_of, waits_on_a_pile};
 use super::days::in_days;
 use super::DAY;
 use crate::breeding::STABLE_BREED_TICKS;
 use crate::gathering::patch_left;
-use crate::queries::building::{build_work_of, materials_needed};
+use crate::queries::building::work_of;
 use crate::queries::names::held;
-use crate::repair::{decay_days, decays};
+use crate::repair::{decay_days, decays, repair_work_of};
 use crate::world_index::{building_by_id, resident_by_id};
 
 /// How long before what comes at its own tick a city wakes, so it is played as it comes.
@@ -104,11 +104,14 @@ fn days_ahead(world: &WorldState, rest: &Resting) -> u64 {
             }
         }
         if let (Some(site), Some(a)) = (b.site.as_ref().or(b.repair.as_ref()), adds) {
-            if b.site.is_some() {
-                days = days.min(until(site.work, a.work, build_work_of(b.kind)));
-                for (good, need) in &materials_needed(b) {
-                    let a_day = held(&a.delivered, *good);
-                    days = days.min(until(0.0, a_day, *need));
+            let work = if b.site.is_some() { work_of(b) } else { repair_work_of(b) };
+            let needs = needs_of(b);
+            let brought =
+                a.delivered.iter().map(|(good, a_day)| (0.0, *a_day, held(&needs, *good)));
+            for (has, a_day, all) in brought.chain([(site.work, a.work, work)]) {
+                if a_day > 0.0 {
+                    // With all of it there, the next day brings no more.
+                    days = days.min(until(has, a_day, all.max(has)));
                 }
             }
         }
