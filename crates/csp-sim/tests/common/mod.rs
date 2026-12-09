@@ -20,12 +20,19 @@ pub fn read_json(path: &str) -> Value {
 }
 
 /// A world fixture: `{ terrain: { size, tiles }, world }` or `{ size, world, sight }`; its world
-/// and map size.
+/// and map size. Its residents have the age the TypeScript gave them (`fixture_ages`).
 pub fn load_world(path: &str) -> (WorldState, i32, Value) {
     let mut v = read_json(path);
     let size = v["size"].as_i64().or_else(|| v["terrain"]["size"].as_i64()).expect("a size") as i32;
-    let world = serde_json::from_value(v["world"].take()).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let world = world_of(v["world"].take());
     (world, size, v)
+}
+
+/// A fixture's world, its residents as old by today's clock as the TypeScript made them.
+pub fn world_of(v: Value) -> WorldState {
+    let mut world = serde_json::from_value(v).expect("a fixture holds a world");
+    csp_sim::fixture_ages::world_aged_as_today(&mut world);
+    world
 }
 
 /// Every number as an `f64`, so `5` and `5.0` compare equal: JavaScript has one number type.

@@ -36,6 +36,7 @@ pub struct KeptReaches {
 impl KeptReaches {
     /// The reaches as the world is now, on a map `size` tiles across.
     pub fn get(&mut self, world: &WorldState, size: i32) -> Rc<Reaches> {
+        // all: where the list is and how long, not what is in it.
         let list = &world.buildings;
         let changes = CHANGES.with(Cell::get);
         let stamp = (list.as_ptr() as usize, list.len(), world.cities.len(), size, changes);

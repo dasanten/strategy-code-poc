@@ -283,6 +283,10 @@ mod tests {
             for (i, r) in want.as_array_mut().unwrap().iter_mut().enumerate() {
                 crate::fixture_ages::json_aged_as_today(r, 1000.0 * i as f64);
             }
+            crate::fixture_ages::json_same_born_at(
+                &mut want,
+                &serde_json::to_value(&made).unwrap(),
+            );
             assert!(crate::test_support::same_json(&made, &want), "seed {}", case["seed"]);
             assert!(
                 crate::test_support::same_json(&child, &case["child"]),

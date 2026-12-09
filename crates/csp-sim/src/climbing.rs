@@ -1,7 +1,7 @@
 //! Climbing over walls (`CONTEXT.md`: Walls in combat, climbed): the climb order, and climbing a
 //! tick further each tick until over.
 
-use csp_shared::balance::{CLIMB_TICKS, MAP_SIZE};
+use csp_shared::balance::{CLIMB_TICKS, FINE_STEPS, MAP_SIZE};
 use csp_shared::terrain::{wrap_delta, TerrainMap};
 use csp_shared::world::{BuildingKind, ClimbOrder, OrderRequest, ResidentOrder, Tile, WorldState};
 
@@ -110,7 +110,7 @@ impl RunningOrder for ClimbOrder {
     no_ties_mut!();
 }
 
-/// Requests this tick's climbing (`requestClimbing`).
+/// Requests a fine step's climbing (ADR 0049; `requestClimbing`).
 pub fn request_climbing(world: &WorldState) -> Vec<ClimbAction> {
     awake::residents(world)
         .filter(|r| matches!(r.order, Some(ResidentOrder::Climb(_))))
@@ -119,9 +119,9 @@ pub fn request_climbing(world: &WorldState) -> Vec<ClimbAction> {
 }
 
 /// Resolves climbing (`resolveClimbing`, ADR 0002), one action after another. A climber who has
-/// left their tile, or whose wall is gone, stops. Each tick takes them `1 / CLIMB_TICKS` of the
-/// way; once over, they come down where `climb_landing` says and the order is done. Climbing a
-/// city's wall attacks it: each tick raises the alarm in its city as a blow at it would (ADR 0036:
+/// left their tile, or whose wall is gone, stops. Each fine step (ADR 0049) takes them its share
+/// of `CLIMB_TICKS` of the way; once over, they come down where `climb_landing` says and the order is done. Climbing a
+/// city's wall attacks it: each raises the alarm in its city as a blow at it would (ADR 0036:
 /// a climber climbs while being struck).
 pub fn resolve_climbing(
     world: &mut WorldState,
@@ -149,7 +149,7 @@ pub fn resolve_climbing(
         let wall_id = o.wall_id.clone();
         alarms.raise_wall_attacked(world, &a.resident_id, &wall_id, terrain.size);
         let Some(ResidentOrder::Climb(o)) = &world.residents[i].order else { continue };
-        let progress = 1.0f64.min(o.progress + 1.0 / CLIMB_TICKS);
+        let progress = 1.0f64.min(o.progress + 1.0 / (CLIMB_TICKS * FINE_STEPS as f64));
         if progress < 1.0 - 1e-9 {
             if let Some(ResidentOrder::Climb(o)) = &mut world.residents[i].order {
                 o.progress = progress;

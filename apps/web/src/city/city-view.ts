@@ -344,7 +344,7 @@ export function sendable(
   return [...walkers, ...carriages].sort((a, b) => a.tiles - b.tiles)
 }
 
-/** "Ann is on the way, about 3 min (3 game hours)", or without the time while it isn't known. */
+/** "Ann is on the way, about 3 min (half a game day)", or without the time while it isn't known. */
 export function onTheWayLine(name: string, arrives: number | undefined): string {
   return arrives === undefined
     ? `${name} is on the way`

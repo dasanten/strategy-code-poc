@@ -144,7 +144,7 @@ fn sells_the_goods_go_into_the_warehouse_and_its_buy_price_per_unit_into_the_han
     // Named by any of its cities, the Trade Organization is one.
     assert!(close(standing_of(&s.world, "post", "r1"), raised));
     // Its number is not an NPC city's, and the log says how far the trade moved it.
-    assert_eq!(STANDING_TRADE_COINS_PER_POINT, 50.0);
+    assert_eq!(STANDING_TRADE_COINS_PER_POINT, 200.0);
     let RealmEventWhat::Traded { standing: Some(m), .. } = s.last_event() else {
         panic!("traded with standing")
     };

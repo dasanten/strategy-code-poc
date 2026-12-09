@@ -50,7 +50,7 @@
   A Leader serves no one else: they are never hired out or handed over to an alliance army.
 - **Zeal** (Epic 116, ADR 0042, settled with Daniel on 2026-11-19): a pool every Player holds,
   apart from the world, counted in game hours of rallying. It fills steadily in real time,
-  whether the Player is online or not, up to a cap (balance numbers: about two real hours from
+  whether the Player is online or not, up to a cap (balance numbers: about half a real hour from
   empty to full), and a new Player starts with it full. It is the Player's, not the realm's: a
   Leader handover and a Leader death keep it. NPC cities and the Trade Organization have none.
   It doesn't fill while the Player's Leader is on the Rally the crew order, also in moments when

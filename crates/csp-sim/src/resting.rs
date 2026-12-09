@@ -71,9 +71,7 @@ pub fn step_resting(world: &mut WorldState, size: i32, scratch: &mut Scratch) {
     }
     let calm = home::left_alone(world, &reaches, &scratch.watched);
     // Those counted now: whose day ends, and whose begins.
-    let counted: BTreeSet<String> = world
-        .cities
-        .iter()
+    let counted: BTreeSet<String> = crate::awake::cities(world)
         .filter(|c| match world.city_rests.get(&c.id) {
             Some(CityRest::Measuring(_)) => true,
             Some(CityRest::Measured(_)) => false,

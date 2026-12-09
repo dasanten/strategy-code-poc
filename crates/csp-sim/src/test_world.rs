@@ -2,7 +2,7 @@
 //! it: a plains world, residents with fixed stats, cities, and a step that runs the conflict
 //! phases in `stepRest`'s order. Test-only.
 
-use csp_shared::balance::{MAX_HEALTH, MAX_HUNGER};
+use csp_shared::balance::{FINE_STEPS, MAX_HEALTH, MAX_HUNGER, SHOT_TICKS, STRIKE_TICKS};
 use csp_shared::world::{
     Building, BuildingKind, City, CityLayout, Realm, Resident, Stat, StatRecord, TradeOrgCity,
     WorldState,
@@ -165,13 +165,15 @@ pub fn live_mut<'w>(world: &'w mut WorldState, id: &str) -> &'w mut Resident {
     world.residents.iter_mut().find(|r| r.id == id).expect("a resident of that id")
 }
 
-/// One tick of the conflict phases, in `stepRest`'s order, residents kept fed: strikes, the tick
-/// turning, captures, crimes, standing, persuasion, armies. Nobody walks and no script runs.
+/// One fine step of the fighting (`fine_steps.rs`) and then the other conflict phases of a whole
+/// tick, in `step_rest`'s order, residents kept fed: strikes, the tick turning, captures, crimes,
+/// standing, persuasion, armies. So every blow is seen alone; count the steps to one with
+/// `STRIKE_STEPS` and `shot_steps`. Nobody walks and no script runs.
 pub fn step(world: &mut WorldState, size: i32) -> CombatResult {
     for r in &mut world.residents {
         r.hunger = 100.0;
     }
-    let strikes = request_strikes(world, size);
+    let strikes = request_strikes(world, size, 0);
     let result = resolve_strikes(world, &strikes, size, &mut NoAlarms, &mut Default::default());
     world.tick += 1;
     step_captures(world, size, None, &mut NoAlarms);
@@ -180,6 +182,14 @@ pub fn step(world: &mut WorldState, size: i32) -> CombatResult {
     step_persuasion(world, size);
     step_armies(world, size);
     result
+}
+
+/// The steps from one blow to the next.
+pub const STRIKE_STEPS: usize = (STRIKE_TICKS * FINE_STEPS as f64) as usize;
+
+/// The steps from one shot of a bow or crossbow to the next.
+pub fn shot_steps(weapon: &str) -> usize {
+    (SHOT_TICKS.get(weapon).expect("a shooting weapon") * FINE_STEPS as f64) as usize
 }
 
 /// Steps `ticks` times.

@@ -2,6 +2,7 @@
 
 use serde::Serialize;
 
+use super::clock::real_days;
 use super::*;
 
 /// What an NPC city is placed with, by its size: a walled square like a starting city's.
@@ -36,7 +37,7 @@ pub const NPC_VILLAGES_PER_HEARTLAND: f64 = 1.0;
 
 /// How far an NPC city, trading post or the Trade Org HQ stands from every starting site
 /// (`CONTEXT.md`: Starting site), in tiles from middle to middle: room for a starting city, its
-/// farm and its stable between them (about 12 minutes' walk on plains). A full NPC city founds no
+/// farm and its stable between them (about 3 minutes' walk on plains). A full NPC city founds no
 /// daughter closer either.
 pub const NPC_STARTING_SITE_CLEARANCE: f64 = 96.0;
 
@@ -45,7 +46,7 @@ pub const NPC_STARTING_SITE_CLEARANCE: f64 = 96.0;
 pub const NPC_WAY_CLEARANCE: i32 = 24;
 
 /// NPC cities lie at least this many tiles from every other city, starting cities and NPC cities
-/// alike (about an hour's walk on plains), the short way round the map. A daughter keeps it scaled
+/// alike (about a quarter of an hour's walk on plains), the short way round the map. A daughter keeps it scaled
 /// with the side on a map of half to all of `MAP_SIZE`'s side (`daughter_min_distance`, T100.8).
 pub const NPC_CITY_MIN_DISTANCE: f64 = 480.0;
 
@@ -164,12 +165,12 @@ pub const NPC_DEMAND_COINS: f64 = 50.0;
 /// An NPC city's demand's deadline, in game days (`CONTEXT.md`: NPC demand): one real day, as the
 /// Trade Organization gives for a debt (`TRADE_ORG_DEBT_DEMAND_DAYS`), so a Player who comes by
 /// once a day can still pay.
-pub const NPC_DEMAND_DAYS: f64 = 60.0;
+pub const NPC_DEMAND_DAYS: f64 = real_days(60.0);
 
 /// Game days before an NPC city sends the same Organization its next demand, from the last
 /// (`CONTEXT.md`: NPC demand): two real days, so one is answered or lapsed a real day before the
 /// next comes.
-pub const NPC_DEMAND_AGAIN_DAYS: f64 = 120.0;
+pub const NPC_DEMAND_AGAIN_DAYS: f64 = real_days(120.0);
 
 /// Where an NPC city's standing toward an Organization falls to, at most, when it refuses or lets
 /// lapse that city's demand (`CONTEXT.md`: NPC demand): hostile, below where it refuses them
@@ -177,8 +178,8 @@ pub const NPC_DEMAND_AGAIN_DAYS: f64 = 120.0;
 pub const NPC_DEMAND_REFUSED_STANDING: f64 = -40.0;
 
 /// How long a new realm is sheltered from NPC cities, in game days (`CONTEXT.md`: New realm's
-/// shelter): two game weeks, nearly six real hours, to build a first army.
-pub const NEW_REALM_SHELTER_DAYS: f64 = 14.0;
+/// shelter): nearly six real hours, to build a first army.
+pub const NEW_REALM_SHELTER_DAYS: f64 = real_days(14.0);
 
 /// Tiles from a workplace within which an Organization's residents hold it (`CONTEXT.md`: Taking a
 /// node, Holding a workplace): its workers and the armed residents guarding it.
@@ -223,14 +224,14 @@ pub const NPC_GATE_WATCH_RANGE: f64 = 32.0;
 pub const NPC_ADULTS_PER_PAIR: f64 = 6.0;
 
 /// Game days a partner carries a child before it is born (`CONTEXT.md`: Carrying), not working
-/// meanwhile: 10 game days, 4 real hours.
+/// meanwhile: 10 game days, a real hour.
 pub const CARRYING_DAYS: f64 = 10.0;
 
 /// Ticks from the start of carrying until the child is born (`CARRYING_DAYS`).
 pub const CARRYING_TICKS: f64 = CARRYING_DAYS * TICKS_PER_GAME_DAY;
 
 /// Game days a pair waits after pairing before one partner starts carrying (`CONTEXT.md`: Pairing),
-/// if their city then has free housing and a food surplus: 5 game days, about 2 real hours
+/// if their city then has free housing and a food surplus: 5 game days, half a real hour
 /// (Epic 113).
 pub const PAIRING_WAIT_DAYS: f64 = 5.0;
 

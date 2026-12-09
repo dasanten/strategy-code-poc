@@ -243,7 +243,9 @@ mod tests {
             let want = &case["world"];
             let (mut world, _) = world_with_city();
             world.seed = case["seed"].as_i64().unwrap();
-            world.tick = 3 * TICKS_PER_GAME_DAY as u64 - 1;
+            // The tick the TypeScript spoiled them at, the last of a game day by today's clock too.
+            world.tick = 4319;
+            assert_eq!((world.tick + 1) as f64 % TICKS_PER_GAME_DAY, 0.0);
             world.next_id = 10;
             world.events.clear();
             world.realms.truncate(1);

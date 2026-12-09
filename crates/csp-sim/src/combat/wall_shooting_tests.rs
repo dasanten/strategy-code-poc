@@ -2,9 +2,7 @@
 //! an archer up on a wall walk reaches further, archers on the ground shoot those up (the one way
 //! to hit them from below), and those up on their own city's wall keep its cover against shots.
 
-use csp_shared::balance::{
-    MAX_HEALTH, SHOT_REACH, SHOT_TICKS, WALL_DEFENCE, WALL_SHOT_REACH_BONUS,
-};
+use csp_shared::balance::{MAX_HEALTH, SHOT_REACH, WALL_DEFENCE, WALL_SHOT_REACH_BONUS};
 use csp_shared::world::{BuildingKind, Good, ResidentOrder, Stat, UpSide};
 
 use super::*;
@@ -12,7 +10,7 @@ use crate::game_test_world::Game;
 use crate::order_sender::OrderSender;
 use crate::queries::combat::strike_reach;
 use crate::test_world::{
-    add_city, building, empty_world, live, live_mut, realm, resident, run, until_hit,
+    add_city, building, empty_world, live, live_mut, realm, resident, run, shot_steps, until_hit,
 };
 
 const SIZE: i32 = 256;
@@ -26,7 +24,7 @@ fn bow_reach() -> f64 {
 }
 
 fn bow_ticks() -> usize {
-    SHOT_TICKS.get("bow").expect("ticks") as usize
+    shot_steps("bow")
 }
 
 /// Realm r1 (Player 7) with city c1, whose wall tile w1 at (10, 10) has a1 up on it with a Bow and
@@ -102,7 +100,7 @@ fn a_ground_archer_hits_a_defender_up_with_the_walls_cover() {
     // In contact too: an archer below shoots up where a blow can't reach.
     let mut world = setup(1.0, &[(Good::Crossbow, 1.0), (Good::Arrows, 10.0)]);
     assert_eq!(order(&mut world, 8, "b1", "a1"), "ack");
-    let ticks = SHOT_TICKS.get("crossbow").unwrap() as usize;
+    let ticks = shot_steps("crossbow");
     assert!(until_hit(&mut world, SIZE, "a1", ticks).is_some());
     assert!(matches!(live(&world, "b1").unwrap().order, Some(ResidentOrder::Attack(_))));
 }

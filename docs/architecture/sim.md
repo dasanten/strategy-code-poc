@@ -96,7 +96,8 @@ rebuilt, on a city's books) calls `resting::reaches::places_changed`. Debug buil
 19. `equipment::settle_all`: so scripts see the slots the cities filled.
 20. `run_npc_scripts`: the NPC residents' scripts.
 21. `keep_down_still`: an order the cities gave someone Down ends.
-22. `walk`: everyone walks (the Walking part; nobody moves without it).
+22. `step_moves_and_fights`: `FINE_STEPS` times (`fine_steps`, ADR 0049), everyone walks at most a
+    tile (the Walking part; nobody moves without it) and then fights, the list below.
 23. `step_rest`: everything else, the list below.
 24. `new_sight_phase`: sight is worked out again, now that everyone moved.
 25. `step_last_seen`, `new_veins::reveal_new_veins`: Last seen, then new veins come into sight.
@@ -110,7 +111,10 @@ rebuilt, on a city's books) calls `resting::reaches::places_changed`. Debug buil
     end and begin (A city's measured day, above). Last of what a tick does to the world.
 32. `settle`: the orders scripts wait on (`scratch.waiting`).
 
-### `step_rest`
+### `fight`
+
+Each of the `FINE_STEPS` fine steps of `step_moves_and_fights` (`fine_steps.rs`), once everyone
+walked.
 
 1. `step_relocating`: relocating residents who reached their new city move in.
 2. `lent::drop_orders_against_lender`: a lent resident never acts against the city that lent them.
@@ -121,61 +125,65 @@ rebuilt, on a city's books) calls `resting::reaches::places_changed`. Debug buil
 6. `siege::resolve_catapult_shots`, `cities::update_city_membership`: catapults throw.
 7. `wall_walk::fall_from_broken`: whoever was up on a broken tile falls. Needs: steps 4–6.
 8. `request_climbing`, `resolve_climbing`: climbing over walls.
-9. `request_carrying`, `request_storing`, `request_hauling`, `request_water_hauling`,
+
+### `step_rest`
+
+1. `request_carrying`, `request_storing`, `request_hauling`, `request_water_hauling`,
    `request_road_materials`, `resolve_carrying_on`: every take and put, resolved together.
-10. `equipment::settle_all`: gear picked up or put down fills its slot at once.
-11. `step_feeding`: reviving and feeding horses.
-12. `equipping::step_equipping`: gear swapped or taken off. Needs: before anything counts gear.
-13. `resolve_payments`: mercenary contract payments.
-14. `resolve_purchases`: buying a city.
-15. `resolve_trades`: trades with the Trade Organization and NPC cities.
-16. `resolve_offers`: offers accepted.
-17. `resolve_buy_offs`: buy-offs of admin directives (recorded for the invariant).
-18. `resolve_debt_payments`: Trade Org debt paid.
-19. `rally::end_rallies`: a rally ends before anyone works if the Leader left. Needs: before work.
-20. `request_building`, `resolve_building`: work on construction sites.
-21. `request_tearing_down`, `resolve_tearing_down`, `count_wrecked`: tearing down; what the Trade
+2. `haul_on`: haulers load and unload by hand in the tick's other fine steps too.
+3. `equipment::settle_all`: gear picked up or put down fills its slot at once.
+4. `step_feeding`: reviving and feeding horses.
+5. `equipping::step_equipping`: gear swapped or taken off. Needs: before anything counts gear.
+6. `resolve_payments`: mercenary contract payments.
+7. `resolve_purchases`: buying a city.
+8. `resolve_trades`: trades with the Trade Organization and NPC cities.
+9. `resolve_offers`: offers accepted.
+10. `resolve_buy_offs`: buy-offs of admin directives (recorded for the invariant).
+11. `resolve_debt_payments`: Trade Org debt paid.
+12. `rally::end_rallies`: a rally ends before anyone works if the Leader left. Needs: before work.
+13. `request_building`, `resolve_building`: work on construction sites.
+14. `request_tearing_down`, `resolve_tearing_down`, `count_wrecked`: tearing down; what the Trade
     Org army wrecked counts against a debt.
-22. `repair::request_repairing`, `repair::resolve_repairing`: repairs.
-23. `request_work`, `resolve_work`: work at workplaces.
-24. `rally::drain_rallies`: the Zeal of each crew rallied this tick drains. Needs: work done.
-25. `new_veins::step_new_veins`: a node that ran dry has a new one elsewhere. Needs: work done.
-26. `gathering::request_gathering`, `gathering::resolve_gathering`: gathering by hand. Needs:
+15. `repair::request_repairing`, `repair::resolve_repairing`: repairs.
+16. `request_work`, `resolve_work`: work at workplaces.
+17. `rally::drain_rallies`: the Zeal of each crew rallied this tick drains. Needs: work done.
+18. `new_veins::step_new_veins`: a node that ran dry has a new one elsewhere. Needs: work done.
+19. `gathering::request_gathering`, `gathering::resolve_gathering`: gathering by hand. Needs:
     after new veins, so no node can come up on a gatherer's tile this tick.
-27. `step_teaching`, `step_training`: training grounds.
-28. `request_breeding`, `resolve_breeding`: breeding horses.
-29. `request_births`, `resolve_births`: pairing and children.
-30. `tick += 1`: the tick turns.
-31. `repair::step_decay`, `repair::trade_org_repairs`: decay at the turn of the day.
-32. `gathering::step_patches`: patches grown back leave the list.
-33. `ruins::step_ruins`, `rally::end_rallies`: a building with no condition left is a ruin; old
+20. `step_teaching`, `step_training`: training grounds.
+21. `request_breeding`, `resolve_breeding`: breeding horses.
+22. `request_births`, `resolve_births`: pairing and children.
+23. `tick += 1`: the tick turns.
+24. `repair::step_decay`, `repair::trade_org_repairs`: decay at the turn of the day.
+25. `gathering::step_patches`: patches grown back leave the list.
+26. `ruins::step_ruins`, `rally::end_rallies`: a building with no condition left is a ruin; old
     ruins collapse; a rally at a workplace that just fell to ruin ends with the tick.
-34. `step_aging`: growing up and dying of old age.
-35. `answer_demands`: demands answered.
-36. `step_alliances`: one tick of alliances.
-37. `step_captures`: occupying town halls, capturing cities.
-38. `step_refill`: refilling at outpost storages.
-39. `step_directives`: admin directives.
-40. `step_crimes`: crimes noted, news spreads.
-41. `step_contracts`: mercenary contracts run and end.
-42. `step_demands`: demands' deadlines.
-43. `step_standing`: standing follows known crimes.
-44. `step_debts`: Trade Org debt.
-45. `step_persuasion`: persuading a city.
-46. `step_armies`: armies.
-47. `heir::lapse_heirs`: an heir who no longer qualifies lapses. Needs: cities, contracts and the
-    alliance army changed hands this tick (steps 36–46).
-48. `drifters::step_drifters`: drifters join or set out. Needs: births, captures and ruins.
-49. `step_outsiders`: who came into a City area. Needs: everyone moved, nobody changes sides
+27. `step_aging`: growing up and dying of old age.
+28. `answer_demands`: demands answered.
+29. `step_alliances`: one tick of alliances.
+30. `step_captures`: occupying town halls, capturing cities.
+31. `step_refill`: refilling at outpost storages.
+32. `step_directives`: admin directives.
+33. `step_crimes`: crimes noted, news spreads.
+34. `step_contracts`: mercenary contracts run and end.
+35. `step_demands`: demands' deadlines.
+36. `step_standing`: standing follows known crimes.
+37. `step_debts`: Trade Org debt.
+38. `step_persuasion`: persuading a city.
+39. `step_armies`: armies.
+40. `heir::lapse_heirs`: an heir who no longer qualifies lapses. Needs: cities, contracts and the
+    alliance army changed hands this tick (steps 29–39).
+41. `drifters::step_drifters`: drifters join or set out. Needs: births, captures and ruins.
+42. `step_outsiders`: who came into a City area. Needs: everyone moved, nobody changes sides
     after.
-50. `step_workplace_settings`: settings of buildings and realms that went are dropped.
-51. `step_offers`: offers follow what this tick took from their storages.
-52. `persuasion::step_outweighed`: who outweighs each NPC city. Needs: nothing else changes after
+43. `step_workplace_settings`: settings of buildings and realms that went are dropped.
+44. `step_offers`: offers follow what this tick took from their storages.
+45. `persuasion::step_outweighed`: who outweighs each NPC city. Needs: nothing else changes after
     (ADR 0033).
-53. `npc_threat::step_threat`: threat from the armed residents NPC cities see.
-54. `npc_stance::step_stances`: stances, at the first pass of each game day.
-55. `npc_demands::step_npc_demands`: NPC demands.
-56. `wall_walk::step_wall_walk`: who is up on a wall walk. Needs: walls broke and changed hands
+46. `npc_threat::step_threat`: threat from the armed residents NPC cities see.
+47. `npc_stance::step_stances`: stances, at the first pass of each game day.
+48. `npc_demands::step_npc_demands`: NPC demands.
+49. `wall_walk::step_wall_walk`: who is up on a wall walk. Needs: walls broke and changed hands
     and residents moved this tick.
 
 ## The modules, by area
@@ -221,7 +229,8 @@ short of), `npc_supply`, `npc_coins`, `npc_growth`, `npc_founding`, `npc_roads`,
 
 **Military.** `combat`, `defence` (defence scripts, ADR 0015), `equipment` and `equipping`
 (ADR 0038), `wear`, `mending`, `armies`, `siege` (rams and catapults, ADR 0037), `climbing`,
-`wall_walk` (ADR 0036), `contracts` (mercenary contracts).
+`wall_walk` (ADR 0036), `fine_steps` (moving and fighting a tile at a time, ADR 0049), `contracts` (mercenary
+contracts).
 
 **Crime and reputation.** `crimes`, `standing`, `persuasion`, `stealing`, `demands` (ADR 0024).
 

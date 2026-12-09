@@ -108,8 +108,8 @@ tests;`), as `rally.rs` and `rally/tests.rs` do.
     fixed seeds. If its entry's requests are now all refused, aim the entry at what the rule needs,
     or add that to the run's world (`random_orders/world.rs`).
 
-The fixture comparisons (`differential`, `npc_chain`, `npc_stepped`, `residents_stepped`,
-`sight_fixtures` and the rest in `crates/csp-sim/tests/`) are frozen TypeScript output. A rule that changes what they
+The fixture comparisons (`npc_chain`, `sight_fixtures` and the rest in `crates/csp-sim/tests/`)
+are frozen TypeScript output, read as old as today's clock makes it (`src/fixture_ages.rs`). A rule that changes what they
 compare fails them: replace the failing comparison with a Rust test of the new rule, never edit a
 fixture, and say so in the PR (`CLAUDE.md`: The server is Rust).
 
@@ -136,9 +136,8 @@ The world is never reset (ADR 0006): a save written by today's server loads into
 5. Run `cargo nextest run -p csp-shared` and `cargo nextest run -p csp-server world_format`: the
    round trips (`crates/csp-shared/tests/world_round_trip.rs`) read the frozen save and the world
    fixtures with the new shape.
-6. A field that a tick changes on the fixture worlds fails the differential run
-   (`crates/csp-sim/tests/differential.rs`: "extra" or "missing" at some tick), a fixture
-   comparison like those above: replace it with a Rust test of the rule, never edit the fixture.
+6. A rule whose ticks the game clock's speed changes is compared at the clock's normal speed and
+   today's in `crates/csp-sim/tests/game_clock.rs` (its record says how it is written).
 
 ## A balance number
 
@@ -298,8 +297,8 @@ NPC cities only give their residents orders, which request actions as a Player's
 3. Its invariant in `crates/csp-sim/src/invariants/npc_cities.rs` (or `npc_fighting.rs`,
    `npc_founding.rs`), and its tests in the module's own `tests.rs` on a world from
    `crates/csp-sim/src/npc_test_world.rs`.
-4. The fixture comparisons of NPC cities (`npc_chain`, `npc_stepped`, `npc_founded`,
-   `residents_stepped` in `crates/csp-sim/tests/`) fail when the behaviour changes what they
+4. The fixture comparisons of NPC cities (`npc_chain` and `npc_founded` in
+   `crates/csp-sim/tests/`) fail when the behaviour changes what they
    compare: replace the comparison with a Rust test, never edit the fixture.
 5. The slow simulations in `crates/csp-sim/src/npc_slow/` run game days or weeks of NPC cities.
    Most are `#[ignore]`d with their time; run them with `pnpm test:slow` (all but the year run,
