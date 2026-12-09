@@ -7,7 +7,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use csp_shared::balance::{NpcCitySize, MAP_SIZE, NPC_TOWN, NPC_VILLAGE, TRADING_POST};
+use csp_shared::balance::{
+    NpcCitySize, MAP_SIZE, NPC_PLAN_TICKS, NPC_TOWN, NPC_VILLAGE, TRADING_POST,
+};
 use csp_shared::footprint::{middle_of, FOOTPRINT};
 use csp_shared::terrain::{tile_index, wrap, wrap_delta, wrap_distance, Terrain, TerrainMap};
 use csp_shared::world::{Good, Heading, WorldState};
@@ -33,7 +35,7 @@ use super::{plains, Scene};
 
 /// Ticks the large scenes step before anything is counted: one planning pass of every NPC city
 /// (`NPC_PLAN_TICKS`), in which the caravans also find their ways.
-pub const LARGE_WARM_UP: usize = 60;
+pub const LARGE_WARM_UP: usize = NPC_PLAN_TICKS as usize;
 
 /// Of the cities added, one in this many is a trading post with a caravan of its own.
 const POST_EVERY: usize = 10;

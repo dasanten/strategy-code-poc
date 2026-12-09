@@ -6,7 +6,7 @@
 //!
 //! `save` reads the newest save of the database at `DB_PATH`, from a copy. `large-300`, `large-1000`
 //! and so on are full-size worlds with that many cities (T134.1). `warm-up`
-//! ticks (60 for those, else none) are stepped first and not counted.
+//! ticks (a game hour for those, else none) are stepped first and not counted.
 use std::process::ExitCode;
 use std::time::Instant;
 

@@ -236,7 +236,7 @@ Every performance claim in a PR comes from the benchmarks (ADR 0030), run in rel
 ```sh
 cargo run --release -p csp-server --bin bench-world -- [size] [seed]       # generation by stage
 cargo run --release -p csp-server --bin bench-sim -- <village|villages|hq|save|large-<cities>> [ticks] [warm-up]
-cargo run --release -p csp-server --bin bench-broadcast -- <scene> [clients] [ticks]  # what Players cost
+cargo run --release -p csp-server --bin bench-broadcast -- <scene> [clients] [ticks] [warm-up]  # what Players cost
 ```
 
 `bench-sim save` reads the newest save of the database at `DB_PATH` (it works on a copy of it).
