@@ -187,6 +187,25 @@ describe('overviewOf', () => {
     expect(Array.from({ length: edges.length / 3 }, (_, i) => inside(3 * i))).not.toContain(true)
   })
 
+  it('draws the city whose view the Player is in with everything in it, and no emblem', () => {
+    const w = world({ residents: [at('home', 103)] })
+    const { land, shut, citiesAt, reachAt } = overviewOf(w, [], 'c1')
+    expect([...shut]).toEqual([])
+    expect(ids(land.buildings)).toEqual(ids(w.buildings))
+    expect(ids(land.residents)).toEqual(['home'])
+    expect(citiesAt([{ x: 103, y: 100 }])).toEqual([undefined])
+    expect(reachAt({ x: 103, y: 100 })).toBe('c1')
+  })
+
+  it("says how far a city's reach goes from its town hall, to its furthest workplace", () => {
+    const { reachBox } = overviewOf(world())
+    const box = reachBox('c1')!
+    expect(box).toMatchObject({ x: 100, y: 100, left: CITY_AREA_MARGIN + 4 })
+    expect(box.right).toBeGreaterThanOrEqual(mine - 100)
+    expect(box.right).toBeLessThan(mine - 90)
+    expect(reachBox('nowhere')).toBeUndefined()
+  })
+
   it('leaves the admin map as it is', () => {
     const w = world({ admin: { emblems: [] } })
     expect(overviewOf(w).land).toBe(w)

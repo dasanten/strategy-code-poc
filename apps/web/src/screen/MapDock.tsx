@@ -35,6 +35,7 @@ export type MapMode = 'terrain' | 'region'
  */
 export function MapDock({
   admin,
+  inCity,
   realmId,
   newRealm,
   region,
@@ -56,6 +57,8 @@ export function MapDock({
 }: {
   /** The admin map: no minimap, no centring, and Territory in place of the Region map. */
   admin: boolean
+  /** In a city view the crown centres on that city (`CONTEXT.md`: City view). */
+  inCity: boolean
   realmId: string
   newRealm: boolean
   region: RegionState | null
@@ -136,8 +139,8 @@ export function MapDock({
           <button
             type="button"
             className="btn sm sq"
-            aria-label="Centre on my residents"
-            title="Centre on my residents"
+            aria-label={inCity ? 'Centre on the city' : 'Centre on my residents'}
+            title={inCity ? 'Centre on the city' : 'Centre on my residents'}
             onClick={() => onCentre()}
           >
             <Icon name="crown" size={16} />

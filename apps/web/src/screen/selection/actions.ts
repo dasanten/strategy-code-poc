@@ -245,11 +245,11 @@ export function actionForKey<Id extends string>(
 /**
  * What Escape leaves, top-most first (`CONTEXT.md`: Picking a target): pick mode, an open panel
  * on the card (an order's, or the form before a script starts), the tile card, the resident or
- * group card, then the open sidebar tab.
+ * group card, the open sidebar tab, then the city view (`CONTEXT.md`: City view).
  */
-export type EscapeStep = 'pick' | 'panel' | 'tile' | 'card' | 'sidebar'
+export type EscapeStep = 'pick' | 'panel' | 'tile' | 'card' | 'sidebar' | 'city'
 
-const ESCAPE_ORDER: readonly EscapeStep[] = ['pick', 'panel', 'tile', 'card', 'sidebar']
+const ESCAPE_ORDER: readonly EscapeStep[] = ['pick', 'panel', 'tile', 'card', 'sidebar', 'city']
 
 /** The top-most of what is open, which Escape leaves; undefined with nothing open. */
 export function escapeStep(open: Partial<Record<EscapeStep, boolean>>): EscapeStep | undefined {

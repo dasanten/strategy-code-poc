@@ -137,9 +137,9 @@ export function browserStorage(): Storage | undefined {
 export function useSavedGroups(
   realm: string | undefined,
   picked: readonly string[],
-  own: readonly { id: string; x: number; y: number }[],
+  own: readonly { id: string; x: number; y: number; cityId?: string | null }[],
   select: (ids: string[]) => void,
-  centre: (x: number, y: number) => void,
+  centre: (x: number, y: number, home?: string | null) => void,
 ) {
   const latest = useRef({ realm, picked, own, select, centre })
   latest.current = { realm, picked, own, select, centre }
@@ -167,7 +167,7 @@ export function useSavedGroups(
       const now = e.timeStamp
       const first = recalled.ids[0] && ownById.get(recalled.ids[0])
       if (first && isDoublePress(last, key.slot, now))
-        centre(Math.floor(first.x), Math.floor(first.y))
+        centre(Math.floor(first.x), Math.floor(first.y), first.cityId)
       last = { slot: key.slot, at: now }
     }
     window.addEventListener('keydown', onKey)

@@ -63,6 +63,16 @@ import {
 } from './Trading.js'
 import { TradeSection, type HorseTradeRequest, type TransferRequest } from './TradeSection.js'
 
+/** The city view as the Cities tab enters and leaves it (`useCityView`). */
+interface CityViewing {
+  /** The city whose view the Player is in, if any. */
+  cityId: string | undefined
+  /** Why the Player can't enter a city's view, or undefined. */
+  problem: (cityId: string) => string | undefined
+  enter: (cityId: string) => void
+  leave: () => void
+}
+
 /** What the city inspector is given (`CityInspector`); its Trade section takes it too. */
 export interface CityInspectorProps {
   cities: SeenCity[]
@@ -116,6 +126,8 @@ export interface CityInspectorProps {
   onTakeDownOffer: (offerId: string) => void
   /** Gives the accept order for an offer to one of the Player's residents on its storage. */
   onAcceptOffer: (accept: AcceptOfferRequest) => void
+  /** Entering and leaving a city's view (`CONTEXT.md`: City view). */
+  cityView: CityViewing
   /** The city shown opened, such as one picked on the map. */
   openId: string | undefined
   /** Called with the city opened in the list, or undefined when it is closed. */
@@ -169,6 +181,7 @@ export function CityInspector(props: CityInspectorProps) {
     onPostOffer,
     onTakeDownOffer,
     onAcceptOffer,
+    cityView,
     openId,
     onOpen,
     scrollTo,
@@ -226,7 +239,7 @@ export function CityInspector(props: CityInspectorProps) {
   /** A city in sight, Player's own or another's, opened in sections (`CONTEXT.md`: Cities tab). */
   const inSightItem = (row: CityRow) => {
     const v = views.find((c) => c.id === row.id)!
-    const head = <CityRowHead row={row} open={openId === v.id} onOpen={onOpen} />
+    const head = <CityRowHead {...{ row, onOpen, cityView }} open={openId === v.id} />
     if (openId !== v.id)
       return (
         <li key={v.id} className={relationshipClass(row.rel)}>
@@ -337,6 +350,7 @@ export function CityInspector(props: CityInspectorProps) {
               tick={tick}
               open={openId === row.id}
               onOpen={onOpen}
+              cityView={cityView}
             />
           ))}
         </CityList>
@@ -396,33 +410,59 @@ function CityRowHead({
   row,
   open,
   onOpen,
+  cityView,
 }: {
   row: CityRow
   open: boolean
   onOpen: (id: string | undefined) => void
+  cityView: CityViewing
 }) {
   const facts = row.goods || row.ago || row.occupation
   return (
     <div className={open ? 'city-row sel' : 'city-row'}>
-      <button
-        type="button"
-        className="rw city-row-open"
-        aria-expanded={open}
-        onClick={() => onOpen(open ? undefined : row.id)}
-      >
-        <span className="dot" aria-hidden="true" />
-        <span className="grow">
-          <span className="b">{row.name}</span> ·{' '}
-          <span className="city-row-whose">{row.whose}</span>
-          {row.housing && (
-            <span className="mono" aria-label="Residents against housing">
-              {' '}
-              · {row.housing.residents}/{row.housing.room} residents
-            </span>
-          )}
-        </span>
-        <span aria-hidden="true">{open ? '▾' : '▸'}</span>
-      </button>
+      <div className="city-row-head">
+        <button
+          type="button"
+          className="rw city-row-open"
+          aria-expanded={open}
+          onClick={() => onOpen(open ? undefined : row.id)}
+        >
+          <span className="dot" aria-hidden="true" />
+          <span className="grow">
+            <span className="b">{row.name}</span> ·{' '}
+            <span className="city-row-whose">{row.whose}</span>
+            {row.housing && (
+              <span className="mono" aria-label="Residents against housing">
+                {' '}
+                · {row.housing.residents}/{row.housing.room} residents
+              </span>
+            )}
+          </span>
+          <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+        </button>
+        {cityView.cityId === row.id ? (
+          <button
+            type="button"
+            className="btn sm"
+            aria-label={`Leave ${row.name}’s view`}
+            onClick={cityView.leave}
+          >
+            Leave
+          </button>
+        ) : (
+          cityView.problem(row.id) === undefined && (
+            <button
+              type="button"
+              className="btn sm"
+              aria-label={`Enter ${row.name}`}
+              title="Show the city and everything in it (City view)"
+              onClick={() => cityView.enter(row.id)}
+            >
+              Enter
+            </button>
+          )
+        )}
+      </div>
       {facts && (
         <div className="city-row-facts">
           {row.goods && <GoodsGrid items={row.goods} label={`Goods in ${row.name}`} />}
@@ -449,6 +489,7 @@ function RememberedCity({
   tick,
   open,
   onOpen,
+  cityView,
 }: {
   row: CityRow
   city: LastSeen['cities'][number]
@@ -456,13 +497,11 @@ function RememberedCity({
   tick: number
   open: boolean
   onOpen: (id: string | undefined) => void
+  cityView: CityViewing
 }) {
-  if (!open)
-    return (
-      <li className={relationshipClass(row.rel)}>
-        <CityRowHead row={row} open={open} onOpen={onOpen} />
-      </li>
-    )
+  const head = <CityRowHead {...{ row, open, onOpen, cityView }} />
+  const problem = cityView.problem(row.id)
+  if (!open) return <li className={relationshipClass(row.rel)}>{head}</li>
   const overview = cityOverview(city, { residents: [], buildings: lastSeen.buildings })
   const warehouses = warehousesInSight(city, lastSeen)
   const storages = npcStoragesInSight(city, lastSeen)
@@ -470,6 +509,7 @@ function RememberedCity({
     overview: (
       <div className="sec">
         <p className="city-details">{lastSeenText(city.seenAt, tick)}</p>
+        {problem && <p className="city-details">{problem}</p>}
         <TemperamentLine temperament={city.temperament} />
         <p className="city-details">Housing for {overview.housing}</p>
         {overview.buildings.length > 0 && (
@@ -494,7 +534,7 @@ function RememberedCity({
   const trade = warehouses.length + storages.length > 0
   return (
     <li className={relationshipClass(row.rel)}>
-      <CityRowHead row={row} open={open} onOpen={onOpen} />
+      {head}
       <div className="last-seen">
         {citySections({ own: false, stock: 0, trade, gates: 0 }).map((s) => (
           <CitySection key={s.id} title={s.title}>

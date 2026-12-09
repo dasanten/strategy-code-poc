@@ -21,11 +21,14 @@ export interface PickScene {
   controlMode: ControlMode
   /** The residents picked, whom the overview draws wherever they are. */
   selected: readonly string[]
+  /** The city whose view the Player is in, if any (`CONTEXT.md`: City view). */
+  city?: string
 }
 
 /** The Player's residents where they show on screen, to click or box. */
-export function ownOnScreen({ cam, view, mapSize, world, spots, selected }: PickScene) {
-  const { home, residents, machines } = overviewOf(world, selected).land
+export function ownOnScreen(scene: PickScene) {
+  const { cam, view, mapSize, world, spots, selected } = scene
+  const { home, residents, machines } = overviewOf(world, selected, scene.city).land
   const place = (x: number, y: number) => tileToScreen(cam, view, mapSize, x, y)
   const close = zoomTier(cam.scale) === 'close'
   // A siege machine's crew is inside it, as passengers in a cart: a click there is the machine's.
@@ -40,7 +43,7 @@ export function ownOnScreen({ cam, view, mapSize, world, spots, selected }: Pick
  */
 export function pickUnder(scene: PickScene, p: Point): MapPick {
   const { cam, view, mapSize } = scene
-  const overview = overviewOf(scene.world, scene.selected)
+  const overview = overviewOf(scene.world, scene.selected, scene.city)
   const w = overview.land
   const [tx, ty] = screenToTile(cam, view, mapSize, p.x, p.y).map(Math.floor) as [number, number]
   const pick = controlPickAt(scene.controlMode, ownOnScreen(scene), p.x, p.y, tx, ty, {
@@ -62,8 +65,9 @@ export function pickUnder(scene: PickScene, p: Point): MapPick {
  * The city whose emblem a point on screen falls on, if any; a city only
  * remembered too (`CONTEXT.md`: Last seen).
  */
-export function cityAt({ cam, view, mapSize, world }: PickScene, p: Point): CityEmblem | undefined {
-  const emblems = [...emblemsOf(world), ...lastSeenEmblemsOf(world)]
+export function cityAt(scene: PickScene, p: Point): CityEmblem | undefined {
+  const { cam, view, mapSize, world, city } = scene
+  const emblems = [...emblemsOf(world), ...lastSeenEmblemsOf(world)].filter((e) => e.id !== city)
   return emblemAt(emblems, cam, view, mapSize, p.x, p.y, artStyle() === 'pixel')
 }
 

@@ -316,8 +316,18 @@ button.people-row.sel:hover:not(:disabled) {
 .city-row.sel {
   background: var(--sun);
 }
+/* The row itself, and the button into or out of the city's view beside it. */
+.city-row-head {
+  display: flex;
+  align-items: center;
+  padding-right: 8px;
+}
+.city-row-head > .btn {
+  flex: none;
+}
 .city-row-open {
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   border: 0;
   background: transparent;
   box-shadow: none;

@@ -83,11 +83,15 @@ function onScreen(ground: CityGround, cam: Camera, view: Size, size: number) {
   return x + reach >= 0 && y + reach >= 0 && x - reach <= view.width && y - reach <= view.height
 }
 
-/** Every emblem the map shows, those remembered out of sight first and faded, under the others. */
-const shownEmblems = (world: MapWorld) => [
-  ...lastSeenEmblemsOf(world).map((e) => ({ e, fade: LAST_SEEN_FADE })),
-  ...emblemsOf(world).map((e) => ({ e, fade: 1 })),
-]
+/**
+ * Every emblem the map shows, those remembered out of sight first and faded, under the others. The
+ * city whose view the Player is in (`open`) has none.
+ */
+const shownEmblems = (world: MapWorld, open?: string) =>
+  [
+    ...lastSeenEmblemsOf(world).map((e) => ({ e, fade: LAST_SEEN_FADE })),
+    ...emblemsOf(world).map((e) => ({ e, fade: 1 })),
+  ].filter(({ e }) => e.id !== open)
 
 /**
  * An emblem with its name per city, a ring round the one picked, a flag on one whose town hall is
@@ -98,7 +102,7 @@ export function drawCities({ tokens, labels, over: g }: OverlayLayers, frame: Ov
   const pixel = artStyle() === 'pixel'
   const alarms = world.admin ? undefined : cityAlarms(world)
   const cities = new Map(world.cities.map((c) => [c.id, c]))
-  for (const { e, fade } of shownEmblems(world)) {
+  for (const { e, fade } of shownEmblems(world, frame.city)) {
     const [sx, sy] = tileToScreen(cam, view, mapSize, ...emblemCentre(e))
     const r = emblemRadius(e.size, pixel, cam.scale)
     if (sx < -r * 8 || sy < -r * 4 || sx > view.width + r * 8 || sy > view.height + r * 4) continue

@@ -15,6 +15,7 @@ import {
   type Ground,
   type RealmOrderState,
   type OpenCity,
+  type CityView,
   type SidebarTabs,
 } from '../screen/game-wiring.js'
 
@@ -34,6 +35,8 @@ interface GameMapProps {
   /** The land the Player knows: regions, passes and land bridges (`CONTEXT.md`: Region). */
   land: ReturnType<typeof useLand>
   city: OpenCity
+  cityView: CityView
+  openTab: SidebarTabs['openTab']
   setOpenTab: SidebarTabs['setOpenTab']
   setOrderError: ResidentOrders['setOrderError']
   setRealmOrder: RealmOrderState['setRealmOrder']
@@ -45,7 +48,7 @@ export function GameMap(props: GameMapProps) {
   const { selectedIds, setSelectedIds, setSelectedTile, controlMode } = props.selection
   const { onNodesLoaded, onTerrainLoaded } = props.ground
   const { openCityId, setOpenCityId } = props.city
-  const { setOrderError, setRealmOrder } = props
+  const { setOrderError, setRealmOrder, cityView, openTab } = props
   const landShown = useMemo(
     () => (land ? { labels: land.labels, marks: landMarks(land) } : undefined),
     [land],
@@ -73,9 +76,13 @@ export function GameMap(props: GameMapProps) {
           }}
           selectedCityId={openCityId}
           onSelectCity={(id) => {
+            // A second click on a city goes into its view; the first shows its card.
+            if (openTab === 'cities' && id === openCityId) return cityView.enter(id)
             setOpenCityId(id)
             setOpenTab('cities')
           }}
+          cityView={cityView.cityId}
+          onLeaveCity={cityView.leave}
           picking={picker.onMap}
           onPickTile={picker.pickTile}
           preview={preview}

@@ -126,19 +126,30 @@ interface EscapeOpen {
   /** The realm order's Build menu or who-list, which Escape closes as it does a card. */
   realmCard: boolean
   armyOpen: boolean
+  /** A sidebar tab or the tile menu, which close on Escape by themselves. */
+  closesItself: boolean
+  inCityView: boolean
 }
 
 /**
  * Escape leaves the top-most thing first: pick mode, an open panel (the form before a script
- * starts among them), the tile card, the resident or group card, then the open sidebar tab. A card
+ * starts among them), the tile card, the resident or group card, the open sidebar tab, then the city view
+ * (`CONTEXT.md`: City view), with no dialog in front. A card
  * hidden behind the script workshop or the full list is passed over, so Escape closes what is
  * in front of it.
  */
 export function useEscapeOrder(
   open: EscapeOpen,
-  close: { pick: () => void; form: () => void; tile: () => void; cards: () => void },
+  close: {
+    pick: () => void
+    form: () => void
+    tile: () => void
+    cards: () => void
+    cityView: () => void
+  },
 ) {
   const { picked, formOpen, shownCard, tileOpen, anySelected, realmCard, armyOpen } = open
+  const { closesItself, inCityView } = open
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing =
@@ -149,9 +160,11 @@ export function useEscapeOrder(
         panel: formOpen || (shownCard && panelOpen()),
         tile: shownCard && tileOpen,
         card: shownCard && (anySelected || realmCard || armyOpen),
+        sidebar: closesItself || document.querySelector('[aria-modal="true"]') !== null,
+        city: inCityView,
       })
       // With nothing else open, the sidebar's own Escape closes it.
-      if (!step) return
+      if (!step || step === 'sidebar') return
       // Ahead of the sidebar's own Escape, which would close it too.
       e.stopImmediatePropagation()
       if (step === 'pick') return close.pick()
@@ -160,10 +173,22 @@ export function useEscapeOrder(
         return closeOpenPanel()
       }
       if (step === 'tile') return close.tile()
+      if (step === 'city') return close.cityView()
       close.cards()
     }
     window.addEventListener('keydown', onKey, { capture: true })
     return () => window.removeEventListener('keydown', onKey, { capture: true })
     // As before the move: the handler is set anew when what is open changes.
-  }, [anySelected, realmCard, armyOpen, picked, formOpen, tileOpen, shownCard, close.pick])
+  }, [
+    anySelected,
+    realmCard,
+    armyOpen,
+    picked,
+    formOpen,
+    tileOpen,
+    shownCard,
+    closesItself,
+    inCityView,
+    close.pick,
+  ])
 }
