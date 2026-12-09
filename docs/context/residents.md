@@ -91,7 +91,7 @@
   While a Player's realm has fewer residents than a cap (a balance number, about 16), its Leader
   lives, and the city the Leader lives in has free housing and a food surplus, a drifter sets out
   for that city every few game days (a balance number), one at a time. They come into being on a
-  passable tile a few minutes' walk from the city that no Player has in sight (as a new vein
+  passable tile about two minutes' walk from the city that no Player has in sight (as a new vein
   does), with stats and an age drawn as in a starting city, Food for the walk and nothing else,
   and walk to its town hall. On the way they belong to no Organization: they take no orders,
   anyone with them in sight sees a drifter, and whatever is done to them is no crime. Stepping

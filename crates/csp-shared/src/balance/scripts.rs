@@ -105,6 +105,6 @@ pub const QUEUE_MAX_REPEAT: f64 = 1000.0;
 pub const QUEUE_STEP_MAX_CHARS: f64 = 1000.0;
 
 /// The duration, in game minutes, the card gives a step that never ends on its own (work, haul)
-/// once another step is put after it without one: a game hour, a real minute.
+/// once another step is put after it without one: a game hour, 15 real seconds.
 pub const QUEUE_DEFAULT_STEP_MINUTES: f64 = 60.0;
 }
