@@ -66,3 +66,16 @@ export function useKeyboardInset(): number {
   }, [])
   return inset
 }
+
+/**
+ * How many pixels of a phone's screen are covered at the top, down to `lane` (the end of the
+ * notices), and at the bottom, from `sheet` (the top of the card's sheet) on. With no map open
+ * between them, as under a full sheet, nothing counts: the place shows in the middle.
+ */
+export function openBetween(
+  screen: number,
+  lane = 0,
+  sheet = screen,
+): { top: number; bottom: number } {
+  return sheet > lane ? { top: lane, bottom: screen - sheet } : { top: 0, bottom: 0 }
+}

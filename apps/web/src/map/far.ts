@@ -1,11 +1,13 @@
 import { cityMembershipOf } from '@csp/lang-wasm'
 import type { Building, City, SeenCarriage, SeenResident } from '@csp/shared-types'
-import { tileToScreen, type Camera, type Size } from './camera.js'
+import { FOOTPRINT } from '../building/footprint.js'
+import { tileToScreen, zoomTier, type Camera, type Size, type ZoomTier } from './camera.js'
 import { cityRelationship, type Tone, type Viewer } from './tokens.js'
 
 /**
- * What the far zoom tier shows (ADR 0008): one emblem per city, sized by the city's size, and
- * armies and caravans as small markers. Single buildings and residents are not drawn there.
+ * The cities as the overview draws them (`CONTEXT.md`: Overview): one emblem each, sized by the
+ * city's size and the zoom. The far zoom tier (ADR 0008) shows armies and caravans as small markers
+ * beside them, and no single buildings or residents.
  */
 
 /** A city's size, from village to large town (`CONTEXT.md`: City). */
@@ -18,18 +20,24 @@ export type CitySize = 'village' | 'town' | 'largeTown'
 export const TOWN_HOUSES = 4
 export const LARGE_TOWN_HOUSES = 8
 
-/** An emblem's radius on screen, in pixels, by city size; it keeps its size at every far zoom. */
+/** An emblem's radius on screen far out, in pixels, by city size. */
 export const EMBLEM_RADIUS: Record<CitySize, number> = { village: 9, town: 12, largeTown: 15 }
 
 /**
- * A pixel art emblem's radius on screen: the art at its own size, since its picture tells the
- * city's size (`docs/art.md`: Pixel art).
+ * A pixel art emblem's radius on screen far out: the art at its own size, since its picture tells
+ * the city's size (`docs/art.md`: Pixel art).
  */
 export const PIXEL_EMBLEM_RADIUS = 16
 
-/** An emblem's radius on screen: by the city's size, or the pixel art's own. */
-export const emblemRadius = (size: CitySize, pixel: boolean): number =>
-  pixel ? PIXEL_EMBLEM_RADIUS : EMBLEM_RADIUS[size]
+/**
+ * How many times its far size an emblem has nearer in: whole steps, so pixel art stays sharp, and
+ * a fixed size within a tier, so it never covers the land around a city.
+ */
+const EMBLEM_ZOOM: Record<ZoomTier, number> = { far: 1, middle: 2, close: 3 }
+
+/** An emblem's radius on screen at a zoom: by the city's size, or the pixel art's own. */
+export const emblemRadius = (size: CitySize, pixel: boolean, scale: number): number =>
+  (pixel ? PIXEL_EMBLEM_RADIUS : EMBLEM_RADIUS[size]) * EMBLEM_ZOOM[zoomTier(scale)]
 
 /** An army's or caravan's marker radius on screen, in pixels. */
 export const MARKER_RADIUS = 4
@@ -38,7 +46,7 @@ export function citySize(houses: number): CitySize {
   return houses >= LARGE_TOWN_HOUSES ? 'largeTown' : houses >= TOWN_HOUSES ? 'town' : 'village'
 }
 
-/** A city as the far tier draws it: on its town hall's tile. */
+/** A city as the overview draws it: on its town hall, whose north-west tile is `x`, `y`. */
 export interface CityEmblem {
   id: string
   name: string
@@ -49,6 +57,12 @@ export interface CityEmblem {
   /** The Trade Org's HQ (`CONTEXT.md`: Trade Organization), which has an emblem of its own. */
   hq?: boolean
 }
+
+/** Where an emblem stands: the middle of its town hall's footprint. */
+export const emblemCentre = (e: Pick<CityEmblem, 'x' | 'y'>): [number, number] => [
+  e.x + FOOTPRINT.townHall / 2,
+  e.y + FOOTPRINT.townHall / 2,
+]
 
 /** One emblem per city whose town hall is in sight, sized by its houses in sight. */
 export function cityEmblems(
@@ -157,9 +171,9 @@ export function emblemAt(
 ): CityEmblem | undefined {
   let best: { e: CityEmblem; d: number } | undefined
   for (const e of emblems) {
-    const [ex, ey] = tileToScreen(cam, view, mapSize, e.x + 0.5, e.y + 0.5)
+    const [ex, ey] = tileToScreen(cam, view, mapSize, ...emblemCentre(e))
     const d = Math.hypot(ex - sx, ey - sy)
-    if (d <= emblemRadius(e.size, pixel) + 4 && (!best || d < best.d)) best = { e, d }
+    if (d <= emblemRadius(e.size, pixel, cam.scale) + 4 && (!best || d < best.d)) best = { e, d }
   }
   return best?.e
 }

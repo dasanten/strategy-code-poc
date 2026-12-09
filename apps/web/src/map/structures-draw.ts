@@ -127,7 +127,8 @@ export function drawPatches(under: Graphics, cam: Camera, view: Size, world: Map
 /**
  * City areas, roads, walls, buildings and piles, at mid zoom and closer.
  * `under` lies below the tokens, `over` above them. `fade` thins it all out, for what the Player
- * only remembers (`CONTEXT.md`: Last seen).
+ * only remembers (`CONTEXT.md`: Last seen). A city in `shut` is drawn as an emblem over its own
+ * ground (`map/cities-draw.ts`), so its area is left out.
  */
 export function drawStructures(
   under: Graphics,
@@ -137,6 +138,7 @@ export function drawStructures(
   view: Size,
   world: MapWorld,
   fade = 1,
+  shut: ReadonlySet<string> = new Set(),
 ) {
   const { cities, buildings, piles } = world
   const tile = cam.scale
@@ -157,7 +159,7 @@ export function drawStructures(
     sx! > -tile && sy! > -tile && sx! < view.width && sy! < view.height
   const structures = structuresOf(buildings, size)
   for (const c of cities) {
-    const area = structures.areas.get(c.id)
+    const area = shut.has(c.id) ? undefined : structures.areas.get(c.id)
     if (!area) continue
     // An area off screen is not looked at tile by tile.
     const [ax, ay] = tileToScreen(cam, view, size, area.x, area.y)
@@ -361,14 +363,7 @@ export function drawStructures(
     const color = relationshipColor(
       occupierCity ? cityRelationship(occupierCity, viewer) : realmRelationship(occupier, viewer),
     )
-    over
-      .moveTo(px, py)
-      .lineTo(px, py + h)
-      .stroke({ width: Math.max(1.5, tile * 0.06), color: INK_COLOR, alpha: fade })
-    over
-      .poly([px, py, px + h * 0.6, py + h * 0.22, px, py + h * 0.44])
-      .fill({ color, alpha: fade })
-      .stroke({ width: 1, color: INK_COLOR, alpha: fade })
+    drawFlag(over, px, py, h, color, fade)
   }
   for (const p of piles) {
     // A small heap in the tile's lower corner, so a building on the tile still shows.
@@ -389,6 +384,16 @@ export function drawStructures(
       .fill(PILE_COLOR)
       .stroke({ width: 1, color: 0x4f3a22 })
   }
+}
+
+/** An occupier's flag `h` pixels high, the foot of its pole `h` below (x, y). */
+export function drawFlag(g: Graphics, x: number, y: number, h: number, color: number, fade = 1) {
+  g.moveTo(x, y)
+    .lineTo(x, y + h)
+    .stroke({ width: Math.max(1.5, h * 0.085), color: INK_COLOR, alpha: fade })
+  g.poly([x, y, x + h * 0.6, y + h * 0.22, x, y + h * 0.44])
+    .fill({ color, alpha: fade })
+    .stroke({ width: 1, color: INK_COLOR, alpha: fade })
 }
 
 const centre = (cam: Camera, view: Size, size: number, e: { x: number; y: number }) =>

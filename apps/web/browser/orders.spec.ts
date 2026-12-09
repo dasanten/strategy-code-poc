@@ -5,6 +5,7 @@ import {
   clickTile,
   controlMode,
   dockCard,
+  enterCity,
   findSpot,
   openTab,
   pickBanner,
@@ -45,6 +46,7 @@ test('a resident walks where they are sent', async ({ page }) => {
 
 test('a house placed from the build menu is built', async ({ page }) => {
   await logIn(page)
+  await enterCity(page)
   await controlMode(page, 'Realm')
   await page
     .getByRole('region', { name: 'Realm bar' })
@@ -85,6 +87,7 @@ test('a house placed from the build menu is built', async ({ page }) => {
 
 test('a resident set to a workplace; the storage shows its goods', async ({ page }) => {
   await logIn(page)
+  await enterCity(page)
   // Where the home city's storage stands, from its Trade section in the Cities tab.
   await openTab(page, 'Cities')
   await sidebar(page).getByRole('list', { name: 'Your cities' }).getByRole('button').first().click()

@@ -11,6 +11,7 @@
 //! loop and handed to every rule that needs it.
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::Instant;
 
@@ -162,6 +163,8 @@ pub struct TickHealth {
     /// How many times a side's sight was worked out this tick (`SightCache.builds`): about one
     /// per realm or NPC city looking, per phase; one per socket would show here.
     pub sight_builds: u32,
+    /// The cities a Player watches (`CONTEXT.md`: Watching).
+    pub watched_cities: usize,
     /// The tick took longer than the slow-tick threshold.
     pub slow: bool,
 }
@@ -329,6 +332,9 @@ pub struct Scratch {
     /// What the server logs of the veins this tick: a node waiting to come back where it ran dry,
     /// as no tile fits it elsewhere, and its coming back (`CONTEXT.md`: Running dry).
     pub vein_log: Vec<String>,
+    /// The cities Players watch now (`CONTEXT.md`: Watching), as the sockets had it when the tick
+    /// began: the server fills it in before each tick, and nothing of it is saved.
+    pub watched: BTreeSet<String>,
 }
 
 impl Scratch {
@@ -512,6 +518,7 @@ pub fn run_tick(
             outsiders_ms: step.outsiders_ms,
             script_runs: scripts.as_deref().map_or(0, |s| s.runs()) + step.npc_script_runs,
             sight_builds: scratch.sight.as_ref().map_or(0, |s| s.builds),
+            watched_cities: scratch.watched.len(),
             slow: duration_ms > slow_tick_ms,
         };
         reporter.tick_health(world, &health);

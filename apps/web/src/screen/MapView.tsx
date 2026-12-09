@@ -50,6 +50,8 @@ import { drawOverlay, hoverKey, type FarRoads, type OverlayLayers } from '../map
 import { pickedTile, type PickScene } from '../map/map-picks.js'
 import { mapInput, type MapInputProps } from '../map/map-input.js'
 import { homeCentre } from '../map/viewer.js'
+import { CityHold } from '../map/city-hold.js'
+import { overviewOf } from '../map/city-reach.js'
 import { MapDock, type MapMode } from './MapDock.js'
 
 /** No residents selected. */
@@ -82,6 +84,8 @@ export function MapView({
   onSelectTile,
   selectedCityId,
   onSelectCity,
+  cityView,
+  onLeaveCity,
   picking = false,
   onPickTile,
   preview,
@@ -111,10 +115,17 @@ export function MapView({
   onSelectMany?: (ids: string[]) => void
   /** Called with a tile clicked where there is no resident of the Player's realm. */
   onSelectTile?: (x: number, y: number) => void
-  /** The city whose emblem shows with a ring in the far tier, if any. */
+  /** The city whose emblem shows with a ring, if any. */
   selectedCityId?: string
-  /** Called with a city whose emblem was clicked in the far tier. */
+  /** Called with a city clicked: its emblem, or nearer in anywhere in its reach. */
   onSelectCity?: (id: string) => void
+  /**
+   * The city whose view the Player is in (`CONTEXT.md`: City view): drawn in full, and the map is
+   * held to its reach. None is the overview, which comes back to where it was.
+   */
+  cityView?: string
+  /** Called when the Player zooms out of the city view, or picks land beyond it on the minimap. */
+  onLeaveCity?: () => void
   /** Waiting for a tile: the next click picks one instead of selecting. */
   picking?: boolean
   /**
@@ -183,6 +194,9 @@ export function MapView({
   const inputPropsRef = useRef<MapInputProps>({})
   inputPropsRef.current = { onSelect, onSelectMany, onSelectTile, onSelectCity, onPickTile }
   const selectedCityRef = useRef(selectedCityId)
+  const cityViewRef = useRef(cityView)
+  const onLeaveCityRef = useRef(onLeaveCity)
+  onLeaveCityRef.current = onLeaveCity
   const controlModeRef = useRef(controlMode)
   controlModeRef.current = controlMode
   const pickingRef = useRef(picking)
@@ -213,6 +227,8 @@ export function MapView({
   const controlsRef = useRef<{
     zoom(factor: number): void
     centre(): void
+    /** Goes into the city view of `cityViewRef`, or back out to the overview. */
+    changeView(): void
     goTo(x: number, y: number, scale?: number | ((now: number) => number), cover?: Covered): void
   } | null>(null)
   const [hover, setHover] = useState<Hover | null>(null)
@@ -244,6 +260,13 @@ export function MapView({
     minimapOpenRef.current = minimapOpen
     redrawRef.current()
   }, [minimapOpen])
+
+  // Before the focus, which is a place in the view gone to.
+  useEffect(() => {
+    if (cityViewRef.current === cityView) return
+    cityViewRef.current = cityView
+    controlsRef.current?.changeView()
+  }, [cityView])
 
   useEffect(() => {
     if (focus) controlsRef.current?.goTo(focus.x, focus.y, focus.zoom ?? focus.scale, focus.cover)
@@ -334,8 +357,22 @@ export function MapView({
     // and what that was when last drawn.
     let pointer: Point | undefined
     let hovered = ''
-    const size = (): Size => ({ width: app.screen.width, height: app.screen.height })
+    // Until the canvas is set up, a city view entered at once is sized by what will hold it.
+    const size = (): Size => {
+      const { width, height } = ready ? app.screen : host.getBoundingClientRect()
+      return { width, height }
+    }
     let cam: Camera = startRef.current ?? { ...homeCentre(worldRef.current), scale: START_SCALE }
+    // In a city view the map is held to the city's reach (`map/city-hold.ts`).
+    const hold = new CityHold({
+      size: mapSize,
+      view: () => size(),
+      box: () => {
+        const city = cityViewRef.current
+        if (city === undefined) return undefined
+        return overviewOf(worldRef.current, selectedRef.current, city).reachBox(city)
+      },
+    })
     let disposed = false
     let ready = false
     let frame = 0
@@ -501,7 +538,6 @@ export function MapView({
       const drawn = drawOverlay(layers, {
         ...scene(view),
         onScreen,
-        selected: selectedRef.current,
         selectedCity: selectedCityRef.current,
         preview: previewRef.current,
         marks: marksRef.current,
@@ -520,7 +556,9 @@ export function MapView({
 
     minimapAtRef.current = (px, py) => {
       const t = minimap.tileAt(px, py)
-      if (t) setCam({ ...cam, x: t.x + 0.5, y: t.y + 0.5 })
+      const to = t && hold.lookAt(cam, { x: t.x + 0.5, y: t.y + 0.5 })
+      if (to === 'leave') onLeaveCityRef.current?.()
+      else if (to) setCam(to)
     }
 
     /** The overview fills the screen, its map's top left corner where tile (0, 0) appears. */
@@ -542,11 +580,15 @@ export function MapView({
       world: worldRef.current,
       spots: drawnSpots,
       controlMode: controlModeRef.current,
+      selected: selectedRef.current,
+      city: cityViewRef.current,
     })
 
     function setCam(next: Camera) {
-      cam = next
-      setScale(next.scale)
+      const to = hold.move(cam, next)
+      if (to === 'leave') return onLeaveCityRef.current?.()
+      cam = to
+      setScale(to.scale)
       onViewRef.current?.(cam, size())
       redraw()
     }
@@ -621,7 +663,8 @@ export function MapView({
         const view = size()
         setCam(zoomAt(cam, view, mapSize, factor, view.width / 2, view.height / 2))
       },
-      centre: () => setCam({ ...cam, ...homeCentre(worldRef.current) }),
+      centre: () => setCam({ ...cam, ...(hold.centre() ?? homeCentre(worldRef.current)) }),
+      changeView: () => setCam(hold.change(cam, cityViewRef.current !== undefined)),
       goTo: (x, y, scale, cover = { left: 0, right: 0 }) =>
         setCam(
           centreBeside(
@@ -657,6 +700,7 @@ export function MapView({
       app.canvas.addEventListener('wheel', input.onWheel, { passive: false })
       app.canvas.addEventListener('contextmenu', (e) => e.preventDefault())
       app.renderer.on('resize', () => {
+        cam = hold.held(cam)
         onViewRef.current?.(cam, size())
         redraw()
       })
@@ -713,6 +757,7 @@ export function MapView({
       <div ref={hostRef} className="map" aria-label="World map" role="img" />
       <MapDock
         admin={admin}
+        inCity={cityView !== undefined}
         realmId={world.home.realmId}
         newRealm={newRealm}
         region={world.region}

@@ -23,7 +23,12 @@ export type SeenCity = {
  * For an NPC city in Retaliate, the name of the Organization it turned on, for its mood line
  * (`CONTEXT.md`: Retaliating).
  */
-retaliatingAgainst?: string, price?: number, 
+retaliatingAgainst?: string, 
+/**
+ * Always `true` when present: the Player's own or an ally's city is under attack
+ * (`CONTEXT.md`: Alarm).
+ */
+underAttack?: true, price?: number, 
 /**
  * Always `true` when present.
  */

@@ -1,13 +1,21 @@
 import { CityInspector } from './CityInspector.js'
 import { cityPlace, cityScale } from './cities-tab-view.js'
+import { enterProblem } from './entering.js'
 
 import { type ResidentOrders } from '../residents/useResidentOrders.js'
 import { useMapFocus } from '../map/useMapFocus.js'
-import { type GameSeen, type Live, type Ground, type OpenCity } from '../screen/game-wiring.js'
+import {
+  type GameSeen,
+  type Live,
+  type Ground,
+  type OpenCity,
+  type CityView,
+} from '../screen/game-wiring.js'
 
 interface CitiesTabProps {
   seen: GameSeen
   city: OpenCity
+  cityView: CityView
   orders: Pick<ResidentOrders, 'giveOrder' | 'setOrderError'>
   sendOrder: Live['sendOrder']
   arrivesIn: Ground['arrivesIn']
@@ -23,7 +31,7 @@ export function CitiesTab(props: CitiesTabProps) {
   const { world, realms, knownCities, knownBuildings } = props.seen
   const { openCityId, setOpenCityId, tradeAt } = props.city
   const { giveOrder, setOrderError } = props.orders
-  const { sendOrder, arrivesIn } = props
+  const { sendOrder, arrivesIn, cityView } = props
   const setToShow = props.show
   return (
     <CityInspector
@@ -68,11 +76,18 @@ export function CitiesTab(props: CitiesTabProps) {
       debt={world.diplomacy.debt ?? 0}
       noCaravans={world.diplomacy.noCaravans === true}
       allies={new Set(world.diplomacy.alliance?.members.map((m) => m.realmId))}
+      cityView={{
+        cityId: cityView.cityId,
+        problem: (id) => enterProblem(world, id),
+        enter: cityView.enter,
+        leave: cityView.leave,
+      }}
       openId={openCityId}
       onOpen={(id) => {
         setOpenCityId(id)
-        // Opening a row shows the city on the map, outlined (`CONTEXT.md`: Cities tab).
-        const at = id && cityPlace(id, knownCities, knownBuildings)
+        // Opening a row shows the city on the overview, outlined (`CONTEXT.md`: Cities tab); in a
+        // city view the map stays there.
+        const at = id && cityView.cityId === undefined && cityPlace(id, knownCities, knownBuildings)
         if (at) setToShow({ ...at, zoom: cityScale })
       }}
       scrollTo={tradeAt}
