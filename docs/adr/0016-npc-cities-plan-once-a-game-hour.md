@@ -27,6 +27,12 @@ chain, a trader, founding) look too expensive.
 - **NPC planning time is a tick-health number** (ADR 0004), so a regression shows up in
   monitoring before it shows up as a slow tick.
 
+**Since the faster clock (T132.3, 2026-12-09; ADR 0049)** a game hour is 15 ticks, and cities still
+plan once each of them: four times as many plan on a tick, and a city reacts within a quarter of a
+real minute. Planning every 60 ticks (four game hours) instead was measured and saved nothing: a
+tick's NPC phase on a full-size world (19 NPC cities) took 15.6 ms so against 15.1 ms, as the
+residents' scripts, once a tick either way, are most of it.
+
 ## Alternatives
 
 - **Keep deciding every tick, optimise the scans.** Indexing alone fixes the quadratic part, but

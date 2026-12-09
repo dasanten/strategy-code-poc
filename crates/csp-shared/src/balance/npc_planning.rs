@@ -116,7 +116,9 @@ pub struct NpcRetaliate {
 
 balance! {
 /// Ticks between a game-run city's planning passes (`CONTEXT.md`: NPC city; ADR 0016): a game
-/// hour, so a city reacts to a change within a quarter of a real minute. Cities are staggered by their id.
+/// hour, so a city reacts to a change within a quarter of a real minute. Cities are staggered by
+/// their id. More of them plan on a tick the faster the game clock, which costs a tick nothing one
+/// can measure (ADR 0016).
 pub const NPC_PLAN_TICKS: f64 = TICKS_PER_GAME_HOUR;
 
 /// What each job of an NPC city is worth to a free adult (`CONTEXT.md`: NPC city; ADR 0029): each

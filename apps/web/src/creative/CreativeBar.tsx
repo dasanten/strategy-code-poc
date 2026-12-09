@@ -6,6 +6,7 @@ import {
   checkpointName,
   CREATIVE_SPEEDS,
   creativeRunning,
+  GAME_MINUTES_PER_TICK,
   SKIP_UNITS,
   skipLine,
   skipTicks,
@@ -80,7 +81,7 @@ export function CreativeBar({ tick }: { tick: number | undefined }) {
           <button
             type="button"
             disabled={busy}
-            title="Pause and run exactly one tick (one game minute)"
+            title={`Pause and run exactly one tick (${GAME_MINUTES_PER_TICK} game minutes)`}
             onClick={() => act(api.creativeStep)}
           >
             Step
