@@ -2,7 +2,7 @@
 //! under attack): the attack order, the blows it requests (ADR 0002) and their resolution one
 //! after another at the end of the tick.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use csp_shared::balance::{MAP_SIZE, SIGHT_RANGE, STRIKE_TICKS, WALL_DEFENCE};
 use csp_shared::footprint::{is_at, near_footprint};
@@ -470,14 +470,11 @@ impl RunningOrder for AttackOrder {
 /// contact stops walking and gets `1 / STRIKE_TICKS` closer to their next blow; once there, they
 /// strike.
 pub fn request_strikes(world: &mut WorldState, size: i32) -> Vec<StrikeAction> {
-    let by_id: HashMap<String, usize> =
-        world.residents.iter().enumerate().map(|(i, r)| (r.id.clone(), i)).collect();
     let mut strikes = Vec::new();
-    for ri in 0..world.residents.len() {
+    for ri in crate::awake::resident_indices(world) {
         let Some(ResidentOrder::Attack(o)) = &world.residents[ri].order else { continue };
-        let target = by_id
-            .get(&o.target_id)
-            .map(|&i| Target::Resident(i))
+        let target = crate::world_index::resident_index(world, &o.target_id)
+            .map(Target::Resident)
             .or_else(|| attack_target(world, &o.target_id));
         let me = (world.residents[ri].x, world.residents[ri].y);
         let gone = match target {
@@ -715,6 +712,7 @@ pub fn resolve_strikes(
         .chain(broken.iter().map(|b| b.id.as_str()))
         .chain(machines_broken.iter().map(String::as_str))
         .collect();
+    // all: whoever had an order on it, wherever they are.
     for r in &mut world.residents {
         if matches!(&r.order, Some(ResidentOrder::Attack(o)) if gone.contains(o.target_id.as_str()))
         {

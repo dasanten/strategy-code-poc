@@ -27,6 +27,7 @@ use csp_shared::world::{
     WorldState,
 };
 
+use crate::awake;
 use crate::npc_acting_first::take_way_food;
 use crate::npc_behaviour::npc_home;
 use crate::npc_chain::{makes, short_goods};
@@ -375,7 +376,7 @@ fn keep_escort(world: &mut WorldState, city: &City, size: i32) {
 /// escort a step on; at its planning pass it sends an escort, and goes to take a node.
 pub fn step_npc_take_nodes(world: &mut WorldState, terrain: &TerrainMap) {
     let size = terrain.size;
-    for ci in 0..world.cities.len() {
+    for ci in awake::city_indices(world) {
         let city = world.cities[ci].clone();
         if !world.city_plans.contains_key(&city.id) {
             continue;

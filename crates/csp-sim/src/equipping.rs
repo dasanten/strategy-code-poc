@@ -9,6 +9,7 @@ use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{EquipOrder, Good, OrderRequest, Resident, ResidentOrder, WorldState};
 use serde_json::Value;
 
+use crate::awake;
 use crate::equipment::{equipped, hands_full, set_slot, slot_name, slot_named, slot_of, Slot};
 use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, OrderSender};
@@ -173,7 +174,8 @@ pub fn is_equipping(r: &Resident) -> bool {
 /// `EQUIP_TICKS` the item goes into its slot (or the slot's comes off) and the order is done. A
 /// swap whose item is no longer carried, or a take-off of a slot already empty, does nothing.
 pub fn step_equipping(world: &mut WorldState) {
-    for r in &mut world.residents {
+    for i in awake::resident_indices(world) {
+        let r = &mut world.residents[i];
         let Some(ResidentOrder::Equip(o)) = &mut r.order else { continue };
         o.progress += 1.0;
         if o.progress < EQUIP_TICKS {

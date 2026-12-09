@@ -24,6 +24,7 @@ use csp_shared::terrain::wrap_distance;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{City, CrimeKind, DangerPlace, Resident, WorldState};
 
+use crate::awake;
 use crate::npc_plan::plan_due;
 use crate::queries::city::{for_sale, town_hall_of};
 use crate::queries::city_area::{city_area_tiles, in_city_area};
@@ -103,7 +104,7 @@ pub fn seen_armed<'w>(world: &'w WorldState, city: &City, size: i32) -> HashMap<
 /// NPC city any more forgets all of it at once.
 pub fn step_threat(world: &mut WorldState, size: i32) {
     let days = NPC_PLAN_TICKS / TICKS_PER_GAME_DAY;
-    for ci in 0..world.cities.len() {
+    for ci in awake::city_indices(world) {
         let city = &world.cities[ci];
         if !for_sale(city) {
             if city.threats.is_some() || city.danger_places.is_some() {

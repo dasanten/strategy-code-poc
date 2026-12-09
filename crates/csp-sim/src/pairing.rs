@@ -3,13 +3,12 @@
 //! at the end of the tick. The pair order is a plain `validate`/`apply` pair for the order queue
 //! (T86.2) to wire.
 
-use std::collections::HashMap;
-
 use csp_shared::balance::{CARRYING_TICKS, PAIRING_WAIT_TICKS};
 use csp_shared::world::{
     Carrying, OrderRequest, Pair, RealmEventWhat, Resident, ResidentOrder, WorldState,
 };
 
+use crate::awake;
 use crate::events::record_event;
 use crate::names::resident_names_taken;
 use crate::order_meta::OrderMeta;
@@ -23,6 +22,7 @@ use crate::random::{hash_str, Mulberry32};
 use crate::residents::{base_stats, new_child, NewResident};
 use crate::script_actions::{arg, ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
+use crate::world_index::resident_by_id;
 
 /// An action a pair requests (`BirthAction`): one of them starts carrying, or a child is born.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,13 +122,11 @@ const PAIR_ACTION: ScriptAction = ScriptAction {
 /// for every pair whose wait is over with no child on the way, and a birth for every resident who
 /// has carried long enough (`requestBirths`).
 pub fn request_births(world: &mut WorldState) -> Vec<BirthAction> {
-    let by_id: HashMap<String, usize> =
-        world.residents.iter().enumerate().map(|(i, r)| (r.id.clone(), i)).collect();
-    let broken: Vec<usize> = (0..world.residents.len())
+    let broken: Vec<usize> = awake::resident_indices(world)
         .filter(|&i| {
             let r = &world.residents[i];
             let Some(p) = &r.pair else { return false };
-            match by_id.get(&p.partner_id).map(|&j| &world.residents[j]) {
+            match resident_by_id(world, &p.partner_id) {
                 None => true,
                 Some(partner) => {
                     !paired_with(partner, r) || r.city_id.is_none() || partner.city_id != r.city_id
@@ -139,14 +137,15 @@ pub fn request_births(world: &mut WorldState) -> Vec<BirthAction> {
     for i in broken {
         world.residents[i].pair = None;
     }
-    for r in &mut world.residents {
+    for i in awake::resident_indices(world) {
+        let r = &mut world.residents[i];
         if r.carrying.is_some() && r.order.as_ref().is_some_and(carrying_blocks) {
             r.order = None;
         }
     }
     let tick = world.tick as f64;
     let mut actions = Vec::new();
-    for r in &world.residents {
+    for r in awake::residents(world) {
         if let Some(c) = &r.carrying {
             if tick - c.since >= CARRYING_TICKS {
                 actions.push(BirthAction::Birth { parent_id: r.id.clone() });
@@ -155,7 +154,7 @@ pub fn request_births(world: &mut WorldState) -> Vec<BirthAction> {
         }
         let Some(p) = &r.pair else { continue };
         let partner_carries =
-            by_id.get(&p.partner_id).is_some_and(|&j| world.residents[j].carrying.is_some());
+            resident_by_id(world, &p.partner_id).is_some_and(|x| x.carrying.is_some());
         if r.id > p.partner_id || partner_carries {
             continue;
         }
@@ -185,6 +184,7 @@ pub fn resolve_births(world: &mut WorldState, actions: &[BirthAction]) -> Vec<St
 
 /// A pair still paired starts carrying when their city has free housing (counting the children
 /// on the way) and a food surplus (`startCarrying`): one partner, at random, carries.
+// all: everyone of the city who carries a child.
 fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2]) {
     let find = |id: &str| world.residents.iter().position(|r| r.id == id);
     let (Some(a), Some(b)) = (find(&parent_ids[0]), find(&parent_ids[1])) else { return };

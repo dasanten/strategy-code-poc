@@ -12,6 +12,7 @@ use csp_shared::balance::{PERSUADE_ASK_AGAIN_DAYS, PERSUADE_CHECK_TICKS, RESPECT
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{City, JoinRequest, Outweighed, RealmEventWhat, WorldState};
 
+use crate::awake;
 use crate::capture::join_realm;
 use crate::events::record_event;
 use crate::npc_plan::plan_due;
@@ -70,7 +71,7 @@ pub fn step_persuasion(world: &mut WorldState, size: i32) {
     if !world.tick.is_multiple_of(PERSUADE_CHECK_TICKS as u64) {
         return;
     }
-    for ci in 0..world.cities.len() {
+    for ci in awake::city_indices(world) {
         let city = &world.cities[ci];
         if !for_sale(city) {
             continue;
@@ -339,7 +340,7 @@ pub fn outweighed_now(world: &WorldState, city: &City, size: i32) -> Vec<Outweig
 /// is forgotten at once. `size` is the map's.
 pub fn step_outweighed(world: &mut WorldState, size: i32) {
     let realms: HashSet<String> = world.realms.iter().map(|r| r.id.clone()).collect();
-    for ci in 0..world.cities.len() {
+    for ci in awake::city_indices(world) {
         let city = &world.cities[ci];
         let now = if !for_sale(city) {
             None

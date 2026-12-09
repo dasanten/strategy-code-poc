@@ -8,6 +8,7 @@ use csp_shared::world::{
 };
 use serde_json::Value;
 
+use crate::awake;
 use crate::goods_deps::{join_realm, realm_of, record_event, OrderSender};
 use crate::order_meta::OrderMeta;
 use crate::queries::city::{city_price, for_sale, sells_to, town_hall_of};
@@ -76,7 +77,7 @@ impl RunningOrder for BuyCityOrder {
 /// many cities were bought.
 pub fn resolve_purchases(world: &mut WorldState, size: i32) -> usize {
     let mut bought = 0;
-    for ri in 0..world.residents.len() {
+    for ri in awake::resident_indices(world) {
         let Some(ResidentOrder::BuyCity(o)) = world.residents[ri].order.clone() else { continue };
         world.residents[ri].order = None;
         let Some(ci) = world.cities.iter().position(|c| c.id == o.city_id) else { continue };

@@ -385,7 +385,7 @@ pub fn step_siege_machines(world: &mut WorldState) {
             })
         });
     }
-    for i in 0..world.residents.len() {
+    for i in crate::awake::resident_indices(world) {
         let ends = match &world.residents[i].order {
             Some(ResidentOrder::Crew(o)) => machine_index(world, &o.machine_id).is_none(),
             Some(ResidentOrder::Push(o)) => match machine_by_id(world, &o.machine_id) {
@@ -543,7 +543,7 @@ pub fn resolve_ram_strikes(
     made: &mut GoodsMade,
 ) -> Vec<Building> {
     let mut broken = Vec::new();
-    for i in 0..world.residents.len() {
+    for i in crate::awake::resident_indices(world) {
         let Some(ResidentOrder::Ram(o)) = &world.residents[i].order else { continue };
         let (machine_id, target_id) = (o.machine_id.clone(), o.target_id.clone());
         let holds = machine_by_id(world, &machine_id)
@@ -783,7 +783,7 @@ pub fn resolve_catapult_shots(
     made: &mut GoodsMade,
 ) -> Vec<Building> {
     let mut broken = Vec::new();
-    for i in 0..world.residents.len() {
+    for i in crate::awake::resident_indices(world) {
         let Some(ResidentOrder::Throw(o)) = &world.residents[i].order else { continue };
         let (machine_id, target_id) = (o.machine_id.clone(), o.target_id.clone());
         let mi = machine_index(world, &machine_id).filter(|&mi| {

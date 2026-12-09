@@ -40,6 +40,7 @@ use crate::queries::warehouse::{stock_floor, warehouse_keeps};
 use crate::running::RunningOrder;
 use crate::sight::InvariantViolation;
 use crate::work::start_work;
+use crate::world_index::building_of_city;
 
 /// A resident's tile.
 fn tile(world: &WorldState, i: usize) -> (i32, i32) {
@@ -64,11 +65,9 @@ use crate::queries::trade_org::trade_org_army_wanted;
 /// the work it hands out passes its soldiers by. `size` is the map's.
 pub fn step_npc_defence(world: &mut WorldState, size: i32) {
     let away = away_on_trade_org_business(world);
-    let ids: Vec<String> =
-        world.cities.iter().filter(|c| c.realm_id.is_none()).map(|c| c.id.clone()).collect();
-    for id in ids {
+    for id in crate::awake::npc_city_ids(world) {
         let Some(city) = world.cities.iter().find(|c| c.id == id).cloned() else { continue };
-        let people: Vec<usize> = (0..world.residents.len())
+        let people: Vec<usize> = crate::awake::resident_indices(world)
             .filter(|&i| {
                 let r = &world.residents[i];
                 r.owner.is_none()
@@ -88,34 +87,26 @@ pub fn step_npc_defence(world: &mut WorldState, size: i32) {
             people.iter().filter(|&&i| can_work(world.residents[i].born_at, tick)).count() as f64;
         if city.trade_org == Some(TradeOrgCity::Hq) {
             // Its army's weapons come from its goods warehouse, which keeps them in stock.
-            let goods = world.buildings.iter().position(|b| {
-                b.city_id.as_deref() == Some(id.as_str())
-                    && warehouse_keeps(world, b).iter().any(|g| WEAPONS.contains(&good_name(*g)))
+            let goods = building_of_city(world, &id, |b| {
+                warehouse_keeps(world, b).iter().any(|g| WEAPONS.contains(&good_name(*g)))
             });
             let target = trade_org_army_target(adults, trade_org_army_wanted(world));
             keep_soldiers(world, &city, &people, target, goods);
-            let tools = world.buildings.iter().position(|b| {
-                b.city_id.as_deref() == Some(id.as_str())
-                    && warehouse_keeps(world, b).contains(&Good::Tools)
-            });
+            let tools =
+                building_of_city(world, &id, |b| warehouse_keeps(world, b).contains(&Good::Tools));
             keep_tools(world, &city, &people, tools);
         }
         if city.trade_org == Some(TradeOrgCity::Post) {
             // A trading post arms from its warehouse, as far as it holds weapons.
-            let warehouse = world.buildings.iter().position(|b| {
-                b.city_id.as_deref() == Some(id.as_str()) && b.kind == BuildingKind::Warehouse
-            });
+            let warehouse = building_of_city(world, &id, |b| b.kind == BuildingKind::Warehouse);
             keep_soldiers(world, &city, &people, npc_soldier_target(adults), warehouse);
             keep_tools(world, &city, &people, warehouse);
         }
         if city.trade_org.is_some() {
             continue;
         }
-        let storage = world.buildings.iter().position(|b| {
-            b.city_id.as_deref() == Some(id.as_str())
-                && b.kind == BuildingKind::Storage
-                && b.site.is_none()
-        });
+        let storage =
+            building_of_city(world, &id, |b| b.kind == BuildingKind::Storage && b.site.is_none());
         keep_soldiers(world, &city, &people, npc_city_soldier_target(&city, adults), storage);
         keep_tools(world, &city, &people, storage);
         watch_gates(world, &city, size);

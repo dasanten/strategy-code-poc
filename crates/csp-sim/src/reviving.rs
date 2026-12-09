@@ -8,6 +8,7 @@ use csp_shared::world::{
 };
 use serde_json::Value;
 
+use crate::awake;
 use crate::horses::{horse_eats, horse_full};
 use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, OrderSender};
@@ -186,7 +187,7 @@ fn take_food(from: &mut Resident, units: f64) {
 /// feed that no longer holds does nothing. Either way the order is done.
 pub fn step_feeding(world: &mut WorldState, size: i32, _scratch: &mut Scratch) {
     let tick = world.tick as f64;
-    for i in 0..world.residents.len() {
+    for i in awake::resident_indices(world) {
         let Some(ResidentOrder::Feed(o)) = world.residents[i].order.clone() else { continue };
         world.residents[i].order = None;
         if let Some(h) = world.horses.iter().position(|h| h.id == o.target_id) {

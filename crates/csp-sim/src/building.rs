@@ -10,6 +10,7 @@ use csp_shared::world::{
     VesselKind, WallMaterial, WorldState,
 };
 
+use crate::awake;
 use crate::cities::update_city_membership;
 use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, OrderSender};
@@ -187,6 +188,7 @@ fn upgraded_by(world: &WorldState, site: usize) -> Option<usize> {
 
 /// Orders on the site `from` that a finished upgrade folded into the wall `to` now name `to`, so
 /// a line goes on to its next tile and a builder's order is done as on any finished site.
+// all: whoever had an order on it, wherever they are.
 fn point_orders_at(world: &mut WorldState, from: &str, to: &str) {
     for r in &mut world.residents {
         if let Some(place) = r.order.as_mut().and_then(|o| o.ties_mut().place) {
@@ -311,9 +313,7 @@ pub fn finish_site_by(
 
 /// Requests this tick's build actions: laying out the site first, then work (`requestBuilding`).
 pub fn request_building(world: &WorldState) -> Vec<BuildAction> {
-    world
-        .residents
-        .iter()
+    awake::residents(world)
         .filter_map(|r| {
             let part = building_part(r.order.as_ref())?;
             let kind = if part.site_id.is_none() {
@@ -463,7 +463,7 @@ pub fn orders_follow_sites(world: &mut WorldState) {
     let built = |world: &WorldState, id: &str| {
         world.buildings.iter().rev().find(|b| b.id == id).map(|b| b.site.is_none())
     };
-    for i in 0..world.residents.len() {
+    for i in awake::resident_indices(world) {
         let Some(site_id) =
             building_part(world.residents[i].order.as_ref()).and_then(|p| p.site_id)
         else {

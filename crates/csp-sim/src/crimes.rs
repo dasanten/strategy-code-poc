@@ -1,7 +1,7 @@
 //! Crimes and witnesses (`CONTEXT.md`: Crime, Witness, Lost post found out): what counts as an
 //! Organization, noting a crime, and spreading the news of it until its victim knows.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use csp_shared::balance::{CRIME_MEMORY_DAYS, CRIME_STANDING_LOSS, SIGHT_RANGE};
 use csp_shared::terrain::wrap_distance;
@@ -14,6 +14,7 @@ use csp_shared::world::{
 use crate::events::record_event;
 use crate::queries::city_area::in_city_area;
 use crate::standing::change_standing;
+use crate::world_index::resident_by_id;
 
 /// The Organization a resident belongs to (`organizationOf`): their realm, or for one of no realm
 /// their city; None for one of neither.
@@ -221,8 +222,6 @@ pub fn step_crimes(world: &mut WorldState, size: i32) {
     if world.crimes.is_empty() {
         return;
     }
-    let by_id: HashMap<&str, usize> =
-        world.residents.iter().enumerate().map(|(i, r)| (r.id.as_str(), i)).collect();
     // Who learns what, in the order the TypeScript learns it: crime by crime, witness by witness.
     let mut learnt: Vec<(usize, String)> = Vec::new();
     let mut kept_witnesses: Vec<Vec<String>> = Vec::with_capacity(world.crimes.len());
@@ -232,7 +231,7 @@ pub fn step_crimes(world: &mut WorldState, size: i32) {
             .witnesses
             .iter()
             .filter(|id| {
-                let Some(w) = by_id.get(id.as_str()).map(|&i| &world.residents[i]) else {
+                let Some(w) = resident_by_id(world, id) else {
                     return false;
                 };
                 if w.health <= 0.0 {
@@ -245,6 +244,7 @@ pub fn step_crimes(world: &mut WorldState, size: i32) {
                 let lost_post = crime.kind == CrimeKind::Capture
                     && is_trade_org_city(world, org)
                     && is_trade_org_city(world, &crime.victim_org);
+                // all: the city a witness came to.
                 let home = world.cities.iter().any(|c| {
                     (if lost_post { c.trade_org.is_some() } else { city_organization(c) == org })
                         && in_city_area(world, &c.id, w.x, w.y, size)

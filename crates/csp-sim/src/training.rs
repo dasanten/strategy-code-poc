@@ -11,6 +11,7 @@ use csp_shared::world::{
     TrainingSubject, WorldState,
 };
 
+use crate::awake;
 use crate::order_meta::OrderMeta;
 use crate::order_sender::{npc_training_problem, ordered_resident, OrderSender};
 use crate::queries::balance::{skill_of, skill_value, subject_parts, training_gain};
@@ -47,6 +48,7 @@ pub fn validate_train(
 
 /// Gives the resident the train order (`train.apply`). Train orders for a full ground in one
 /// tick: the first applied train, the others fail.
+// all: who already trains there.
 pub fn apply_train(world: &mut WorldState, order: &OrderRequest) {
     let Some(building_id) = str_field(order, "buildingId") else { return };
     let id = str_field(order, "residentId");
@@ -93,6 +95,7 @@ impl RunningOrder for TrainOrder {
 
 /// What a trainee at `ground` would learn this tick (`lesson`): the subject its teacher teaches
 /// and their gain in it; no subject while there is no teacher or they are at the ceiling.
+// all: who teaches there.
 pub fn lesson(
     world: &WorldState,
     r: &Resident,
@@ -111,7 +114,7 @@ pub fn lesson(
 /// `step_teaching`, so only a teacher who still holds teaches.
 pub fn step_training(world: &mut WorldState, size: i32) {
     let mut trainees: HashMap<String, f64> = HashMap::new();
-    for i in 0..world.residents.len() {
+    for i in awake::resident_indices(world) {
         let r = &world.residents[i];
         let Some(ResidentOrder::Train(o)) = &r.order else { continue };
         let building_id = o.building_id.clone();

@@ -7,7 +7,7 @@
 //! who gets out of reach is let go. Only orders a Player could give (ADR 0002); the hunts are plain
 //! data on the city's plan.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use csp_shared::balance::{NPC_HUNTERS_PER_THIEF, NPC_HUNT_REACH, SIGHT_RANGE};
 use csp_shared::footprint::is_at;
@@ -17,6 +17,7 @@ use csp_shared::world::{
     ResidentOrder, Stock, Tile, WalkOrder, WorldState,
 };
 
+use crate::awake;
 use crate::combat::attack_order;
 use crate::crimes::{known_thieves, organization_of};
 use crate::npc_behaviour::npc_home;
@@ -25,6 +26,7 @@ use crate::queries::building::pile_tile;
 use crate::queries::names::{held, placed};
 use crate::queries::residents::{can_work, is_armed};
 use crate::sight::InvariantViolation;
+use crate::world_index::{resident_by_id, resident_index};
 
 /// A resident's tile.
 fn tile_of(r: &Resident) -> (i32, i32) {
@@ -67,9 +69,7 @@ pub fn step_npc_hunts(world: &mut WorldState, size: i32) {
         .filter(|c| c.kind == CrimeKind::Theft)
         .map(|c| c.victim_org.as_str())
         .collect();
-    let ids: Vec<String> = world
-        .cities
-        .iter()
+    let ids: Vec<String> = awake::cities(world)
         .filter(|c| c.realm_id.is_none() && c.trade_org.is_none())
         .filter(|c| {
             robbed.contains(c.id.as_str())
@@ -110,12 +110,10 @@ pub(crate) fn walking_to(r: &Resident, to: (i32, i32)) -> bool {
 fn keep_hunts(world: &mut WorldState, city: &City, size: i32) {
     let Some(hunts) = world.city_plans.get(&city.id).and_then(|p| p.hunts.clone()) else { return };
     let home = home_tile(world, &city.id);
-    let index: HashMap<&str, usize> =
-        world.residents.iter().enumerate().map(|(i, r)| (r.id.as_str(), i)).collect();
     let mut kept: Vec<CityHunt> = Vec::new();
     let mut orders: Vec<(usize, Option<ResidentOrder>)> = Vec::new();
     for mut h in hunts {
-        let Some(&i) = index.get(h.resident_id.as_str()) else { continue };
+        let Some(i) = resident_index(world, &h.resident_id) else { continue };
         let r = &world.residents[i];
         let ours = r.owner.is_none() && r.city_id.as_ref() == Some(&city.id);
         if !ours || r.health <= 0.0 || r.down_until.is_some() || !is_armed(r) {
@@ -127,7 +125,7 @@ fn keep_hunts(world: &mut WorldState, city: &City, size: i32) {
             continue;
         }
         if h.fell != Some(true) {
-            let thief = index.get(h.thief_id.as_str()).map(|&t| &world.residents[t]);
+            let thief = resident_by_id(world, &h.thief_id);
             match thief.filter(|t| t.health > 0.0) {
                 Some(t) => {
                     let at = tile_of(t);

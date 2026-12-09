@@ -18,6 +18,7 @@ use csp_shared::world::{
 use serde_json::Value;
 
 use crate::armies::leave_armies;
+use crate::awake;
 use crate::events::record_event;
 use crate::npc_behaviour::walk_to;
 use crate::order_meta::OrderMeta;
@@ -40,6 +41,7 @@ use crate::script_views::ScriptType;
 use crate::sight::InvariantViolation;
 use crate::standing::{change_standing, raise_standing_both_ways};
 use crate::trade_org_army::spare_soldiers;
+use crate::world_index::{resident_by_id, resident_index};
 
 /// The NPC city an id names, if it is one (`npcCity`: `forSale`).
 fn npc_city<'w>(world: &'w WorldState, id: Option<&str>) -> Option<&'w csp_shared::world::City> {
@@ -553,7 +555,7 @@ pub fn pay_into(world: &mut WorldState, i: usize, weeks: f64) {
 /// storage. Either way the order is done. Returns how many paid.
 pub fn resolve_payments(world: &mut WorldState) -> usize {
     let mut paid = 0;
-    for ri in 0..world.residents.len() {
+    for ri in awake::resident_indices(world) {
         let Some(ResidentOrder::Pay(o)) = world.residents[ri].order.clone() else { continue };
         world.residents[ri].order = None;
         let Some(i) = world.contracts.iter().position(|x| x.id == o.contract_id) else { continue };
@@ -682,15 +684,12 @@ pub fn step_contracts(world: &mut WorldState) {
     if world.contracts.is_empty() {
         return;
     }
-    let by_id: HashMap<String, usize> =
-        world.residents.iter().enumerate().map(|(i, r)| (r.id.clone(), i)).collect();
     let mut kept = Vec::new();
     let contracts = std::mem::take(&mut world.contracts);
     for mut c in contracts {
         c.resident_ids.retain(|id| {
-            by_id.get(id).is_some_and(|&i| {
-                contract_side(world, &world.residents[i]).as_deref() == Some(c.lender_id.as_str())
-            })
+            resident_by_id(world, id)
+                .is_some_and(|r| contract_side(world, r).as_deref() == Some(c.lender_id.as_str()))
         });
         let sound = !c.resident_ids.is_empty()
             && side_exists(world, &c.lender_id)
@@ -713,7 +712,7 @@ pub fn step_contracts(world: &mut WorldState) {
             continue;
         }
         for id in &c.resident_ids {
-            send_home(world, by_id[id]);
+            send_home(world, resident_index(world, id).expect("kept above"));
         }
         if broken && sound {
             change_standing(world, &c.lender_id, &c.hirer_id, -STANDING_CONTRACT_BROKEN_LOSS);

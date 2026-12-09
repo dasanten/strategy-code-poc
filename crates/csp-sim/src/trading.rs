@@ -354,7 +354,7 @@ pub fn resolve_trades(world: &mut WorldState, size: i32, ledger: &mut TradeLedge
     ledger.records.clear();
     let records = &mut ledger.records;
     let mut traded = 0;
-    for ri in 0..world.residents.len() {
+    for ri in crate::awake::resident_indices(world) {
         let Some(order) = world.residents[ri].order.clone() else { continue };
         match order {
             ResidentOrder::Swap(o) => {

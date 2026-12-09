@@ -82,7 +82,7 @@ pub fn step_survival(
     let mut died = Vec::new();
 
     // `leaveArmies` (in `go_down`) only filters the armies, so positions in `residents` hold.
-    for i in 0..world.residents.len() {
+    for i in crate::awake::resident_indices(world) {
         let r = &mut world.residents[i];
         if let Some(until) = r.down_until {
             if tick >= until {
@@ -174,9 +174,9 @@ fn hold_still(r: &mut Resident) {
 /// cities, armies or a fight gave them since they went Down ends before it turns into anything
 /// they do.
 pub fn keep_down_still(world: &mut WorldState) {
-    for r in &mut world.residents {
-        if r.down_until.is_some() {
-            hold_still(r);
+    for i in crate::awake::resident_indices(world) {
+        if world.residents[i].down_until.is_some() {
+            hold_still(&mut world.residents[i]);
         }
     }
 }
@@ -826,7 +826,7 @@ fn npc_hirers_home(world: &WorldState, r: &Resident, size: i32) -> Option<(i32, 
 pub fn step_refill(world: &mut WorldState, size: i32) {
     let mut from_pile = false;
     let tick = world.tick as f64;
-    for i in 0..world.residents.len() {
+    for i in crate::awake::resident_indices(world) {
         let target = refill_target(world, &world.residents[i], size);
         while carried_food(&world.residents[i]) < target {
             let r = &world.residents[i];
@@ -843,7 +843,7 @@ pub fn step_refill(world: &mut WorldState, size: i32) {
         }
     }
     if from_pile {
-        world.piles.retain(|p| p.goods.values().any(|n| *n > 0.0));
+        world.piles.retain(|p| p.goods.values().any(|n| *n > 0.0)); // all: an empty pile goes.
     }
 }
 

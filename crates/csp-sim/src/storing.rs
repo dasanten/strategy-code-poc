@@ -12,6 +12,7 @@ use csp_shared::world::{
 };
 use serde_json::Value;
 
+use crate::awake;
 use crate::carrying::{CarryAction, CarryKind};
 use crate::goods_deps::{
     building_organization, carriage_organization, ordered_resident, realm_of, OrderSender,
@@ -186,6 +187,7 @@ fn nearest<T>(r: &Resident, places: Vec<(f64, f64, T)>, size: i32) -> Option<T> 
 
 /// Where a store order goes (`storePlace`): `to`, or the nearest finished storage of the sender's
 /// side. A reason when there is none.
+// all: the nearest storage of theirs, resting or not.
 fn store_place(
     world: &WorldState,
     sender: &OrderSender,
@@ -223,6 +225,7 @@ fn store_place(
 
 /// Where a fetch order goes (`fetchPlace`): `from`, or the nearest finished storage or carriage of
 /// the sender's holding any of the goods. A reason when there is none.
+// all: the nearest storage of theirs, resting or not.
 fn fetch_place(
     world: &WorldState,
     sender: &OrderSender,
@@ -549,7 +552,7 @@ fn carriage_lost(world: &WorldState, r: &Resident, place: &GoodsPlace) -> bool {
 /// walks there again.
 pub fn request_storing(world: &mut WorldState) -> Vec<CarryAction> {
     let mut actions = Vec::new();
-    for ri in 0..world.residents.len() {
+    for ri in awake::resident_indices(world) {
         let Some(order) = world.residents[ri].order.clone() else { continue };
         let order = &order;
         let Some(place) = place_of(order).cloned() else { continue };

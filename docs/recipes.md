@@ -87,6 +87,8 @@ tests;`), as `rally.rs` and `rally/tests.rs` do.
    at the place in the tick order that what it reads needs. The order carries behaviour: read the
    steps around the place before you pick it. A rule a resident's order carries out goes in its
    order instead (`docs/adding-content.md`: An order).
+   A step that goes through all residents, horses, buildings, piles or cities takes the awake ones
+   from `awake` (`docs/architecture/sim.md`: What is awake).
 4. Its invariant (ADR 0004): see "An invariant" below. What a rule must always keep is checked
    there, not only in its tests.
 5. Its tests: in the module's `tests.rs`, or for a test across modules a file in

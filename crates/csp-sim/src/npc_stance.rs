@@ -11,6 +11,7 @@ use csp_shared::terrain::wrap_distance;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{BuildingKind, City, Stance, Temperament, WorldState};
 
+use crate::awake;
 use crate::npc_behaviour::npc_home;
 use crate::npc_plan::plan_due;
 use crate::queries::city::{for_sale, has_food_surplus};
@@ -84,7 +85,7 @@ pub(crate) fn first_pass_of_day(world: &WorldState, city_id: &str) -> bool {
 /// planning pass of each game day; one that is no NPC city any more drops it at once. Grow is
 /// stored as none.
 pub fn step_stances(world: &mut WorldState, size: i32) {
-    for ci in 0..world.cities.len() {
+    for ci in awake::city_indices(world) {
         let city = &world.cities[ci];
         if !for_sale(city) {
             if city.stance.is_some() || city.retaliating.is_some() {

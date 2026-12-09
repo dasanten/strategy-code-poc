@@ -10,6 +10,7 @@ use csp_shared::world::{
 };
 use serde_json::Value;
 
+use crate::awake;
 use crate::carrying::{CarryAction, CarryKind};
 use crate::driving::{army_start, army_to_supply};
 use crate::goods_deps::{ordered_resident, realm_of, OrderSender};
@@ -454,7 +455,7 @@ pub(crate) fn stop_action(
 /// (`requestHauling`), and starts them driving on when they are done there. `size` is the map's.
 pub fn request_hauling(world: &mut WorldState, size: i32) -> Vec<CarryAction> {
     let mut actions = Vec::new();
-    for ri in 0..world.residents.len() {
+    for ri in awake::resident_indices(world) {
         let Some(ResidentOrder::Haul(o)) = world.residents[ri].order.clone() else { continue };
         if o.phase != HaulPhase::Loading {
             continue;
