@@ -174,6 +174,7 @@ fn own_workplace(world: &mut WorldState, r: &Resident, kind: BuildingKind, id: &
         return;
     }
     city.workplace_ids.get_or_insert_with(Vec::new).push(id.to_string());
+    crate::resting::reaches::places_changed();
 }
 
 /// The finished wooden wall or gate that the stone site at `site` in `world.buildings` upgrades
@@ -296,6 +297,7 @@ pub fn finish_site_by(
     }
     let b = &mut world.buildings[site];
     b.site = None;
+    crate::resting::reaches::places_changed();
     // Finished, it belongs where its kind of building does, no longer to the realm that laid it out.
     b.realm_id = None;
     let (kind, id) = (b.kind, b.id.clone());

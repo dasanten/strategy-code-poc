@@ -35,6 +35,7 @@ pub mod protocol;
 mod queue;
 mod realms;
 mod residents;
+mod resting;
 mod scripts;
 mod trade;
 mod vessels;
@@ -64,6 +65,7 @@ pub use protocol::{OrderRequest, Remembered};
 pub use queue::*;
 pub use realms::*;
 pub use residents::*;
+pub use resting::*;
 pub use scripts::*;
 pub use trade::*;
 pub use vessels::*;
@@ -173,6 +175,12 @@ pub struct WorldState {
     /// Left out of a save while there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drifters: Vec<Drifter>,
+    /// The cities whose day is being measured or that have a measured day to rest on (`CONTEXT.md`:
+    /// Resting city, Measured day), by city id; a city in no entry is awake. Left out of a save
+    /// while there are none.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    #[ts(optional, as = "Option<IndexMap<String, CityRest>>")]
+    pub city_rests: IndexMap<String, CityRest>,
 }
 
 impl WorldState {

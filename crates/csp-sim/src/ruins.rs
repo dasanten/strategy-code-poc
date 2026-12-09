@@ -74,6 +74,7 @@ pub fn step_ruins(world: &mut WorldState, size: i32, scratch: &mut Scratch) -> V
         let b = &mut world.buildings[i];
         if b.ruined_at.is_none() && decays(b) && b.decay.is_some_and(|d| d >= 1.0) {
             b.ruined_at = Some(tick);
+            crate::resting::reaches::places_changed();
             b.damage = None;
         }
     }
