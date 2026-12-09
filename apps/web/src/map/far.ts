@@ -33,7 +33,7 @@ export const PIXEL_EMBLEM_RADIUS = 16
  * How many times its far size an emblem has nearer in: whole steps, so pixel art stays sharp, and
  * a fixed size within a tier, so it never covers the land around a city.
  */
-export const EMBLEM_ZOOM: Record<ZoomTier, number> = { far: 1, middle: 2, close: 3 }
+const EMBLEM_ZOOM: Record<ZoomTier, number> = { far: 1, middle: 2, close: 3 }
 
 /** An emblem's radius on screen at a zoom: by the city's size, or the pixel art's own. */
 export const emblemRadius = (size: CitySize, pixel: boolean, scale: number): number =>
