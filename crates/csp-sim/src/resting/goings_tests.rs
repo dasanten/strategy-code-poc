@@ -133,7 +133,15 @@ fn a_city_waits_with_going_to_rest_until_whoever_is_sent_out_has_left() {
 
 #[test]
 fn what_somebody_sent_out_takes_or_brings_ends_the_day() {
-    // Taken from the storage on the way out.
+    // Taken from the storage at home, as a road's builder takes Stone, and carried out.
+    let (mut v, mut scratch) = begun();
+    v.world.residents[0].carried.insert(Good::Stone, 4.0);
+    pass(&mut v, &mut scratch, 1);
+    assert!(is(&v, "measuring"));
+    send(&mut v, true);
+    pass(&mut v, &mut scratch, 1);
+    assert!(is(&v, "awake"));
+    // Or once they were sent.
     let (mut v, mut scratch) = begun();
     send(&mut v, true);
     pass(&mut v, &mut scratch, 1);
@@ -158,12 +166,12 @@ fn what_somebody_sent_out_takes_or_brings_ends_the_day() {
 }
 
 #[test]
-fn a_carriage_that_leaves_with_more_than_it_had_ends_the_day() {
-    for (load, ends) in [(5.0, false), (9.0, true)] {
+fn a_carriage_that_leaves_loaded_ends_the_day() {
+    for (load, ends) in [(0.0, false), (9.0, true)] {
         let mut v = begun().0;
         let (city, x, y) = (v.city.clone(), v.home.x, v.home.y);
         let carriage = serde_json::json!({
-            "id": "k", "realmId": null, "cityId": city, "x": x, "y": y, "load": { "wood": 5.0 }
+            "id": "k", "realmId": null, "cityId": city, "x": x, "y": y, "load": {}
         });
         v.world.carriages.push(serde_json::from_value(carriage).expect("a carriage"));
         v.world.city_rests.clear();

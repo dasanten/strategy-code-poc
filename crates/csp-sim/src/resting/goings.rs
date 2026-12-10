@@ -85,9 +85,9 @@ pub fn look(world: &WorldState, reaches: &Reaches) -> Goings {
     out
 }
 
-/// Whether somebody come home has more on them than their own: what they use and the Food they eat.
-/// They bring it to the city.
-fn brings(holds: &Stock) -> bool {
+/// Whether somebody who sets out or comes home has more on them than their own, what they use and the
+/// Food they eat: they take it from the city or bring it.
+fn has_goods(holds: &Stock) -> bool {
     holds.iter().any(|(g, n)| match g {
         Good::Food => *n > OWN_FOOD,
         _ => *n > 0.0 && lasts(*g).is_none(),
@@ -163,27 +163,17 @@ impl Goings {
                 *more.entry(Good::Food).or_default() += 1.0;
             }
         }
-        let brought = |(id, is): (&String, &Seen)| {
-            is.city == city && is.home && !of_routine(rest, id) && brings(&is.holds)
-        };
-        let began = match rest {
-            CityRest::Measuring(m) => Some(&m.start.carriages),
-            CityRest::Measured(_) | CityRest::Resting(_) => None,
+        // Whoever sets out with what they took while at home, or comes home with a load.
+        let carried = |(id, is): (&String, &Seen)| {
+            is.city == city && is.home != of_routine(rest, id) && has_goods(&is.holds)
         };
         let driven = |(id, is): (&String, &Seen)| {
-            if is.city != city {
-                return false;
-            }
-            if is.home {
-                return self.was_home(&self.carriages, id, city) == Some(false)
-                    && brings(&is.holds);
-            }
-            // Loaded while its driver stood beside it, it leaves with the city's goods.
-            let loaded = |b: &Stock| is.holds.iter().any(|(g, n)| *n > held(b, *g));
-            began.and_then(|b| b.get(id)).is_some_and(loaded)
+            is.city == city
+                && self.was_home(&self.carriages, id, city).is_some_and(|was| was != is.home)
+                && has_goods(&is.holds)
         };
         more.values().any(|n| n.abs() > 1e-9)
-            || now.people.iter().any(brought)
+            || now.people.iter().any(carried)
             || now.carriages.iter().any(driven)
     }
 
