@@ -87,13 +87,17 @@ impl<'w> AtHome<'w> {
 
 /// The Down somebody is on the way to: an NPC city's revivers, and whoever is told to Feed one.
 fn gone_for(world: &WorldState) -> HashSet<&str> {
-    let revives = |j: &'_ &csp_shared::world::CityJob| j.kind == CityJobKind::Revive;
-    let jobs = world.city_plans.values().flat_map(|p| p.jobs.values()).filter(revives);
-    let mut out: HashSet<&str> = jobs.filter_map(|j| j.target_id.as_deref()).collect();
-    out.extend(awake::residents(world).filter_map(|r| match &r.order {
-        Some(ResidentOrder::Feed(o)) => Some(o.target_id.as_str()),
-        _ => None,
-    }));
+    let mut out = HashSet::new();
+    for job in world.city_plans.values().flat_map(|p| p.jobs.values()) {
+        if job.kind == CityJobKind::Revive {
+            out.extend(job.target_id.as_deref());
+        }
+    }
+    for r in awake::residents(world) {
+        if let Some(ResidentOrder::Feed(o)) = &r.order {
+            out.insert(o.target_id.as_str());
+        }
+    }
     out
 }
 

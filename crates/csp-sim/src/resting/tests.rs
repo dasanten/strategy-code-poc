@@ -347,7 +347,7 @@ fn plan(v: &mut Village, jobs: serde_json::Value) {
 fn whoever_was_sent_out_keeps_the_city_awake_only_in_its_reach() {
     let counted = |v: &Village| match &v.world.city_rests[&v.city] {
         CityRest::Measuring(m) => m.start.residents.contains_key(&v.world.residents[0].id),
-        rest => panic!("not measuring: {rest:?}"),
+        CityRest::Measured(_) | CityRest::Resting(_) => panic!("not measuring"),
     };
     let home = || {
         let v = village(None);
