@@ -46,6 +46,8 @@ pub struct Goings {
     people: IndexMap<String, Seen>,
     horses: IndexMap<String, Seen>,
     carriages: IndexMap<String, Seen>,
+    /// The people of resting cities who are out in the land, with their city.
+    away: HashMap<String, String>,
     /// Those that woke since: what of them was at home was all that rested.
     woken: HashSet<String>,
 }
@@ -54,6 +56,11 @@ pub struct Goings {
 pub fn look(world: &WorldState, reaches: &Reaches) -> Goings {
     let asked = world.city_rests.iter().filter(|(_, r)| !matches!(r, CityRest::Resting(_)));
     let mut out = Goings { cities: asked.map(|(id, _)| id.clone()).collect(), ..Goings::default() };
+    if out.cities.len() < world.city_rests.len() {
+        let rests = |r: &&Resident| r.city_id.as_deref().is_some_and(|c| awake::rests(world, c));
+        let away = awake::residents(world).filter(rests);
+        out.away = away.filter_map(|r| Some((r.id.clone(), r.city_id.clone()?))).collect();
+    }
     if out.cities.is_empty() {
         return out;
     }
@@ -107,6 +114,17 @@ impl Goings {
         };
         self.horses.extend(rest.horses.iter().map(|id| (id.clone(), seen())));
         self.carriages.extend(rest.carriages.iter().map(|id| (id.clone(), seen())));
+    }
+
+    /// The cities at rest that lost one of their people since the last look: they died out in the land,
+    /// or belong to another city now.
+    pub fn lost(&self, world: &WorldState) -> Vec<String> {
+        let of_measured = self.people.iter().map(|(id, seen)| (id, &seen.city));
+        let gone = |(id, city): &(&String, &String)| {
+            awake::rests(world, city)
+                && resident_by_id(world, id).is_none_or(|r| r.city_id.as_ref() != Some(*city))
+        };
+        self.away.iter().chain(of_measured).filter(gone).map(|(_, city)| city.clone()).collect()
     }
 
     /// Whether a horse or carriage of `city` was at home. None for one nobody knew of.

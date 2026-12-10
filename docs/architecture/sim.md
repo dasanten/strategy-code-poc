@@ -109,7 +109,8 @@ Nobody who sets out or comes home ends the day. `resting::goings` looks at the p
 carriages of the cities whose day is measured or kept at the end of each tick (`look`) and has the day go
 on as if whoever left had been gone, or whoever came had been there, since it began (`Goings::step`): the
 Food they ate, or would have eaten, is put right. `Goings::ended` finds what does end it: goods a traveller
-takes from the city or brings to it, and somebody born, dead or joined. A city whose day is over while
+takes from the city or brings to it, and somebody born, dead or joined. `Goings::lost` finds the resting cities that lost one of their people
+out in the land (dead, or another city's now), and they wake (#1842). A city whose day is over while
 one of its own is still on their way out waits for them on it (`visits::visited`).
 
 `resting::measure` counts what a city holds (`CityCount`) at both ends of the day; the difference is

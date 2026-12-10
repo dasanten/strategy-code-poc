@@ -207,3 +207,26 @@ fn a_resting_city_one_of_its_own_comes_home_to_with_empty_hands_rests_on_with_th
     assert!(rest.day.stood.contains_key(&who));
     assert_eq!((rest.since, rest.day.from), (v.world.tick, before.from), "on the same day");
 }
+
+/// Bug #1842: a town rested on with the soldiers it kept for those who had died far out.
+#[test]
+fn a_resting_city_one_of_whose_people_is_lost_far_out_wakes() {
+    for (dies, wakes) in [(true, true), (false, true), (false, false)] {
+        let (mut v, mut scratch) = begun();
+        stand(&mut v, true);
+        pass(&mut v, &mut scratch, DAY);
+        assert!(!rests_on(&v).1, "they are out in the land");
+        pass(&mut v, &mut scratch, 1);
+        assert!(is(&v, "resting"));
+        let who = v.world.residents[0].id.clone();
+        if dies {
+            let size = v.terrain.size;
+            let cause = csp_shared::world::DeathCause::OldAge;
+            crate::survival::die_all(&mut v.world, &[who], cause, size, None);
+        } else if wakes {
+            v.world.residents[0].city_id = None;
+        }
+        pass(&mut v, &mut scratch, 1);
+        assert_eq!(is(&v, "awake"), wakes, "dies: {dies}");
+    }
+}

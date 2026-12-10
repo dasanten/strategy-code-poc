@@ -278,6 +278,9 @@ pub fn step_resting(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut 
     for id in scratch.rest.visits.touched(world, &reaches) {
         day_ends(world, scratch, (&id, Why::Changed), "a visitor took or brought goods");
     }
+    for id in scratch.rest.visits.goings.lost(world) {
+        wake(world, scratch, &id, Why::Changed);
+    }
     let now = goings::look(world, &reaches);
     for (id, by) in scratch.rest.visits.goings.ended(world, &now) {
         day_ends(world, scratch, (&id, Why::Changed), by);

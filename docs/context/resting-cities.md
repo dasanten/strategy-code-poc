@@ -47,7 +47,7 @@ the game works out each tick: it works out only what is awake.
     its residents or buildings, or one of its residents is sent beyond reach;
   - its measured day stops being true: a stock runs out or a storage fills, a building is
     finished, decays or is torn down, a node runs dry, someone is born, grows up, goes Down or
-    dies, its NPC plan picks something new.
+    dies, at home or out in the land, its NPC plan picks something new.
 - **Back to rest:** a city that wakes only for a visit, with nothing changed, goes back to rest on
   the same measured day when the visitor has left. One whose routine changed is measured again
   first.
