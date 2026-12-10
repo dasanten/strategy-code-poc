@@ -11,7 +11,7 @@ another kind's. A trial in T127.4 (#1702): a new `BuildingKind` stops in 8 place
 `csp-sim` (the city layouts' quarters, storage contracts, the NPC chain's goods, the workplace
 and wall queries, a wall's strength).
 
-What a new kind *does* is a rule. It is Daniel's call, and it goes into its section file of
+What a new kind _does_ is a rule. It is Daniel's call, and it goes into its section file of
 `docs/context/` first (a new term also goes into `CONTEXT.md`). Its numbers are yours to pick
 (`CLAUDE.md`: Balance numbers): list them in the PR.
 
@@ -117,15 +117,19 @@ a third machine without an error. They now read `MACHINE_SPECS` (T121.9).
    `running_orders!` lists (`order_meta.rs`, `running.rs`): the compiler asks for those. A meta
    left out of `ORDER_METAS` is dead code, which clippy rejects; a running order missing from it
    fails `a_running_orders_kind_is_the_one_in_the_save`.
-4. The client, which typecheck asks for: its doing text (`ORDER_DOING`, `Residents.tsx`), and,
+4. Which cities it wakes: its line in `changes_of` (`crates/csp-sim/src/resting/changes.rs`), by the
+   fields that name what it changes (`CONTEXT.md`: Waking). A kind without one fails
+   `every_order_kind_says_what_it_changes`; one that says too little fails
+   `orders_of_seed_<n>_wake_the_cities_they_change`.
+5. The client, which typecheck asks for: its doing text (`ORDER_DOING`, `Residents.tsx`), and,
    for an order that goes along a path, `MOVES_NOW` (`map/motion.ts`).
-5. A queue step, which the tests ask for: its plan step (`PlanStepId`, `PLAN_STEPS` and the
+6. A queue step, which the tests ask for: its plan step (`PlanStepId`, `PLAN_STEPS` and the
    `planOrder` case in `plan-step.ts`) and its queue row text (`stepLabel` in `queue-view.ts`).
-6. Its own picks on the map, previews and availability on cards (`App.tsx`, `pick-mode.ts`,
+7. Its own picks on the map, previews and availability on cards (`App.tsx`, `pick-mode.ts`,
    `pick-preview.ts`, `screen/selection/`), if it has any. This is real per-order behaviour and
    stays hand-written.
-7. Run `pnpm script-data:rust`. A new script action adds an entry to `script-data.json`.
-8. Its entry in the random-order run (ADR 0048), which `every_order_kind_has_a_generator_entry`
+8. Run `pnpm script-data:rust`. A new script action adds an entry to `script-data.json`.
+9. Its entry in the random-order run (ADR 0048), which `every_order_kind_has_a_generator_entry`
    asks for: one line in `GENERATORS` (`crates/csp-sim/src/random_orders/generators.rs`) that makes
    a request of the kind which can be accepted: who it is for and what its fields name, drawn from
    the world as it stands (see the entries of kinds like it). If the kind needs something the run's

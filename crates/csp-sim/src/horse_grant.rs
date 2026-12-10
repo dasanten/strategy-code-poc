@@ -280,6 +280,18 @@ fn free_tiles_around(
     out
 }
 
+/// Offering horses again (`CONTEXT.md`: Horse offer; `reopenHorseOffers`): the one Player who
+/// claimed, or with none every Player who did, may claim once more. Answers how many offers were
+/// re-opened.
+pub fn reopen_horse_offers(world: &mut WorldState, user_id: Option<u64>) -> usize {
+    let before = world.horse_offers_claimed.len();
+    match user_id {
+        None => world.horse_offers_claimed.clear(),
+        Some(id) => world.horse_offers_claimed.retain(|&claimed| claimed != id),
+    }
+    before - world.horse_offers_claimed.len()
+}
+
 #[cfg(test)]
 mod offer_tests;
 

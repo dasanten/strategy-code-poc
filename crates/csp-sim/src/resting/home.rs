@@ -77,6 +77,23 @@ pub fn on_business(world: &WorldState, reaches: &Reaches) -> HashSet<String> {
     out
 }
 
+/// The resting cities one of whose people at rest was picked to go away: by the Trade Organization
+/// for a caravan or its army, by a hirer, with their army.
+pub fn sent_away(world: &WorldState, reaches: &Reaches) -> BTreeSet<String> {
+    if world.city_rests.is_empty() {
+        return BTreeSet::new();
+    }
+    let away = on_business(world, reaches);
+    let picked = away.iter().filter_map(|id| resident_by_id(world, id)).filter_map(|r| {
+        let city = r.city_id.as_ref()?;
+        match world.city_rests.get(city)? {
+            CityRest::Resting(rest) => rest.day.stood.contains_key(&r.id).then(|| city.clone()),
+            CityRest::Measuring(_) | CityRest::Measured(_) => None,
+        }
+    });
+    picked.collect()
+}
+
 /// Whom an NPC city's plan has out or about to set out: scouts, traders and their escorts, a
 /// founding party, soldiers after a thief, out to take a node or on a march.
 fn sent_out(plan: &CityPlan) -> Vec<String> {

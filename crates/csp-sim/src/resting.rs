@@ -11,10 +11,12 @@
 //! day holds until ([`until`]), worked out as it went to rest.
 //!
 //! **Waking is one function, [`wake`], with why ([`Why`]); going back to rest is one, [`rest`].**
-//! Whatever else should wake a city calls the first. A city that woke with its day still true goes
+//! Whatever else should wake a city calls the first; what a Player or an admin changes goes through
+//! [`changes`], which says for every order kind what it changes. A city that woke with its day still true goes
 //! back to rest by itself as soon as it is left alone.
 
 mod asks;
+pub mod changes;
 pub mod days;
 pub mod home;
 pub mod measure;
@@ -34,7 +36,7 @@ use crate::queries::reach::Reaches;
 use crate::tick::Scratch;
 
 /// The ticks of a measured day.
-const DAY: u64 = TICKS_PER_GAME_DAY as u64;
+pub(crate) const DAY: u64 = TICKS_PER_GAME_DAY as u64;
 
 /// Why a city wakes (`CONTEXT.md`: Waking).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +47,8 @@ pub enum Why {
     Watched,
     /// Somebody who is not of its home routine is in its reach or near it.
     Traveller,
-    /// Something of it was changed: an order, a script, a setting, a trade, its people, a blow.
+    /// Something of it was changed: an order, a script, a setting, a trade, its people, a blow
+    /// ([`changes`]).
     Changed,
 }
 
@@ -203,6 +206,9 @@ pub fn step_resting(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut 
     }
     let reaches = scratch.rest.reaches.get(world, size);
     add_days(world, scratch);
+    for id in home::sent_away(world, &reaches) {
+        wake(world, scratch, &id, Why::Changed);
+    }
     for (id, why) in home::stirred(world, &reaches) {
         wake(world, scratch, &id, why);
     }

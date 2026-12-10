@@ -36,6 +36,7 @@ use crate::queue_tree::{
     advance, begin, block_ids, depth_of, ids_of, kept_items, mark_started, rounds_of,
     rounds_problem, settle_rounds, Advance, Rounds,
 };
+use crate::resting::changes::{self, By};
 use crate::sight::InvariantViolation;
 use crate::tick::{RunQueues, Scratch};
 
@@ -535,7 +536,7 @@ impl QueueRunner {
                     Advance::Moved { crossed: c } => crossed = c,
                 }
             }
-            self.start(world, i, &sender, crossed);
+            self.start(world, scratch, i, &sender, crossed);
         }
     }
 
@@ -543,7 +544,14 @@ impl QueueRunner {
     /// and the next one tried. When none of the queue's steps can start, the queue ends. A queue
     /// moves across a block's edge at most once a tick (ADR 0032): the step past a second one
     /// is tried next tick. `crossed` is whether it already moved across one this tick.
-    fn start(&self, world: &mut WorldState, i: usize, sender: &OrderSender, mut crossed: bool) {
+    fn start(
+        &self,
+        world: &mut WorldState,
+        scratch: &mut Scratch,
+        i: usize,
+        sender: &OrderSender,
+        mut crossed: bool,
+    ) {
         let len = world.residents[i].queue.as_ref().map_or(0, |q| q.steps().len());
         // The steps tried and skipped in a row this tick, each once.
         let mut failed = HashSet::new();
@@ -585,6 +593,7 @@ impl QueueRunner {
                 // How their last store or fetch ended is kept until their next order, as for
                 // the UI's.
                 r.order_ended = None;
+                changes::order(world, scratch, sender, &order, By::Own(&id));
                 kind.expect("validated").apply(world, sender, &order, self.terrain.as_deref());
                 let tick = world.tick as f64;
                 if let Some(q) =

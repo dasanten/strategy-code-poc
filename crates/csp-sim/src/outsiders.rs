@@ -21,6 +21,7 @@ use crate::queries::city_area::is_city_building;
 use crate::queries::names::{kind_name, placed};
 use crate::queries::residents::is_armed;
 use crate::sight::InvariantViolation;
+use crate::world_index::resident_by_id;
 
 /// Tiles along a side of a square of the index, at least (`SQUARE_TILES`). An area is far narrower
 /// than this, so it lies in at most two squares along each direction.
@@ -168,6 +169,7 @@ fn outsiders_by_city(world: &WorldState, size: i32) -> HashMap<usize, Vec<String
 /// so someone armed among those coming in together isn't missed for an unarmed one, who is only
 /// logged.
 pub fn step_outsiders(world: &mut WorldState, size: i32) {
+    step_outsiders_of_resting(world, size);
     let mut inside = outsiders_by_city(world, size);
     for ci in awake::city_indices(world) {
         let now = inside.remove(&ci);
@@ -188,6 +190,37 @@ pub fn step_outsiders(world: &mut WorldState, size: i32) {
                 }
             }
         }
+    }
+}
+
+/// Takes off a resting city's list who is no outsider in its area any more. Where two cities' areas
+/// overlap, one standing there may be in the other's reach, and so leave the first at rest.
+fn step_outsiders_of_resting(world: &mut WorldState, size: i32) {
+    // all: the few resting cities that keep a list.
+    let kept = |c: &City| c.outsiders.is_some() && awake::rests(world, &c.id);
+    let resting: Vec<usize> =
+        world.cities.iter().enumerate().filter(|(_, c)| kept(c)).map(|(ci, _)| ci).collect();
+    if resting.is_empty() {
+        return;
+    }
+    let crew = caravan_crew(world);
+    for ci in resting {
+        let city = &world.cities[ci];
+        // all: the city rests, and its buildings with it.
+        let its = world.buildings.iter().enumerate();
+        let area: Vec<usize> = its
+            .filter(|(_, b)| b.city_id.as_ref() == Some(&city.id) && is_city_building(b))
+            .map(|(bi, _)| bi)
+            .collect();
+        let still = |id: &&String| {
+            resident_by_id(world, id).is_some_and(|r| {
+                outsider_to(world, city, r)
+                    && !crew.contains(&r.id)
+                    && in_area(world, &area, r, size)
+            })
+        };
+        let left: Vec<String> = city.outsiders.iter().flatten().filter(still).cloned().collect();
+        world.cities[ci].outsiders = (!left.is_empty()).then_some(left);
     }
 }
 

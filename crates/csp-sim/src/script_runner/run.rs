@@ -20,6 +20,7 @@ use crate::events::record_event;
 use crate::order_sender::OrderSender;
 use crate::orders::{OrderKind, OrderKinds};
 use crate::queries::residents::is_down;
+use crate::resting::changes::{self, By};
 use crate::script_bindings::{
     army_script_requests_sound, bind_script, script_requests_sound, ScriptContext,
 };
@@ -184,7 +185,7 @@ impl ScriptRunner {
             out.extend(line_builders_on_their_line(world, &task_of, size));
             out.extend(line_builders_apart(world, &task_of));
         }
-        scratch.waiting = waiting;
+        scratch.waiting.join(waiting);
         out
     }
 
@@ -465,6 +466,7 @@ impl ScriptRunner {
             // A waypoint a script puts down is noted in the realm log (`CONTEXT.md`: Waypoint).
             let marks = order.kind == "addWaypoint"
                 && kind.validate(world, sender, order, Some(&self.terrain)).is_none();
+            changes::order(world, scratch, sender, order, By::Own(&r.id));
             kind.apply(world, sender, order, Some(&self.terrain));
             if marks {
                 let (resident_id, army_id) = r.by();
