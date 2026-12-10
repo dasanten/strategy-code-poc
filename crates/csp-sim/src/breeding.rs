@@ -187,6 +187,8 @@ pub fn drop_lost_breedings(world: &mut WorldState, size: i32) {
     for i in awake::building_indices(world) {
         let stable = &mut world.buildings[i];
         let Some(breedings) = stable.breedings.take() else { continue };
+        let by_id =
+            by_id.get_or_insert_with(|| horses.iter().rev().map(|h| (h.id.as_str(), h)).collect());
         let kept: Vec<KeptBreeding> = breedings
             .into_iter()
             .filter(|k| {
