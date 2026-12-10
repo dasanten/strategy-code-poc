@@ -71,6 +71,8 @@ fn ordered_elsewhere(world: &WorldState, size: i32, c: usize, m: &SiegeMachine) 
                 .is_some_and(|t| t != c && strikes_from_here(world, size, c, t));
             !shoots && !in_contact(size, (r.x, r.y), target)
         }
-        _ => (target.0 as i32, target.1 as i32) != tile(r),
+        To::At(_) | To::Place(_) | To::Machine(_) | To::Nowhere => {
+            (target.0 as i32, target.1 as i32) != tile(r)
+        }
     }
 }
