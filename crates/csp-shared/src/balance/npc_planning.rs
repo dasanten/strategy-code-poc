@@ -350,7 +350,7 @@ pub const NPC_FOUND_ESCORT_SHARE: f64 = 0.2;
 pub const NPC_FOUND_SAMPLES: f64 = 200.0;
 
 /// How far from its home a full NPC city looks for its daughter's site, in tiles (`CONTEXT.md`:
-/// Founding): twice the usual distance between cities, about five game days' walk on Plains.
+/// Founding): four times the usual distance between cities, about five game days' walk on Plains.
 pub const NPC_FOUND_REACH: f64 = 960.0;
 
 /// Game days of Food a founding party's member carries for their first weeks at the site

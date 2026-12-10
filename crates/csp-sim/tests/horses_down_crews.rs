@@ -36,9 +36,7 @@ struct Busy(Walking);
 
 impl Walk for Busy {
     fn walk(&mut self, world: &mut WorldState, scratch: &mut Scratch) -> usize {
-        let steps = self.0.request_steps(world, scratch, 0.0);
-        self.0.resolve(world, scratch, &steps);
-        steps.len()
+        self.0.walk_within(world, scratch, 0.0)
     }
 
     fn ways(&mut self) -> Option<&mut dyn WayFinder> {

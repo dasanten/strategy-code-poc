@@ -8,12 +8,14 @@ use csp_shared::world::{ResourceKind, ResourceNode, WorldState};
 use super::shortcut::{apart, beyond, more_food, Fares, Play, FEW, FOOD};
 use super::*;
 use crate::npc_cities::found_npc_city;
+use crate::npc_slow::room_for_daughters_at;
 use crate::npc_test_world::{plains, village};
 use crate::random::Mulberry32;
 use crate::test_support::world_with_city;
 use crate::world::create_world;
 
-/// A generated NPC town with a forest, stone and iron 60 tiles away.
+/// A generated NPC town with a forest, stone and iron 60 tiles away, and no room for a daughter: it
+/// stays the only city.
 fn town() -> (WorldState, TerrainMap) {
     let mut terrain = plains(400);
     let mut world = create_world(&terrain, 1);
@@ -31,6 +33,7 @@ fn town() -> (WorldState, TerrainMap) {
         world.nodes.push(ResourceNode { id, kind, x, y, richness, stock: None });
         terrain.tiles[tile_index(terrain.size, x as i32, y as i32)] = ground as u8;
     }
+    room_for_daughters_at(&mut world, terrain.size, (hx as i32, hy as i32), &[]);
     (world, terrain)
 }
 

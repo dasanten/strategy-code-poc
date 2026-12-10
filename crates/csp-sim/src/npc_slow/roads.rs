@@ -524,6 +524,9 @@ fn one_of_the_crew_out_on_a_way_lays_the_tiles_near_them_before_a_street_back_ho
 fn on_the_map_joins_two_cities_with_one_road_and_reaches_a_post_on_the_way() {
     // Past what they keep from their crews once they would be full (`CONTEXT.md`: NPC road).
     let (mut world, terrain, city, _) = town(&[(Good::Stone, 500.0)], 500, &NPC_TOWN);
+    let home = npc_home(&world, &city).expect("a home");
+    let home = (home.x as i32, home.y as i32);
+    super::room_for_daughters_at(&mut world, terrain.size, home, &[]);
     let next = neighbour(&mut world, &terrain, 130, &[(Good::Stone, 500.0)]);
     let mut m = Mulberry32::new(3.0);
     let post = found_trading_post(&mut world, &terrain, 60, 150, None, &mut || m.next());

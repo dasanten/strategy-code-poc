@@ -26,14 +26,15 @@ pub struct NpcCitySize {
 balance! {
 /// NPC towns placed in each frontier region when the world is generated (`CONTEXT.md`: NPC city,
 /// Frontier). Towns are placed first; fewer when a region has no room left. No town stands in a
-/// heartland, and no NPC city on an island.
-pub const NPC_TOWNS_PER_FRONTIER: f64 = 1.0;
+/// heartland, and no NPC city on an island. With the villages they take about half the room
+/// `NPC_CITY_MIN_DISTANCE` leaves, so the NPC cities still find land for their daughters.
+pub const NPC_TOWNS_PER_FRONTIER: f64 = 2.0;
 
 /// NPC villages placed in each frontier region, after the towns, like `NPC_TOWNS_PER_FRONTIER`.
-pub const NPC_VILLAGES_PER_FRONTIER: f64 = 1.0;
+pub const NPC_VILLAGES_PER_FRONTIER: f64 = 5.0;
 
 /// NPC villages placed in each heartland (`CONTEXT.md`: Heartland), after its trading post.
-pub const NPC_VILLAGES_PER_HEARTLAND: f64 = 1.0;
+pub const NPC_VILLAGES_PER_HEARTLAND: f64 = 2.0;
 
 /// How far an NPC city, trading post or the Trade Org HQ stands from every starting site
 /// (`CONTEXT.md`: Starting site), in tiles from middle to middle: room for a starting city, its
@@ -46,9 +47,10 @@ pub const NPC_STARTING_SITE_CLEARANCE: f64 = 96.0;
 pub const NPC_WAY_CLEARANCE: i32 = 24;
 
 /// NPC cities lie at least this many tiles from every other city, starting cities and NPC cities
-/// alike (about a quarter of an hour's walk on plains), the short way round the map. A daughter keeps it scaled
-/// with the side on a map of half to all of `MAP_SIZE`'s side (`daughter_min_distance`, T100.8).
-pub const NPC_CITY_MIN_DISTANCE: f64 = 480.0;
+/// alike (7.5 real minutes' walk on plains, as far as starting sites lie apart), the short way round
+/// the map. It also says how many the land holds in the end, once their daughters have filled it:
+/// about 120 (ADR 0049, T134.10).
+pub const NPC_CITY_MIN_DISTANCE: f64 = 240.0;
 
 /// A village: a starting city's square, a few fewer residents, one farm.
 pub const NPC_VILLAGE: NpcCitySize =
