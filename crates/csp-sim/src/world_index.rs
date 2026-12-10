@@ -509,11 +509,15 @@ pub fn residents_moved() {
     MOVED.with(|n| n.set(n.get() + 1));
 }
 
+/// How often [`residents_moved`] was called.
+pub fn residents_moves() -> u64 {
+    MOVED.with(std::cell::Cell::get)
+}
+
 /// Where the residents whose city or realm this is stand in `world.residents`, in the world's
 /// order, without going through everyone else.
 pub fn residents_of(world: &WorldState, org: &str) -> Rc<[u32]> {
-    let stamp =
-        (list_stamp(&world.residents, |r, h| r.id.hash(h)), MOVED.with(std::cell::Cell::get));
+    let stamp = (list_stamp(&world.residents, |r, h| r.id.hash(h)), residents_moves());
     let positions: Rc<[u32]> = RESIDENTS_BY_ORG.with(|l| {
         let mut l = l.borrow_mut();
         if l.stamp != Some(stamp) {

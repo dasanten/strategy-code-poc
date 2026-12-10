@@ -21,68 +21,177 @@
 //! What rests is what the resting cities list (`WorldState::city_rests`, `src/resting.rs`). While
 //! none rests every position is awake and nothing is kept.
 
-use crate::world_index::{list_stamp, ListStamp};
+use crate::world_index::{building_index, list_stamp, resident_index, ListStamp};
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::VecDeque;
 use std::hash::Hash;
 use std::ops::Range;
 use std::rc::Rc;
 
+use rustc_hash::FxHashMap;
+
 use csp_shared::world::{Building, City, CityRest, Horse, Pile, Resident, WorldState};
 
+/// The ids of what rests, each with the number of the resting city that lists it.
+type Ids = FxHashMap<String, u32>;
+
 /// The ids of what rests.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct Resting {
-    pub residents: HashSet<String>,
-    pub horses: HashSet<String>,
-    pub buildings: HashSet<String>,
-    pub piles: HashSet<String>,
-    pub cities: HashSet<String>,
+    pub residents: Ids,
+    pub horses: Ids,
+    pub buildings: Ids,
+    pub piles: Ids,
+    pub cities: Ids,
     /// Those at home in a resting city. Carriages have no index: they move only with who drives
     /// them.
-    pub carriages: HashSet<String>,
+    pub carriages: Ids,
+    /// Since when each of these cities rests.
+    since: FxHashMap<u32, u64>,
+    /// The number the next city to go to rest gets.
+    next: u32,
+}
+
+/// The residents and buildings that went to rest or woke from one reading to the next.
+#[derive(Debug, Default)]
+struct Stirred {
+    residents: Vec<String>,
+    buildings: Vec<String>,
 }
 
 impl Resting {
-    /// What the resting cities of the world list.
-    fn of(world: &WorldState) -> Option<Self> {
-        let mut out = Resting::default();
+    /// Brings it to what the resting cities of the world list now: only the cities that went to
+    /// rest or woke since are read.
+    fn bring_to(&mut self, world: &WorldState) -> Stirred {
+        let now = |id: &str| match world.city_rests.get(id) {
+            Some(CityRest::Resting(r)) => Some(r.since),
+            Some(CityRest::Measuring(_) | CityRest::Measured(_)) | None => None,
+        };
+        let mut stirred = Stirred::default();
+        let mut woke: Vec<u32> = Vec::new();
+        self.cities.retain(|id, n| {
+            let rests = now(id) == self.since.get(n).copied();
+            if !rests {
+                woke.push(*n);
+            }
+            rests
+        });
+        if !woke.is_empty() {
+            self.since.retain(|n, _| !woke.contains(n));
+            let leave = |ids: &mut Ids, left: Option<&mut Vec<String>>| {
+                let gone = ids.extract_if(|_, n| woke.contains(n)).map(|(id, _)| id);
+                match left {
+                    Some(left) => left.extend(gone),
+                    None => gone.for_each(drop),
+                }
+            };
+            leave(&mut self.residents, Some(&mut stirred.residents));
+            leave(&mut self.buildings, Some(&mut stirred.buildings));
+            leave(&mut self.horses, None);
+            leave(&mut self.piles, None);
+            leave(&mut self.carriages, None);
+        }
         for (id, rest) in &world.city_rests {
             let CityRest::Resting(r) = rest else { continue };
-            out.cities.insert(id.clone());
-            out.residents.extend(r.day.stood.keys().cloned());
-            out.buildings.extend(r.buildings.iter().cloned());
-            out.piles.extend(r.piles.iter().cloned());
-            out.horses.extend(r.horses.iter().cloned());
-            out.carriages.extend(r.carriages.iter().cloned());
+            if self.cities.contains_key(id) {
+                continue;
+            }
+            let n = self.next;
+            self.next += 1;
+            self.since.insert(n, r.since);
+            self.cities.insert(id.clone(), n);
+            self.residents.extend(r.day.stood.keys().map(|id| (id.clone(), n)));
+            self.buildings.extend(r.buildings.iter().map(|id| (id.clone(), n)));
+            self.piles.extend(r.piles.iter().map(|id| (id.clone(), n)));
+            self.horses.extend(r.horses.iter().map(|id| (id.clone(), n)));
+            self.carriages.extend(r.carriages.iter().map(|id| (id.clone(), n)));
+            stirred.residents.extend(r.day.stood.keys().cloned());
+            stirred.buildings.extend(r.buildings.iter().cloned());
         }
-        (!out.cities.is_empty()).then_some(out)
+        stirred
+    }
+
+    /// Whether it lists the same ids as another, for the debug check.
+    #[cfg(debug_assertions)]
+    fn lists_as(&self, other: &Resting) -> bool {
+        let same = |a: &Ids, b: &Ids| a.len() == b.len() && a.keys().all(|id| b.contains_key(id));
+        same(&self.residents, &other.residents)
+            && same(&self.buildings, &other.buildings)
+            && same(&self.horses, &other.horses)
+            && same(&self.piles, &other.piles)
+            && same(&self.carriages, &other.carriages)
+            && same(&self.cities, &other.cities)
     }
 }
 
-/// What the kept [`Resting`] was read from: the world (where its cities are and how many) and how
-/// often a city went to rest or woke in it.
-type Read = (usize, usize, u64);
+/// What the kept [`Resting`] was read from: the world (where its cities are) and how often a city
+/// went to rest or woke in it.
+type Read = (usize, u64);
 
-/// What rests as last read, with a number that is another each time it is read.
-type KeptResting = (Read, u64, Option<Rc<Resting>>);
+/// What rests as last read.
+struct KeptResting {
+    read: Read,
+    /// Another number each time it is read.
+    change: u64,
+    resting: Rc<Resting>,
+    /// What stirred at each of the last readings, the latest at `change`.
+    stirred: VecDeque<Stirred>,
+}
+
+/// How many readings back the positions of what is awake can still be brought up to date from what
+/// stirred since.
+const READINGS_KEPT: usize = 8;
 
 /// What rests in this world, if anything does, and a number that changes when that changes.
 fn resting(world: &WorldState) -> Option<(u64, Rc<Resting>)> {
     if world.rest_changes == 0 || world.city_rests.is_empty() {
         return None;
     }
-    let read = (world.cities.as_ptr() as usize, world.city_rests.len(), world.rest_changes);
-    RESTING.with(|kept| {
+    let read = (world.cities.as_ptr() as usize, world.rest_changes);
+    let (change, resting) = RESTING.with(|kept| {
         let mut kept = kept.borrow_mut();
-        let n = match &*kept {
-            Some((r, n, resting)) if *r == read => return resting.clone().map(|r| (*n, r)),
-            Some((_, n, _)) => n + 1,
-            None => 1,
-        };
-        let resting = Resting::of(world).map(Rc::new);
-        *kept = Some((read, n, resting.clone()));
-        resting.map(|r| (n, r))
+        // A change or a few from the same world: only what stirred is read.
+        let near = |k: &KeptResting| k.read.0 == read.0 && k.read.1 <= read.1;
+        match kept.as_mut().filter(|k| near(k)) {
+            Some(k) if k.read == read => {}
+            Some(k) => {
+                let stirred = Rc::make_mut(&mut k.resting).bring_to(world);
+                k.read = read;
+                k.change += 1;
+                k.stirred.push_back(stirred);
+                if k.stirred.len() > READINGS_KEPT {
+                    k.stirred.pop_front();
+                }
+            }
+            None => {
+                let mut resting = Resting::default();
+                resting.bring_to(world);
+                let change = kept.as_ref().map_or(1, |k| k.change + 1);
+                let stirred = VecDeque::new();
+                *kept = Some(KeptResting { read, change, resting: Rc::new(resting), stirred });
+            }
+        }
+        let kept = kept.as_ref().expect("just read");
+        (kept.change, kept.resting.clone())
+    });
+    #[cfg(debug_assertions)]
+    {
+        let mut all = Resting::default();
+        all.bring_to(world);
+        assert!(resting.lists_as(&all), "what a resting city lists changed while it rests");
+    }
+    (!resting.cities.is_empty()).then_some((change, resting))
+}
+
+/// What stirred since the reading `change`, oldest first, by which of its lists `of` picks; none
+/// when that is too long ago.
+fn stirred_since(change: u64, of: fn(&Stirred) -> &Vec<String>) -> Option<Vec<String>> {
+    RESTING.with(|kept| {
+        let kept = kept.borrow();
+        let kept = kept.as_ref()?;
+        let readings = kept.change.checked_sub(change)? as usize;
+        let from = kept.stirred.len().checked_sub(readings)?;
+        Some(kept.stirred.iter().skip(from).flat_map(|s| of(s).iter().cloned()).collect())
     })
 }
 
@@ -150,28 +259,44 @@ thread_local! {
     pub static VISITED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
+/// How one of the lists is brought up to date: which of it stirred, and where one stands by its id.
+type ById = (fn(&Stirred) -> &Vec<String>, fn(&WorldState, &str) -> Option<usize>);
+
 /// The awake positions of `list`: every one while nothing rests, without reading the list.
 fn positions<T>(
     world: &WorldState,
     list: &[T],
     kept: &'static std::thread::LocalKey<Kept>,
     id_of: impl Fn(&T) -> &str,
-    ids: impl Fn(&Resting) -> &HashSet<String>,
+    ids: impl Fn(&Resting) -> &Ids,
+    by_id: Option<ById>,
 ) -> Positions {
     let Some((change, resting)) = resting(world) else { return Positions(At::All(0..list.len())) };
     let stamp = (list_stamp(list, |x, h| id_of(x).hash(h)), change);
-    let awake = |x: &T| !ids(&resting).contains(id_of(x));
+    let awake = |x: &T| !ids(&resting).contains_key(id_of(x));
     let at = kept.with(|k| {
         let mut k = k.borrow_mut();
         match &*k {
             Some((s, at)) if *s == stamp => at.clone(),
-            _ => {
-                let at: Rc<[u32]> = list
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, x)| awake(x))
-                    .map(|(i, _)| i as u32)
-                    .collect();
+            was => {
+                // The same list, and only some cities stirred: those of theirs move in or out.
+                let moved = was.as_ref().filter(|((list, _), _)| *list == stamp.0).zip(by_id);
+                let brought = moved.and_then(|(((_, change), at), (of, find))| {
+                    let ids = stirred_since(*change, of)?;
+                    let mut stirred: Vec<u32> =
+                        ids.iter().filter_map(|id| find(world, id)).map(|i| i as u32).collect();
+                    stirred.sort_unstable();
+                    stirred.dedup();
+                    let mut now: Vec<u32> =
+                        at.iter().copied().filter(|i| stirred.binary_search(i).is_err()).collect();
+                    now.extend(stirred.iter().filter(|&&i| awake(&list[i as usize])));
+                    now.sort_unstable();
+                    Some(now.into())
+                });
+                let at: Rc<[u32]> = brought.unwrap_or_else(|| {
+                    let all = list.iter().enumerate().filter(|(_, x)| awake(x));
+                    all.map(|(i, _)| i as u32).collect()
+                });
                 *k = Some((stamp, at.clone()));
                 at
             }
@@ -186,10 +311,10 @@ fn positions<T>(
 }
 
 macro_rules! awake {
-    ($all:ident, $at:ident, $indices:ident, $item:ty, $kept:ident, $what:literal) => {
+    ($all:ident, $at:ident, $indices:ident, $item:ty, $kept:ident, $what:literal, $by_id:expr) => {
         #[doc = concat!("Where the awake ", $what, " stand in the world's list, in its order.")]
         pub fn $indices(world: &WorldState) -> Positions {
-            positions(world, &world.$all, &$kept, |x| &x.id, |r| &r.$all)
+            positions(world, &world.$all, &$kept, |x| &x.id, |r| &r.$all, $by_id)
         }
 
         #[doc = concat!("The awake ", $what, ", in the world's order.")]
@@ -204,11 +329,27 @@ macro_rules! awake {
     };
 }
 
-awake!(residents, residents_at, resident_indices, Resident, RESIDENTS, "residents");
-awake!(horses, horses_at, horse_indices, Horse, HORSES, "horses");
-awake!(buildings, buildings_at, building_indices, Building, BUILDINGS, "buildings");
-awake!(piles, piles_at, pile_indices, Pile, PILES, "piles");
-awake!(cities, cities_at, city_indices, City, CITIES, "cities");
+awake!(
+    residents,
+    residents_at,
+    resident_indices,
+    Resident,
+    RESIDENTS,
+    "residents",
+    Some((|s| &s.residents, resident_index))
+);
+awake!(horses, horses_at, horse_indices, Horse, HORSES, "horses", None);
+awake!(
+    buildings,
+    buildings_at,
+    building_indices,
+    Building,
+    BUILDINGS,
+    "buildings",
+    Some((|s| &s.buildings, building_index))
+);
+awake!(piles, piles_at, pile_indices, Pile, PILES, "piles", None);
+awake!(cities, cities_at, city_indices, City, CITIES, "cities", None);
 
 /// The awake cities the game runs, by id, in the world's order.
 pub fn npc_city_ids(world: &WorldState) -> Vec<String> {
@@ -228,7 +369,7 @@ pub fn rests(world: &WorldState, id: &str) -> bool {
     resting(world).is_some_and(|(_, r)| {
         [&r.residents, &r.horses, &r.buildings, &r.piles, &r.carriages, &r.cities]
             .into_iter()
-            .any(|ids| ids.contains(id))
+            .any(|ids| ids.contains_key(id))
     })
 }
 

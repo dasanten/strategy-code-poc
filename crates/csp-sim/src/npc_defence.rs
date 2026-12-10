@@ -612,16 +612,16 @@ fn watch_gates(world: &mut WorldState, city: &City, size: i32) {
         return;
     }
     let let_past = army_let_past(world, city);
+    let watched = NPC_GATE_WATCH_RANGE * crate::npc_stance::gate_watch_factor(city);
     let near = world.residents.iter().any(|r| {
         r.health > 0.0
+            && gates.iter().any(|&g| {
+                let b = &world.buildings[g];
+                wrap_distance(size, (r.x as i32, r.y as i32), (b.x as i32, b.y as i32)) <= watched
+            })
             && is_armed(r)
             && !let_past.contains(&r.id)
             && !allied(world, &city.id, wall_side(r).unwrap_or(""))
-            && gates.iter().any(|&g| {
-                let b = &world.buildings[g];
-                wrap_distance(size, (r.x as i32, r.y as i32), (b.x as i32, b.y as i32))
-                    <= NPC_GATE_WATCH_RANGE * crate::npc_stance::gate_watch_factor(city)
-            })
     });
     for g in gates {
         world.buildings[g].closed = near.then_some(true);

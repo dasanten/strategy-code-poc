@@ -12,6 +12,7 @@
 use std::cell::OnceCell;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::hash::Hash;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -49,8 +50,8 @@ use crate::queries::vessels::{
 };
 use crate::queries::warehouse::{trade_coin_warehouse, warehouse_prices};
 use crate::world_index::{
-    building_by_id, city_buildings, lookup_stamp, resident_by_id, residents_of, LookupStamp,
-    WorldIndex,
+    building_by_id, city_buildings, list_stamp, lookup_stamp, resident_by_id, residents_moves,
+    residents_of, ListStamp, LookupStamp, WorldIndex,
 };
 
 /// A spot something can be seen from or at.
@@ -276,10 +277,10 @@ fn caravan_seen(
 ) -> bool {
     let crew = crew_ids_of(driver_id, escort_ids);
     world.carriages.iter().any(|k| k.id == carriage_id && eyes.sees(Spot { x: k.x, y: k.y }))
-        || world
-            .residents
+        || crew
             .iter()
-            .any(|r| crew.contains(&r.id) && eyes.sees(Spot { x: r.x, y: r.y }))
+            .filter_map(|id| resident_by_id(world, id))
+            .any(|r| eyes.sees(Spot { x: r.x, y: r.y }))
 }
 
 /// The residents a side sees through (`observersOf`): its own and its alliance's, an NPC city
@@ -1355,7 +1356,12 @@ impl Explore for ExploredTerrain {
 pub struct SightTracker {
     /// Per Player and resident, the tile they last looked around from.
     last_seen_from: HashMap<(u64, String), (i32, i32)>,
+    /// What says whom everyone sees through, at the last update.
+    whom: Option<Whom>,
 }
+
+/// The residents there are and whose they are, what rests, and who sees through whom.
+type Whom = (ListStamp, u64, u64, HashMap<String, Vec<u64>>);
 
 impl SightTracker {
     pub fn new() -> Self {
@@ -1391,7 +1397,20 @@ impl SightTracker {
         let mut grown: BTreeMap<u64, BTreeSet<usize>> = BTreeMap::new();
         let mut looking: HashSet<(u64, String)> = HashSet::new();
 
-        for r in &world.residents {
+        // While nobody came, went or changed sides, whoever rests stands where they looked around
+        // from (`CONTEXT.md`: Sight of a resting city): only the awake can see more.
+        let whom = (
+            list_stamp(&world.residents, |r, h| r.id.hash(h)),
+            residents_moves(),
+            world.rest_changes,
+            viewers_of,
+        );
+        let same = self.whom.as_ref() == Some(&whom);
+        let viewers_of = &whom.3;
+        // all: where whoever rests stands, once.
+        let all = (!same).then(|| world.residents.iter());
+        let awake = same.then(|| crate::awake::residents(world));
+        for r in all.into_iter().flatten().chain(awake.into_iter().flatten()) {
             let by = index.commander_of(world, &r.id, r.owner.as_deref());
             let org = r.owner.as_deref().or(r.city_id.as_deref());
             let other = by.as_deref().filter(|b| Some(*b) != r.owner.as_deref());
@@ -1420,7 +1439,10 @@ impl SightTracker {
                 grown.entry(user).or_default().extend(chunks);
             }
         }
-        self.last_seen_from.retain(|k, _| looking.contains(k));
+        if !same {
+            self.last_seen_from.retain(|k, _| looking.contains(k));
+            self.whom = Some(whom);
+        }
         grown
     }
 }

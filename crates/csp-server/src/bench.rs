@@ -427,6 +427,7 @@ pub fn bench_sim(name: SceneName, scene: Scene, ticks: usize, out: &mut Out<'_>)
     let Scene { mut world, terrain, warm_up } = scene;
     let mut scratch = Scratch::default();
     to_rest(name, &mut world, &terrain, &mut scratch, out);
+    let changes = world.rest_changes;
     let mut reporter = Quiet;
     let mut phases: Vec<(TickPhase, Vec<f64>)> =
         TICK_PHASES.iter().map(|&p| (p, Vec::with_capacity(ticks))).collect();
@@ -475,6 +476,7 @@ pub fn bench_sim(name: SceneName, scene: Scene, ticks: usize, out: &mut Out<'_>)
     ));
     out("(npc, walking, rest and lastSeen are parts of world; phases the server loop owns print 0.)");
     not_counted(warm_up, out);
+    stirred(name, &world, changes, warm_up + ticks, out);
     out("");
     weigh(&world, out);
     SimBench { phases, totals, residents }
@@ -491,6 +493,19 @@ fn to_rest(
     if matches!(name, SceneName::Resting(_)) {
         let resting = csp_sim::resting::rest_left_alone(world, terrain, scratch);
         out(&format!("{resting} of {} cities rest", world.cities.len()));
+    }
+}
+
+/// In a resting scene, says how many cities rest by now and how often one woke or went back to
+/// rest over the `ticks` stepped since `changes`.
+fn stirred(name: SceneName, world: &WorldState, changes: u64, ticks: usize, out: &mut Out<'_>) {
+    if matches!(name, SceneName::Resting(_)) {
+        out(&format!(
+            "{} of {} cities rest after {ticks} ticks, in which one woke or went to rest {} times",
+            csp_sim::resting::CityRestCounts::of(world).resting,
+            world.cities.len(),
+            world.rest_changes - changes
+        ));
     }
 }
 
@@ -644,12 +659,14 @@ impl Dump {
 /// times the Broadcast phase: what goes to every socket after the tick, Last seen with it
 /// (T99.7). The first Player remembers every building; the others only what they see. In a large
 /// scene the first Player holds `LARGE_HOLDS` cities. The other parts of the tick done for the
-/// Players are printed beside it (`PLAYER_PHASES`).
+/// Players are printed beside it (`PLAYER_PHASES`). With `at_rest`, the first Player's cities rest
+/// in a resting scene as the others do; else they stay awake, as if each were watched.
 pub fn bench_broadcast(
     name: SceneName,
     scene: Scene,
     clients: usize,
     ticks: usize,
+    at_rest: bool,
     out: &mut Out<'_>,
 ) -> BroadcastBench {
     use crate::realtime::{Outgoing, Realtime, RealtimeOptions, TickView};
@@ -687,12 +704,12 @@ pub fn bench_broadcast(
         now: None,
     });
     let mut scratch = Scratch::default();
-    if let Some(realm) = world.realms.first().filter(|r| r.user_id == 1) {
-        // The Player's cities stay awake, as if each were watched.
+    if let Some(realm) = world.realms.first().filter(|r| r.user_id == 1 && !at_rest) {
         let held = world.cities.iter().filter(|c| c.realm_id.as_ref() == Some(&realm.id));
         scratch.watched = held.map(|c| c.id.clone()).collect();
     }
     to_rest(name, &mut world, &terrain, &mut scratch, out);
+    let changes = world.rest_changes;
     let mut explored = ExploredTerrain::new(terrain.clone(), &world.nodes);
     let mut orders = OrderQueue::new(Default::default(), None);
     let mut sight = SightTracker::new();
@@ -774,6 +791,7 @@ pub fn bench_broadcast(
     rows.push(row("tick (total)", &totals));
     table(&["phase", "mean ms", "p95 ms"], &rows, out);
     not_counted(warm_up, out);
+    stirred(name, &world, changes, warm_up + ticks, out);
     out("");
     out(&format!("{:.1} KB sent a tick on average", bytes as f64 / ticks.max(1) as f64 / 1024.0));
     let [.., (_, broadcast)] = phases;
@@ -826,7 +844,7 @@ mod tests {
     #[test]
     fn times_the_broadcast_with_players_connected_one_remembering_every_building() {
         let out = lines(|out| {
-            let bench = bench_broadcast(SceneName::Village, village(), 2, 3, out);
+            let bench = bench_broadcast(SceneName::Village, village(), 2, 3, false, out);
             assert_eq!(bench.broadcast.len(), 3);
             assert!(bench.remembered > 0);
         });
