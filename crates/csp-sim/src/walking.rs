@@ -976,43 +976,8 @@ impl Walking {
             // Getting up or down uses up its ticks of progress (`request_steps`).
             let length = if up.is_some() != to_up.is_some() { WALL_WALK_TICKS } else { length };
             if let Some(mid) = &step.machine_id {
-                // The pusher's step needs the machine on their tile, still crewed, onto ground a
-                // carriage could take; the machine and its crew there go along (`CONTEXT.md`:
-                // Siege machine).
-                let mi = crate::siege::machine_index(world, mid);
-                let r = &world.residents[i];
-                let ok = mi.is_some_and(|mi| {
-                    let m = &world.siege_machines[mi];
-                    (m.x as i32, m.y as i32) == (rx, ry)
-                        && crate::siege::push_problem(world, r, m).is_none()
-                });
-                if !ok {
-                    world.residents[i].order = None;
+                if !push_on(world, size, i, mid, step.to, ground) {
                     continue;
-                }
-                if !crate::siege::machine_can_enter(ground) {
-                    reset_path(world, i);
-                    continue;
-                }
-                let mi = mi.expect("checked");
-                let crew: Vec<usize> = world.siege_machines[mi]
-                    .crew_ids
-                    .iter()
-                    .filter_map(|id| resident_index(world, id))
-                    .filter(|&c| {
-                        c != i
-                            && (world.residents[c].x as i32, world.residents[c].y as i32)
-                                == (rx, ry)
-                    })
-                    .collect();
-                (world.siege_machines[mi].x, world.siege_machines[mi].y) = step.to;
-                for c in crew {
-                    let p = &mut world.residents[c];
-                    (p.x, p.y) = step.to;
-                    // Whatever path they were on starts again from the new tile.
-                    if let Some(going) = p.order.as_mut().and_then(|o| o.going_mut()) {
-                        going.reset();
-                    }
                 }
             }
             if let Some(cid) = &step.carriage_id {
@@ -1128,6 +1093,9 @@ impl Walk for Walking {
         Some(self)
     }
 }
+
+mod pushing;
+use pushing::push_on;
 
 #[cfg(test)]
 mod tests;
