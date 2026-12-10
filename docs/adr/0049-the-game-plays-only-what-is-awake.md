@@ -231,6 +231,24 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
   and is not worth asking twice.
 - **A default script that changed while the server was down** wakes the cities it runs in at start.
 
+### T134.6: travellers and resting cities (2026-12-10)
+
+- **A traveller wakes a city from `REST_WAKE_MARGIN` tiles beyond its reach**, as far as a resident
+  sees. So nobody close sees a city that stands still, and nothing is shot or thrown into one at
+  rest: a catapult reaches 20 tiles, an archer on a tower 15. Its own people out in the land wake it
+  only once they are in its reach, and people at home in a city next to it never do.
+- **They wake it in the fine step they come**, before anyone strikes. Only those who took a step are
+  looked up. Somebody struck at rest beyond the margin, on the way to a workplace, wakes with their
+  city before the blow falls.
+- **Whether a visit changed anything is read off the visitors**, not the city: the city's own work
+  changes its stocks all the while. If what the visitors hold together changed, but for what they
+  ate of their own, the city is measured anew; so it is after a blow, a death, a birth, somebody
+  come to stay or gone. An alarm alone changes nothing.
+- **Back at rest the day holds until the tick it was to hold until before**, as the days its plan is
+  asked about are whole ones; stocks and births are asked anew. An NPC city that shared its hands
+  out otherwise during the visit is measured anew too.
+- **Someone passing near keeps no city from being measured**, only from going to rest.
+
 ### T134.7: watching wakes a city (2026-12-10)
 
 - **A tick wakes what was watched when it began** (`Scratch::watched`), at its end, so the next one

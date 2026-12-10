@@ -273,6 +273,8 @@ pub fn rest_all(world: &mut WorldState, size: i32) {
             standing: parts.standing,
             sites: parts.sites,
             stood: parts.stood,
+            jobs: Default::default(),
+            until: 0,
         };
         let rest = Resting {
             since: world.tick,

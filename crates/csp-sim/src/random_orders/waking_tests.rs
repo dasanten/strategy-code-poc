@@ -136,7 +136,8 @@ fn rests_untouched_all_along(seed: u64) {
     let mut rest = |world: &mut WorldState| {
         rest_all(world, size);
         let reaches = Reaches::of(world, size);
-        let mut up: Vec<String> = stirred(world, &reaches);
+        let stirred = stirred(world, &reaches).into_iter();
+        let mut up: Vec<String> = stirred.map(|(id, _)| id).collect();
         up.extend(sent_away(world, &reaches));
         world.city_rests.retain(|id, _| !up.contains(id));
         rested += world.city_rests.len();

@@ -23,11 +23,12 @@ pub mod measure;
 pub mod reaches;
 mod sells;
 mod until;
+pub mod visits;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use csp_shared::terrain::TerrainMap;
-use csp_shared::time::TICKS_PER_GAME_DAY;
+use csp_shared::time::{TICKS_PER_GAME_DAY, TICKS_PER_GAME_HOUR};
 use csp_shared::world::{CityCount, CityRest, MeasuredDay, Measuring, Resting, WorldState};
 use serde::Serialize;
 
@@ -44,9 +45,10 @@ pub enum Why {
     DayOver,
     /// A Player watches it.
     Watched,
-    /// Somebody is in its reach who is not of its home routine, or one of that routine is not.
+    /// Somebody who is not of its home routine is in its reach or near it.
     Traveller,
-    /// Something of it was changed: an order, a script, a setting, a trade ([`changes`]).
+    /// Something of it was changed: an order, a script, a setting, a trade, its people, a blow
+    /// ([`changes`]).
     Changed,
 }
 
@@ -55,8 +57,8 @@ impl Why {
     /// being measured anew (`CONTEXT.md`: Back to rest).
     fn keeps_the_day(self) -> bool {
         match self {
-            Why::Watched => true,
-            Why::DayOver | Why::Traveller | Why::Changed => false,
+            Why::Watched | Why::Traveller => true,
+            Why::DayOver | Why::Changed => false,
         }
     }
 }
@@ -92,6 +94,8 @@ pub struct RestScratch {
     /// The cities whose measured day ended with this tick, for `measured-days-true`.
     pub measured: Vec<MeasuredNow>,
     pub wakes: Wakes,
+    /// Who moves, and who visits the cities kept awake by it.
+    pub visits: visits::Visits,
 }
 
 /// A city whose measured day just ended: what it held when it began and what that day changed.
@@ -159,13 +163,14 @@ pub fn wake(world: &mut WorldState, scratch: &mut Scratch, city_id: &str, why: W
 
 /// Sends a city to rest on `day` (`CONTEXT.md`: Back to rest): the one way into it, after its
 /// measured day as after a visit that changed nothing. `parts` is what of it rests. False, and the
-/// city stays awake, when the day does not hold for another one.
+/// city stays awake, when the day does not hold for `least` ticks more.
 fn rest(
     world: &mut WorldState,
     terrain: &TerrainMap,
     city_id: &str,
     day: MeasuredDay,
     parts: Parts,
+    least: u64,
 ) -> bool {
     let mut rest = Resting {
         since: world.tick,
@@ -178,9 +183,10 @@ fn rest(
         carriages: parts.carriages,
     };
     rest.until = until::holds_until(world, terrain, city_id, &rest);
-    if rest.until < world.tick + DAY {
+    if rest.until < world.tick + least {
         return false;
     }
+    rest.day.until = rest.until;
     world.city_rests.insert(city_id.to_string(), CityRest::Resting(rest));
     world.rest_changes += 1;
     true
@@ -203,8 +209,11 @@ pub fn step_resting(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut 
     for id in home::sent_away(world, &reaches) {
         wake(world, scratch, &id, Why::Changed);
     }
-    for id in home::stirred(world, &reaches) {
-        wake(world, scratch, &id, Why::Traveller);
+    for (id, why) in home::stirred(world, &reaches) {
+        wake(world, scratch, &id, why);
+    }
+    for id in scratch.rest.visits.touched(world, &reaches) {
+        wake(world, scratch, &id, Why::Changed);
     }
     for id in scratch.watched.clone() {
         if days::rest_of(world, &id).is_some() {
@@ -217,9 +226,10 @@ pub fn step_resting(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut 
         return;
     }
     let calm = home::left_alone(world, &reaches, &scratch.watched);
-    back_to_rest(world, terrain, &reaches, &calm);
+    let near = visits::visited(world, &reaches);
+    back_to_rest(world, terrain, &reaches, |id| calm.contains(id) && !near.contains(id));
     if turn {
-        turn_of_the_day(world, terrain, scratch, &reaches, &calm);
+        turn_of_the_day(world, terrain, scratch, &reaches, (&calm, &near));
     }
 }
 
@@ -251,38 +261,40 @@ fn add_days(world: &mut WorldState, scratch: &mut Scratch) {
     }
 }
 
-/// The cities with a day still true that nobody is in or watches any more rest on it again. One
+/// The cities with a day still true that nobody is in, near or watches any more rest on it again. One
 /// whose day holds no longer, or that is another city by now, is measured anew.
 fn back_to_rest(
     world: &mut WorldState,
     terrain: &TerrainMap,
     reaches: &Reaches,
-    calm: &std::collections::HashSet<String>,
+    alone: impl Fn(&str) -> bool,
 ) {
     let back: BTreeSet<String> = world
         .city_rests
         .iter()
-        .filter(|(id, r)| matches!(r, CityRest::Measured(_)) && calm.contains(*id))
+        .filter(|(id, r)| matches!(r, CityRest::Measured(_)) && alone(id))
         .map(|(id, _)| id.clone())
         .collect();
     let mut parts = measure::parts_of(world, reaches, &back);
     for id in back {
         let Some(CityRest::Measured(day)) = world.city_rests.shift_remove(&id) else { continue };
         let Some(parts) = parts.remove(&id) else { continue };
-        if parts.standing == day.standing && parts.sites == day.sites {
-            rest(world, terrain, &id, day, parts);
+        if measure::still_holds(world, &id, &day, &parts) {
+            // Less than an hour is not worth it.
+            rest(world, terrain, &id, day, parts, TICKS_PER_GAME_HOUR as u64);
         }
     }
 }
 
 /// The turn of a day: the measured days end, and their cities go to rest; the cities left alone
-/// that are awake, or whose day did not hold, begin one.
+/// that are awake, or whose day did not hold, begin one. Somebody passing near keeps no city from
+/// either, only from resting until they are gone.
 fn turn_of_the_day(
     world: &mut WorldState,
     terrain: &TerrainMap,
     scratch: &mut Scratch,
     reaches: &Reaches,
-    calm: &std::collections::HashSet<String>,
+    (calm, near): (&HashSet<String>, &HashSet<String>),
 ) {
     // Those counted now: whose day ends, and whose begins.
     let counted: BTreeSet<String> = crate::awake::cities(world)
@@ -306,7 +318,11 @@ fn turn_of_the_day(
             let day = measure::day_of(world, &m, &now);
             let change = measure::change(&m.start, &now);
             scratch.rest.measured.push(MeasuredNow { city: id.clone(), start: m.start, change });
-            if parts.remove(&id).is_some_and(|parts| rest(world, terrain, &id, day, parts)) {
+            if near.contains(&id) {
+                world.city_rests.insert(id, CityRest::Measured(day));
+                continue;
+            }
+            if parts.remove(&id).is_some_and(|parts| rest(world, terrain, &id, day, parts, DAY)) {
                 continue;
             }
         }

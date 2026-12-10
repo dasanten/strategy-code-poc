@@ -237,9 +237,9 @@ fn a_script_reads_a_resting_city_without_waking_it() {
         b.stock.as_ref().and_then(|s| s.get(&Good::Stone)).copied().unwrap_or(0.0)
     };
     let (before, stood) = (held(&game.world), game.world.residents[2].clone());
-    for _ in 0..DAY {
-        game.tick();
-    }
+    // A day goes by for the city alone: in a whole world a drifter comes to it with the day.
+    game.world.tick += DAY;
+    crate::resting::step_resting(&mut game.world, &game.terrain, &mut game.scratch);
     assert!(rest_of(&game.world, &city).is_some());
     let source = format!(
         "let s = building(\"{storage}\")\nfor (r of residents()) {{\nif (r.id == \"{}\") {{ memory.answer = [s.stock.stone, r.x, r.y] }}\n}}",
@@ -249,7 +249,7 @@ fn a_script_reads_a_resting_city_without_waking_it() {
     let (answer, _) = run_script(&game.world, &game.terrain, &player(1), &me, &source);
     let expected = json!([(before + 7.0) as i64, stood.x as i64, stood.y as i64]);
     assert_eq!(answer, Some(expected));
-    game.tick();
+    crate::resting::step_resting(&mut game.world, &game.terrain, &mut game.scratch);
     assert!(rest_of(&game.world, &city).is_some());
 }
 

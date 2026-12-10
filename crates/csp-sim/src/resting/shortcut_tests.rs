@@ -32,8 +32,9 @@ use crate::world::create_world;
 /// How far from the full plays a rested city may be: so many units of a good and this share of it.
 const UNITS: f64 = 3.0;
 const SHARE: f64 = 0.1;
-/// Points of the hunger meter, the residents' average.
-const HUNGER: f64 = 10.0;
+/// Points of the hunger meter, the residents' average, beyond what it was at any hour of those days:
+/// it goes up and down by 30 in one, and a city that woke for a visitor eats at other hours.
+const HUNGER: f64 = 5.0;
 /// Share of the residents' average skill.
 const SKILL: f64 = 0.05;
 /// Food more or less in the storages of the full plays.
@@ -67,6 +68,8 @@ struct Play {
     game: Game,
     start: Start,
     days: Vec<Fares>,
+    /// The least and the most average hunger since the day began.
+    fed: (f64, f64),
 }
 
 /// The world as the plays part: the tick, who lived there and what its buildings were built of.
@@ -94,6 +97,8 @@ struct Fares {
     goods: Stock,
     /// The residents' averages.
     hunger: f64,
+    /// The least and the most that was at any hour of the day that ended.
+    fed: (f64, f64),
     skills: f64,
     standing: f64,
     decay: f64,
@@ -101,6 +106,11 @@ struct Fares {
     /// When each resident was born, in days: their ages. But for who joined it, grown up, from
     /// elsewhere: which drifter comes hangs on the world's next id.
     born: Vec<i64>,
+}
+
+/// The residents' average hunger.
+fn hunger(world: &WorldState) -> f64 {
+    world.residents.iter().map(|r| r.hunger).sum::<f64>() / world.residents.len() as f64
 }
 
 impl Fares {
@@ -115,7 +125,8 @@ impl Fares {
         }
         Fares {
             goods,
-            hunger: world.residents.iter().map(|r| r.hunger).sum::<f64>() / n,
+            hunger: hunger(world),
+            fed: (hunger(world), hunger(world)),
             skills: world.residents.iter().flat_map(|r| r.skills.values()).sum::<f64>() / n,
             standing: world.buildings.iter().filter(|b| standing(b)).count() as f64,
             decay: world.buildings.iter().filter_map(|b| b.decay).sum(),
@@ -138,7 +149,7 @@ impl Play {
         let since = game.world.tick as f64;
         let start = Start { since, there, built: built(&game.world) };
         let days = vec![Fares::of(&game.world, &start)];
-        Play { game, start, days }
+        Play { game, start, days, fed: (f64::INFINITY, f64::NEG_INFINITY) }
     }
 
     /// One tick. Whoever joined a Player's city gets the Work default, as its Player would give
@@ -146,8 +157,13 @@ impl Play {
     fn tick(&mut self) {
         self.game.tick();
         let world = &mut self.game.world;
+        if world.tick.is_multiple_of(TICKS_PER_GAME_HOUR as u64) {
+            let now = hunger(world);
+            self.fed = (self.fed.0.min(now), self.fed.1.max(now));
+        }
         if world.tick.is_multiple_of(DAY) {
-            self.days.push(Fares::of(world, &self.start));
+            self.days.push(Fares { fed: self.fed, ..Fares::of(world, &self.start) });
+            self.fed = (f64::INFINITY, f64::NEG_INFINITY);
         }
         if !world.city_plans.is_empty() {
             return;
@@ -238,7 +254,14 @@ fn same_within(rested: &Fares, in_full: &[Vec<Fares>], day: usize) {
         let held = |f: &Fares| f.goods.get(&good).copied().unwrap_or(0.0);
         check(&format!("{good:?}"), &held, UNITS, SHARE);
     }
-    check("hunger", &|f| f.hunger, HUNGER, 0.0);
+    let hours = in_full.iter().flat_map(|play| &play[day.saturating_sub(2)..=day + 2]);
+    let (least, most) = hours
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), f| (a.min(f.fed.0), b.max(f.fed.1)));
+    let hunger = rested.hunger;
+    assert!(
+        hunger >= least - HUNGER && hunger <= most + HUNGER,
+        "after {day} days the rested city has {hunger} hunger, played in full {least} to {most}"
+    );
     check("skill", &|f| f.skills, 0.0, SKILL);
     check("residents", &|f| f.residents, 0.0, 0.0);
     check("buildings", &|f| f.standing, 1.0, 0.0);

@@ -47,6 +47,8 @@ fn rest(world: &mut WorldState) {
         standing: 0,
         sites: 0,
         stood: Default::default(),
+        jobs: Default::default(),
+        until: 0,
     };
     let rest = Resting {
         since: world.tick,
