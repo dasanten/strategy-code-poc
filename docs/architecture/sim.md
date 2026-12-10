@@ -321,7 +321,8 @@ contracts).
 mode's actions, ADR 0043).
 
 **Transport and water.** `horses`, `horse_grant`, `breeding`, `riding`, `driving`, `passengers`,
-`rowing`, `sailing`, `walking` (walk, drive and ride along paths), `pathfinding`, `walk_time`
+`rowing`, `sailing`, `walking` (walk, drive and ride along paths), `pathfinding` (an ask that found
+no way is answered at once until a road or wall changes), `walk_time`
 (rough times and Food for a way).
 
 **Sight.** `sight` (what each side sees), `last_seen`, `explored` and `explored_edge`

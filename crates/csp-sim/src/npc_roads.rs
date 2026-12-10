@@ -48,6 +48,9 @@ pub trait WayFinder {
         side: Option<&str>,
         area: Option<HashSet<usize>>,
     ) -> PathResult;
+
+    /// Whether a resident's walk from where they stand to `to` found no way (`Walking::no_way`).
+    fn no_way(&self, r: &csp_shared::world::Resident, to: Point) -> bool;
 }
 
 /// The way finder for one call, borrowed again from an optional one (as `tick::reborrow`).
@@ -68,6 +71,10 @@ impl WayFinder for Walking {
         area: Option<HashSet<usize>>,
     ) -> PathResult {
         Walking::way(self, key, from, to, side, area)
+    }
+
+    fn no_way(&self, r: &csp_shared::world::Resident, to: Point) -> bool {
+        Walking::no_way(self, r, to)
     }
 }
 

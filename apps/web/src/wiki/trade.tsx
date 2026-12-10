@@ -41,6 +41,7 @@ import {
   NPC_FOUND_FOOD_SURPLUS_SHARE,
   NPC_FULL_RESIDENTS_PER_DAY,
   NPC_VILLAGE,
+  NPC_NODE_GIVEN_UP_DAYS,
   NPC_NODE_REACH,
   NPC_RESIDENTS_PER_NEEDS_STEP,
   NPC_RESIDENTS_PER_SCOUT,
@@ -316,7 +317,11 @@ export function TradeSection() {
         puts up the workplace on a far one, and the crew works it like any other, its carrier
         bringing their Food on the way back from the storage. Knowing such a node, it no longer buys
         that good from its trader or founds a daughter for it. A place a scout or a builder finds no
-        way to is given up, and it counts on no node there.
+        way to is given up, and it counts on no node there. Within {num(NPC_NODE_REACH)} tiles it
+        gives up only the node a builder finds no way to from the city, such as one across the
+        water, and builds on the next nearest or leaves the good to its trader. After{' '}
+        {num(NPC_NODE_GIVEN_UP_DAYS)} game days it counts on that node again and may try the way
+        once more.
       </p>
       <p>
         The others stay at or go to one of the city's workplaces and work for surplus, past its

@@ -29,7 +29,8 @@ fn workshop() -> Village {
     let city = v.city_mut();
     city.workplace_ids = Some(vec!["camp".into(), "smithy".into()]);
     // It knows its limit, so nobody goes scouting (`CONTEXT.md`: Scout).
-    city.scouted = Some(CityScouted { sectors: vec![], no_way: None, done: Some(true) });
+    city.scouted =
+        Some(CityScouted { sectors: vec![], no_way: None, no_way_nodes: None, done: Some(true) });
     v
 }
 

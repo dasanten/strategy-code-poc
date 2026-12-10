@@ -143,6 +143,10 @@ pub struct CityScouted {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub no_way: Option<Vec<f64>>,
+    /// The resource nodes a builder found no way to, by id, with the tick the city gave each up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "{ [key in string]: number }")]
+    pub no_way_nodes: Option<IndexMap<String, f64>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "true")]
     pub done: Option<bool>,

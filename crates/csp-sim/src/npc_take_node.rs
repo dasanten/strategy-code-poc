@@ -33,11 +33,11 @@ use crate::npc_acting_first::take_way_food;
 use crate::npc_behaviour::npc_home;
 use crate::npc_chain::{makes, short_goods};
 use crate::npc_demands::sheltered;
-use crate::npc_growth::{nearest_node, on_node};
+use crate::npc_growth::on_node;
 use crate::npc_hunts::{chase, walk, walking_to};
 use crate::npc_plan::plan_due;
 use crate::npc_posts::{free_soldiers, posts_to_hold};
-use crate::npc_scouts::knows_node;
+use crate::npc_scouts::{knows_node, nearest_node};
 use crate::npc_stance::stance_of;
 use crate::queries::building::{max_workers, node_good, workplace_node};
 use crate::queries::city::for_sale;
@@ -177,8 +177,8 @@ pub fn node_to_take(
             continue;
         }
         let Some(node) = workplace_node(world, b) else { continue };
-        let at = (node.x as i32, node.y as i32);
-        if !goods.contains(&node_good(node.kind)) || !knows_node(city, home_at, at, terrain.size) {
+        if !goods.contains(&node_good(node.kind)) || !knows_node(city, home_at, node, terrain.size)
+        {
             continue;
         }
         let d = wrap_distance(terrain.size, home_at, tile_of_building(b));

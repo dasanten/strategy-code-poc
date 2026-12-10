@@ -31,7 +31,7 @@ use crate::npc_posts::{free_soldiers, soldier_posts, stands_posts, SoldierPost};
 use crate::npc_repair::take_repair;
 use crate::npc_revive::{revive_target, run_reviver};
 use crate::npc_roads::{lay_road, on_road_work, WayFinder};
-use crate::npc_scouts::{give_up_site, send_scout, step_scouts};
+use crate::npc_scouts::{gave_up_project, judge_way, send_scout, step_scouts, try_given_up_again};
 use crate::npc_stable::{start_feeding, steer_feeder, Steer};
 use crate::npc_trader::run_trader;
 use crate::npc_training::{go_train, steer_training};
@@ -104,6 +104,7 @@ fn run_city(
     }
     if plan_due(world, city_id) && !crate::awake::rests(world, city_id) {
         let start = Instant::now();
+        try_given_up_again(world, city_id);
         plan_city(
             world,
             city_id,
@@ -147,6 +148,7 @@ fn run_city(
     let passed = planned_at == Some(tick);
     let houses: Vec<Building> = houses_to_stand_at(world, &city);
 
+    let mut gave_up = false;
     stop_builders_who_cant_go_on(world, &adults, store);
     // A worker sent far out before the city set the Food they go home with gets it now (#1379).
     for &i in &adults {
@@ -213,16 +215,8 @@ fn run_city(
                 stop_work(&mut world.residents[i]);
             }
         }
-        // No way to a site on a far node: the city gives its sector up.
-        if let Some(memory) = &built {
-            if !on_road_work(&world.residents[i]) {
-                if let Some(at) = no_way_out(&world.residents[i], memory) {
-                    if give_up_site(world, city_id, at, size) {
-                        stop_work(&mut world.residents[i]);
-                    }
-                }
-            }
-        }
+        // No way to a site on a node: the city gives it up.
+        gave_up |= judge_way(world, city_id, i, ways.as_deref(), size);
         // Done breeding, a breeder is free too.
         let bred = world.residents[i]
             .script
@@ -309,6 +303,7 @@ fn run_city(
         }
         work_by_default(world, i);
     }
+    let city = if gave_up { city_by_id(world, city_id).cloned().unwrap_or(city) } else { city };
 
     if passed {
         send_for_piles(world, &city, &adults, store, size);
@@ -342,7 +337,8 @@ fn run_city(
         |world: &mut WorldState, plan_ms: &mut f64| -> Option<csp_shared::world::CityProject> {
             let (Some(terrain), Some(home)) = (terrain, home.as_ref()) else { return None };
             let current = world.city_plans.get(city_id)?.project.clone();
-            if !checked && current.as_ref().is_some_and(|p| project_done(world, p)) {
+            let over = |p| project_done(world, p) || gave_up_project(world, &city, p);
+            if !checked && current.as_ref().is_some_and(over) {
                 let start = Instant::now();
                 let grows = city_grows(world, &city, &adults);
                 let next = if !food_short(world, &city) || no_farm(world, &city) {
@@ -715,21 +711,6 @@ fn only_food(load: &Stock) -> bool {
 fn walking_to_house(r: &csp_shared::world::Resident, houses: &[Building], size: i32) -> bool {
     let Some(ResidentOrder::WalkTo(o)) = &r.order else { return false };
     houses.iter().any(|h| is_at((o.target.x as i32, o.target.y as i32), placed(h), size))
-}
-
-/// Where a builder's walk out to their site ended short of it (`noWayOut`): the site, if so. Not
-/// before the Build default has set out (`setOut`, #1379: a builder given Food for a far site).
-fn no_way_out(
-    r: &csp_shared::world::Resident,
-    memory: &serde_json::Map<String, Value>,
-) -> Option<(i32, i32)> {
-    let present = |k: &str| memory.get(k).is_some_and(|v| !v.is_null());
-    if r.order.is_some() || present("fetch") || present("food") || present("setOut") {
-        return None;
-    }
-    let at = memory.get("at")?.as_object()?;
-    let (x, y) = (at.get("x")?.as_f64()?, at.get("y")?.as_f64()?);
-    (r.x != x || r.y != y).then_some((x as i32, y as i32))
 }
 
 /// A worker on a bare work-at order goes on by the Work default (`workByDefault`).

@@ -199,6 +199,10 @@ impl WayFinder for Ways {
             PathOptions { realm_id: side.map(str::to_string), area, ..Default::default() };
         self.finder.find_path(from, to, &WALKING_COSTS, options)
     }
+
+    fn no_way(&self, _r: &csp_shared::world::Resident, _to: Point) -> bool {
+        false // nobody walks here
+    }
 }
 
 fn all_tiles(plan: &CityPlan) -> Vec<(f64, f64)> {

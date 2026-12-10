@@ -167,7 +167,7 @@ fn a_smith_takes_the_iron_and_wood_for_spears_from_the_storage_before_setting_ou
         Some(Stock::from([(Good::Food, 200.0), (Good::Iron, 3.0), (Good::Wood, 100.0)]));
     // It knows its limit, so the spare hand has no scouting to go to (`CONTEXT.md`: Scout).
     city_mut(&mut world, &city).scouted =
-        Some(CityScouted { sectors: vec![], no_way: None, done: Some(true) });
+        Some(CityScouted { sectors: vec![], no_way: None, no_way_nodes: None, done: Some(true) });
     // Two of them: one farms for both, the other is a spare hand.
     let tick = world.tick as f64;
     let adults: Vec<_> =
