@@ -346,7 +346,14 @@ fn a_resident_with_a_site_to_bring_iron_to_brings_it_there_first() {
 }
 
 #[test]
-fn an_npc_city_goes_on_as_before_wood_to_its_storage_iron_left_in_hand() {
+fn an_npc_city_leaves_iron_in_hand_unless_it_is_short_of_it() {
+    // Short of it, it takes it in with the Wood (bug #1814).
+    for short in [false, true] {
+        iron_in_hand(short);
+    }
+}
+
+fn iron_in_hand(short: bool) {
     let terrain = plains(64);
     let mut world = create_world(&terrain, 1);
     let mut m = Mulberry32::new(7.0);
@@ -357,11 +364,16 @@ fn an_npc_city_goes_on_as_before_wood_to_its_storage_iron_left_in_hand() {
         &c,
         stock(&[(Good::Wood, 6.0), (Good::Iron, 10.0), (Good::Food, OWN_FOOD)]),
     );
+    if !short {
+        let store = world.buildings.iter_mut().find(|b| b.id == storage).unwrap();
+        store.stock.get_or_insert_default().insert(Good::Iron, 100.0);
+    }
     step_npc_cities(&mut world, terrain.size, None, None);
+    let goods = if short { json!({ "wood": 6, "iron": 10 }) } else { json!({ "wood": 6 }) };
     let want = order_of(json!({
-        "kind": "drop", "to": { "kind": "storage", "storageId": storage }, "goods": { "wood": 6 },
+        "kind": "drop", "to": { "kind": "storage", "storageId": storage }, "goods": goods,
     }));
-    assert_eq!(res(&world, &r).order, Some(want));
+    assert_eq!(res(&world, &r).order, Some(want), "short of it: {short}");
 }
 
 #[test]
