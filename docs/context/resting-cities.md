@@ -11,7 +11,11 @@ the game works out each tick: it works out only what is awake.
   which cities rest and can't tell from what they hold.
 - **Awake:** a city played tick by tick, as every city was before. A city is awake while it is
   watched, while a traveller is in its reach, while it is under attack or an alarm runs, and
-  until its next measured day is done.
+  until its next measured day is done. One of its own people sent out beyond its reach keeps it
+  awake only while they are still in the reach itself: past it they are a traveller like any other,
+  and the city is measured on the days that go on without them. One of its people Down out of its
+  reach keeps it awake only while somebody is on the way to revive them. (Daniel, 2026-12-10,
+  #1826.)
 - **Home routine:** what the residents of a city do who never leave its reach in a day: working
   its workplaces, carrying inside it, building, eating, training, pairing. Only the home routine
   rests.
@@ -19,7 +23,8 @@ the game works out each tick: it works out only what is awake.
   A workplace further out is not in reach: whoever works it is a traveller. Around such a
   workplace its grounds are in reach too, as a City area is around its buildings. The land between
   is nobody's reach, but the city's own residents, horses and carriages crossing it are still at
-  home. No tile and no workplace is in the reach of two cities: a City area goes before a
+  home, unless they were sent out beyond the reach: then they travel from the moment they leave it
+  until they are back in it. No tile and no workplace is in the reach of two cities: a City area goes before a
   workplace's grounds, then the nearer building decides, then the older city.
 - **Traveller:** anyone outside the reach of their own city, or in the reach of another: caravans,
   traders, wandering traders, haul routes between cities, scouts, armies, vessels and their crews,

@@ -2,7 +2,7 @@
 //! everything its home routine works on, taken at the start and the end of its measured day, and
 //! from the two what each further day adds ([`day_of`]).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
 
 use csp_shared::balance::{
@@ -16,7 +16,7 @@ use csp_shared::world::{
 };
 use indexmap::IndexMap;
 
-use super::home::at_home;
+use super::home::AtHome;
 use crate::gathering::patch_now;
 use crate::queries::building::{recipe_for, recipe_input, recipe_output, workplace_good};
 use crate::queries::goods::units_that_fit;
@@ -71,8 +71,10 @@ pub fn count_cities(
             count_wear(&p.id, c);
         }
     }
+    let home = AtHome::new(world, reaches);
+    let taken = home.taken_along();
     for k in &world.carriages {
-        let at = reaches.city_of(k.city_id.as_deref(), k.x, k.y);
+        let at = place_of(reaches, &taken, &k.id, (k.city_id.as_deref(), k.x, k.y));
         if let Some(c) = at.and_then(|c| out.get_mut(c)) {
             c.carriages.insert(k.id.clone(), k.load.clone());
             count_wear(&k.id, c);
@@ -90,13 +92,13 @@ pub fn count_cities(
         }
     }
     for r in &world.residents {
-        if let Some(c) = at_home(reaches, r).and_then(|c| out.get_mut(c)) {
+        if let Some(c) = home.city(r).and_then(|c| out.get_mut(c)) {
             c.residents.insert(r.id.clone(), count_resident(world, r));
             count_wear(&r.id, c);
         }
     }
     for h in &world.horses {
-        let at = reaches.city_of(h.city_id.as_deref(), h.x, h.y);
+        let at = place_of(reaches, &taken, &h.id, (h.city_id.as_deref(), h.x, h.y));
         if let Some(c) = at.and_then(|c| out.get_mut(c)) {
             c.horses.insert(h.id.clone(), HorseCount { hunger: h.hunger, health: h.health });
         }
@@ -105,6 +107,18 @@ pub fn count_cities(
         c.jobs = jobs_of(world, id);
     }
     out
+}
+
+/// The city whose reach a horse or carriage is in (`Reaches::city_of`). On the land between a city and
+/// its workplaces none, if somebody sent out takes it along.
+fn place_of<'a>(
+    reaches: &'a Reaches,
+    taken: &HashSet<&str>,
+    id: &str,
+    (city, x, y): (Option<&str>, f64, f64),
+) -> Option<&'a str> {
+    let city = city.filter(|_| !taken.contains(id));
+    reaches.city_of(city, x, y)
 }
 
 /// How many of an NPC city's residents do each job of its plan now, by kind and place.
@@ -202,20 +216,22 @@ pub fn parts_of(
             c.piles.push(p.id.clone());
         }
     }
+    let home = AtHome::new(world, reaches);
+    let taken = home.taken_along();
     for k in &world.carriages {
-        let at = reaches.city_of(k.city_id.as_deref(), k.x, k.y);
+        let at = place_of(reaches, &taken, &k.id, (k.city_id.as_deref(), k.x, k.y));
         if let Some(c) = at.and_then(|c| out.get_mut(c)) {
             c.carriages.push(k.id.clone());
         }
     }
     for h in &world.horses {
-        let at = reaches.city_of(h.city_id.as_deref(), h.x, h.y);
+        let at = place_of(reaches, &taken, &h.id, (h.city_id.as_deref(), h.x, h.y));
         if let Some(c) = at.and_then(|c| out.get_mut(c)) {
             c.horses.push(h.id.clone());
         }
     }
     for r in &world.residents {
-        if let Some(c) = at_home(reaches, r).and_then(|c| out.get_mut(c)) {
+        if let Some(c) = home.city(r).and_then(|c| out.get_mut(c)) {
             c.stood.insert(r.id.clone(), Tile { x: r.x, y: r.y });
         }
     }

@@ -65,9 +65,12 @@ walls while it plans; a change that reaches all it is about (a capture, an heir)
 
 `resting` (`src/resting.rs`, ADR 0049) keeps in `WorldState::city_rests` which cities measure a game
 day and which have a measured day to rest on; a city in no entry is awake. `resting::home` says who
-is at home (`at_home`) and who travels (`under_way`, `set_to_leave`), which cities are left alone
+is at home (`AtHome`) and who travels (`under_way`, `set_to_leave`; on the land between a city and its
+workplaces whoever was sent out does, with the horse and carriage they take along), which cities are left alone
 (`kept_up`, asked at the turn of a day, which says why another is kept awake) and which something
-came up in (`stirred`, each tick).
+came up in (`stirred`, each tick). One of a city's people going Down out of its reach ends its day, so
+that it has one in full to send somebody; after that they keep it awake only while somebody is on the
+way to them.
 `resting::measure` counts what a city holds (`CityCount`) at both ends of the day; the difference is
 the day's result (`MeasuredDay`). `Scratch::reaches`
 keeps the cities' reaches: a step that changes in place what a building is to them (finished, ruined,

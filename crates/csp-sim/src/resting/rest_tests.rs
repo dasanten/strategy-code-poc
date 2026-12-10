@@ -16,6 +16,7 @@ use crate::awake::VISITED;
 use crate::breeding::STABLE_BREED_TICKS;
 use crate::invariants::check_all;
 use crate::npc_test_world::{village, Runner, Village};
+use crate::queries::reach::Reaches;
 use crate::queries::residents::{age_in_years, can_work};
 use crate::world_index::building_by_id;
 
@@ -465,6 +466,14 @@ fn the_invariants_find_a_rest_that_is_not_sound() {
     assert_eq!(found(&|v| v.world.residents[0].hunger = 0.0), 1, "starving in their sleep");
     assert_eq!(found(&|v| v.world.residents[0].x += 1.0), 1, "walking in their sleep");
     assert_eq!(found(&|v| v.world.residents[0].lifespan = 1.0), 1, "past their years");
+    let gone_down = |v: &mut Village, ago: f64| {
+        let who = rest_mut(v).day.stood.shift_remove_index(0).expect("one").0;
+        let until = v.world.tick as f64 + crate::survival::DOWN_TICKS - ago;
+        let r = v.world.residents.iter_mut().find(|r| r.id == who).expect("there");
+        (r.health, r.down_until) = (0.0, Some(until));
+    };
+    assert_eq!(found(&|v| gone_down(v, -1.0)), 1, "Down out there since its day");
+    assert_eq!(found(&|v| gone_down(v, 400.0)), 0, "Down out there before it");
     assert_eq!(found(&|v| rest_mut(v).until = 0), 1, "past the tick the day holds until");
     assert_eq!(found(&|v| rest_mut(v).days = 3), 1, "days added that never were");
     let below = |v: &mut Village| {
@@ -508,19 +517,30 @@ fn one_of_a_resting_citys_people_out_in_the_land_is_not_forgotten() {
     assert!(v.world.residents[i].x < 300.0, "on the way home");
     assert!(days::rest_of(&v.world, &v.city).is_some(), "the city rests on");
     assert_eq!(v.world.city_plans[&v.city].planned_at, planned, "and plans nothing");
+    let reaches = Reaches::of(&v.world, 600);
+    let in_reach = |world: &WorldState| {
+        let r = &world.residents[i];
+        reaches.city_at(r.x as i32, r.y as i32).is_some()
+    };
     while days::rest_of(&v.world, &v.city).is_some() {
+        assert!(!in_reach(&v.world), "the land round it is not the city yet");
         runner.step(&mut v.world, &v.terrain);
         assert!(v.world.tick < 30 * DAY, "they never come home");
     }
+    assert!(in_reach(&v.world));
     assert_eq!(runner.scratch.rest.wakes, Wakes { traveller: 1, ..Wakes::default() });
     assert!(v.world.residents[i].down_until.is_none());
 
-    // Down out there, somebody has to go for them.
+    // Gone Down out there, somebody may go for them: their city has a day for it.
     let mut v = resting_village();
     let i = out(&mut v);
-    v.world.residents[i].down_until = Some(v.world.tick as f64 + 100.0);
     v.world.residents[i].health = 0.0;
+    let since_long = v.world.tick as f64 + 100.0;
+    v.world.residents[i].down_until = Some(since_long);
     let mut runner = Runner::new(&v.terrain);
+    runner.step(&mut v.world, &v.terrain);
+    assert!(days::rest_of(&v.world, &v.city).is_some(), "nobody went for them in its day");
+    v.world.residents[i].down_until = Some(v.world.tick as f64 + crate::survival::DOWN_TICKS);
     runner.step(&mut v.world, &v.terrain);
     assert!(days::rest_of(&v.world, &v.city).is_none());
 }

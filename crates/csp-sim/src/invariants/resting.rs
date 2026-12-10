@@ -16,6 +16,7 @@ use super::{invariant, js_number, ledgered, violation, Invariant, Ledgers};
 use crate::gathering::patch_left;
 use crate::queries::residents::age_in_years;
 use crate::resting::MeasuredNow;
+use crate::survival::DOWN_TICKS;
 use crate::world_index::{building_by_id, resident_by_id};
 
 pub(super) const INVARIANTS: &[Invariant] = &[
@@ -26,7 +27,8 @@ pub(super) const INVARIANTS: &[Invariant] = &[
 /// Only a city that is there rests, measures or has measured a day; a day runs from one turn of
 /// the day to the next, one being measured is not over, and what it sank by is counted from what
 /// it began with. A resting city has had each of its days added and none too many, has not slept
-/// past the tick its day holds until, and is whole (`rests_whole`).
+/// past the tick its day holds until, none of its people went Down since its day, and it is whole
+/// (`rests_whole`).
 pub fn city_rests_sound(world: &WorldState, _: &TerrainMap) -> Out {
     let day = TICKS_PER_GAME_DAY as u64;
     let mut out = Vec::new();
@@ -55,8 +57,13 @@ pub fn city_rests_sound(world: &WorldState, _: &TerrainMap) -> Out {
                     fail(format!("rests past tick {}, which its day holds until", r.until));
                 }
                 rests_whole(world, r, &mut fail);
-                for who in down.iter().filter(|d| d.city_id.as_ref() == Some(id)) {
-                    fail(format!("rests, but {} is Down", who.id));
+                // Those who lay Down out of its reach before are waited for by nobody.
+                let since = |d: &&Resident| {
+                    d.down_until.is_some_and(|until| until - DOWN_TICKS > r.day.to as f64)
+                };
+                let theirs = down.iter().filter(|d| d.city_id.as_ref() == Some(id));
+                for who in theirs.copied().filter(since) {
+                    fail(format!("rests, but {} went Down since its day", who.id));
                 }
             }
         }
