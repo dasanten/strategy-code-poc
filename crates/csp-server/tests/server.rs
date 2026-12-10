@@ -392,3 +392,42 @@ fn a_skip_ahead_checks_invariants_at_most_at_the_live_rate() {
     assert_eq!(g.invariant_sample_rate(1.0), LIVE_INVARIANT_SAMPLE_RATE);
     assert_eq!(g.invariant_sample_rate(0.05), 0.05, "never more than configured");
 }
+
+/// A traveller wakes the resting city they come to in a tick as the server runs it
+/// (`docs/context/resting-cities.md`: Waking).
+#[test]
+fn a_traveller_wakes_a_resting_city_on_the_server() {
+    let terrain = TerrainMap { size: 256, tiles: vec![0; 256 * 256] };
+    let mut world = create_world(&terrain, 1);
+    let mut rand = csp_sim::random::Mulberry32::new(1.0);
+    let mut next = || rand.next();
+    let city = csp_sim::npc_cities::found_npc_city(
+        &mut world,
+        &terrain,
+        &csp_shared::balance::NPC_VILLAGE,
+        100,
+        100,
+        &mut next,
+        None,
+    );
+    let fields =
+        NewResident { id: "t1", owner: None, city_id: None, x: 230.0, y: 114.0, tick: -1e6 };
+    let mut traveller = new_resident(&mut next, &fields, None);
+    let walk =
+        json!({ "kind": "walkTo", "target": { "x": 150, "y": 114 }, "path": null, "progress": 0 });
+    traveller.order = Some(serde_json::from_value(walk).unwrap());
+    world.residents.push(traveller);
+    let explored = ExploredTerrain::new(terrain, &world.nodes);
+    let mut g = Game::new(world, explored, FakeLog::default());
+    let rested = csp_sim::resting::rest_left_alone(&mut g.world, &g.terrain, &mut g.scratch);
+    assert_eq!(rested, 1, "{city} rests");
+    let conn = open_db(":memory:", None).unwrap();
+    for _ in 0..120 {
+        g.tick(&conn, SETTINGS).unwrap();
+        if g.scratch.rest.wakes.traveller > 0 {
+            return;
+        }
+    }
+    let at = g.world.residents.iter().find(|r| r.id == "t1").map(|r| (r.x, r.y));
+    panic!("nobody woke {city}; the traveller is at {at:?}, {:?}", g.scratch.rest.wakes);
+}

@@ -1,12 +1,11 @@
 //! A full town founds a village far off, which then feeds itself (`CONTEXT.md`: Founding).
 
 use super::*;
-use crate::npc_founding::daughter_min_distance;
 use crate::queries::residents::is_armed;
 
 #[test]
 #[ignore = "15.8 s alone; see #1132"]
-fn founds_a_village_480_tiles_away_within_a_few_game_weeks_which_then_feeds_itself() {
+fn founds_a_village_far_off_within_a_few_game_weeks_which_then_feeds_itself() {
     let mut t = full_town(1300);
     let home = t.home();
     node(&mut t.world, &mut t.terrain, ResourceKind::Forest, home.x + 40.0, home.y);
@@ -29,9 +28,7 @@ fn founds_a_village_480_tiles_away_within_a_few_game_weeks_which_then_feeds_itse
         }
         // Its soldiers stay single: which of a pair carries the child is chance, and a town whose
         // spare soldier does sends its party without an escort (`CONTEXT.md`: Escort, #1820).
-        for r in t.world.residents.iter_mut().filter(|r| is_armed(r)) {
-            r.pair = None;
-        }
+        soldiers_stay_single(&mut t.world);
     }
     let village = daughter(&t.world).expect("a daughter");
     let v = t.world.cities.iter().find(|c| c.id == village).unwrap();
@@ -40,7 +37,7 @@ fn founds_a_village_480_tiles_away_within_a_few_game_weeks_which_then_feeds_itse
     let mother_hall = town_hall_of(&t.world, t.city()).unwrap();
     // The usual distance runs from a city's town hall to the new village's middle
     // (`npcSiteFits`).
-    let far = daughter_min_distance(t.terrain.size) - NPC_VILLAGE.size / 2.0;
+    let far = NPC_CITY_MIN_DISTANCE - NPC_VILLAGE.size / 2.0;
     let at = |b: &Building| (b.x as i32, b.y as i32);
     assert!(wrap_distance(t.terrain.size, at(mother_hall), at(hall)) > far);
     let people: Vec<_> =
@@ -86,4 +83,17 @@ fn founds_a_village_480_tiles_away_within_a_few_game_weeks_which_then_feeds_itse
     }));
     let storage = npc_home(&t.world, &village).unwrap();
     assert!(storage.stock.as_ref().map_or(0.0, |s| held(s, Good::Food)) > 0.0);
+}
+
+/// Ends the pairs of the armed, on both sides: one left paired with somebody who isn't breaks
+/// `pairs-hold-together`, and a resting city's people are not looked at to end it.
+fn soldiers_stay_single(world: &mut WorldState) {
+    let armed: Vec<String> =
+        world.residents.iter().filter(|r| is_armed(r)).map(|r| r.id.clone()).collect();
+    for r in &mut world.residents {
+        let with = r.pair.as_ref().map(|p| &p.partner_id);
+        if armed.contains(&r.id) || with.is_some_and(|id| armed.contains(id)) {
+            r.pair = None;
+        }
+    }
 }

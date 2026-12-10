@@ -1,7 +1,7 @@
 //! The benchmarks build their worlds and step them (`bench-world`, `bench-sim`; T87.8).
 use csp_server::bench::{
-    bench_broadcast, bench_sim, bench_world, fill, hq, save_from, village, villages, Scene,
-    SceneName,
+    bench_broadcast, bench_land, bench_sim, bench_world, fill, hq, save_from, village, villages,
+    Scene, SceneName,
 };
 use csp_server::db::open_db;
 use csp_server::saves::{save_terrain, save_world};
@@ -177,4 +177,19 @@ fn the_save_scene_reads_the_newest_save_from_a_copy() {
     assert_eq!(std::fs::read(&path).unwrap(), before, "the original is left alone");
     let ran = bench_sim(SceneName::Save, scene, 2, &mut |_| {});
     assert_eq!(ran.totals.len(), 2);
+}
+
+/// The generated land played as the live server plays it (T134.10), in small: every Player keeps
+/// watching, nothing fails, and every tick is counted.
+#[test]
+fn the_land_is_played_a_game_day_with_players_watching() {
+    let mut ran = None;
+    let out = lines(|out| ran = Some(bench_land((1152, 1), 2, 1, out)));
+    let days = ran.unwrap();
+    assert_eq!(days.len(), 1);
+    assert_eq!(days[0].ticks.len(), csp_shared::time::TICKS_PER_GAME_DAY as usize);
+    assert!(days[0].npc_cities > 0);
+    assert!(out[0].starts_with("land 1152x1152, seed 1, 2 Players, made in "), "{}", out[0]);
+    assert!(out.iter().any(|l| l.starts_with("| game day | NPC cities ")), "{out:?}");
+    assert!(!out.iter().any(|l| l.starts_with("said ")), "{out:?}");
 }

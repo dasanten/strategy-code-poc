@@ -220,6 +220,7 @@ pub fn step_world(
         let _nobody_moves = crate::crowd::hold(size);
         step_caravans(world, size, scratch);
         step_traders(world, size, terrain, scratch);
+        crate::npc_founding::wake_founding_mothers(world, scratch);
         step_npc_defence(world, size, scratch);
         crate::npc_hunts::step_npc_hunts(world, size);
         crate::npc_take_node::step_npc_take_nodes(world, terrain);
@@ -474,8 +475,8 @@ fn count_wrecked(world: &mut WorldState, wrecked: Vec<Felled>, _scratch: &mut Sc
 }
 
 // T86.10: the NPC cities (`npc_defence`, `npc_hire`, `npc_behaviour`, `outsiders`).
-fn step_npc_defence(world: &mut WorldState, size: i32, _scratch: &mut Scratch) {
-    crate::npc_defence::step_npc_defence(world, size);
+fn step_npc_defence(world: &mut WorldState, size: i32, scratch: &mut Scratch) {
+    scratch.soldiers_kept = crate::npc_defence::step_npc_defence(world, size);
 }
 fn step_npc_hire(world: &mut WorldState, size: i32, scratch: &mut Scratch) {
     scratch.lent_gear = crate::npc_hire::step_npc_hire(world, size);

@@ -3,9 +3,7 @@
 //! party's town hall becomes a city of its own.
 
 use crate::queries::territory::{control_sources, territory_from, Spread};
-use crate::world_index::{
-    building_by_id, city_buildings, city_by_id, resident_by_id, resident_mut,
-};
+use crate::world_index::{building_by_id, city_buildings, resident_by_id, resident_mut};
 use std::collections::HashSet;
 use std::f64::consts::PI;
 
@@ -934,28 +932,13 @@ fn site_still_fits(
     if x < FARM_RING || y < FARM_RING || x > far || y > far {
         return false;
     }
-    let among = SiteWorld::new(world).keeping(daughter_min_distance(terrain.size));
+    let among = SiteWorld::new(world);
     match ground {
         Some(g) => npc_site_fits_among(&among, terrain, &NPC_VILLAGE, x, y, g, false),
         None => {
             let g = taken_ground(world, terrain);
             npc_site_fits_among(&among, terrain, &NPC_VILLAGE, x, y, &g, false)
         }
-    }
-}
-
-/// How far a daughter stands from every city on a map of `size` (`CONTEXT.md`: Founding):
-/// `NPC_CITY_MIN_DISTANCE` on a full-size map. On a smaller one of at least half its side, whose
-/// cities stand closer together, it is scaled with the side (Daniel, 2026-11-15, T100.8), as the
-/// starting sites' clearance is (`starting_site_clearance`). A test map smaller still keeps the
-/// full distance: scaled further, a big mother's defence takes the daughter's armed founder for an
-/// outsider, and a big city with room on a small map founds every few days.
-pub fn daughter_min_distance(size: i32) -> f64 {
-    let f = f64::from(size) / f64::from(MAP_SIZE);
-    if (0.5..1.0).contains(&f) {
-        NPC_CITY_MIN_DISTANCE * f
-    } else {
-        NPC_CITY_MIN_DISTANCE
     }
 }
 
@@ -968,7 +951,7 @@ pub fn lacked_good(world: &WorldState, city: &City, home: (i32, i32), size: i32)
 }
 
 /// A site for a city's daughter (`findFoundingSite`), by its town hall's tile: of
-/// `NPC_FOUND_SAMPLES` random tiles between `daughter_min_distance` and `NPC_FOUND_REACH` from its
+/// `NPC_FOUND_SAMPLES` random tiles between `NPC_CITY_MIN_DISTANCE` and `NPC_FOUND_REACH` from its
 /// home, those where a village fits with no tile of it on a realm's territory, on land its people walk to
 /// (never an island) and clear of the starting sites (`NPC_STARTING_SITE_CLEARANCE`); the one nearest a
 /// node of the good it lacks wins, else the one nearest home.
@@ -1034,10 +1017,9 @@ pub fn find_founding_site(
     };
     let mut best: Option<((i32, i32), f64)> = None;
     let half = (NPC_VILLAGE.size / 2.0).floor() as i32;
-    let nearest = daughter_min_distance(size);
     for _ in 0..NPC_FOUND_SAMPLES as usize {
         let angle = m.next() * 2.0 * PI;
-        let d = nearest + m.next() * (NPC_FOUND_REACH - nearest);
+        let d = NPC_CITY_MIN_DISTANCE + m.next() * (NPC_FOUND_REACH - NPC_CITY_MIN_DISTANCE);
         let x = wrap(js_round(home.x + d * angle.cos()) as i32 - half, size);
         let y = wrap(js_round(home.y + d * angle.sin()) as i32 - half, size);
         let hall = hall_tile(x, y, NPC_VILLAGE.size as i32);
@@ -1281,19 +1263,8 @@ fn load_for(world: &WorldState, i: usize, wanted: &[Stock], storage: &Building) 
 /// daughter start at `NPC_FOUND_STANDING` toward each other. Returns the daughter's id, if founded
 /// now.
 pub fn found_daughter(world: &mut WorldState, city_id: &str) -> Option<String> {
-    let plan = world.city_plans.get(city_id)?;
-    let party = founding_party(Some(plan));
-    let site = plan.founding_site?;
-    // Founded already, those it sends after it go one by one (`join_daughter`).
-    if party.is_empty() || plan.full_since.is_none() || !hall_stands(world, plan) {
-        return None;
-    }
-    let hall = building_at(world, site.x as i32, site.y as i32, MAP_SIZE).expect("the hall stands");
-    let daughter = hall.city_id.as_deref().and_then(|id| city_by_id(world, id))?;
-    if daughter.id == city_id || daughter.realm_id.is_some() {
-        return None;
-    }
-    let daughter = daughter.id.clone();
+    let daughter = daughter_to_found(world, city_id)?.id.clone();
+    let party = founding_party(world.city_plans.get(city_id));
     let ids: HashSet<&String> = party.iter().collect();
     for r in &mut world.residents {
         if !ids.contains(&r.id)
@@ -1360,6 +1331,7 @@ pub use invariants::{
     founding_parties_sound, founding_party_sets_out_loaded, founding_site_clear,
     founding_wave_sound, full_wait_sound, mother_fetch_sound,
 };
-use joining::join_daughter;
+pub use joining::wake_founding_mothers;
+use joining::{daughter_to_found, join_daughter};
 #[cfg(test)]
 mod tests;

@@ -25,7 +25,6 @@ use crate::cities::{found_city, update_city_membership, CITY_NAMES};
 use crate::invariants::check_all;
 use crate::npc_behaviour::npc_home;
 use crate::npc_cities::found_npc_city;
-use crate::npc_growth::far_stable_spot;
 use crate::npc_plan::plan_city;
 use crate::npc_posts::posts_to_hold;
 use crate::npc_test_world::{plains, Runner};
@@ -46,6 +45,10 @@ use crate::world::create_world;
 const DAY: f64 = TICKS_PER_GAME_DAY;
 
 mod far_daughter;
+mod resting_mother;
+mod town;
+
+use town::full_town;
 
 /// Puts a node of `kind` on its tile, with the terrain it lies on (`node`).
 fn node(world: &mut WorldState, terrain: &mut TerrainMap, kind: ResourceKind, x: f64, y: f64) {
@@ -107,43 +110,6 @@ impl Town {
     }
 }
 
-/// A town alone on a Plains map of `size` with its storage full of everything its reserve wants,
-/// so it is short of nothing, and more hands than its farms take (`fullTown`). It has its stable
-/// already, as one this far along does (`CONTEXT.md`: NPC horses), with nothing left to build but
-/// a daughter.
-fn full_town(size: i32) -> Town {
-    let terrain = plains(size);
-    let mut world = create_world(&terrain, 1);
-    let mut m = Mulberry32::new(5.0);
-    let city = found_npc_city(&mut world, &terrain, &NPC_TOWN, 60, 60, &mut || m.next(), None);
-    let mut t = Town { world, terrain, city };
-    *t.home_stock() = Stock::from([
-        (Good::Food, 3000.0),
-        (Good::Wood, 800.0),
-        (Good::Stone, 800.0),
-        (Good::Iron, 200.0),
-        (Good::Spear, 20.0),
-        (Good::Coins, 1000.0),
-    ]);
-    let (x, y) = far_stable_spot(&t.world, t.city(), &t.home(), &t.terrain).expect("a spot");
-    let stable = crate::test_support::building(
-        "stable0",
-        BuildingKind::Stable,
-        Some(&t.city),
-        f64::from(x),
-        f64::from(y),
-    );
-    t.world.buildings.push(stable);
-    // Its wall already of stone: a town holding Stone beyond its reserve upgrades it first
-    // (`CONTEXT.md`: Wood or stone).
-    for b in t.world.buildings.iter_mut().filter(|b| b.city_id.as_deref() == Some(&t.city)) {
-        if matches!(b.kind, BuildingKind::Wall | BuildingKind::Gate) {
-            b.material = Some(csp_shared::world::WallMaterial::Stone);
-        }
-    }
-    t
-}
-
 /// Runs the world for up to `ticks`, or until `done`, checking the invariants every game day
 /// (`run`).
 fn run(
@@ -159,7 +125,7 @@ fn run(
         }
         runner.step(world, terrain);
         if world.tick.is_multiple_of(DAY as u64) {
-            assert_eq!(check_all(world, terrain), []);
+            assert_eq!(runner.check(world, terrain), []);
         }
     }
 }
@@ -550,7 +516,7 @@ fn looks_for_its_daughter_on_no_realm_territory_near_a_node_of_what_it_lacks() {
         let Some(site) = find_founding_site(&world, &terrain, c, &home) else { continue };
         found += 1;
         let d = wrap_distance(terrain.size, (home.x as i32, home.y as i32), site);
-        assert!(d >= super::daughter_min_distance(terrain.size) - NPC_VILLAGE.size);
+        assert!(d >= NPC_CITY_MIN_DISTANCE - NPC_VILLAGE.size);
         assert!(d <= NPC_FOUND_REACH + NPC_VILLAGE.size);
         for dy in -20..=20 {
             for dx in -20..=20 {
@@ -1027,16 +993,6 @@ fn looks_for_its_daughter_only_on_land_its_people_walk_to_never_across_the_sea()
         assert!(dx < 300, "a site across the sea at {site:?}");
     }
     assert!(found > 0);
-}
-
-#[test]
-fn keeps_a_daughter_the_usual_distance_away_on_a_full_map_scaled_with_the_side_on_a_smaller_one() {
-    use csp_shared::balance::MAP_SIZE;
-    assert_eq!(super::daughter_min_distance(MAP_SIZE), NPC_CITY_MIN_DISTANCE);
-    assert_eq!(super::daughter_min_distance(MAP_SIZE / 2), NPC_CITY_MIN_DISTANCE / 2.0);
-    assert_eq!(super::daughter_min_distance(MAP_SIZE * 3 / 4), NPC_CITY_MIN_DISTANCE * 0.75);
-    // A test map under half the side keeps the full distance.
-    assert_eq!(super::daughter_min_distance(1300), NPC_CITY_MIN_DISTANCE);
 }
 
 // #1379 (Daniel, 2026-11-18): Millbrook held all its party took, but five of its seven workers

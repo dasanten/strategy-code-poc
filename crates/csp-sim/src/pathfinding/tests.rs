@@ -273,6 +273,47 @@ mod settling_requests_before_any_search {
         assert_eq!(find(&mut finder, (0, 50), (40, 50)), PathResult::Unreachable);
     }
 
+    /// An ask that found no way costs nothing asked again (#1839: an NPC city's builders asked for
+    /// the same way across the water each tick, and took most of the tick's time for ways), until a
+    /// road or a wall changes.
+    #[test]
+    fn an_ask_that_found_no_way_is_not_searched_again_until_the_roads_or_walls_change() {
+        // Mountains cut the plains in two, so a carriage has to search to find no way.
+        let mut map = blank(64, Terrain::Plains);
+        for y in 0..64 {
+            paint(&mut map, 10, y, Terrain::Mountain);
+            paint(&mut map, 50, y, Terrain::Mountain);
+        }
+        let mut finder = PathFinder::new(Arc::new(map));
+        let (from, to) = ((30, 30), (60, 30));
+        let ask = |finder: &mut PathFinder| {
+            finder.request("them", from, to, carriage(), PathOptions::default());
+            finder.pending()
+        };
+        let o = PathOptions::default();
+        assert!(!finder.found_none(from, to, carriage(), &o));
+        assert_eq!(finder.find_path(from, to, carriage(), o.clone()), PathResult::Unreachable);
+        assert!(finder.found_none(from, to, carriage(), &o));
+        assert_eq!(ask(&mut finder), 0);
+        assert_eq!(finder.result("them"), Some(PathResult::Unreachable));
+        // Someone else's ask is another: on foot, or through their own gates.
+        assert!(!finder.found_none(from, to, walking(), &o));
+        let side = PathOptions { realm_id: Some("realm".into()), ..o.clone() };
+        assert!(!finder.found_none(from, to, carriage(), &side));
+        // Walls elsewhere: searched anew, with the same end.
+        finder.set_walls(walls_on(64, &[5]));
+        assert!(!finder.found_none(from, to, carriage(), &o));
+        // A road over the mountains comes while it is asked: what that search finds is not kept
+        // if it had begun before.
+        assert_eq!(ask(&mut finder), 1);
+        finder.set_roads([]);
+        finder.advance(f64::INFINITY);
+        assert_eq!(finder.result("them"), Some(PathResult::Unreachable));
+        assert!(!finder.found_none(from, to, carriage(), &o));
+        finder.set_roads([64 * 30 + 50]);
+        assert_eq!(finder.find_path(from, to, carriage(), o).status(), "found");
+    }
+
     #[test]
     fn forgets_walls_that_are_gone_when_the_walls_change() {
         let column = |x: usize| (0..9).map(move |y| y * 9 + x);

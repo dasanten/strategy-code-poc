@@ -5,9 +5,11 @@
 //! them remembering every building; its results go under ADR 0034's Measurements.
 //!
 //! The `large-<cities>` scenes (T134.1) are worlds many times the live one; their results go under
-//! ADR 0049's Measurements.
+//! ADR 0049's Measurements. `bench-land` (T134.10) plays a freshly generated full world for game
+//! days as the live server does, with Players watching.
 
 mod broadcast;
+mod land;
 mod large;
 
 use std::path::{Path, PathBuf};
@@ -39,6 +41,7 @@ use crate::db::open_db;
 use crate::saves::{gzip, load_or_create_world};
 
 pub use broadcast::{bench_broadcast, BroadcastBench};
+pub use land::{bench_land, LandDay};
 pub use large::{fill, large, LARGE_WARM_UP};
 
 /// Where a benchmark's lines go: stdout in the binaries, a `Vec` in the tests.

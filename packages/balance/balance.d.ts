@@ -351,6 +351,7 @@ export interface Balance {
   readonly NPC_STONE_WALL_RESIDENTS: number
   readonly NPC_WALL_STONE_SET_ASIDE_TILES: number
   readonly NPC_NODE_REACH: number
+  readonly NPC_NODE_GIVEN_UP_DAYS: number
   readonly NPC_RESIDENTS_PER_SCOUT: number
   readonly NPC_SCOUT_LIMIT: number
   readonly NPC_SCOUT_SECTOR: number

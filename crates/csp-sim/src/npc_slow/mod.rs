@@ -5,11 +5,16 @@
 
 use std::sync::Arc;
 
-use csp_shared::terrain::{tile_index, Terrain, TerrainMap};
-use csp_shared::world::{Building, BuildingKind, ResourceKind, ResourceNode, Stock, WorldState};
+use csp_shared::balance::NPC_VILLAGE;
+use csp_shared::terrain::{tile_index, wrap, wrap_distance, Terrain, TerrainMap};
+use csp_shared::world::{
+    Building, BuildingKind, ResourceKind, ResourceNode, StartingSite, Stock, WorldState,
+};
 
+use crate::land_sites::starting_site_clearance;
 use crate::queries::npc_trade::npc_reserve;
 use crate::random::new_id;
+use crate::starting_sites::site_middle;
 use crate::walking::Walking;
 
 mod big_city;
@@ -55,6 +60,30 @@ pub fn add_node(
     });
     terrain.tiles[tile_index(terrain.size, x as i32, y as i32)] = node_terrain(kind) as u8;
     id
+}
+
+/// Leaves room for daughters of the city at `home` only round `spots`, offsets from it: the rest of
+/// the land is free starting sites, which no NPC city comes near and nothing else minds. For a run
+/// about something else, whose city would send one party after the other.
+pub fn room_for_daughters_at(
+    world: &mut WorldState,
+    size: i32,
+    home: (i32, i32),
+    spots: &[(i32, i32)],
+) {
+    let clear = starting_site_clearance(size);
+    for y in (0..size).step_by(clear as usize) {
+        for x in (0..size).step_by(clear as usize) {
+            let site = StartingSite { x, y, region: 1, city_id: None };
+            let open = spots.iter().any(|(dx, dy)| {
+                let spot = (wrap(home.0 + dx, size), wrap(home.1 + dy, size));
+                wrap_distance(size, spot, site_middle(&site)) < clear + NPC_VILLAGE.size
+            });
+            if !open {
+                world.starting_sites.push(site);
+            }
+        }
+    }
 }
 
 /// A finished workplace of `kind` of `city` at (x, y), on a new node of `resource` when given;

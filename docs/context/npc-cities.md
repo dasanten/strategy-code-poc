@@ -129,7 +129,13 @@
   it knows no node of: its trader and a founding go by that too. A scout killed on the way brings
   nothing. Called off for what is short, they come home first with what they saw. Unexplored to a
   scout is what their city doesn't know and they haven't seen. A place a scout or a builder finds no
-  way to is given up, and the city no longer counts on the nodes there. It stops scouting once it
+  way to is given up, and the city no longer counts on the nodes there. Within its set reach it is
+  the one node that is given up, not the land round it: a node across the water can be the nearest
+  as the crow flies. The city then goes by what it still knows: the next nearest node, or its
+  trader. How the game reads that (#1839, Daniel to confirm): a node is given up once a builder finds no way to it from the city itself; one who finds none from further out walks home
+  and tries from there. A site begun on it is left, and builders on the way there turn to other work.
+  After 10 game days (a balance number) the city counts on the node again, should a road lead there
+  by then or a wall round it be gone. It stops scouting once it
   knows its limit: once a scout finds nothing left they can get to, on their Food. Nothing protects
   them on the way.
 - **NPC trader:** an NPC city's own trade run. Once a good's surplus makes a full load and a
@@ -182,8 +188,8 @@
   for its full wait. A dip below the reserve only restarts that time if it lasts longer than a game
   day, though nothing sets out during one. A full city founds a daughter (Founding).
 - **Founding:** how a full NPC city spreads out. It picks a free Plains site the usual distance
-  from every city (on a map smaller than the game's but at least half its side, scaled with the
-  side: Daniel, 2026-11-15, T100.8), within a set reach of itself and on no realm's territory, nearest a node of
+  from every city (the same on every map: since T134.10 it is what a map of half the game's side had
+  by Daniel's scaling of 2026-11-15, T100.8; decided overnight, Daniel to confirm), within a set reach of itself and on no realm's territory, nearest a node of
   the good it is short of and has no node for. Its party comes from its spare hands and its
   workers near home first, then from its farmers beyond those who feed it (Daniel, 2026-11-18,
   #1379); while too few are at hand, its workers far out are called home to set out, and stand

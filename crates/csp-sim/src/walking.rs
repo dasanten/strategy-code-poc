@@ -35,8 +35,7 @@ use crate::combat::strikes_from_here;
 use crate::order_sender::{ordered_resident, OrderSender};
 use crate::orders::{int_field, str_field, OrderKind};
 use crate::pathfinding::{
-    PathFinder, PathOptions, PathResult, Point, TerrainCosts, CARRIAGE_COSTS, SEA_COSTS,
-    WALKING_COSTS, WATER_COSTS,
+    PathFinder, PathResult, TerrainCosts, CARRIAGE_COSTS, SEA_COSTS, WALKING_COSTS, WATER_COSTS,
 };
 use crate::queries::army::army_spot;
 use crate::queries::carriages::{horse_for, passengers_of};
@@ -510,8 +509,7 @@ impl Walking {
     }
 
     /// With a clock that stands still, so every search settles in the tick it is asked for however
-    /// busy the machine is (bug #1609). Tests use it: on the wall clock a loaded machine spreads a
-    /// search over more ticks, and walkers set off later than the test counts on.
+    /// busy the machine is (bug #1609), as tests count on.
     pub fn without_budget(terrain: Arc<TerrainMap>) -> Walking {
         Walking::with_clock(terrain, Box::new(|| 0.0))
     }
@@ -547,32 +545,6 @@ impl Walking {
             Some(clock) => self.finder.advance_with(budget_ms, clock),
             None => self.finder.advance(budget_ms),
         }
-    }
-
-    /// The way someone of `side` would walk between two tiles, through their own gates and not
-    /// over walls (`way`); with `area`, only as far as the first of its tiles. Ask again until it
-    /// is settled; a settled answer is handed out once.
-    pub fn way(
-        &mut self,
-        key: &str,
-        from: Point,
-        to: Point,
-        side: Option<&str>,
-        area: Option<HashSet<usize>>,
-    ) -> PathResult {
-        let id = format!("way:{key}");
-        if let Some(result) = self.finder.result(&id) {
-            return result;
-        }
-        let options = PathOptions {
-            realm_id: side.map(str::to_string),
-            on_walls: false,
-            near: false,
-            area,
-            up: None,
-        };
-        self.finder.request(&id, from, to, &WALKING_COSTS, options);
-        PathResult::Searching
     }
 
     /// Requests the steps of one fine step of the tick (ADR 0049) for everyone walking, riding or
@@ -829,14 +801,7 @@ impl Walking {
                 // army, and one driven up to a wall or gate it may not pass.
                 let near =
                     going.near || going.after.is_some() || goes_beside_vessel(world, going.to);
-                let options = PathOptions {
-                    realm_id: wall_side(r).map(str::to_string),
-                    on_walls: walking,
-                    near,
-                    area: None,
-                    // From up on a wall walk, if they are (`CONTEXT.md`: Wall walk).
-                    up: r.up.filter(|_| walking),
-                };
+                let options = options_of(r, walking, near);
                 let from = (r.x as i32, r.y as i32);
                 let to = (target.0 as i32, target.1 as i32);
                 self.finder.request(&r.id, from, to, costs, options);
@@ -1083,10 +1048,7 @@ fn reset_path_only(world: &mut WorldState, i: usize) {
 
 impl Walk for Walking {
     fn walk(&mut self, world: &mut WorldState, scratch: &mut Scratch) -> usize {
-        let steps = self.request_steps(world, scratch, PATH_BUDGET_MS);
-        scratch.rest.visits.note(world, &steps);
-        self.resolve(world, scratch, &steps);
-        steps.len()
+        self.walk_within(world, scratch, PATH_BUDGET_MS)
     }
 
     fn ways(&mut self) -> Option<&mut dyn crate::npc_roads::WayFinder> {
@@ -1095,7 +1057,10 @@ impl Walk for Walking {
 }
 
 mod pushing;
+mod searches;
 use pushing::push_on;
+mod ways;
+use ways::options_of;
 
 #[cfg(test)]
 mod tests;
