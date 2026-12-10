@@ -28,6 +28,12 @@ pub fn is_lent_by(world: &WorldState, resident_id: &str, city_id: &str) -> bool 
 /// Game days in a game week, the period a contract is paid for (`GAME_DAYS_PER_WEEK`).
 pub const GAME_DAYS_PER_WEEK: f64 = 7.0;
 
+/// Whether the next week of a contract in force is to be paid by now: each is paid in advance.
+pub fn week_due(c: &MercenaryContract, tick: f64) -> bool {
+    c.paid_weeks < contract_weeks(c)
+        && c.started_at.is_some_and(|from| tick >= from + c.paid_weeks * TICKS_PER_GAME_WEEK)
+}
+
 /// Ticks in one game week (`TICKS_PER_GAME_WEEK`).
 pub const TICKS_PER_GAME_WEEK: f64 = GAME_DAYS_PER_WEEK * TICKS_PER_GAME_DAY;
 

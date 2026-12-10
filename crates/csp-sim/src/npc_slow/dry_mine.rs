@@ -91,8 +91,7 @@ fn a_big_city_whose_vein_runs_dry_ends_a_season_working_the_next_node_no_idler_t
     // most who worked it at once.
     let mut worked: Vec<bool> = Vec::new();
     let mut crew = 0;
-    let mut runner =
-        Runner { walking: unhurried_walking(&staged.terrain), scratch: Scratch::default() };
+    let mut runner = Runner::with(unhurried_walking(&staged.terrain), Scratch::default());
     for _ in 0..SEASON_DAYS {
         // Whatever Iron ore and Iron it has goes out, so it keeps wanting more: its mine is worked.
         // Its archers' Arrows are topped up to its reserve: forged from Iron that never stays, they

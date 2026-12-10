@@ -22,6 +22,7 @@ use serde_json::{json, Map, Value};
 
 use crate::invariants::InvariantViolation;
 use crate::order_sender::OrderSender;
+use crate::resting::census::Census;
 use crate::script_runner::default_host::DefaultScripts;
 use generators::GENERATORS;
 
@@ -31,7 +32,7 @@ mod play;
 mod replay;
 mod shrink;
 
-pub use play::play;
+pub use play::{play, play_counted};
 pub use replay::{replay, Broken, Replay, Step};
 pub use shrink::report;
 
@@ -138,6 +139,8 @@ pub struct Outcome {
     pub seed: u64,
     pub given: Vec<Given>,
     pub busy: Busy,
+    /// How the cities rested in it.
+    pub census: Census,
 }
 
 /// How busy the residents were with orders that come from elsewhere than the run's requests.
@@ -217,21 +220,24 @@ pub fn random_run(
     seed: u64,
     ticks: u64,
 ) -> Result<Outcome, Box<Failure>> {
-    random_run_with(world, terrain, seed, ticks, &mut |_| {})
+    random_run_with(world, terrain, seed, ticks, |_, _| true, &mut |_| {})
 }
 
-/// [`random_run`] with `rule` run on the world before every tick, as a rule of the simulation
+/// [`random_run`] giving only the orders `gives` lets through (by the tick of the run and the Player), and
+/// with `rule` run on the world before every tick, as a rule of the simulation
 /// would: a rule broken on purpose, for the tests of the shrinking.
 pub fn random_run_with(
     world: &mut WorldState,
     terrain: TerrainMap,
     seed: u64,
     ticks: u64,
+    gives: fn(u64, u64) -> bool,
     rule: &mut dyn FnMut(&mut WorldState),
 ) -> Result<Outcome, Box<Failure>> {
     let mut draws = Draws::new(seed);
     let users: Vec<u64> = world.realms.iter().map(|r| r.user_id).collect();
     let mut busy = Busy::default();
+    let mut census = Census::default();
     // The residents each tick's requests were for while they ran a queue or a script.
     let mut busy_when_asked: HashSet<(u64, String)> = HashSet::new();
     let given = {
@@ -240,11 +246,12 @@ pub fn random_run_with(
                 busy.queued += u64::from(r.queue.is_some());
                 busy.scripted += u64::from(r.script.is_some());
             }
-            let requests = if at == 0 {
+            let mut requests = if at == 0 {
                 first_requests(world)
             } else {
                 requests(&mut draws, world, &terrain, &users)
             };
+            requests.retain(|(user, _)| gives(at, *user));
             for (_, order) in &requests {
                 if let Some(id) = order["residentId"].as_str().filter(|id| busy_now(world, id)) {
                     busy_when_asked.insert((world.tick, id.to_string()));
@@ -252,7 +259,7 @@ pub fn random_run_with(
             }
             requests
         };
-        play(world, terrain.clone(), seed, ticks, &mut requests, rule)?
+        play_counted(world, terrain.clone(), seed, ticks, &mut requests, rule, &mut census)?
     };
     busy.interrupted = given
         .iter()
@@ -260,7 +267,7 @@ pub fn random_run_with(
         .filter_map(|g| Some((g.tick, g.order["residentId"].as_str()?.to_string())))
         .filter(|k| busy_when_asked.contains(k))
         .count() as u64;
-    Ok(Outcome { seed, given, busy })
+    Ok(Outcome { seed, given, busy, census })
 }
 
 /// What starts the run: in each realm two residents walk a looping queue between their town hall

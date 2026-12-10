@@ -5,7 +5,7 @@ use csp_shared::balance::PATCH_SIZE;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{
-    CityCount, CityRest, Good, MeasuredDay, Resident, ResidentCount, Resting, Stock,
+    CityCount, CityRest, Good, MeasuredDay, Resident, ResidentCount, ResidentOrder, Resting, Stock,
     WorkplaceSettings, WorldState,
 };
 use indexmap::IndexMap;
@@ -164,6 +164,10 @@ fn routine_of(r: &Resident) -> Resident {
         stat.trained = 0.0;
     }
     (r.name, r.game_name) = (String::new(), None);
+    // How far the horses they breed came goes on by the day, as the stable keeps it.
+    if let Some(ResidentOrder::Breed(o)) = &mut r.order {
+        o.progress = 0.0;
+    }
     r
 }
 

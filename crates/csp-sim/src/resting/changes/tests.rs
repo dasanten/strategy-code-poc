@@ -274,3 +274,29 @@ fn a_resting_city_lists_no_outsider_who_has_gone() {
     assert_eq!(w.cities[0].outsiders, None);
     assert!(rest_of(w, &city).is_some());
 }
+
+/// Found by the game year: an NPC city paid for its mercenaries into the storage of a trading post
+/// that rested on.
+#[test]
+fn a_week_paid_from_afar_wakes_the_city_it_is_paid_into() {
+    let (mut game, city) = resting_city();
+    let storage_id = of_kind(&game.world, BuildingKind::Storage).id.clone();
+    let tick = game.world.tick as f64;
+    game.world.contracts.push(MercenaryContract {
+        id: "c1".into(),
+        lender_id: "1".into(),
+        hirer_id: "an NPC city".into(),
+        offered_by: ContractSide::Hirer,
+        resident_ids: vec![],
+        days: 14.0,
+        price_per_week: 8.0,
+        storage_id,
+        started_at: Some(tick),
+        paid_weeks: 1.0,
+    });
+    weeks_paid(&mut game.world, &mut game.scratch);
+    assert!(rest_of(&game.world, &city).is_some(), "the first week is paid");
+    game.world.contracts[0].started_at = Some(tick - crate::queries::contract::TICKS_PER_GAME_WEEK);
+    weeks_paid(&mut game.world, &mut game.scratch);
+    assert!(rest_of(&game.world, &city).is_none(), "the second is paid now");
+}

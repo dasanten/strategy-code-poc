@@ -12,10 +12,11 @@ use csp_shared::balance::{
 };
 use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_DAY;
-use csp_shared::world::{Good, ResidentOrder, Resting, WorldState};
+use csp_shared::world::{Good, Resting, WorldState};
 
-use super::asks::{asks, needs_of, waits_on_a_pile};
+use super::asks::{asks, asks_at_peak, needs_of, waits_on_a_pile};
 use super::days::in_days;
+use super::measure::pair_of;
 use super::DAY;
 use crate::breeding::STABLE_BREED_TICKS;
 use crate::gathering::patch_left;
@@ -28,21 +29,27 @@ use crate::world_index::{building_by_id, resident_by_id};
 const AHEAD: f64 = 2.0;
 
 /// The tick the city's day holds until if it goes to rest now: no later than `REST_DAYS_MAX` days
-/// from now. Now, or less than a day away, it is not worth resting.
+/// from now, and what ends it. Now, or less than a day away, it is not worth resting.
 pub fn holds_until(
     world: &mut WorldState,
     terrain: &TerrainMap,
     city: &str,
     rest: &Resting,
-) -> u64 {
+) -> (u64, &'static str) {
     if waits_on_a_pile(world, terrain, city, rest) {
-        return world.tick;
+        return (world.tick, "goods wait on its own pile");
     }
     let now = world.tick;
     let after = |days: u64| now + days * DAY;
     // Whole days from now on; what it was to hold for before a visit holds after it.
     let plan = after(plan_days(world, terrain, city, rest)).max(rest.day.until);
-    after(days_ahead(world, rest)).min(plan).min(next_event(world, rest).max(now))
+    let most = (after(REST_DAYS_MAX as u64), "it rested the most it may");
+    let ends = [
+        (after(days_ahead(world, rest)), "a stock, node or site ends"),
+        (plan, "it plans otherwise"),
+        (next_event(world, rest).max(now), "somebody is born, grows up or dies"),
+    ];
+    ends.into_iter().fold(most, |first, end| if end.0 < first.0 { end } else { first })
 }
 
 /// The tick just before the next thing that comes at a tick of its own.
@@ -64,13 +71,17 @@ fn next_event(world: &WorldState, rest: &Resting) -> u64 {
         if let Some(p) = &r.pair {
             at(p.since + PAIRING_WAIT_TICKS);
         }
-        if let Some(ResidentOrder::Breed(o)) = &r.order {
-            at(now + STABLE_BREED_TICKS - o.progress);
-        }
     }
     for b in rest.buildings.iter().filter_map(|id| building_by_id(world, id)) {
         if let Some(ruined) = b.ruined_at {
             at(ruined + RUIN_COLLAPSE_DAYS * TICKS_PER_GAME_DAY);
+        }
+        for k in b.breedings.iter().flatten() {
+            // The foal comes when the days brought the pair that far.
+            let bred = rest.day.adds.buildings.get(&b.id).and_then(|a| a.bred.get(&pair_of(k)));
+            if let Some(a_day) = bred.filter(|n| **n > 0.0) {
+                at(now + (STABLE_BREED_TICKS - k.progress) / a_day * TICKS_PER_GAME_DAY);
+            }
         }
     }
     if next.is_infinite() {
@@ -146,8 +157,16 @@ fn days_ahead(world: &WorldState, rest: &Resting) -> u64 {
 fn plan_days(world: &mut WorldState, terrain: &TerrainMap, city: &str, rest: &Resting) -> u64 {
     let most = REST_DAYS_MAX as u64;
     let now = asks(world, terrain, city, rest);
-    let mut same = |days: u64| in_days(world, rest, days, |w| asks(w, terrain, city, rest)) == now;
+    let at_peak = asks_at_peak(world, city, rest, false);
+    let mut same = |days: u64| {
+        in_days(world, rest, days, |w| {
+            asks(w, terrain, city, rest) == now && asks_at_peak(w, city, rest, true) == at_peak
+        })
+    };
     let (mut still, mut otherwise) = (0, 1);
+    if !same(0) {
+        return 0;
+    }
     while same(otherwise) {
         still = otherwise;
         if still == most {

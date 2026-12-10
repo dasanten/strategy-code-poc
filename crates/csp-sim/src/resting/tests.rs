@@ -313,6 +313,19 @@ fn whoever_is_sent_beyond_reach_keeps_the_city_awake_and_wakes_it_as_they_leave(
     assert!(!goes_on(gone));
 }
 
+/// Somebody has to go for them. Found by the game year: their city went to rest at each turn of
+/// the day and woke the tick after.
+#[test]
+fn one_of_its_people_down_far_off_keeps_a_city_awake() {
+    let down = |v: &mut Village, _: &mut Scratch| {
+        v.terrain = crate::test_support::plains(600);
+        let r = &mut v.world.residents[0];
+        (r.x, r.y, r.health) = (334.0, 334.0, 0.0);
+        r.down_until = Some(1e6);
+    };
+    assert!(!begins(down));
+}
+
 #[test]
 fn one_born_one_dead_or_one_down_begins_the_day_again() {
     let born = |v: &mut Village, _: &mut Scratch| {

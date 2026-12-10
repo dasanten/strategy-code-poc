@@ -25,7 +25,7 @@ use crate::npc_defence::{attackers_of, go_after_nearest};
 use crate::queries::alliance::{contract_of, handed_over_to, realm_name};
 use crate::queries::city::town_hall_of;
 use crate::queries::city_area::{in_city_area, occupiers_of};
-use crate::queries::contract::{contract_weeks, TICKS_PER_GAME_WEEK};
+use crate::queries::contract::week_due;
 use crate::queries::names::{held_in, placed};
 use crate::queries::npc_trade::locale_compare;
 use crate::queries::residents::{can_work, is_armed};
@@ -171,7 +171,6 @@ fn pay_mercenaries(world: &mut WorldState, hq: &City) {
     let bank = coin_warehouse(world, hq);
     for ci in 0..world.contracts.len() {
         let c = &world.contracts[ci];
-        let Some(started) = c.started_at else { continue };
         if c.hirer_id != TRADE_ORG || !world.buildings.iter().any(|b| b.id == c.storage_id) {
             continue;
         }
@@ -179,9 +178,7 @@ fn pay_mercenaries(world: &mut WorldState, hq: &City) {
             let c = &world.contracts[ci];
             let coins =
                 bank.map_or(0.0, |b| held_in(world.buildings[b].stock.as_ref(), Good::Coins));
-            let due = c.paid_weeks < contract_weeks(c)
-                && world.tick as f64 >= started + c.paid_weeks * TICKS_PER_GAME_WEEK
-                && coins >= c.price_per_week;
+            let due = week_due(c, world.tick as f64) && coins >= c.price_per_week;
             if !due {
                 break;
             }

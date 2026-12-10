@@ -262,6 +262,29 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
   (`apps/web/src/residents/in-their-day.ts`).
 - A day's goods reach the Player a tick after they are added: the days are added last in a tick.
 
+### T134.9: resting under random orders and over a year (2026-12-10)
+
+- **Any run can ask whether a city fares at rest as it would in full.** `resting::shortcut::sample`
+  plays one city of any world on from its save, at rest and three times in full (eight if they come
+  out too far apart), with the tolerance
+  of T134.4 unchanged, and says how far it is past the full plays as a share of that tolerance. The
+  nightly random run does it after each seed and fails over 1; the year run does it every 30 days and
+  fails at its end.
+- **What the runs found, each fixed with a test:** one of a city's people Down far off left their
+  city at rest; horses bred at a resting city came no further, and the foal as many days late as it
+  rested; a week of mercenaries paid from afar into a resting city did not wake it; and a city whose
+  day had no load of Food come in rested on a plan that the next load changes.
+- **The measured day keeps how high its Food rose** (`MeasuredDay::food_peak`). Food comes in by the
+  load, and an NPC city shares its hands out anew each hour by what is in store: the plan has to be
+  the same at the peak of the next day as at that of the measured one, not only at the turn of the
+  day. A city whose measured day had a load come in already has its effect in the day's result.
+- **NPC towns almost never rest**: over a year villages 12 % of their days, towns 3 %, big towns none,
+  against 41 % of the HQ, 51 % of trading posts and 51 % of Players’ cities over a season. What keeps
+  them awake is mostly their own people: somebody Down far out, and a trader, scout or worker for a
+  place far out while still on the way, as the land between a city and its workplaces counts as at
+  home. The measurements of T134.8 begin with every city at rest and last a day, so they show less of
+  it. Left as the rule says; the proposal is #1826.
+
 ## Measurements
 
 ### T134.1: a large world, before anything rests (2026-12-09)
