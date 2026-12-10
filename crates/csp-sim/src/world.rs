@@ -289,8 +289,9 @@ fn step_rest(
     carries.extend(request_water_hauling(world, terrain, false));
     carries.extend(request_road_materials(world, scratch));
     let carries_len = carries.len();
+    let drivers = crate::convoy_loading::loading(world);
     resolve_carrying_on(world, &carries, size, Some(terrain));
-    let carries_len = carries_len + haul_on(world, terrain);
+    let carries_len = carries_len + haul_on(world, terrain, drivers);
     // Gear picked up or put down this tick fills or empties its slot at once.
     crate::equipment::settle_all(world);
     step_feeding(world, size, scratch);

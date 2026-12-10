@@ -472,7 +472,7 @@ fn reports_a_punishment_that_doesnt_hold_together() {
 
 #[test]
 #[ignore = "11.1 s alone; see #1132"]
-fn walks_to_a_city_farther_than_its_time_there_robs_it_and_comes_home_alive() {
+fn walks_to_the_farthest_city_robs_it_and_comes_home_alive() {
     use csp_shared::balance::{MAP_SIZE, WALK_TICKS_PER_TILE};
     // As large as the real map, all Plains.
     let big = plains(MAP_SIZE);
@@ -522,10 +522,10 @@ fn walks_to_a_city_farther_than_its_time_there_robs_it_and_comes_home_alive() {
             step_world(world, &big, &mut scratch, Some(&mut walking), None);
         }
     };
-    assert!(
-        f64::from(far) * std::f64::consts::SQRT_2 * WALK_TICKS_PER_TILE
-            > TRADE_ORG_PUNISH.give_up_days * TICKS_PER_GAME_DAY
-    );
+    // The longest way there is takes longer, at the most the army tries for, than its time at a city.
+    let way = f64::from(far) * std::f64::consts::SQRT_2 * WALK_TICKS_PER_TILE;
+    let give_up = TRADE_ORG_PUNISH.give_up_days * TICKS_PER_GAME_DAY;
+    assert!(TRADE_ORG_PUNISH.road_times * way > give_up);
     theft(&mut world, &hq, stock(&[(Good::Iron, 10.0)]));
     let worth = TRADE_ORG_PUNISH.times * worth_of(&stock(&[(Good::Iron, 10.0)]));
     run_big(&mut world, &|w| !w.punishments.is_empty(), 2);
@@ -545,8 +545,12 @@ fn walks_to_a_city_farther_than_its_time_there_robs_it_and_comes_home_alive() {
         2000,
     );
     run_big(&mut world, &never, 2);
-    let flat_walk = (2.0 * f64::from(far) * std::f64::consts::SQRT_2 * WALK_TICKS_PER_TILE)
-        / TICKS_PER_GAME_DAY;
+    // Its time at the city counts from when it arrives: on the road that long, it walks on.
+    let mut late = world.clone();
+    late.tick = (late.punishments[0].started_at + give_up) as u64;
+    step_punishments(&mut late, MAP_SIZE);
+    assert_eq!(punishment(&late, &pid).heading, PunishmentHeading::Out);
+    let flat_walk = 2.0 * way / TICKS_PER_GAME_DAY;
     for id in &ids {
         assert!(held(&at(&world, id).carried, Good::Food) >= flat_walk * FOOD_PER_DAY);
     }

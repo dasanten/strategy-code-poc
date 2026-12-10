@@ -4,8 +4,8 @@
 //!
 //! Each heartland gets `STARTING_SITES_PER_HEARTLAND` of them, grown outwards from its middle: the
 //! first as near the middle as one fits, each next one as near the middle as one fits that lies
-//! `STARTING_SITE_WALK` from the nearest site already there, so a Player's neighbours are a 20 to
-//! 40 minute walk away. A site is a place where a starting city with its farm and stable fits
+//! `STARTING_SITE_WALK` from the nearest site already there, so a Player's neighbours are a 5 to
+//! 10 minute walk away. A site is a place where a starting city with its farm and stable fits
 //! (`site_fits`), on Plains, all of it in the heartland and well away from the heartland's passes
 //! and land bridges. Each has a stone and an iron node within `STARTING_SITE_NODE_REACH` and a
 //! forest node within the shorter `STARTING_SITE_FOREST_REACH`; where the land holds none that

@@ -131,6 +131,14 @@ export async function controlMode(page: Page, mode: 'Unit' | 'Realm') {
 }
 
 /**
+ * Who to pick (`pickResident`) when picking them must go into their city's view: one at work on the
+ * city's farm. The first resident can be anywhere: the flows before have sent them walking, each
+ * from where the last one left them, and picking someone beyond the view's edge rightly stays in
+ * the overview (`CONTEXT.md`: City view; #1810).
+ */
+export const IN_REACH = { doing: 'Working the farm' }
+
+/**
  * Picks a resident from the Residents tab, the `nth` who isn't the Leader (rows keep the list's
  * order), of those whose row says they are `doing` that if given, and folds the tab again.
  * Returns their name.

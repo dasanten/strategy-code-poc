@@ -1,7 +1,7 @@
 //! Goods that came into the world during the current tick, by the rules that may bring them in:
-//! work at a workplace, a building torn down or broken giving back some of its materials, and the
-//! Trade Org's stock floor (ADR 0003). Kept beside the world, not in it
-//! ([`crate::tick::Scratch::made`]): it is only for checking that goods appear nowhere else
+//! work at a workplace, a building torn down or broken giving back some of its materials, the Food
+//! a drifter sets out with, and the Trade Org's stock floor (ADR 0003). Kept beside the world, not
+//! in it ([`crate::tick::Scratch::made`]): it is only for checking that goods appear nowhere else
 //! (`goodsOnlyFromNothingAtTheFloor`).
 
 use csp_shared::world::{Stock, WorldState};
@@ -14,8 +14,8 @@ pub struct GoodsMade {
 }
 
 impl GoodsMade {
-    /// Notes goods that came into the world by work, a teardown, a broken building or the stock
-    /// floor (`noteMade`). Only positive amounts count.
+    /// Notes goods that came into the world by work, a teardown, a broken building, a drifter or
+    /// the stock floor (`noteMade`). Only positive amounts count.
     pub fn note(&mut self, goods: &Stock) {
         for (good, &n) in goods {
             if n > 0.0 {

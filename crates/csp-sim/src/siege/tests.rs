@@ -288,6 +288,34 @@ mod crew_and_push {
         assert_eq!(m1(&game).x, stopped);
     }
 
+    /// One more in the crew than it needs is ordered off, at every moment between two steps of the
+    /// ram, to the side and the way it is pushed: the ram goes on without them, and they walk to
+    /// where they were sent (bug #1801).
+    #[test]
+    fn a_crew_member_ordered_off_walks_there_while_the_machine_is_pushed_on() {
+        let step = (1.0 / push_speed(Terrain::Plains as u8)).ceil() as usize;
+        for wait in 0..=2 * step {
+            for to in [(4, 10), (14, 4)] {
+                let mut game = crewed();
+                let mut c5 = resident("c5", Some("r1"), 4.0, 4.0);
+                (c5.carried, c5.lifespan) = (game.r("w1").carried.clone(), LIFESPAN_MAX);
+                game.world.residents.push(c5);
+                game.world.siege_machines[0].crew_ids.push("c5".into());
+                assert_eq!(push(&mut game, "w1", 12, 4), "ack");
+                game.run(wait);
+                let walk = json!({"kind": "walkTo", "residentId": "c5", "x": to.0, "y": to.1});
+                assert_eq!(game.order(7, walk), "ack");
+                until_done(&mut game, "c5", 400);
+                let at = (game.r("c5").x as i32, game.r("c5").y as i32);
+                assert_eq!(at, to, "ordered off {wait} ticks after the push");
+                assert!(!m1(&game).crew_ids.contains(&"c5".to_string()));
+                until_done(&mut game, "w1", 2000);
+                assert_eq!((m1(&game).x, m1(&game).y), (12.0, 4.0));
+                assert_eq!(m1(&game).crew_ids, CREW);
+            }
+        }
+    }
+
     #[test]
     fn scripts_crew_and_push_it_as_the_orders_do() {
         let mut world = world();

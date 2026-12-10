@@ -247,7 +247,7 @@ pub fn nobody_skips_a_tile(
 
 /// Goods appear from nothing only at the stock floor (`goodsOnlyFromNothingAtTheFloor`,
 /// `CONTEXT.md`: Stock floor, ADR 0003): across one tick, no good grows in the world by more than
-/// work, buildings torn down or broken and the Trade Org's floor brought in (`made`).
+/// work, buildings torn down or broken, drifters and the Trade Org's floor brought in (`made`).
 pub fn goods_only_from_nothing_at_the_floor(
     before: &Stock,
     world: &WorldState,
