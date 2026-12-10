@@ -470,6 +470,18 @@ fn a_day_in_which_a_building_is_finished_does_not_count() {
     }));
 }
 
+/// Found by the game year: a daughter city with a town hall and no storage yet rested, and as what is
+/// eaten is taken from the storage, its founders ate nothing and got no hungrier.
+#[test]
+fn a_day_a_city_with_nothing_in_store_lived_from_its_peoples_hands_does_not_count() {
+    let empty = |v: &mut Village| {
+        for b in &mut v.world.buildings {
+            b.stock = b.stock.as_ref().map(|_| Stock::new());
+        }
+    };
+    assert!(!counts(empty));
+}
+
 #[test]
 fn a_day_in_which_a_child_grows_up_does_not_count() {
     let grown = |v: &mut Village| {

@@ -287,7 +287,7 @@ pub fn note_levels(world: &mut WorldState) {
 
 /// Whether the day from `start` to `now` is one the next can go like (`CONTEXT.md`: Measured day):
 /// the same people and horses were there at both ends, nobody grew up, went Down or starved, no
-/// building was begun, finished, repaired or fell.
+/// building was begun, finished, repaired or fell, and it has something in store to live on.
 /// What was otherwise, if it is not.
 pub fn otherwise(
     world: &WorldState,
@@ -306,7 +306,10 @@ pub fn otherwise(
     let repaired = |(id, b): (&String, &BuildingCount)| {
         start.buildings.get(id).is_some_and(|was| b.decay < was.decay)
     };
+    // What they ate came from no storage but from their hands, which a further day can't repeat.
+    let stores_nothing = now.buildings.values().all(|b| b.stock.values().all(|n| *n <= 0.0));
     match now {
+        _ if stores_nothing && !now.residents.is_empty() => Some("it has nothing in store"),
         _ if start.standing != now.standing => Some("a building finished or fell"),
         _ if start.sites != now.sites => Some("a site was begun or finished"),
         _ if !same_hands(&start.jobs, &now.jobs) => Some("its hands were shared out anew"),
