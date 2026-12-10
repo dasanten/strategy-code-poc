@@ -569,6 +569,7 @@ impl<L: LogSink + 'static> GameThread<L> {
                     return;
                 }
             };
+            csp_sim::cities::settle_ahead(&game.world, game.terrain.size);
             let _ = ready_tx.send(Ok((
                 game.tick_health(),
                 (game.world.tick, game.world.seed),

@@ -56,6 +56,15 @@ pub fn update_city_membership(world: &mut WorldState, size: i32) {
     SETTLED.with(|s| *s.borrow_mut() = Settled::of(world, size));
 }
 
+/// Works out ahead which building is in which city, so that the first change of a building settles
+/// only what it touches instead of the whole world. Changes nothing in the world. Asked for on the
+/// thread that steps it.
+pub fn settle_ahead(world: &WorldState, size: i32) {
+    if SETTLED.with(|s| s.borrow().changes(world, size)).is_empty() {
+        SETTLED.with(|s| *s.borrow_mut() = Settled::of(world, size));
+    }
+}
+
 thread_local! {
     /// What stood when every building was last put in its city. Any world may be asked about next:
     /// whatever differs from this is settled again.
