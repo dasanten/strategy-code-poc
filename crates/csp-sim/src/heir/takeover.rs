@@ -130,6 +130,7 @@ pub fn heir_takes_over(world: &mut WorldState, realm_id: &str, heir_id: &str, si
         let Some(city) = fate else { continue };
         if *homeless {
             world.residents[*i].city_id = Some(city.clone());
+            crate::world_index::residents_moved();
         }
         to_self_managed(world, *i, &others, size);
     }

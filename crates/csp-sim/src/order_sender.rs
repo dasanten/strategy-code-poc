@@ -63,7 +63,7 @@ pub fn ordered_resident(
     sender: &OrderSender,
     resident_id: Option<&str>,
 ) -> Option<usize> {
-    let i = world.residents.iter().position(|x| Some(x.id.as_str()) == resident_id);
+    let i = resident_id.and_then(|id| crate::world_index::resident_index(world, id));
     let r = i.map(|i| &world.residents[i]);
     if let Some(city_id) = &sender.npc_city_id {
         let runs = r.is_some_and(|r| {

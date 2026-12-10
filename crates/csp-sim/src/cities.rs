@@ -129,6 +129,7 @@ pub fn dissolve_city(world: &mut WorldState, city_id: &str) {
     for r in &mut world.residents {
         if r.city_id.as_deref() == Some(city_id) {
             r.city_id = None;
+            crate::world_index::residents_moved();
             r.pair = None;
         }
     }

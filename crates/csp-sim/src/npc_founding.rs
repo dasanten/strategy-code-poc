@@ -1219,6 +1219,7 @@ fn join_daughter(world: &mut WorldState, i: usize, daughter: &str) {
         .map(|h| Tile { x: h.x, y: h.y });
     let r = &mut world.residents[i];
     r.city_id = Some(daughter.to_string());
+    crate::world_index::residents_moved();
     r.script = None;
     r.order = hall.map(|target| {
         ResidentOrder::WalkTo(WalkOrder { target, path: None, progress: 0.0, army: None })
@@ -1319,6 +1320,7 @@ pub fn found_daughter(world: &mut WorldState, city_id: &str) -> Option<String> {
             continue;
         }
         r.city_id = Some(daughter.clone());
+        crate::world_index::residents_moved();
         // They leave the mother's defence behind: what it kept aside for them and its defence or
         // Alarm script end, and the daughter gives them their work (T100.8).
         let defending =

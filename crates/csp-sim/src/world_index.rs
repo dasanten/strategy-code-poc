@@ -174,6 +174,13 @@ impl WorldIndex {
         self.commander_ref(world, id, owner).map(str::to_string)
     }
 
+    /// Where the residents stand whose orders one of `realms` takes over from their own: lent to an
+    /// alliance's army or rented out.
+    pub fn commanded_by(&self, world: &WorldState, realms: &[String]) -> Vec<usize> {
+        let lent = self.commanders(world).iter().filter(|(_, by)| realms.contains(by));
+        lent.filter_map(|(id, _)| resident_index(world, id)).collect()
+    }
+
     /// [`Self::commander_of`] without copying the id, for a check made of every resident.
     pub fn commander_ref<'a>(
         &'a self,
@@ -181,7 +188,12 @@ impl WorldIndex {
         id: &str,
         owner: Option<&'a str>,
     ) -> Option<&'a str> {
-        let commanders = self.commanders.get_or_init(|| {
+        self.commanders(world).get(id).map(String::as_str).or(owner)
+    }
+
+    /// Who commands those lent to an army or rented out, by their id.
+    fn commanders(&self, world: &WorldState) -> &HashMap<String, String> {
+        self.commanders.get_or_init(|| {
             // An alliance army before a contract, and the first of each, as `commanderOf` finds
             // them.
             let mut commanders = HashMap::new();
@@ -198,8 +210,7 @@ impl WorldIndex {
                 }
             }
             commanders
-        });
-        commanders.get(id).map(String::as_str).or(owner)
+        })
     }
 
     /// The tiles with a finished road, as `roadTiles` gives them. Road sites finish only as the
@@ -238,6 +249,13 @@ fn position_by_id<T>(
         if let Some(&i) = p.at.get(id) {
             if list.get(i).is_some_and(|x| id_of(x) == id) {
                 return Some(i);
+            }
+            // What was removed before it moved it down a few places: look there before everywhere.
+            let near =
+                (i.saturating_sub(64)..i.min(list.len())).rev().find(|&j| id_of(&list[j]) == id);
+            if let Some(j) = near {
+                p.at.insert(id.into(), j);
+                return Some(j);
             }
         }
         let i = list.iter().position(|x| id_of(x) == id)?;
@@ -466,6 +484,63 @@ pub fn buildings_of_kinds<'w>(
     found.into_iter().flat_map(move |at| {
         (0..at.len()).map(move |n| (at[n] as usize, &world.buildings[at[n] as usize]))
     })
+}
+
+// ---------------------------------------------------------------------------------------------
+// Residents by their city and by their realm, kept as the buildings' lookups are: read again when
+// the list changes, or when a resident changes city or realm in place and whoever does it calls
+// [`residents_moved`].
+
+/// Where the residents of each city and of each realm stand in `world.residents`.
+#[derive(Default)]
+struct ResidentsByOrg {
+    stamp: Option<(ListStamp, u64)>,
+    of: rustc_hash::FxHashMap<Box<str>, Rc<[u32]>>,
+}
+
+thread_local! {
+    static RESIDENTS_BY_ORG: RefCell<ResidentsByOrg> = RefCell::default();
+    static MOVED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Forgets whose the world's residents are, for a step that changes a resident's `city_id` or
+/// `owner` in place.
+pub fn residents_moved() {
+    MOVED.with(|n| n.set(n.get() + 1));
+}
+
+/// Where the residents whose city or realm this is stand in `world.residents`, in the world's
+/// order, without going through everyone else.
+pub fn residents_of(world: &WorldState, org: &str) -> Rc<[u32]> {
+    let stamp =
+        (list_stamp(&world.residents, |r, h| r.id.hash(h)), MOVED.with(std::cell::Cell::get));
+    let positions: Rc<[u32]> = RESIDENTS_BY_ORG.with(|l| {
+        let mut l = l.borrow_mut();
+        if l.stamp != Some(stamp) {
+            let mut of: rustc_hash::FxHashMap<&str, Vec<u32>> = Default::default();
+            for (i, r) in world.residents.iter().enumerate() {
+                for id in r.city_id.iter().chain(&r.owner) {
+                    of.entry(id.as_str()).or_default().push(i as u32);
+                }
+            }
+            l.of = of.into_iter().map(|(id, at)| (id.into(), at.into())).collect();
+            l.stamp = Some(stamp);
+        }
+        l.of.get(org).cloned().unwrap_or_else(|| Rc::from(Vec::new()))
+    });
+    #[cfg(debug_assertions)]
+    {
+        let scan = world.residents.iter().enumerate();
+        let scan = scan
+            .filter(|(_, r)| r.city_id.as_deref() == Some(org) || r.owner.as_deref() == Some(org))
+            .map(|(i, _)| i);
+        assert!(
+            positions.iter().map(|&i| i as usize).eq(scan),
+            "a resident's city or realm changed in place since the residents of {org} were read: \
+             call world_index::residents_moved() after changing it"
+        );
+    }
+    positions
 }
 
 /// Where the first of the city's buildings that `is` holds for stands in `world.buildings`.

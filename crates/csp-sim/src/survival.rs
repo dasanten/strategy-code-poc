@@ -461,6 +461,7 @@ pub fn end_realm(world: &mut WorldState, realm_id: &str, size: i32) {
         if world.residents[i].city_id.is_none() {
             let at = tile_of(&world.residents[i]);
             world.residents[i].city_id = nearest_city(world, &cities, at, size);
+            crate::world_index::residents_moved();
         }
         to_self_managed(world, i, &cities, size);
     }
@@ -507,6 +508,7 @@ pub fn end_realm(world: &mut WorldState, realm_id: &str, size: i32) {
 /// (`NPC_ORDER_KINDS`). Also for a resident of no city left to go to.
 pub fn to_self_managed(world: &mut WorldState, i: usize, cities: &[String], size: i32) {
     world.residents[i].owner = None;
+    crate::world_index::residents_moved();
     let city = world.residents[i].city_id.clone().filter(|c| cities.contains(c));
     if let Some(city) = city {
         if walk_home_if_away(world, &city, i, size) {

@@ -248,6 +248,7 @@ fn move_in(world: &mut WorldState, ri: usize, ci: usize) {
     let r = &mut world.residents[ri];
     r.pair = None;
     r.city_id = Some(city_id);
+    crate::world_index::residents_moved();
     end_relocating(world, ri, None);
 }
 

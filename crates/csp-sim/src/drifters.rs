@@ -243,6 +243,7 @@ fn join(world: &mut WorldState, d: &Drifter, ri: usize, ci: usize) {
     }
     r.owner = Some(d.realm_id.clone());
     r.city_id = Some(city_id);
+    crate::world_index::residents_moved();
     r.order = None;
     let what = RealmEventWhat::DrifterJoined {
         resident_id: r.id.clone(),

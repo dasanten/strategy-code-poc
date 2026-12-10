@@ -21,7 +21,9 @@ pub fn town_hall_of<'w>(world: &'w WorldState, city: &City) -> Option<&'w Buildi
 
 /// The residents who live in a city, wherever they stand (`cityResidents`).
 pub fn city_residents<'w>(world: &'w WorldState, city_id: &str) -> Vec<&'w Resident> {
-    world.residents.iter().filter(|r| r.city_id.as_deref() == Some(city_id)).collect()
+    let at = crate::world_index::residents_of(world, city_id);
+    let all = at.iter().map(|&i| &world.residents[i as usize]);
+    all.filter(|r| r.city_id.as_deref() == Some(city_id)).collect()
 }
 
 /// Food all of a city's residents eat in `days` game days, by their Endurance (`cityFoodUse`).

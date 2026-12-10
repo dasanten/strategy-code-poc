@@ -46,7 +46,9 @@ use crate::queries::vessels::{
     docked_at, rower_of, vessel_crew, vessel_load_level, vessel_passengers,
 };
 use crate::queries::warehouse::{trade_coin_warehouse, warehouse_prices};
-use crate::world_index::{building_by_id, city_buildings, resident_by_id, WorldIndex};
+use crate::world_index::{
+    building_by_id, city_buildings, resident_by_id, residents_of, WorldIndex,
+};
 
 /// A spot something can be seen from or at.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -263,35 +265,36 @@ fn caravan_seen(
 /// The residents a side sees through (`observersOf`): its own and its alliance's, an NPC city
 /// member's included, those rented out too, and mercenaries it hired.
 pub fn observers_of(world: &WorldState, index: &WorldIndex, side: &str) -> Vec<Spot> {
-    let members: HashSet<String> = sharing_sight(world, side).into_iter().collect();
-    world
-        .residents
-        .iter()
-        .filter(|r| {
-            let org = r.owner.as_deref().or(r.city_id.as_deref());
-            org.is_some_and(|o| members.contains(o))
-                || index
-                    .commander_ref(world, &r.id, r.owner.as_deref())
-                    .is_some_and(|b| members.contains(b))
-        })
-        .map(|r| Spot { x: r.x, y: r.y })
-        .collect()
+    eyes_of(world, index, side).map(|r| Spot { x: r.x, y: r.y }).collect()
+}
+
+/// The residents a side sees through, in the world's order: its own, its allies' and whoever one
+/// of them commands.
+fn eyes_of<'w>(
+    world: &'w WorldState,
+    index: &WorldIndex,
+    side: &str,
+) -> impl Iterator<Item = &'w Resident> + use<'w> {
+    let members = sharing_sight(world, side);
+    let is_one = |id: Option<&str>| id.is_some_and(|id| members.iter().any(|m| m == id));
+    let mut at: Vec<usize> = index.commanded_by(world, &members);
+    for member in &members {
+        at.extend(residents_of(world, member).iter().map(|&i| i as usize));
+    }
+    at.sort_unstable();
+    at.dedup();
+    at.retain(|&i| {
+        let r = &world.residents[i];
+        is_one(r.owner.as_deref().or(r.city_id.as_deref()))
+            || is_one(index.commander_ref(world, &r.id, r.owner.as_deref()))
+    });
+    at.into_iter().map(|i| &world.residents[i])
 }
 
 /// The residents a side sees through and how far each sees (`CONTEXT.md`: Sight, Tower): one up
 /// on a tower `TOWER_SIGHT_RANGE`, anyone else `SIGHT_RANGE`.
 pub fn ranged_observers_of(world: &WorldState, index: &WorldIndex, side: &str) -> Vec<(Spot, f64)> {
-    let members: HashSet<String> = sharing_sight(world, side).into_iter().collect();
-    world
-        .residents
-        .iter()
-        .filter(|r| {
-            let org = r.owner.as_deref().or(r.city_id.as_deref());
-            org.is_some_and(|o| members.contains(o))
-                || index
-                    .commander_ref(world, &r.id, r.owner.as_deref())
-                    .is_some_and(|b| members.contains(b))
-        })
+    eyes_of(world, index, side)
         .map(|r| (Spot { x: r.x, y: r.y }, sight_range_of(world, r)))
         .collect()
 }

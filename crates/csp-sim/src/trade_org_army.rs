@@ -34,7 +34,7 @@ use crate::queries::trade_org::{in_inner_ring_around, punishers, trade_org_hq, t
 use crate::queries::warehouse::warehouse_keeps;
 use crate::sight::InvariantViolation;
 use crate::trade_org::hq_layout;
-use crate::world_index::{building_by_id, resident_by_id, resident_index};
+use crate::world_index::{building_by_id, buildings_of_city, resident_by_id, resident_index};
 
 /// Whether the resident is one of the HQ's own (`ofHq`).
 fn of_hq(hq: &City, r: &Resident) -> bool {
@@ -200,29 +200,22 @@ fn pay_mercenaries(world: &mut WorldState, hq: &City) {
 /// The HQ's inner gates (`innerGates`): its gates on the inner ring, not the outer.
 fn inner_gates(world: &WorldState, hq: &City, hall: &Building, size: i32) -> Vec<usize> {
     let (cx, cy) = middle_of(placed(hall), size);
-    (0..world.buildings.len())
-        .filter(|&i| {
-            let b = &world.buildings[i];
+    buildings_of_city(world, &hq.id)
+        .filter(|(_, b)| {
             let dx = f64::from(wrap_delta(cx, b.x as i32, size));
             let dy = f64::from(wrap_delta(cy, b.y as i32, size));
-            b.city_id.as_deref() == Some(hq.id.as_str())
-                && b.kind == BuildingKind::Gate
-                && dx.hypot(dy) <= TRADE_ORG_HQ.inner_radius + 1.0
+            b.kind == BuildingKind::Gate && dx.hypot(dy) <= TRADE_ORG_HQ.inner_radius + 1.0
         })
+        .map(|(i, _)| i)
         .collect()
 }
 
 /// The HQ's outer gates (`outerGates`): its finished gates that are not on its inner ring.
 fn outer_gates(world: &WorldState, hq: &City, hall: &Building, size: i32) -> Vec<usize> {
     let inner: HashSet<usize> = inner_gates(world, hq, hall, size).into_iter().collect();
-    (0..world.buildings.len())
-        .filter(|&i| {
-            let b = &world.buildings[i];
-            b.city_id.as_deref() == Some(hq.id.as_str())
-                && b.kind == BuildingKind::Gate
-                && b.site.is_none()
-                && !inner.contains(&i)
-        })
+    buildings_of_city(world, &hq.id)
+        .filter(|(i, b)| b.kind == BuildingKind::Gate && b.site.is_none() && !inner.contains(i))
+        .map(|(i, _)| i)
         .collect()
 }
 

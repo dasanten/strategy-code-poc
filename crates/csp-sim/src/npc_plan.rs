@@ -281,7 +281,7 @@ pub fn plan_city(
         let id = r.id.clone();
         // Whoever works where the vein ran dry is a spare hand again (`CONTEXT.md`: Running dry).
         let at = workplace_of(r).filter(|at| {
-            !world.buildings.iter().any(|b| &b.id == at && crate::npc_growth::on_dry_node(world, b))
+            !building_by_id(world, at).is_some_and(|b| crate::npc_growth::on_dry_node(world, b))
         });
         let feed = feed_job_kept(world, &city, r);
         if traders.contains(&id) {

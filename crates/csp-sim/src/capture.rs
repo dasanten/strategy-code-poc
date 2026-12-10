@@ -315,12 +315,14 @@ fn change_hands(world: &mut WorldState, ci: usize, to: Option<&str>, size: i32) 
             }
             names.insert(r.name.clone());
             r.owner = to.map(str::to_string);
+            crate::world_index::residents_moved();
             r.order = None;
             if r.pair.as_ref().is_some_and(|p| !joined.contains(&p.partner_id)) {
                 r.pair = None;
             }
         } else {
             r.city_id = None;
+            crate::world_index::residents_moved();
             r.pair = None;
         }
     }
