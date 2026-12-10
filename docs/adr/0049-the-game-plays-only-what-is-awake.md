@@ -297,14 +297,18 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
   rests without them. The horse they ride and the carriage they drive travel with them.
 - **Going Down out there ends the day** of their city, as it did: it then has one in full, in which it
   sends somebody if it will. What was dropped is only that it stayed awake as long as they lay there.
-- **What the year found, each fixed with a test:** a daughter city with no storage yet rested, and as
-  the day's Food is taken from a storage its founders ate nothing; a city in which somebody began to
-  starve during a visit went back to rest; and a pair of which one was out in the land had a child on
-  the way, carried by the one at rest, without the city waking.
-- **What it brought**, over a game year: the HQ rests 54 % of its days (41 % before), villages 15 %
-  (12 %), towns 4 % (3 %), big towns still none; trading posts 46 % (51 %), as more caravans and traders
-  came by. Big towns nearly always have somebody setting out or coming back at the turn of the day, or
-  goods on their own pile (#1814). The proposal for the first is #1832.
+- **What the year runs found, each fixed with a test:** a daughter city with no storage yet rested, and
+  as the day's Food is taken from a storage its founders ate nothing; a city in which somebody began
+  to starve during a visit went back to rest; a pair of which one was out in the land had a child on the
+  way, carried by the one at rest, without the city waking; a village rested on past the Stone it would
+  have laid a road with; and horses bred at rest came on by part of a tick.
+- **The comparison** takes the hunger of those at home and those away each by itself, with the same
+  tolerance: at rest the meters at home stand still at the turn of the day, the travellers' run on, and
+  one average of both was at no hour of a full day what it was at rest.
+- **What it brought**, over a game year with goods fetched from piles too (#1814): the HQ rests 56 % of
+  its days (41 % before), NPC villages 15 % (12 %), towns 8 % (3 %), big towns 1 % (0 %); trading posts
+  49 % (51 %), as more travellers came by. A big town nearly always has somebody setting out or coming
+  back at the turn of the day; the proposal for that is #1832.
 
 ## Measurements
 
