@@ -138,12 +138,15 @@ fn same_hands(then: &IndexMap<String, i64>, now: &IndexMap<String, i64>) -> bool
 }
 
 /// Whether a city that was awake for a visit still goes the way of its measured day: it has the
-/// same buildings, sites, residents and hands at each job (`CONTEXT.md`: Back to rest).
+/// same buildings, sites, residents and hands at each job, and nobody starves by now (`CONTEXT.md`:
+/// Back to rest).
 pub fn still_holds(world: &WorldState, city: &str, day: &MeasuredDay, parts: &Parts) -> bool {
+    let starves = |id: &String| resident_by_id(world, id).is_none_or(|r| r.hunger <= 0.0);
     parts.standing == day.standing
         && parts.sites == day.sites
         && parts.stood.len() == day.stood.len()
         && parts.stood.keys().all(|id| day.stood.contains_key(id))
+        && !parts.stood.keys().any(starves)
         && same_hands(&day.jobs, &jobs_of(world, city))
 }
 

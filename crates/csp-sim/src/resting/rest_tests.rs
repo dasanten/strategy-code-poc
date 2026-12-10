@@ -377,6 +377,22 @@ fn a_watched_city_is_awake_and_rests_again_on_its_day_when_nobody_watches() {
     assert_eq!(runner.scratch.rest.wakes, Wakes { watched: 1, ..Wakes::default() });
 }
 
+/// Found by the game year: back at rest they would never go Down, nor be fed.
+#[test]
+fn a_city_someone_starves_in_after_a_visit_is_measured_again() {
+    let mut v = resting_village();
+    let city = v.city.clone();
+    let mut runner = Runner::new(&v.terrain);
+    runner.scratch.watched = BTreeSet::from([city.clone()]);
+    runner.step(&mut v.world, &v.terrain);
+    assert!(matches!(v.world.city_rests.get(&city), Some(CityRest::Measured(_))));
+    v.world.residents[0].hunger = 0.0;
+    v.world.residents[0].carried.clear();
+    runner.scratch.watched.clear();
+    runner.step(&mut v.world, &v.terrain);
+    assert!(v.world.city_rests.get(&city).is_none());
+}
+
 /// A Player who looks in again and again gets what the city would have made left alone: a good of
 /// which a day brings little comes as often over many short rests as over one long one.
 #[test]
