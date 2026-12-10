@@ -120,7 +120,8 @@ no blow has to wake the city with `Why::Changed` itself.**
 9. `step_npc_defence`: posts and the HQ send their armed after attackers.
 10. `npc_hunts::step_npc_hunts`: NPC cities send soldiers after thieves.
 11. `npc_take_node::step_npc_take_nodes`: taking a node a city lacks.
-12. `npc_acting_first::step_npc_acting_first`: seeking allies and mercenaries. Needs: before the
+12. `resting::changes::weeks_paid`, `npc_acting_first::step_npc_acting_first`: the cities a week
+    of mercenaries is paid from or into wake; seeking allies and mercenaries. Needs: before the
     Trade Org army answers offers (step 14).
 13. `npc_retaliate::step_npc_retaliate`: turning on those who hurt them.
 14. `step_trade_org_army`: the HQ's soldiers.

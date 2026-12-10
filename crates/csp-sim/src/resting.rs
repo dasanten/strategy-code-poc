@@ -380,6 +380,7 @@ fn begin(tick: u64, start: CityCount) -> Measuring {
     Measuring {
         since: tick,
         least: stocks.map(|(id, b)| (id.clone(), b.stock.clone())).collect(),
+        most_food: 0.0,
         start,
     }
 }

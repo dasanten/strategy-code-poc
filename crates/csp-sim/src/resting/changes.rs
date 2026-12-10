@@ -296,6 +296,7 @@ pub fn rest_all(world: &mut WorldState, size: i32) {
             to: super::DAY,
             adds: CityCount::default(),
             least: Default::default(),
+            food_peak: 0.0,
             standing: parts.standing,
             sites: parts.sites,
             stood: parts.stood,

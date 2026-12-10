@@ -51,6 +51,10 @@ pub struct Measuring {
     pub start: CityCount,
     /// The least of each good each building held so far, of those it began with.
     pub least: IndexMap<String, Stock>,
+    /// The most Food its storages held together so far.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[ts(optional, as = "Option<f64>")]
+    pub most_food: f64,
 }
 
 /// What one game day of a city played in full made of it (`CONTEXT.md`: Measured day).
@@ -68,6 +72,10 @@ pub struct MeasuredDay {
     /// How far below what it began with each good in each building sank during the day: 0 or less,
     /// left out where it never did.
     pub least: IndexMap<String, Stock>,
+    /// How much more Food its storages held together at most during the day than at its end.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[ts(optional, as = "Option<f64>")]
+    pub food_peak: f64,
     /// The finished buildings and the sites and repairs it had.
     pub standing: i64,
     pub sites: i64,

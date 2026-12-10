@@ -54,7 +54,7 @@ struct PlanAsks {
 
 /// What a city's plan goes by that its Food alone decides.
 #[derive(Debug, Clone, PartialEq)]
-struct FoodAsks {
+pub struct FoodAsks {
     short: bool,
     surplus: bool,
     farmers: i64,
@@ -68,22 +68,32 @@ fn food_asks(world: &WorldState, city: &City) -> FoodAsks {
     }
 }
 
-/// Whether the plan of a city that asks `now` goes by the same with the next load of Food in its
-/// storage, the fullest of its piles: Food comes in by the load, not evenly over the day, so a
-/// plan that only holds between two loads is made anew within the day.
-pub fn holds_with_a_load(world: &mut WorldState, city: &str, rest: &Resting, now: &Asks) -> bool {
-    let Some(plan) = &now.plan else { return true };
-    // all: one city, looked up as it goes to rest.
-    let Some(city) = world.cities.iter().find(|c| c.id == city).cloned() else { return true };
-    let piles = world.piles.iter().filter(|p| rest.piles.contains(&p.id));
-    let load = piles.map(|p| held(&p.goods, Good::Food)).fold(0.0, f64::max);
-    let Some(store) = chain_store_index(world, &city).filter(|_| load > 0.0) else { return true };
+/// What the plan of an NPC city goes by with `more` Food in its storage.
+fn with_food(world: &mut WorldState, city: &City, more: f64) -> Option<FoodAsks> {
+    let store = chain_store_index(world, city)?;
     let before = world.buildings[store].stock.clone();
-    let stock = world.buildings[store].stock.get_or_insert_default();
-    *stock.entry(Good::Food).or_default() += load;
-    let same = food_asks(world, &city) == plan.food;
+    *world.buildings[store].stock.get_or_insert_default().entry(Good::Food).or_default() += more;
+    let said = food_asks(world, city);
     world.buildings[store].stock = before;
-    same
+    Some(said)
+}
+
+/// What an NPC city's plan goes by where its Food is at its highest of the day. Food comes in by
+/// the load, not evenly over the day, so a plan that holds at the turn of a day may be made anew
+/// within it. The measured day says how high it rose (`MeasuredDay::food_peak`); with `next`, the load
+/// on the fullest of its piles comes in too.
+pub fn asks_at_peak(
+    world: &mut WorldState,
+    city: &str,
+    rest: &Resting,
+    next: bool,
+) -> Option<FoodAsks> {
+    world.city_plans.get(city)?;
+    // all: one city, looked up as it goes to rest.
+    let city = world.cities.iter().find(|c| c.id == city)?.clone();
+    let piles = world.piles.iter().filter(|p| next && rest.piles.contains(&p.id));
+    let peak = piles.map(|p| held(&p.goods, Good::Food)).fold(rest.day.food_peak, f64::max);
+    with_food(world, &city, peak)
 }
 
 /// The goods of `goods`, each once, in a fixed order.

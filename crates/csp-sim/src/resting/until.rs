@@ -14,7 +14,7 @@ use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{Good, Resting, WorldState};
 
-use super::asks::{asks, holds_with_a_load, needs_of, waits_on_a_pile};
+use super::asks::{asks, asks_at_peak, needs_of, waits_on_a_pile};
 use super::days::in_days;
 use super::measure::pair_of;
 use super::DAY;
@@ -157,9 +157,10 @@ fn days_ahead(world: &WorldState, rest: &Resting) -> u64 {
 fn plan_days(world: &mut WorldState, terrain: &TerrainMap, city: &str, rest: &Resting) -> u64 {
     let most = REST_DAYS_MAX as u64;
     let now = asks(world, terrain, city, rest);
+    let at_peak = asks_at_peak(world, city, rest, false);
     let mut same = |days: u64| {
         in_days(world, rest, days, |w| {
-            asks(w, terrain, city, rest) == now && holds_with_a_load(w, city, rest, &now)
+            asks(w, terrain, city, rest) == now && asks_at_peak(w, city, rest, true) == at_peak
         })
     };
     let (mut still, mut otherwise) = (0, 1);

@@ -244,7 +244,15 @@ fn count_resident(world: &WorldState, r: &Resident) -> ResidentCount {
     }
 }
 
-/// Notes how low the stocks of every measuring city are now.
+/// The Food in the storages among these buildings.
+fn stored_food<'a>(world: &WorldState, ids: impl Iterator<Item = &'a String>) -> f64 {
+    let storages = ids
+        .filter_map(|id| building_by_id(world, id))
+        .filter(|b| b.kind == csp_shared::world::BuildingKind::Storage && b.site.is_none());
+    storages.filter_map(|b| b.stock.as_ref()).map(|s| held(s, Good::Food)).sum()
+}
+
+/// Notes how low the stocks of every measuring city are now, and how high its Food.
 pub fn note_levels(world: &mut WorldState) {
     let mut rests = std::mem::take(&mut world.city_rests);
     for rest in rests.values_mut() {
@@ -256,6 +264,7 @@ pub fn note_levels(world: &mut WorldState) {
                 *n = n.min(held(good));
             }
         }
+        m.most_food = m.most_food.max(stored_food(world, m.least.keys()));
     }
     world.city_rests = rests;
 }
@@ -306,6 +315,7 @@ pub fn day_of(world: &WorldState, m: &Measuring, now: &CityCount) -> MeasuredDay
         to: world.tick,
         adds: adds(world, &m.start, now),
         least: least.filter(|(_, l)| !l.is_empty()).collect(),
+        food_peak: (m.most_food - stored_food(world, m.least.keys())).max(0.0),
         standing: now.standing,
         sites: now.sites,
         jobs: now.jobs.clone(),
