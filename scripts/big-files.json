@@ -33,7 +33,7 @@
   "crates/csp-sim/src/traders.rs": 832,
   "crates/csp-sim/src/trading.rs": 1273,
   "crates/csp-sim/src/transfers.rs": 1110,
-  "crates/csp-sim/src/walking.rs": 1133,
+  "crates/csp-sim/src/walking.rs": 1101,
   "crates/csp-sim/tests/mirror_parity.rs": 2130,
   "packages/lang-wasm/src/rules.ts": 830
 }
