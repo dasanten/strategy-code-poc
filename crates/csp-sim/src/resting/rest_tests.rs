@@ -219,11 +219,10 @@ fn a_city_does_not_rest_when_the_next_load_of_food_changes_its_plan() {
         (40..400).map(f64::from).find(|n| farmers_at(&mut v, *n) > farmers_at(&mut v, n + 1.0));
     let most = most.expect("its Food lacks");
     farmers_at(&mut v, most - 9.0);
-    assert!(
-        !on_a_day(&mut v, |day| (day.until, day.food_peak) = (0, 0.0)),
-        "no load came in on that day"
-    );
-    assert!(on_a_day(&mut v, |day| (day.until, day.food_peak) = (0, 18.0)), "one did");
+    let measured_at =
+        |peak: f64| move |day: &mut MeasuredDay| (day.until, day.food_peak) = (0, peak);
+    assert!(on_a_day(&mut v, measured_at(18.0)), "a load came in on that day too");
+    assert!(!on_a_day(&mut v, measured_at(0.0)), "none did on that day");
 }
 
 #[test]
