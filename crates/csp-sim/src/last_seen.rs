@@ -12,10 +12,12 @@ use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{Remembered, WorldState};
 use serde_json::Value;
 
+use rustc_hash::FxHashSet;
+
 use crate::new_veins::see_new_veins;
 use crate::queries::names::kind_name;
 use crate::random::hash_str;
-use crate::sight::{buildings_by_square, places_in_sight, InvariantViolation, SightCache, Squares};
+use crate::sight::{places_in_sight, InvariantViolation, SightCache, Squares};
 use crate::veins::see_dry_nodes;
 use crate::world_index::{world_index, WorldIndex};
 
@@ -175,15 +177,13 @@ pub fn refresh_last_seen(
     index: &mut Option<WorldIndex>,
     mut cache: Option<&mut SightCache>,
 ) {
-    let by_square = (!realms.is_empty()).then(|| buildings_by_square(world, size));
     for realm_id in realms {
         let Some(user_id) = world.realms.iter().find(|r| &r.id == realm_id).map(|r| r.user_id)
         else {
             continue;
         };
         let index = world_index(index, world, size);
-        let places =
-            places_in_sight(world, index, realm_id, by_square.as_ref(), cache.as_deref_mut());
+        let places = places_in_sight(world, index, realm_id, cache.as_deref_mut());
         state
             .refreshes
             .insert(realm_id.clone(), Refresh { tick: world.tick, looking: places.looking });
@@ -201,11 +201,11 @@ pub fn refresh_last_seen(
         // out and put back, not copied (T99.7).
         let mut memory: Vec<Remembered> = world.last_seen.remove(&user_id).unwrap_or_default();
         let changes = state.changes.entry(user_id).or_default();
-        let in_sight: HashSet<String> = places.seen.iter().filter_map(seen_id).collect();
+        let in_sight: FxHashSet<String> = places.seen.iter().filter_map(seen_id).collect();
         // Its spot is in sight again and it is not there any more.
         memory.retain(|e| {
             let keep = match placed_of(e) {
-                Some(p) => in_sight.contains(id_of(e)) || !places.sees(p),
+                Some(p) => !places.sees(p) || in_sight.contains(id_of(e)),
                 None => true,
             };
             if !keep {
@@ -213,11 +213,16 @@ pub fn refresh_last_seen(
             }
             keep
         });
-        // Where each id is remembered, the first with it, as a scan of the memory finds it (T89.6).
+        // Where what is in sight is remembered, the first with each id, as a scan of the memory
+        // finds it (T89.6). What is out of sight is nobody's question: a Player may remember all
+        // the buildings of a large world.
         let mut at: HashMap<String, usize> = HashMap::new();
         for (i, e) in memory.iter().enumerate() {
-            at.entry(id_of(e).to_string()).or_insert(i);
+            if let Some(id) = in_sight.get(id_of(e)) {
+                at.entry(id.clone()).or_insert(i);
+            }
         }
+        let mut other = !changes.removed.is_empty();
         for seen_now in places.seen.iter() {
             let Ok(mut v) = serde_json::to_value(seen_now) else { continue };
             // Who occupies a town hall is seen only while it is in sight, never remembered, and
@@ -242,6 +247,7 @@ pub fn refresh_last_seen(
             }
             v.as_object_mut().expect("an object").insert("seenAt".into(), Value::from(world.tick));
             let Ok(copy) = serde_json::from_value::<Remembered>(v) else { continue };
+            other = true;
             changes.touched.insert(id.clone());
             match was {
                 Some(i) => memory[i] = copy,
@@ -251,8 +257,13 @@ pub fn refresh_last_seen(
                 }
             }
         }
+        // A city is forgotten with its last building: none is while nothing else changed.
+        if !other {
+            world.last_seen.insert(user_id, memory);
+            continue;
+        }
         let keep: Vec<bool> = {
-            let cities: HashSet<&str> = memory
+            let cities: FxHashSet<&str> = memory
                 .iter()
                 .filter_map(|e| match e {
                     Remembered::Building(b) => b.city_id.as_deref(),
@@ -291,7 +302,7 @@ pub fn last_seen_out_of_sight(
     if memory.is_empty() {
         return memory;
     }
-    let places = places_in_sight(world, index, &realm.id, None, None);
+    let places = places_in_sight(world, index, &realm.id, None);
     if !places.looking {
         return memory;
     }
@@ -481,7 +492,7 @@ impl OutOfSight {
         if memory.is_empty() {
             return hidden;
         }
-        let places = places_in_sight(world, index, &realm.id, None, cache);
+        let places = places_in_sight(world, index, &realm.id, cache);
         if !places.looking {
             return hidden;
         }
@@ -642,7 +653,7 @@ pub fn last_seen_in_sight(
     sent: &[Remembered],
 ) -> Vec<InvariantViolation> {
     let index = WorldIndex::new(world, terrain.size);
-    let places = places_in_sight(world, &index, realm_id, None, None);
+    let places = places_in_sight(world, &index, realm_id, None);
     let in_sight: HashSet<String> = places.seen.iter().filter_map(seen_id).collect();
     sent.iter()
         .filter(|e| in_sight.contains(id_of(e)) || placed_of(e).is_some_and(|p| places.sees(p)))

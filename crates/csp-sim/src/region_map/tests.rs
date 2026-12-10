@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 
 use csp_shared::chunks::CHUNK_SIZE;
 use csp_shared::world::WorldState;
-use indexmap::IndexMap;
 use serde_json::json;
 
 use super::*;

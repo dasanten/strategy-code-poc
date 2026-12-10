@@ -175,7 +175,7 @@ pub(super) fn run_city_scripts(
             };
             let places = || {
                 let mut cache = sight.borrow_mut();
-                places_in_sight(world_ref, index, &city.id, None, cache.as_mut()).seen
+                places_in_sight(world_ref, index, &city.id, cache.as_mut()).seen
             };
             let place = |b: &csp_shared::world::Building| {
                 let mut cache = sight.borrow_mut();

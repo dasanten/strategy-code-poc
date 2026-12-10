@@ -401,7 +401,7 @@ impl ScriptRunner {
             };
             let places = || {
                 let mut cache = sight.borrow_mut();
-                places_in_sight(world_ref, index, realm_id, None, cache.as_mut()).seen
+                places_in_sight(world_ref, index, realm_id, cache.as_mut()).seen
             };
             let place = |b: &csp_shared::world::Building| {
                 let mut cache = sight.borrow_mut();

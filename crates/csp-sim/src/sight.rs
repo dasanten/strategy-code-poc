@@ -10,7 +10,9 @@
 //! map's size.
 
 use std::cell::OnceCell;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::queries::walls::sight_range_of;
@@ -47,7 +49,8 @@ use crate::queries::vessels::{
 };
 use crate::queries::warehouse::{trade_coin_warehouse, warehouse_prices};
 use crate::world_index::{
-    building_by_id, city_buildings, resident_by_id, residents_of, WorldIndex,
+    building_by_id, city_buildings, lookup_stamp, resident_by_id, residents_of, LookupStamp,
+    WorldIndex,
 };
 
 /// A spot something can be seen from or at.
@@ -91,15 +94,32 @@ impl Squares {
 }
 
 /// Where each building stands, by square (`buildingsBySquare`): its place in `world.buildings`.
-/// Made once for a tick, it lets every side look only at the buildings near its observers. A
-/// footprint is far smaller than a square, so its corner's square will do.
-pub fn buildings_by_square(world: &WorldState, size: i32) -> HashMap<i32, Vec<usize>> {
-    let squares = Squares::of(size);
-    let mut out: HashMap<i32, Vec<usize>> = HashMap::new();
-    for (i, b) in world.buildings.iter().enumerate() {
-        out.entry(squares.key(b.x, b.y)).or_default().push(i);
-    }
-    out
+type BySquare = HashMap<i32, Vec<usize>>;
+
+thread_local! {
+    /// The buildings by square, with what they were read from.
+    static BY_SQUARE: RefCell<Option<(LookupStamp, Rc<BySquare>)>> = const { RefCell::new(None) };
+}
+
+/// The buildings by square (`buildingsBySquare`), so every side looks only at those near its
+/// observers; read again only when the list of buildings changes. A footprint is far smaller than
+/// a square, so its corner's square will do.
+fn buildings_by_square(world: &WorldState, size: i32) -> Rc<BySquare> {
+    let stamp = lookup_stamp(world, size);
+    BY_SQUARE.with(|kept| {
+        let mut kept = kept.borrow_mut();
+        if let Some((_, by_square)) = kept.as_ref().filter(|(s, _)| *s == stamp) {
+            return by_square.clone();
+        }
+        let squares = Squares::of(size);
+        let mut out = BySquare::new();
+        for (i, b) in world.buildings.iter().enumerate() {
+            out.entry(squares.key(b.x, b.y)).or_default().push(i);
+        }
+        let out = Rc::new(out);
+        *kept = Some((stamp, out.clone()));
+        out
+    })
 }
 
 /// Each observer's tile and how far they see, by square of the map.
@@ -743,36 +763,27 @@ fn everything_seen(
 }
 
 /// The buildings and cities in a side's sight, as `entities_in_sight` shows them (`places`).
-fn places(
-    world: &WorldState,
-    side: &str,
-    eyes: &Eyes,
-    insight: &Insight,
-    by_square: Option<&HashMap<i32, Vec<usize>>>,
-) -> Vec<SeenEntity> {
+fn places(world: &WorldState, side: &str, eyes: &Eyes, insight: &Insight) -> Vec<SeenEntity> {
     let mut out = Vec::new();
     let mut seen_cities: HashSet<&str> = HashSet::new();
     let mut seen_storages: HashSet<&str> = HashSet::new();
     let mut seen_halls: HashSet<&str> = HashSet::new();
     let mut seen_stables: Vec<&Building> = Vec::new();
-    // Only the buildings near the observers, in the world's order, when they are sorted by
-    // square.
-    let near: Vec<&Building> = match by_square {
-        Some(by_square) => {
-            let mut at: Vec<usize> = eyes
-                .watched
-                .iter()
-                .flat_map(|k| by_square.get(k).into_iter().flatten().copied())
-                .collect();
-            at.sort_unstable();
-            at.into_iter().map(|i| &world.buildings[i]).collect()
-        }
-        None => world.buildings.iter().collect(),
-    };
-    for b in near {
-        if !eyes.building_seen(placed(b)) {
-            continue;
-        }
+    // Only the buildings near the observers, in the world's order.
+    let by_square = buildings_by_square(world, eyes.size);
+    let mut near: Vec<usize> = eyes
+        .watched
+        .iter()
+        .flat_map(|k| by_square.get(k).into_iter().flatten().copied())
+        .filter(|&i| eyes.building_seen(placed(&world.buildings[i])))
+        .collect();
+    near.sort_unstable();
+    debug_assert!(
+        near.len() == world.buildings.iter().filter(|b| eyes.building_seen(placed(b))).count(),
+        "a building moved in place since the buildings were sorted by square: \
+         call world_index::forget_building_lookups() after moving it"
+    );
+    for b in near.into_iter().map(|i| &world.buildings[i]) {
         out.push(SeenEntity::Building(Box::new(seen_building(world, insight, b))));
         if let Some(city) = b.city_id.as_deref() {
             seen_cities.insert(city);
@@ -949,21 +960,15 @@ impl SideSight {
         })
     }
 
-    /// The buildings and cities in its sight; `by_square` (`buildings_by_square` this tick)
-    /// saves looking at every building.
-    pub fn places(
-        &self,
-        world: &WorldState,
-        index: &WorldIndex,
-        by_square: Option<&HashMap<i32, Vec<usize>>>,
-    ) -> Arc<Vec<SeenEntity>> {
+    /// The buildings and cities in its sight.
+    pub fn places(&self, world: &WorldState, index: &WorldIndex) -> Arc<Vec<SeenEntity>> {
         if !self.looking() {
             return Arc::new(Vec::new());
         }
         self.seen_places
             .get_or_init(|| {
                 let insight = self.insight(world, index);
-                Arc::new(places(world, &self.side, &self.eyes, insight, by_square))
+                Arc::new(places(world, &self.side, &self.eyes, insight))
             })
             .clone()
     }
@@ -991,7 +996,7 @@ impl SideSight {
         if let Some(all) = self.everything.get() {
             return all.clone();
         }
-        let seen_places = self.places(world, index, None);
+        let seen_places = self.places(world, index);
         let insight = self.insight(world, index);
         self.everything
             .get_or_init(|| {
@@ -1142,17 +1147,15 @@ impl PlacesInSight {
 }
 
 /// The buildings and cities a realm's Player sees, as `entities_in_sight` shows them
-/// (`placesInSight`). `by_square`, from `buildings_by_square` this tick, saves looking at every
-/// building. Without a cache it is worked out afresh, as an invariant should.
+/// (`placesInSight`). Without a cache it is worked out afresh, as an invariant should.
 pub fn places_in_sight(
     world: &WorldState,
     index: &WorldIndex,
     realm_id: &str,
-    by_square: Option<&HashMap<i32, Vec<usize>>>,
     cache: Option<&mut SightCache>,
 ) -> PlacesInSight {
     with_side(world, index, realm_id, cache, |s| PlacesInSight {
-        seen: s.places(world, index, by_square),
+        seen: s.places(world, index),
         eyes: s.eyes(),
         looking: s.looking(),
     })
