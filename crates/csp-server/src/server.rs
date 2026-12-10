@@ -512,9 +512,7 @@ struct Budgeted<'a> {
 
 impl Walk for Budgeted<'_> {
     fn walk(&mut self, world: &mut WorldState, scratch: &mut Scratch) -> usize {
-        let steps = self.walking.request_steps(world, scratch, self.budget_ms);
-        self.walking.resolve(world, scratch, &steps);
-        steps.len()
+        self.walking.walk_within(world, scratch, self.budget_ms)
     }
 
     fn ways(&mut self) -> Option<&mut dyn csp_sim::npc_roads::WayFinder> {

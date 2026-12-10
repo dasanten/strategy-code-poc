@@ -510,8 +510,7 @@ impl Walking {
     }
 
     /// With a clock that stands still, so every search settles in the tick it is asked for however
-    /// busy the machine is (bug #1609). Tests use it: on the wall clock a loaded machine spreads a
-    /// search over more ticks, and walkers set off later than the test counts on.
+    /// busy the machine is (bug #1609), as tests count on.
     pub fn without_budget(terrain: Arc<TerrainMap>) -> Walking {
         Walking::with_clock(terrain, Box::new(|| 0.0))
     }
@@ -1083,10 +1082,7 @@ fn reset_path_only(world: &mut WorldState, i: usize) {
 
 impl Walk for Walking {
     fn walk(&mut self, world: &mut WorldState, scratch: &mut Scratch) -> usize {
-        let steps = self.request_steps(world, scratch, PATH_BUDGET_MS);
-        scratch.rest.visits.note(world, &steps);
-        self.resolve(world, scratch, &steps);
-        steps.len()
+        self.walk_within(world, scratch, PATH_BUDGET_MS)
     }
 
     fn ways(&mut self) -> Option<&mut dyn crate::npc_roads::WayFinder> {
@@ -1095,6 +1091,7 @@ impl Walk for Walking {
 }
 
 mod pushing;
+mod searches;
 use pushing::push_on;
 
 #[cfg(test)]

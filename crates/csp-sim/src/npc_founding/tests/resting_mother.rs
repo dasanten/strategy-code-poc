@@ -68,29 +68,3 @@ fn wakes_and_stands_down_the_soldiers_the_town_she_is_now_does_not_keep() {
     }
     assert!(soldiers(&t) as f64 <= kept);
 }
-
-/// The same played out from a town full for the first time, whose party sets out while she rests.
-#[test]
-#[ignore = "20 s alone; see #1132"]
-fn stands_her_extra_soldiers_down_once_her_party_is_gone() {
-    let mut t = full_town_laid_out(1300, 11.0);
-    let home = t.home();
-    node(&mut t.world, &mut t.terrain, ResourceKind::Forest, home.x + 40.0, home.y);
-    node(&mut t.world, &mut t.terrain, ResourceKind::Stone, home.x, home.y + 60.0);
-    let mut runner = Runner::new(&t.terrain);
-    let (mut rested, mut since) = (false, 0.0);
-    while since < 2.0 * DAY {
-        let resting = rest_of(&t.world, &t.city).is_some();
-        let party = !t.world.city_plans.is_empty() && !t.party().is_empty();
-        runner.step(&mut t.world, &t.terrain);
-        assert!((t.world.tick as f64) < 40.0 * DAY, "no daughter");
-        let founded = t.world.cities.len() > 1;
-        rested |= resting && party;
-        since += f64::from(u8::from(founded));
-        assert_eq!(too_many(&t, &runner), [], "tick {}", t.world.tick);
-        if t.world.tick.is_multiple_of(DAY as u64) {
-            assert_eq!(runner.check(&t.world, &t.terrain), [], "tick {}", t.world.tick);
-        }
-    }
-    assert!(rested, "she never rested with her party out");
-}

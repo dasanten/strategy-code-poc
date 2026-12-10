@@ -61,8 +61,8 @@ pub fn npc_site_fits(
 pub struct SiteWorld {
     halls: Vec<(f64, f64)>,
     players: Vec<(f64, f64)>,
-    /// How far from every hall a site stands: `NPC_CITY_MIN_DISTANCE`, or a daughter's
-    /// (`daughter_min_distance`).
+    /// How far from every hall a site stands: `NPC_CITY_MIN_DISTANCE`, nearer on a small test world
+    /// (`npc_city_spacing`).
     min_distance: f64,
 }
 
