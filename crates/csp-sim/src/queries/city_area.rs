@@ -22,7 +22,9 @@ use super::goods::free_stock;
 use super::names::{held, kind_name, placed};
 use super::residents::is_armed;
 use super::standing::TRADE_ORG;
-use crate::world_index::{building_index, buildings_of_city, city_buildings};
+use crate::world_index::{
+    building_index, building_indices_near, buildings_of_city, city_buildings,
+};
 
 /// Kinds of city building (`CITY_BUILDINGS`, `CONTEXT.md`: City building): what a city is made
 /// of. Farms, workplaces and stables are not.
@@ -61,7 +63,9 @@ pub fn tile_of(b: &Building) -> (i32, i32) {
 
 /// The side of a kind's footprint (`FOOTPRINT[kind]`).
 pub fn side(kind: BuildingKind) -> i32 {
-    FOOTPRINT.get(kind_name(kind)).expect("every kind has a footprint")
+    static SIDES: std::sync::OnceLock<Vec<i32>> = std::sync::OnceLock::new();
+    let of = |k: &BuildingKind| FOOTPRINT.get(kind_name(*k)).expect("every kind has a footprint");
+    SIDES.get_or_init(|| BuildingKind::ALL.iter().map(of).collect())[kind as usize]
 }
 
 /// Which city each finished city building belongs to (`cityMembership`), building id to city id;
@@ -435,12 +439,14 @@ pub fn near_city_area(
 /// building.
 pub fn city_ids_at(world: &WorldState, x: f64, y: f64, size: i32) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
-    for b in &world.buildings {
-        let Some(c) = &b.city_id else { continue };
-        if !is_city_building(b) || ids.contains(c) {
-            continue;
-        }
-        if near_footprint(placed(b), (x as i32, y as i32), CITY_AREA_MARGIN as i32, size) {
+    let near = |b: &Building| {
+        is_city_building(b)
+            && near_footprint(placed(b), (x as i32, y as i32), CITY_AREA_MARGIN as i32, size)
+    };
+    for i in building_indices_near(world, (x as i32, y as i32), CITY_AREA_MARGIN as i32, size, near)
+    {
+        let Some(c) = &world.buildings[i].city_id else { continue };
+        if !ids.contains(c) {
             ids.push(c.clone());
         }
     }

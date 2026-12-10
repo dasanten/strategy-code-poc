@@ -21,6 +21,7 @@
 //! What rests is what the resting cities list (`WorldState::city_rests`, `src/resting.rs`). While
 //! none rests every position is awake and nothing is kept.
 
+use crate::list_follower::ListFollower;
 use crate::world_index::{building_index, list_stamp, resident_index, ListStamp};
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -241,7 +242,7 @@ impl ExactSizeIterator for Positions {}
 type Stamp = (ListStamp, u64);
 
 /// The awake positions of one of the world's lists, kept until the list or what rests changes.
-type Kept = RefCell<Option<(Stamp, Rc<[u32]>)>>;
+type Kept = RefCell<Option<(Stamp, Rc<[u32]>, ListFollower)>>;
 
 thread_local! {
     static RESTING: RefCell<Option<KeptResting>> = const { RefCell::new(None) };
@@ -277,11 +278,21 @@ fn positions<T>(
     let at = kept.with(|k| {
         let mut k = k.borrow_mut();
         match &*k {
-            Some((s, at)) if *s == stamp => at.clone(),
-            was => {
-                // The same list, and only some cities stirred: those of theirs move in or out.
-                let moved = was.as_ref().filter(|((list, _), _)| *list == stamp.0).zip(by_id);
-                let brought = moved.and_then(|(((_, change), at), (of, find))| {
+            Some((s, at, _)) if *s == stamp => at.clone(),
+            _ => {
+                // Few came or went and only some cities stirred: those of theirs move in or out.
+                let brought = k.as_mut().and_then(|((was, change), at, follower)| {
+                    let mut at = at.clone();
+                    if *was != stamp.0 {
+                        let changes = follower.changes(list, &id_of)?;
+                        let stayed = at.iter().filter_map(|&i| changes.now(i as usize));
+                        let new = (changes.new_from..list.len()).filter(|&i| awake(&list[i]));
+                        at = stayed.chain(new).map(|i| i as u32).collect();
+                    }
+                    if *change == stamp.1 {
+                        return Some(at);
+                    }
+                    let (of, find) = by_id?;
                     let ids = stirred_since(*change, of)?;
                     let mut stirred: Vec<u32> =
                         ids.iter().filter_map(|id| find(world, id)).map(|i| i as u32).collect();
@@ -293,11 +304,14 @@ fn positions<T>(
                     now.sort_unstable();
                     Some(now.into())
                 });
-                let at: Rc<[u32]> = brought.unwrap_or_else(|| {
-                    let all = list.iter().enumerate().filter(|(_, x)| awake(x));
-                    all.map(|(i, _)| i as u32).collect()
-                });
-                *k = Some((stamp, at.clone()));
+                if let Some(at) = brought {
+                    let kept = k.as_mut().expect("it was brought up to date");
+                    (kept.0, kept.1) = (stamp, at.clone());
+                    return at;
+                }
+                let all = list.iter().enumerate().filter(|(_, x)| awake(x));
+                let at: Rc<[u32]> = all.map(|(i, _)| i as u32).collect();
+                *k = Some((stamp, at.clone(), ListFollower::of(list, &id_of)));
                 at
             }
         }

@@ -665,6 +665,26 @@ pub fn building_indices_on(world: &WorldState, x: i32, y: i32, size: i32) -> Vec
     found
 }
 
+/// Where in `world.buildings` the buildings stand that `near` holds for, in the world's order:
+/// `near` holds for none with its footprint more than `tiles` from (x, y).
+pub fn building_indices_near(
+    world: &WorldState,
+    (x, y): (i32, i32),
+    tiles: i32,
+    size: i32,
+    near: impl Fn(&Building) -> bool,
+) -> Vec<usize> {
+    let (from, to) = (1 - LARGEST_SIDE - tiles, tiles);
+    let around = (from..=to).flat_map(|dy| (from..=to).map(move |dx| (x + dx, y + dy)));
+    let found = building_indices_from(world, size, around, &near);
+    #[cfg(debug_assertions)]
+    {
+        let scan = world.buildings.iter().enumerate().filter(|(_, b)| near(b)).map(|(i, _)| i);
+        assert!(found.iter().copied().eq(scan), "a building near ({x}, {y}) {STALE}");
+    }
+    found
+}
+
 /// Where in `world.buildings` the buildings stand whose footprint covers (x, y), sites and ruins
 /// included, in the world's order: what scanning with `covers` finds. A footprint runs east and
 /// south from its north-west tile, so only the tiles up to the largest side north-west of (x, y)

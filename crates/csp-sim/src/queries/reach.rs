@@ -85,46 +85,70 @@ struct Grid {
     size: i32,
     cell: i32,
     across: i32,
-    squares: FxHashMap<i32, Vec<u32>>,
+    /// Where each square's places begin in `places`, one more than there are squares.
+    starts: Vec<u32>,
+    places: Vec<u32>,
 }
 
 impl Grid {
-    fn new(size: i32, cell: i32) -> Self {
-        Grid { size, cell, across: 1.max(size / cell), squares: FxHashMap::default() }
+    /// The `places`, each in every square its footprint grown by `margin` touches.
+    fn of(size: i32, cell: i32, places: &[Place], margin: i32) -> Self {
+        let across = 1.max(size / cell);
+        let mut out = Grid { size, cell, across, ..Grid::default() };
+        let mut starts = vec![0u32; (across * across + 1) as usize];
+        for p in places {
+            out.touched(p, margin, |k| starts[k + 1] += 1);
+        }
+        for k in 1..starts.len() {
+            starts[k] += starts[k - 1];
+        }
+        let mut next = starts.clone();
+        let mut sorted = vec![0u32; starts.last().map_or(0, |n| *n as usize)];
+        for (at, p) in places.iter().enumerate() {
+            out.touched(p, margin, |k| {
+                sorted[next[k] as usize] = at as u32;
+                next[k] += 1;
+            });
+        }
+        out.starts = starts;
+        out.places = sorted;
+        out
     }
 
     fn square(&self, v: i32) -> i32 {
         (self.across - 1).min(wrap(v, self.size) / self.cell)
     }
 
-    fn key(&self, x: i32, y: i32) -> i32 {
-        self.square(y) * self.across + self.square(x)
-    }
-
-    /// Puts a place into every square its footprint grown by `margin` touches.
-    fn put(&mut self, at: u32, p: &Place, margin: i32) {
+    /// Goes through the squares a place's footprint grown by `margin` touches, each once.
+    fn touched(&self, p: &Place, margin: i32, mut each: impl FnMut(usize)) {
         let spread = |from: i32| {
-            let mut out: Vec<i32> = Vec::with_capacity(4);
+            let mut out = [0; 8];
+            let mut n = 0;
             let last = from + p.side + margin - 1;
             for v in (from - margin..last).step_by(self.cell as usize).chain([last]) {
                 let s = self.square(v);
-                if !out.contains(&s) {
-                    out.push(s);
+                if !out[..n].contains(&s) {
+                    out[n] = s;
+                    n += 1;
                 }
             }
-            out
+            (out, n)
         };
-        let (rows, columns) = (spread(p.y), spread(p.x));
-        for row in &rows {
-            for column in &columns {
-                self.squares.entry(row * self.across + column).or_default().push(at);
+        let ((rows, r), (columns, c)) = (spread(p.y), spread(p.x));
+        for row in &rows[..r] {
+            for column in &columns[..c] {
+                each((row * self.across + column) as usize);
             }
         }
     }
 
     /// The places whose surroundings may hold the tile.
     fn at(&self, x: i32, y: i32) -> &[u32] {
-        self.squares.get(&self.key(x, y)).map_or(&[], Vec::as_slice)
+        let k = (self.square(y) * self.across + self.square(x)) as usize;
+        match (self.starts.get(k), self.starts.get(k + 1)) {
+            (Some(&from), Some(&to)) => &self.places[from as usize..to as usize],
+            (_, _) => &[],
+        }
     }
 }
 
@@ -154,12 +178,10 @@ impl Reaches {
     pub fn of(world: &WorldState, size: i32) -> Self {
         let mut out = Reaches {
             size,
-            around: Grid::new(size, FINE),
-            walk: Grid::new(size, WALK + LARGEST_SIDE),
             of_building: vec![NOBODY; world.buildings.len()],
             ..Reaches::default()
         };
-        let mut number: HashMap<&str, u32> = HashMap::new();
+        let mut number: FxHashMap<&str, u32> = FxHashMap::default();
         for (i, b) in world.buildings.iter().enumerate() {
             let Some(city) = b.city_id.as_deref().filter(|_| is_city_building(b)) else { continue };
             let city = *number.entry(city).or_insert_with(|| {
@@ -172,6 +194,8 @@ impl Reaches {
         out.with_surroundings = (0..world.buildings.len() as u32)
             .filter(|&i| has_surroundings(&world.buildings[i as usize]))
             .collect();
+        // So far there are only the city buildings.
+        out.walk = Grid::of(size, WALK + LARGEST_SIDE, &out.places, WALK);
         // An NPC city's workplaces on its books.
         let mut books: HashMap<&str, &str> = HashMap::new();
         for c in &world.cities {
@@ -193,6 +217,7 @@ impl Reaches {
                 out.put(i, b, city, false);
             }
         }
+        out.around = Grid::of(size, FINE, &out.places, MARGIN);
         out
     }
 
@@ -212,11 +237,6 @@ impl Reaches {
 
     fn put(&mut self, building: usize, b: &Building, city: u32, area: bool) {
         let place = Place { city, x: b.x as i32, y: b.y as i32, side: side(b.kind), area };
-        let at = self.places.len() as u32;
-        self.around.put(at, &place, MARGIN);
-        if area {
-            self.walk.put(at, &place, WALK);
-        }
         self.of_building[building] = city;
         self.places.push(place);
     }
