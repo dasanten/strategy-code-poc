@@ -10,7 +10,7 @@ import type { ResidentCount } from "./ResidentCount.js";
  */
 export type CityCount = { 
 /**
- * Finished buildings that stand.
+ * Finished buildings that stand, one of stone counted twice.
  */
 standing: number, 
 /**

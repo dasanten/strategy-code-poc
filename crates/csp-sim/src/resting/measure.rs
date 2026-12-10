@@ -11,14 +11,14 @@ use csp_shared::balance::{
 };
 use csp_shared::footprint::covers;
 use csp_shared::world::{
-    BuildingCount, CityCount, CityRest, Good, HorseCount, MeasuredDay, Measuring, Resident,
-    ResidentCount, ResidentOrder, StatRecord, Stock, Tile, WorldState,
+    Building, BuildingCount, CityCount, CityRest, Good, HorseCount, MeasuredDay, Measuring,
+    Resident, ResidentCount, ResidentOrder, StatRecord, Stock, Tile, WorldState,
 };
 use indexmap::IndexMap;
 
 use super::home::AtHome;
 use crate::gathering::patch_now;
-use crate::queries::building::{recipe_for, recipe_input, recipe_output, workplace_good};
+use crate::queries::building::{is_stone, recipe_for, recipe_input, recipe_output, workplace_good};
 use crate::queries::goods::units_that_fit;
 use crate::queries::names::{good_name, held, kind_name, placed};
 use crate::queries::reach::Reaches;
@@ -26,6 +26,16 @@ use crate::queries::residents::{can_work, is_down};
 use crate::ruins::standing;
 use crate::survival::FILL_PER_FOOD;
 use crate::world_index::{building_by_id, pile_by_id, resident_by_id};
+
+/// What a building counts for among those that stand. One of stone counts twice: a wooden wall built
+/// up in stone within a day leaves as many buildings and sites as there were.
+fn stands(b: &Building) -> i64 {
+    if standing(b) {
+        1 + i64::from(is_stone(b.kind, b.material))
+    } else {
+        0
+    }
+}
 
 /// What each of `cities` holds now, in their order. All in one pass, as it goes through the whole
 /// world; asked only at the turn of a day.
@@ -45,7 +55,7 @@ pub fn count_cities(
         let Some(c) = reaches.city_of_building(world, i).and_then(|c| out.get_mut(c)) else {
             continue;
         };
-        c.standing += i64::from(standing(b));
+        c.standing += stands(b);
         let work = b.site.as_ref().or(b.repair.as_ref());
         c.sites += i64::from(work.is_some());
         let count = BuildingCount {
@@ -215,7 +225,7 @@ pub fn parts_of(
     }
     for (i, b) in world.buildings.iter().enumerate() {
         if let Some(c) = reaches.city_of_building(world, i).and_then(|c| out.get_mut(c)) {
-            c.standing += i64::from(standing(b));
+            c.standing += stands(b);
             c.sites += i64::from(b.site.is_some() || b.repair.is_some());
             c.buildings.push(b.id.clone());
         }

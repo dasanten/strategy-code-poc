@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
     Alarm, AlarmKind, Building, BuildingKind, Caravan, CaravanStop, CityJobKind, Good, HaulOrder,
-    HaulPhase, HaulStop, Heading, MeasuredDay, ResidentOrder, Stock, Tile, WalkOrder,
+    HaulPhase, HaulStop, Heading, MeasuredDay, ResidentOrder, Stock, Tile, WalkOrder, WallMaterial,
 };
 
 use super::*;
@@ -467,6 +467,23 @@ fn a_day_in_which_a_building_is_finished_does_not_count() {
         let (x, y) = (v.home.x, v.home.y + 3.0);
         v.world.buildings.push(building("new", BuildingKind::House, Some(&v.city), x, y));
     }));
+}
+
+/// Found by a town rested for a month: it built its wall up in stone, two stretches a day, rested on
+/// such a day, and its wall and the Stone for it stood still for two.
+#[test]
+fn a_day_in_which_a_wooden_wall_was_built_up_in_stone_does_not_count() {
+    let walled = |material: WallMaterial| {
+        let (mut v, mut scratch) = at_a_turn();
+        let (x, y) = (v.home.x, v.home.y + 3.0);
+        v.world.buildings.push(building("wall", BuildingKind::Wall, Some(&v.city), x, y));
+        turn(&mut v, &mut scratch);
+        v.world.buildings.last_mut().unwrap().material = Some(material);
+        v.world.tick += DAY;
+        turn(&mut v, &mut scratch);
+        !measuring(&v.world, &v.city)
+    };
+    assert!(walled(WallMaterial::Wood) && !walled(WallMaterial::Stone));
 }
 
 /// Found by the game year: a daughter city with a town hall and no storage yet rested, and as what is
