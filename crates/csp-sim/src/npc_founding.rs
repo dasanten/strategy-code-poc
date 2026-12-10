@@ -27,7 +27,7 @@ use crate::npc_behaviour::{default_script, stop_work, Jobs};
 use crate::npc_chain::{short_goods, Shortage};
 use crate::npc_cities::{hall_tile, npc_site_fits_among, taken_ground, SiteWorld, FARM_RING};
 use crate::npc_escort::{founding_escorts_wanted, spare_soldiers};
-use crate::npc_scouts::knows_node;
+use crate::npc_scouts::knows_node_of;
 use crate::placing::Ground;
 use crate::queries::building::{build_materials, building_at, node_good};
 use crate::queries::city::{city_residents, has_food_surplus};
@@ -962,11 +962,9 @@ pub fn daughter_min_distance(size: i32) -> f64 {
 /// The good a city wants its daughter near (`lackedGood`): the first good of a node that no node
 /// it knows of yields.
 pub fn lacked_good(world: &WorldState, city: &City, home: (i32, i32), size: i32) -> Option<Good> {
-    [Good::Wood, Good::Stone, Good::IronOre, Good::GoldOre].into_iter().find(|good| {
-        !world.nodes.iter().any(|n| {
-            node_good(n.kind) == *good && knows_node(city, home, (n.x as i32, n.y as i32), size)
-        })
-    })
+    [Good::Wood, Good::Stone, Good::IronOre, Good::GoldOre]
+        .into_iter()
+        .find(|good| !knows_node_of(world, city, home, *good, size))
 }
 
 /// A site for a city's daughter (`findFoundingSite`), by its town hall's tile: of

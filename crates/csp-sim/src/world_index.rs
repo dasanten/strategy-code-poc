@@ -15,7 +15,9 @@ use std::rc::Rc;
 
 use csp_shared::footprint::{covers, LARGEST_SIDE};
 use csp_shared::terrain::wrap;
-use csp_shared::world::{Building, BuildingKind, Carriage, City, Horse, Resident, WorldState};
+use csp_shared::world::{
+    Building, BuildingKind, Carriage, City, Good, Horse, Resident, WorldState,
+};
 use rustc_hash::FxHasher;
 
 use crate::queries::building::{road_tiles, SHARES_A_TILE};
@@ -486,6 +488,45 @@ pub fn buildings_and_workplaces(world: &WorldState, city: &City) -> Vec<usize> {
     out.sort_unstable();
     out.dedup();
     out
+}
+
+#[derive(Default)]
+struct NodesByGood {
+    stamp: Option<ListStamp>,
+    of: rustc_hash::FxHashMap<Good, Rc<[u32]>>,
+}
+
+/// The resource nodes that yield `good`, in the world's order, without going through the others.
+pub fn nodes_of_good(
+    world: &WorldState,
+    good: Good,
+) -> impl Iterator<Item = &csp_shared::world::ResourceNode> {
+    thread_local! {
+        static NODES: RefCell<NodesByGood> = RefCell::default();
+    }
+    let yields = |n: &csp_shared::world::ResourceNode| crate::queries::building::node_good(n.kind);
+    let stamp = list_stamp(&world.nodes, |n, h| n.id.hash(h));
+    let at = NODES.with(|l| {
+        let mut l = l.borrow_mut();
+        if l.stamp != Some(stamp) {
+            let mut of: rustc_hash::FxHashMap<Good, Vec<u32>> = Default::default();
+            for (i, n) in world.nodes.iter().enumerate() {
+                of.entry(yields(n)).or_default().push(i as u32);
+            }
+            l.of = of.into_iter().map(|(good, at)| (good, at.into())).collect();
+            l.stamp = Some(stamp);
+        }
+        l.of.get(&good).cloned().unwrap_or_else(|| Rc::from(Vec::new()))
+    });
+    #[cfg(debug_assertions)]
+    {
+        let scan = world.nodes.iter().enumerate().filter(|(_, n)| yields(n) == good);
+        assert!(
+            at.iter().map(|&i| i as usize).eq(scan.map(|(i, _)| i)),
+            "a node changed its kind in place, which nothing but a new world does"
+        );
+    }
+    (0..at.len()).map(move |n| &world.nodes[at[n] as usize])
 }
 
 /// The buildings of one of `kinds` with where they stand in `world.buildings`, kind by kind, each in

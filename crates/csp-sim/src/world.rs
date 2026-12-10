@@ -217,6 +217,7 @@ pub fn step_world(
     });
     let mut npc_plan_ms = 0.0;
     let npc_script_runs = time(timer, TickPhase::Npc, || {
+        let _nobody_moves = crate::crowd::hold(world, size);
         step_caravans(world, size, scratch);
         step_traders(world, size, terrain, scratch);
         step_npc_defence(world, size, scratch);

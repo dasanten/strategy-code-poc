@@ -26,9 +26,9 @@ use crate::npc_behaviour::{npc_home, walk_to, Jobs};
 use crate::npc_chain::{chain_input, makes, project_needs, reserve_lacks, short_goods};
 use crate::npc_escort::escort_run;
 use crate::npc_plan::farmers_wanted;
-use crate::npc_scouts::knows_node;
+use crate::npc_scouts::knows_node_of;
 use crate::queries::alliance::allied;
-use crate::queries::building::node_good;
+
 use crate::queries::city::{city_residents, in_city_area, npc_city_refuses};
 use crate::queries::names::{good_name, held, held_in, placed, PRICED_GOODS};
 use crate::queries::npc_trade::{npc_city_stock, npc_reserve, npc_storages};
@@ -551,9 +551,7 @@ pub fn has_node_for(
     if let Some(input) = chain_input(world, city, good) {
         return input.keys().all(|g| has_node_for(world, city, home, *g, size, seen));
     }
-    world.nodes.iter().any(|n| {
-        node_good(n.kind) == good && knows_node(city, home, (n.x as i32, n.y as i32), size)
-    })
+    knows_node_of(world, city, home, good, size)
 }
 
 /// Whether an armed outsider stands in the city's area (`armedOutsiders`): then it sends no trader.
@@ -563,7 +561,8 @@ fn armed_outsiders(
     size: i32,
     except: Option<&HashSet<String>>,
 ) -> bool {
-    world.residents.iter().any(|r| {
+    crate::crowd::in_area(world, &city.id, 0, size).into_iter().any(|i| {
+        let r = &world.residents[i];
         r.health > 0.0
             && is_armed(r)
             && !except.is_some_and(|e| e.contains(&r.id))

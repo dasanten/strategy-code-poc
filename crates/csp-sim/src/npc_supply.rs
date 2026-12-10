@@ -9,7 +9,7 @@
 //! inputs that can come, when it knows of a node of it (`knows_node`), or when a Trade Org
 //! warehouse within `NPC_TRADER_REACH` prices it, where its trader could buy it (`NPC trader`).
 
-use crate::world_index::city_buildings;
+use crate::world_index::{buildings_of_kinds, city_buildings};
 use std::collections::HashSet;
 
 use csp_shared::balance::NPC_TRADER_REACH;
@@ -17,8 +17,8 @@ use csp_shared::terrain::wrap_distance;
 use csp_shared::world::{Building, BuildingKind, City, Good, Stock, WallMaterial, WorldState};
 
 use crate::npc_chain::{chain_good, chain_input, own_workplaces};
-use crate::npc_scouts::knows_node;
-use crate::queries::building::{build_materials_of, materials_needed, node_good};
+use crate::npc_scouts::knows_node_of;
+use crate::queries::building::{build_materials_of, materials_needed};
 use crate::queries::names::held;
 use crate::queries::warehouse::stock_floor;
 
@@ -80,16 +80,13 @@ fn can_come_seen(
     let made = own_workplaces(world, city)
         .into_iter()
         .any(|b| b.site.is_none() && chain_good(world, b) == Some(good));
-    made || world.nodes.iter().any(|n| {
-        node_good(n.kind) == good && knows_node(city, home, (n.x as i32, n.y as i32), size)
-    })
+    made || knows_node_of(world, city, home, good, size)
 }
 
 /// Whether a finished Trade Org warehouse within `NPC_TRADER_REACH` of `home` prices `good`.
 fn warehouse_in_reach_prices(world: &WorldState, home: (i32, i32), good: Good, size: i32) -> bool {
-    world.buildings.iter().any(|b| {
-        b.kind == BuildingKind::Warehouse
-            && b.site.is_none()
+    buildings_of_kinds(world, &[BuildingKind::Warehouse]).any(|(_, b)| {
+        b.site.is_none()
             && wrap_distance(size, home, (b.x as i32, b.y as i32)) <= NPC_TRADER_REACH
             && stock_floor(world, b).contains_key(&good)
     })

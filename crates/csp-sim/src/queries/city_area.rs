@@ -551,12 +551,16 @@ fn occupation_of(world: &WorldState, city: &City, size: i32) -> Option<(String, 
     let takers = city_takers(world, city);
     let mut occupier: Option<String> = None;
     let mut residents = Vec::new();
-    // Whoever stands at the hall of a city that is awake is awake with it.
-    let here: Box<dyn Iterator<Item = usize>> = if crate::awake::rests(world, &city.id) {
-        Box::new(0..world.residents.len())
-    } else {
-        Box::new(crate::awake::resident_indices(world))
-    };
+    let hall_at = (hall.x as i32, hall.y as i32);
+    let side = csp_shared::footprint::LARGEST_SIDE;
+    let here = crate::crowd::held_near(world, hall_at, side, size).unwrap_or_else(|| {
+        // Whoever stands at the hall of a city that is awake is awake with it.
+        if crate::awake::rests(world, &city.id) {
+            (0..world.residents.len()).collect()
+        } else {
+            crate::awake::resident_indices(world).collect()
+        }
+    });
     for i in here {
         let r = &world.residents[i];
         // Where they stand first: few are at the hall, and whether one is armed takes longer.

@@ -539,7 +539,7 @@ fn in_sight(game: &crate::game_test_world::Game, realm: &str) -> BTreeMap<String
 /// before they reach it.
 #[test]
 fn a_thief_walking_up_to_a_resting_city_is_seen_before_they_reach_it() {
-    let (mut game, realm, city) = resting_players_city();
+    let (mut game, realm, _) = resting_players_city();
     let hall = building_by_id(&game.world, &game.world.cities[0].town_hall_id).expect("its hall");
     let (hall_x, hall_y) = (hall.x as i32, hall.y as i32);
     let size = game.terrain.size;

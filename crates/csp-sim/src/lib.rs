@@ -22,6 +22,7 @@ pub mod conditions;
 pub mod contracts;
 pub mod creative;
 pub mod crimes;
+pub mod crowd;
 pub mod default_scripts;
 pub mod defence;
 pub mod deliveries;

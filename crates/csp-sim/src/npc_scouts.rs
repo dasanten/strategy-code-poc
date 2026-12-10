@@ -84,6 +84,18 @@ pub fn knows_node(city: &City, home: (i32, i32), node: (i32, i32), size: i32) ->
         && !scouted.no_way.as_ref().is_some_and(|n| n.contains(&sector))
 }
 
+/// Whether a city knows of a node that yields `good`.
+pub fn knows_node_of(
+    world: &WorldState,
+    city: &City,
+    home: (i32, i32),
+    good: Good,
+    size: i32,
+) -> bool {
+    crate::world_index::nodes_of_good(world, good)
+        .any(|n| knows_node(city, home, (n.x as i32, n.y as i32), size))
+}
+
 /// Adds the sectors `to` lacks (`addAll`).
 fn add_all(to: &mut Vec<f64>, sectors: &[f64]) {
     for s in sectors {

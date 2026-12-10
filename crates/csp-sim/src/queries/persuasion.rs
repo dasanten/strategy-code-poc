@@ -56,7 +56,8 @@ pub fn respect_by_side<'w>(world: &'w WorldState, city: &City, size: i32) -> Has
     let near = |t: (i32, i32)| {
         area.contains(&t) || home.iter().any(|&e| wrap_distance(size, e, t) <= SIGHT_RANGE)
     };
-    for r in &world.residents {
+    for i in crate::crowd::in_area(world, &city.id, SIGHT_RANGE as i32, size) {
+        let r = &world.residents[i];
         let Some(side) = wall_side(r) else { continue };
         if side == city.id
             || r.health <= 0.0

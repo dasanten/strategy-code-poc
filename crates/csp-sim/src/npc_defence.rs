@@ -174,7 +174,8 @@ pub fn attackers_of(world: &WorldState, city: &City, size: i32) -> Vec<usize> {
                 && matches!(b.kind, BuildingKind::Wall | BuildingKind::Gate | BuildingKind::Tower)
         })
     };
-    (0..world.residents.len())
+    crate::crowd::in_area(world, &city.id, 0, size)
+        .into_iter()
         .filter(|&i| {
             if occupiers.contains(&i) {
                 return true;
@@ -196,7 +197,8 @@ pub fn attackers_of(world: &WorldState, city: &City, size: i32) -> Vec<usize> {
 /// The thieves a trading post goes after (`thievesOf`).
 pub fn thieves_of(world: &WorldState, city: &City, size: i32) -> Vec<usize> {
     let thieves = known_thieves(world, city_organization(city));
-    (0..world.residents.len())
+    crate::crowd::in_area(world, &city.id, 0, size)
+        .into_iter()
         .filter(|&i| {
             let r = &world.residents[i];
             thieves.contains(&r.id)
@@ -619,15 +621,16 @@ fn watch_gates(world: &mut WorldState, city: &City, size: i32) {
     }
     let let_past = army_let_past(world, city);
     let watched = NPC_GATE_WATCH_RANGE * crate::npc_stance::gate_watch_factor(city);
-    let near = world.residents.iter().any(|r| {
-        r.health > 0.0
-            && is_armed(r)
-            && gates.iter().any(|&g| {
-                let b = &world.buildings[g];
-                wrap_distance(size, (r.x as i32, r.y as i32), (b.x as i32, b.y as i32)) <= watched
-            })
-            && !let_past.contains(&r.id)
-            && !allied(world, &city.id, wall_side(r).unwrap_or(""))
+    let near = gates.iter().any(|&g| {
+        let gate = (world.buildings[g].x as i32, world.buildings[g].y as i32);
+        crate::crowd::near(world, gate, watched.ceil() as i32, size).into_iter().any(|i| {
+            let r = &world.residents[i];
+            r.health > 0.0
+                && is_armed(r)
+                && wrap_distance(size, (r.x as i32, r.y as i32), gate) <= watched
+                && !let_past.contains(&r.id)
+                && !allied(world, &city.id, wall_side(r).unwrap_or(""))
+        })
     });
     for g in gates {
         world.buildings[g].closed = near.then_some(true);

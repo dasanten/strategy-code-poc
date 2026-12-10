@@ -7,9 +7,7 @@
 //! builders their part in it (`take_part`).
 
 use crate::awake;
-use crate::world_index::{
-    building_by_id, buildings_of_kinds, city_buildings, resident_by_id, sites,
-};
+use crate::world_index::{building_by_id, city_buildings, resident_by_id, sites};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::f64::consts::PI;
@@ -41,8 +39,7 @@ use crate::npc_training::wants_training_ground;
 use crate::placing::Ground;
 use crate::queries::building::{
     build_materials_of, build_problem, building_at, construction_at, is_stone, materials_needed,
-    max_workers, node_corner, node_good, node_pick_distance, node_workplace, work_needed,
-    workplace_node,
+    max_workers, node_corner, node_pick_distance, node_workplace, work_needed, workplace_node,
 };
 use crate::queries::city::{has_food_surplus, in_city_area};
 use crate::queries::city_area::{city_area_tiles, cuts_city, free_housing};
@@ -709,10 +706,7 @@ pub(crate) fn nearest_node(
 ) -> Option<(csp_shared::world::ResourceKind, (i32, i32))> {
     let home_at = (home.x as i32, home.y as i32);
     let mut best: Option<(csp_shared::world::ResourceKind, (i32, i32), f64)> = None;
-    for node in &world.nodes {
-        if node_good(node.kind) != good {
-            continue;
-        }
+    for node in crate::world_index::nodes_of_good(world, good) {
         let at = (node.x as i32, node.y as i32);
         let d = node_pick_distance(wrap_distance(terrain.size, home_at, at), node);
         let known =
@@ -1021,16 +1015,13 @@ fn hands_idle(world: &WorldState, city: &City) -> bool {
 
 /// Whether a workplace's crew is full, by who is there or by the last pass (`crewHeld`).
 fn crew_held(world: &WorldState, city: &City, place: &Building) -> bool {
-    if crew_full(world, place) {
-        return true;
-    }
     let jobs = world.city_plans.get(&city.id).map(|p| &p.jobs);
     let n = jobs
         .into_iter()
         .flatten()
         .filter(|(_, j)| j.building_id.as_ref() == Some(&place.id))
         .count();
-    n as f64 >= max_workers(place.kind).unwrap_or(0.0)
+    n as f64 >= max_workers(place.kind).unwrap_or(0.0) || crew_full(world, place)
 }
 
 /// Whether an NPC city has finished farms and every one of them has its crew full (`farmsFull`).
@@ -1336,13 +1327,14 @@ pub fn wall_rings(world: &WorldState, city: &City, home: &Building, size: i32) -
     if outer != inner && outer != target {
         return None;
     }
-    let begun = buildings_of_kinds(world, &[BuildingKind::Wall, BuildingKind::Gate])
-        .any(|(_, b)| b.site.is_some() && ring_of(off(b)) == target);
-    let outside = buildings_of_kinds(world, &[BuildingKind::House]).any(|(_, b)| {
-        (b.city_id.as_ref() == Some(&city.id)
-            || (b.site.is_some() && in_city_area(world, &city.id, b.x as i32, b.y as i32, size)))
-            && ring_of(off(b)) > inner
-    });
+    let begun = sites(world)
+        .filter(|b| matches!(b.kind, BuildingKind::Wall | BuildingKind::Gate))
+        .any(|b| ring_of(off(b)) == target);
+    let house_outside = |b: &Building| b.kind == BuildingKind::House && ring_of(off(b)) > inner;
+    let outside = city_buildings(world, &city.id).any(house_outside)
+        || sites(world)
+            .filter(|b| house_outside(b))
+            .any(|b| in_city_area(world, &city.id, b.x as i32, b.y as i32, size));
     let gate = walls.iter().find(|b| b.kind == BuildingKind::Gate && ring_of(off(b)) == inner);
     let new_gate = match gate.map(|g| off(g)) {
         Some(g) if g.dy.abs() == inner => Offset { dx: g.dx, dy: g.dy.signum() * target },

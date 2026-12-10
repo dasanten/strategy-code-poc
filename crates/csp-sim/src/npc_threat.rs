@@ -85,7 +85,14 @@ pub fn seen_armed<'w>(world: &'w WorldState, city: &City, size: i32) -> HashMap<
     let near = |t: (i32, i32)| {
         area.contains(&t) || eyes.iter().any(|&e| wrap_distance(size, e, t) <= SIGHT_RANGE)
     };
-    for r in &world.residents {
+    let sight = SIGHT_RANGE as i32;
+    let mut close = crate::crowd::in_area(world, &city.id, sight, size);
+    for &e in eyes.iter().filter(|e| !area.contains(e)) {
+        close.extend(crate::crowd::near(world, e, sight, size));
+    }
+    close.sort_unstable();
+    close.dedup();
+    for r in close.into_iter().map(|i| &world.residents[i]) {
         let Some(side) = wall_side(r) else { continue };
         if side == city.id
             || r.health <= 0.0
@@ -106,6 +113,7 @@ pub fn seen_armed<'w>(world: &'w WorldState, city: &City, size: i32) -> HashMap<
 /// `DANGER_PLACE_FORGOTTEN`, and takes threat from the armed residents it sees. A city that is no
 /// NPC city any more forgets all of it at once.
 pub fn step_threat(world: &mut WorldState, size: i32) {
+    let _nobody_moves = crate::crowd::hold(world, size);
     let days = NPC_PLAN_TICKS / TICKS_PER_GAME_DAY;
     for ci in awake::city_indices(world) {
         let city = &world.cities[ci];
