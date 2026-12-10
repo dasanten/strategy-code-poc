@@ -4,11 +4,12 @@
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 
 use csp_shared::balance::{
     CITY_AREA_MARGIN, CITY_BUILDING_REACH, FOOD_SURPLUS_DAYS, HOUSING_ROOM, OCCUPATION_GAME_DAYS,
 };
-use csp_shared::footprint::{footprints_near, is_at, near_footprint, FOOTPRINT};
+use csp_shared::footprint::{is_at, near_footprint, squares_near, FOOTPRINT};
 use csp_shared::terrain::{wrap, wrap_delta, wrap_distance};
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{
@@ -69,107 +70,306 @@ pub fn side(kind: BuildingKind) -> i32 {
 /// `CITY_BUILDING_REACH` of a building already part of a city can join it. Claims are settled
 /// nearest town hall first, then the older city, then the claim made first. `size` is the map's.
 pub fn city_membership(world: &WorldState, size: i32) -> HashMap<String, String> {
-    let mut members: HashMap<String, String> = HashMap::new();
-    // A `Map` keyed by city id: the first city keeps its place, a later one of the same id its hall.
-    let mut halls: Vec<(String, usize)> = Vec::new();
-    for c in &world.cities {
-        if let Some(i) = building_index(world, &c.town_hall_id) {
-            match halls.iter_mut().find(|(id, _)| *id == c.id) {
-                Some(h) => h.1 = i,
-                None => halls.push((c.id.clone(), i)),
-            }
-        }
-    }
-    let city: Vec<usize> =
-        (0..world.buildings.len()).filter(|&i| is_city_building(&world.buildings[i])).collect();
-    let widest = city.iter().map(|&i| side(world.buildings[i].kind)).fold(1, i32::max);
-    let cell = CITY_BUILDING_REACH as i32 + widest;
-    let cells = 1.max(size / cell);
-    let cell_of = |v: f64| (cells - 1).min(wrap(v as i32, size) / cell);
-    let mut grid: HashMap<i32, Vec<usize>> = HashMap::new();
-    for &i in &city {
-        let b = &world.buildings[i];
-        grid.entry(cell_of(b.y) * cells + cell_of(b.x)).or_default().push(i);
-    }
-    // The city buildings within reach of a footprint, in the order of their tiles from it.
-    let near = |bi: usize| -> Vec<usize> {
-        let b = &world.buildings[bi];
-        let mut keys: Vec<i32> = Vec::new();
-        for dy in [-1, 0, 1] {
-            for dx in [-1, 0, 1] {
-                let cy = (cell_of(b.y) + dy).rem_euclid(cells);
-                let cx = (cell_of(b.x) + dx).rem_euclid(cells);
-                let k = cy * cells + cx;
-                if !keys.contains(&k) {
-                    keys.push(k);
-                }
-            }
-        }
-        let mut out: Vec<(usize, i32, i32)> = Vec::new();
-        for k in keys {
-            for &ni in grid.get(&k).map_or(&[][..], Vec::as_slice) {
-                let n = &world.buildings[ni];
-                if ni == bi
-                    || n.kind == BuildingKind::TownHall
-                    || !footprints_near(placed(b), placed(n), CITY_BUILDING_REACH as i32, size)
-                {
-                    continue;
-                }
-                let dy = wrap_delta(b.y as i32, n.y as i32, size);
-                let dx = wrap_delta(b.x as i32, n.x as i32, size);
-                out.push((ni, dy, dx));
-            }
-        }
-        out.sort_by(|p, q| p.1.cmp(&q.1).then(p.2.cmp(&q.2)));
-        out.into_iter().map(|p| p.0).collect()
-    };
-    let hall_of = |city_id: &str| halls.iter().find(|(id, _)| id == city_id).map(|h| h.1);
-    let mut claims: BinaryHeap<Claim> = BinaryHeap::new();
-    let mut made = 0u64;
-    // Per city, the buildings it has claimed: a claim made again would never settle first.
-    let mut claimed: HashMap<String, HashSet<usize>> = HashMap::new();
-    let mut claim = |from: usize,
-                     city_id: &str,
-                     members: &HashMap<String, String>,
-                     claims: &mut BinaryHeap<Claim>| {
-        let hall = &world.buildings[hall_of(city_id).expect("a claiming city has a hall")];
-        let mine = claimed.entry(city_id.to_string()).or_default();
-        for b in near(from) {
-            if members.contains_key(&world.buildings[b].id) || mine.contains(&b) {
-                continue;
-            }
-            mine.insert(b);
-            claims.push(Claim {
-                b,
-                city_id: city_id.to_string(),
-                d: wrap_distance(size, tile_of(hall), tile_of(&world.buildings[b])),
-                age: id_number(city_id),
-                seq: made,
-            });
-            made += 1;
-        }
-    };
-    for (city_id, hall) in &halls {
-        members.insert(world.buildings[*hall].id.clone(), city_id.clone());
-    }
-    for (city_id, hall) in &halls {
-        claim(*hall, city_id, &members, &mut claims);
-    }
-    while let Some(next) = claims.pop() {
-        let id = &world.buildings[next.b].id;
-        if members.contains_key(id) {
-            continue;
-        }
-        members.insert(id.clone(), next.city_id.clone());
-        claim(next.b, &next.city_id, &members, &mut claims);
-    }
-    members
+    let ground = Standing::of(world, size, |_| true);
+    let all: Vec<u32> = (0..ground.at.len() as u32).collect();
+    let id = |i: u32| world.buildings[i as usize].id.clone();
+    ground
+        .settle(&ground.chained(all))
+        .into_iter()
+        .filter_map(|(i, c)| Some((id(i), world.cities[c?].id.clone())))
+        .collect()
 }
 
-/// A claim `city_membership` has yet to settle.
+/// Whether any of the city's buildings would leave it without the buildings `gone`. Only the land
+/// built up around the city is gone through.
+pub fn cuts_city(world: &WorldState, city_id: &str, gone: &HashSet<&String>, size: i32) -> bool {
+    let ground = Standing::of(world, size, |b| !gone.contains(&b.id));
+    let mine: Vec<u32> = (0..ground.at.len() as u32)
+        .filter(|&n| {
+            world.buildings[ground.at[n as usize] as usize].city_id.as_deref() == Some(city_id)
+        })
+        .collect();
+    let mine_at: HashSet<u32> = mine.iter().map(|&n| ground.at[n as usize]).collect();
+    ground
+        .settle(&ground.chained(mine))
+        .into_iter()
+        .any(|(i, c)| mine_at.contains(&i) && c.is_none_or(|c| world.cities[c].id != city_id))
+}
+
+/// What a city building is to the cities' shapes, to tell one that changed.
+fn shape_key(b: &Building) -> u64 {
+    let mut h = rustc_hash::FxHasher::default();
+    (&b.id, b.x.to_bits(), b.y.to_bits(), kind_name(b.kind), &b.city_id, &b.realm_id).hash(&mut h);
+    h.finish()
+}
+
+/// The city buildings and cities as they were when every building's city was last right.
+#[derive(Default)]
+pub struct Settled {
+    size: i32,
+    /// Each city building by its key: its corner and its side.
+    buildings: rustc_hash::FxHashMap<u64, (i32, i32, i32)>,
+    /// Each city's id and its town hall's.
+    cities: Vec<(String, String)>,
+}
+
+impl Settled {
+    /// What is settled now: the caller has put every building in its city.
+    pub fn of(world: &WorldState, size: i32) -> Self {
+        let city = world.buildings.iter().filter(|b| is_city_building(b));
+        Settled {
+            size,
+            buildings: city
+                .map(|b| (shape_key(b), (b.x as i32, b.y as i32, side(b.kind))))
+                .collect(),
+            cities: world.cities.iter().map(|c| (c.id.clone(), c.town_hall_id.clone())).collect(),
+        }
+    }
+
+    /// The city of each city building that may have another since, by its place in
+    /// `world.buildings` and the city's in `world.cities`: those chained to one that came, went or
+    /// changed. Every other is in the city it was in.
+    pub fn changes(&self, world: &WorldState, size: i32) -> Vec<(u32, Option<usize>)> {
+        let ground = Standing::of(world, size, |_| true);
+        let same_cities = self.cities.len() == world.cities.len()
+            && self
+                .cities
+                .iter()
+                .zip(&world.cities)
+                .all(|(s, c)| s.0 == c.id && s.1 == c.town_hall_id);
+        // The halls of cities that are not as they were.
+        let mut halls: HashSet<&str> = HashSet::new();
+        if !same_cities {
+            let had: HashSet<(&str, &str)> =
+                self.cities.iter().map(|(c, h)| (c.as_str(), h.as_str())).collect();
+            let has: HashSet<(&str, &str)> =
+                world.cities.iter().map(|c| (c.id.as_str(), c.town_hall_id.as_str())).collect();
+            halls.extend(had.symmetric_difference(&has).map(|(_, hall)| *hall));
+        }
+        let mut from: Vec<u32> = Vec::new();
+        let mut stay: rustc_hash::FxHashSet<u64> = rustc_hash::FxHashSet::default();
+        for (n, &i) in ground.at.iter().enumerate() {
+            let b = &world.buildings[i as usize];
+            let key = shape_key(b);
+            let was = size == self.size && self.buildings.contains_key(&key);
+            if was {
+                stay.insert(key);
+            }
+            if !was || (b.kind == BuildingKind::TownHall && halls.contains(b.id.as_str())) {
+                from.push(n as u32);
+            }
+        }
+        if stay.len() < self.buildings.len() {
+            for (_, &(x, y, side)) in self.buildings.iter().filter(|(k, _)| !stay.contains(k)) {
+                ground.near(x, y, side, |n| from.push(n));
+            }
+        }
+        ground.settle(&ground.chained(from))
+    }
+}
+
+/// The finished city buildings by where they stand.
+struct Standing<'w> {
+    world: &'w WorldState,
+    size: i32,
+    /// Where each is in `world.buildings`, in its order.
+    at: Vec<u32>,
+    /// Each one's corner and side.
+    spots: Vec<(i32, i32, i32)>,
+    cell: i32,
+    cells: i32,
+    /// Where each square's buildings begin in `sorted`, one more than there are squares.
+    starts: Vec<u32>,
+    sorted: Vec<u32>,
+}
+
+impl<'w> Standing<'w> {
+    fn of(world: &'w WorldState, size: i32, counts: impl Fn(&Building) -> bool) -> Self {
+        let mut at: Vec<u32> = crate::world_index::buildings_of_kinds(world, &CITY_BUILDINGS)
+            .filter(|(_, b)| is_city_building(b) && counts(b))
+            .map(|(i, _)| i as u32)
+            .collect();
+        at.sort_unstable();
+        let spots: Vec<(i32, i32, i32)> = at
+            .iter()
+            .map(|&i| &world.buildings[i as usize])
+            .map(|b| (b.x as i32, b.y as i32, side(b.kind)))
+            .collect();
+        let widest = csp_shared::footprint::LARGEST_SIDE;
+        let cell = CITY_BUILDING_REACH as i32 + widest;
+        let cells = 1.max(size / cell);
+        let mut out = Standing {
+            world,
+            size,
+            at,
+            spots,
+            cell,
+            cells,
+            starts: vec![0; (cells * cells + 1) as usize],
+            sorted: Vec::new(),
+        };
+        let keys: Vec<usize> = out
+            .spots
+            .iter()
+            .map(|&(x, y, _)| (out.square(y) * cells + out.square(x)) as usize)
+            .collect();
+        for &k in &keys {
+            out.starts[k + 1] += 1;
+        }
+        for k in 1..out.starts.len() {
+            out.starts[k] += out.starts[k - 1];
+        }
+        let mut next = out.starts.clone();
+        out.sorted = vec![0; keys.len()];
+        for (n, &k) in keys.iter().enumerate() {
+            out.sorted[next[k] as usize] = n as u32;
+            next[k] += 1;
+        }
+        out
+    }
+
+    fn square(&self, v: i32) -> i32 {
+        (self.cells - 1).min(wrap(v, self.size) / self.cell)
+    }
+
+    /// Goes through the city buildings within reach of a footprint, itself among them.
+    fn near(&self, x: i32, y: i32, side: i32, mut each: impl FnMut(u32)) {
+        let around = |v: i32| {
+            let s = self.square(v);
+            let mut out = [s; 3];
+            let mut n = 0;
+            for d in [-1, 0, 1] {
+                let v = (s + d).rem_euclid(self.cells);
+                if !out[..n].contains(&v) {
+                    out[n] = v;
+                    n += 1;
+                }
+            }
+            (out, n)
+        };
+        let ((rows, r), (columns, c)) = (around(y), around(x));
+        let reach = CITY_BUILDING_REACH as i32;
+        for row in &rows[..r] {
+            for column in &columns[..c] {
+                let k = (row * self.cells + column) as usize;
+                for &n in &self.sorted[self.starts[k] as usize..self.starts[k + 1] as usize] {
+                    if squares_near((x, y, side), self.spots[n as usize], reach, self.size) {
+                        each(n);
+                    }
+                }
+            }
+        }
+    }
+
+    /// `from` and every building chained to one of them, whichever city's: what stands elsewhere
+    /// has no say in their city, nor they in its.
+    fn chained(&self, from: Vec<u32>) -> Vec<u32> {
+        let mut seen = vec![false; self.at.len()];
+        let mut out: Vec<u32> = Vec::new();
+        for n in from {
+            if !std::mem::replace(&mut seen[n as usize], true) {
+                out.push(n);
+            }
+        }
+        let mut next = 0;
+        while next < out.len() {
+            let (x, y, side) = self.spots[out[next] as usize];
+            next += 1;
+            self.near(x, y, side, |n| {
+                if !std::mem::replace(&mut seen[n as usize], true) {
+                    out.push(n);
+                }
+            });
+        }
+        out
+    }
+
+    /// The city of each of `among`, all the buildings of whole chains ([`Self::chained`]), by its
+    /// place in `world.buildings` and the city's in `world.cities`.
+    fn settle(&self, among: &[u32]) -> Vec<(u32, Option<usize>)> {
+        let world = self.world;
+        const NOT_HERE: u32 = u32::MAX;
+        const NOBODY: u32 = u32::MAX - 1;
+        let mut of: Vec<u32> = vec![NOT_HERE; self.at.len()];
+        for &n in among {
+            of[n as usize] = NOBODY;
+        }
+        // A `Map` keyed by city id: the first city keeps its place, a later one of the same id its
+        // hall.
+        let mut halls: Vec<(usize, u32)> = Vec::new();
+        let mut place: HashMap<&str, usize> = HashMap::new();
+        for (c, city) in world.cities.iter().enumerate() {
+            let hall = building_index(world, &city.town_hall_id);
+            let Some(n) = hall.and_then(|i| self.at.binary_search(&(i as u32)).ok()) else {
+                continue;
+            };
+            match place.get(city.id.as_str()) {
+                Some(&h) => halls[h].1 = n as u32,
+                None => {
+                    place.insert(&city.id, halls.len());
+                    halls.push((c, n as u32));
+                }
+            }
+        }
+        halls.retain(|(_, n)| of[*n as usize] != NOT_HERE);
+        let ages: Vec<f64> = halls.iter().map(|(c, _)| id_number(&world.cities[*c].id)).collect();
+        let mut claims: BinaryHeap<Claim> = BinaryHeap::new();
+        let mut made = 0u64;
+        // The buildings each city has claimed: a claim made again would never settle first.
+        let mut claimed: rustc_hash::FxHashSet<(u32, u32)> = rustc_hash::FxHashSet::default();
+        let mut near: Vec<(i32, i32, u32)> = Vec::new();
+        let mut claim = |from: u32, h: u32, of: &[u32], claims: &mut BinaryHeap<Claim>| {
+            let (x, y, side) = self.spots[from as usize];
+            near.clear();
+            self.near(x, y, side, |n| {
+                let hall =
+                    world.buildings[self.at[n as usize] as usize].kind == BuildingKind::TownHall;
+                if n != from && !hall {
+                    let (nx, ny, _) = self.spots[n as usize];
+                    near.push((wrap_delta(y, ny, self.size), wrap_delta(x, nx, self.size), n));
+                }
+            });
+            // In the order of their tiles from it.
+            near.sort_unstable();
+            let (hx, hy, _) = self.spots[halls[h as usize].1 as usize];
+            for &(_, _, b) in &near {
+                if of[b as usize] != NOBODY || !claimed.insert((h, b)) {
+                    continue;
+                }
+                let (bx, by, _) = self.spots[b as usize];
+                let d = wrap_distance(self.size, (hx, hy), (bx, by));
+                claims.push(Claim { b, city: h, d, age: ages[h as usize], seq: made });
+                made += 1;
+            }
+        };
+        for (h, (_, hall)) in halls.iter().enumerate() {
+            of[*hall as usize] = h as u32;
+        }
+        for (h, (_, hall)) in halls.iter().enumerate() {
+            claim(*hall, h as u32, &of, &mut claims);
+        }
+        while let Some(next) = claims.pop() {
+            if of[next.b as usize] != NOBODY {
+                continue;
+            }
+            of[next.b as usize] = next.city;
+            claim(next.b, next.city, &of, &mut claims);
+        }
+        among
+            .iter()
+            .map(|&n| {
+                let h = of[n as usize];
+                (self.at[n as usize], (h != NOBODY).then(|| halls[h as usize].0))
+            })
+            .collect()
+    }
+}
+
+/// A claim of a city on a building, yet to be settled: both by their place in the lists of
+/// `Standing::settle`.
 struct Claim {
-    b: usize,
-    city_id: String,
+    b: u32,
+    city: u32,
     d: f64,
     age: f64,
     seq: u64,

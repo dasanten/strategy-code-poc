@@ -41,8 +41,8 @@ use crate::queries::building::{
     max_workers, node_corner, node_good, node_pick_distance, node_workplace, work_needed,
     workplace_node,
 };
-use crate::queries::city::{has_food_surplus, in_city_area, is_city_building};
-use crate::queries::city_area::{city_area_tiles, city_membership, free_housing};
+use crate::queries::city::{has_food_surplus, in_city_area};
+use crate::queries::city_area::{city_area_tiles, cuts_city, free_housing};
 use crate::queries::horses::{owns_horse, HorseOwner};
 use crate::queries::names::{held, held_in, kind_name, placed};
 use crate::queries::npc_trade::{is_big_npc_city, npc_city_stock, npc_needs_scale, npc_reserve};
@@ -183,9 +183,8 @@ pub fn stop_builders_who_cant_go_on(
 ) {
     for &i in adults {
         let Some(ResidentOrder::Build(o)) = &world.residents[i].order else { continue };
-        let Some(site) = world.buildings.iter().find(|b| Some(&b.id) == o.site_id.as_ref()) else {
-            continue;
-        };
+        let site = o.site_id.as_ref().and_then(|id| building_by_id(world, id));
+        let Some(site) = site else { continue };
         let store = storage.map(|s| &world.buildings[s]);
         if site.site.is_some() && !can_do_more(world, i, site, store) {
             world.residents[i].order = None;
@@ -1438,12 +1437,9 @@ fn old_wall_to_tear_down(
     }
     let size = terrain.size;
     let (hx, hy) = (home.x as i32, home.y as i32);
-    let old: Vec<&Building> = world
-        .buildings
-        .iter()
+    let old: Vec<&Building> = city_buildings(world, &city.id)
         .filter(|b| {
-            b.city_id.as_ref() == Some(&city.id)
-                && (b.kind == BuildingKind::Wall || b.kind == BuildingKind::Gate)
+            (b.kind == BuildingKind::Wall || b.kind == BuildingKind::Gate)
                 && b.site.is_none()
                 && wrap_delta(hx, b.x as i32, size)
                     .abs()
@@ -1452,14 +1448,7 @@ fn old_wall_to_tear_down(
         })
         .collect();
     let gone: HashSet<&String> = old.iter().map(|b| &b.id).collect();
-    // `cityMembership` reads the cities and buildings only.
-    let mut without = WorldState { buildings: Vec::new(), residents: Vec::new(), ..world.clone() };
-    without.buildings = world.buildings.iter().filter(|b| !gone.contains(&b.id)).cloned().collect();
-    let members = city_membership(&without, size);
-    let cut = city_buildings(world, &city.id).any(|b| {
-        is_city_building(b) && !gone.contains(&b.id) && members.get(&b.id) != Some(&city.id)
-    });
-    if cut {
+    if cuts_city(world, &city.id, &gone, size) {
         return None;
     }
     // Distances along the old wall from its gate, four ways as residents walk.

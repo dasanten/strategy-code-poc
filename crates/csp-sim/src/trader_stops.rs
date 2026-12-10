@@ -22,7 +22,7 @@ use crate::queries::names::placed;
 use crate::queries::trader_trade::trader_standing;
 use crate::sight::InvariantViolation;
 use crate::terrain_gen::js_hypot;
-use crate::walls::wall_map;
+use crate::walls::wall_map_at;
 
 /// A way shorter than this, in tiles, is no way at all (`SAME_PLACE`).
 const SAME_PLACE: f64 = 16.0;
@@ -129,7 +129,12 @@ pub fn stop_tile(
 ) -> Option<(i32, i32)> {
     let hall = town_hall_of(world, city)?;
     let size = terrain.size;
-    let inside = wall_map(world, terrain).inside;
+    let (cx, cy) = tile(hall.x, hall.y);
+    let far = stop_search();
+    let around = (-far..=2 + far).flat_map(|dy| {
+        (-far..=2 + far).map(move |dx| tile_index(size, wrap(cx + dx, size), wrap(cy + dy, size)))
+    });
+    let inside = wall_map_at(world, terrain, around).inside;
     let mut taken: HashSet<(i32, i32)> = HashSet::new();
     for b in &world.buildings {
         if b.kind != BuildingKind::Road {

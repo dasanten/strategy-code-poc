@@ -34,8 +34,7 @@ type Stamp = (usize, usize, usize, i32, u64);
 pub struct KeptReaches {
     stamp: Option<Stamp>,
     reaches: Rc<Reaches>,
-    /// What the reaches go by, to catch a change nobody told of.
-    #[cfg(debug_assertions)]
+    /// What the reaches go by ([`print`]): a road or a site more changes none.
     print: u64,
 }
 
@@ -48,16 +47,17 @@ impl KeptReaches {
         let stamp = (list.as_ptr() as usize, list.len(), world.cities.len(), size, changes);
         if self.stamp != Some(stamp) {
             self.stamp = Some(stamp);
-            self.reaches = Rc::new(Reaches::of(world, size));
-            #[cfg(debug_assertions)]
-            {
-                self.print = print(world);
+            let print = print(world, size);
+            match Rc::get_mut(&mut self.reaches).filter(|_| self.print == print) {
+                Some(same) => same.renumber(world),
+                None => self.reaches = Rc::new(Reaches::of(world, size)),
             }
+            self.print = print;
         }
         #[cfg(debug_assertions)]
         assert_eq!(
             self.print,
-            print(world),
+            print(world, size),
             "a building changed in place what a city reaches: \
              call resting::reaches::places_changed() after changing it"
         );
@@ -66,18 +66,20 @@ impl KeptReaches {
 }
 
 /// Everything the reaches go by, as one number.
-#[cfg(debug_assertions)]
-fn print(world: &WorldState) -> u64 {
+fn print(world: &WorldState, size: i32) -> u64 {
     use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let mut h = rustc_hash::FxHasher::default();
+    size.hash(&mut h);
     // all: what each city reaches, resting or not.
-    for (i, b) in world.buildings.iter().enumerate() {
+    for b in &world.buildings {
         if crate::queries::reach::has_surroundings(b) {
-            (i, &b.id, b.x as i32, b.y as i32, &b.city_id).hash(&mut h);
+            let what = (b.kind, crate::queries::city_area::is_city_building(b));
+            (&b.id, b.x as i32, b.y as i32, &b.city_id, what).hash(&mut h);
         }
     }
     // all: as above.
     for c in &world.cities {
+        c.id.hash(&mut h);
         c.workplace_ids.hash(&mut h);
     }
     h.finish()

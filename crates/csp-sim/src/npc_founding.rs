@@ -636,12 +636,7 @@ pub fn end_stale_mother_fetches(world: &mut WorldState, people: &[usize]) {
 /// its town hall's, beyond what its residents carry, its sites have and its storages hold. None
 /// once its storage stands: from then on it gathers what it lacks like any city.
 pub fn daughter_lacks(world: &WorldState, daughter: &str) -> Option<Stock> {
-    let mine = |b: &&Building| b.city_id.as_deref() == Some(daughter);
-    if world
-        .buildings
-        .iter()
-        .filter(mine)
-        .any(|b| b.kind == BuildingKind::Storage && b.site.is_none())
+    if city_buildings(world, daughter).any(|b| b.kind == BuildingKind::Storage && b.site.is_none())
     {
         return None;
     }
@@ -652,10 +647,10 @@ pub fn daughter_lacks(world: &WorldState, daughter: &str) -> Option<Stock> {
             *has.entry(*good).or_insert(0.0) += n;
         }
     };
-    for r in world.residents.iter().filter(|r| r.city_id.as_deref() == Some(daughter)) {
+    for r in &residents {
         add(&r.carried);
     }
-    for b in world.buildings.iter().filter(mine) {
+    for b in city_buildings(world, daughter) {
         if let Some(s) = &b.site {
             add(&s.delivered);
         }

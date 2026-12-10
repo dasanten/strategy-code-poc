@@ -524,7 +524,19 @@ impl Walking {
     fn walls_of(&mut self, world: &WorldState) -> Arc<WallMap> {
         let key = walls_fingerprint(world);
         if self.walls.as_ref().is_none_or(|(k, _)| *k != key) {
-            self.walls = Some((key, Arc::new(wall_map(world, &self.terrain))));
+            // The pathfinder lets go of them first, so that they are changed in place.
+            self.finder.set_walls(None);
+            let kept = self.walls.take().map(|(_, walls)| walls);
+            let mut walls = kept.unwrap_or_else(|| {
+                Arc::new(WallMap { size: self.terrain.size, ..WallMap::default() })
+            });
+            Arc::make_mut(&mut walls).bring_to(world, &self.terrain);
+            debug_assert!(
+                *walls == wall_map(world, &self.terrain),
+                "the walls brought up to date differ from the walls read whole"
+            );
+            self.finder.set_walls(Some(walls.clone()));
+            self.walls = Some((key, walls));
         }
         self.walls.as_ref().expect("walls just built").1.clone()
     }

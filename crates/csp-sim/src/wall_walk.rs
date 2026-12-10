@@ -17,7 +17,7 @@ use crate::queries::names::placed;
 use crate::queries::walls::is_up;
 use crate::running::RunningOrder;
 use crate::survival::die_all;
-use crate::walls::{is_wall_or_gate, neighbours, of_wall_side, plain_ground, side_of, wall_map};
+use crate::walls::{is_wall_or_gate, neighbours, of_wall_side, plain_ground, side_of, wall_map_at};
 use crate::world_index::{building_indices_covering, resident_by_id};
 
 /// The finished wall, gate or tower whose footprint covers the tile, if one does.
@@ -80,7 +80,11 @@ pub fn fall_from_broken(
     // The walls as they stood before these tiles broke: their inside is where the falls land.
     let standing = world.buildings.len();
     world.buildings.extend(broken.iter().cloned());
-    let walls = wall_map(world, terrain);
+    let around = falling.iter().flat_map(|(i, _)| {
+        let r = &world.residents[*i];
+        neighbours(size, tile_index(size, r.x as i32, r.y as i32))
+    });
+    let walls = wall_map_at(world, terrain, around.collect::<Vec<_>>());
     world.buildings.truncate(standing);
     let mut died = Vec::new();
     for (i, wall) in falling {

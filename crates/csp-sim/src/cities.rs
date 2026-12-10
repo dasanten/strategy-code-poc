@@ -1,13 +1,13 @@
 //! Cities as places (`CONTEXT.md`: City building, Outpost storage, Town hall).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use csp_shared::world::{BuildingKind, City, WorldState};
 
 use crate::names::unique_name;
 use crate::random::hash_str;
 
-use crate::queries::city_area::{city_membership, is_city_building};
+use crate::queries::city_area::{is_city_building, Settled};
 
 /// Brings every building's city up to date with where the buildings stand
 /// (`updateCityMembership`): each finished city building belongs to the city whose chain it is
@@ -15,27 +15,51 @@ use crate::queries::city_area::{city_membership, is_city_building};
 /// exists. A storage a city takes in is that city's; one cut off from its city stays its realm's,
 /// as an outpost storage. `size` is the map's.
 pub fn update_city_membership(world: &mut WorldState, size: i32) {
-    let members = city_membership(world, size);
-    // Buildings change city in place below.
-    crate::world_index::forget_building_lookups();
-    let realms: HashMap<String, Option<String>> =
-        world.cities.iter().map(|c| (c.id.clone(), c.realm_id.clone())).collect();
-    for b in &mut world.buildings {
-        if is_city_building(b) {
-            let city_id = members.get(&b.id).cloned();
-            if b.kind == BuildingKind::Storage {
-                let last_realm = b.city_id.as_ref().and_then(|c| realms.get(c).cloned().flatten());
-                if city_id.is_some() {
-                    b.realm_id = None;
-                } else if last_realm.is_some() {
-                    b.realm_id = last_realm;
-                }
+    // Only what is chained to a building that came, went or changed is settled again.
+    let changes = SETTLED.with(|s| s.borrow().changes(world, size));
+    let mut moved = false;
+    for (i, city) in changes {
+        let city = city.map(|c| &world.cities[c].id);
+        let b = &mut world.buildings[i as usize];
+        if b.kind == BuildingKind::Storage {
+            let last = b.city_id.as_ref().and_then(|id| world.cities.iter().find(|c| c.id == *id));
+            if city.is_some() {
+                b.realm_id = None;
+            } else if let Some(realm) = last.and_then(|c| c.realm_id.clone()) {
+                b.realm_id = Some(realm);
             }
-            b.city_id = city_id;
-        } else if b.city_id.as_ref().is_some_and(|c| !realms.contains_key(c)) {
-            b.city_id = None;
+        }
+        if b.city_id.as_ref() != city {
+            b.city_id = city.cloned();
+            moved = true;
         }
     }
+    let ids: HashSet<&str> = world.cities.iter().map(|c| c.id.as_str()).collect();
+    for b in &mut world.buildings {
+        if b.city_id.as_ref().is_some_and(|c| !ids.contains(c.as_str())) && !is_city_building(b) {
+            b.city_id = None;
+            moved = true;
+        }
+    }
+    if moved {
+        crate::world_index::forget_building_lookups();
+    }
+    #[cfg(debug_assertions)]
+    {
+        let members = crate::queries::city_area::city_membership(world, size);
+        let wrong = world
+            .buildings
+            .iter()
+            .find(|b| is_city_building(b) && b.city_id.as_ref() != members.get(&b.id));
+        assert!(wrong.is_none(), "not in the city it stands in: {wrong:?}");
+    }
+    SETTLED.with(|s| *s.borrow_mut() = Settled::of(world, size));
+}
+
+thread_local! {
+    /// What stood when every building was last put in its city. Any world may be asked about next:
+    /// whatever differs from this is settled again.
+    static SETTLED: std::cell::RefCell<Settled> = std::cell::RefCell::default();
 }
 
 /// City names (`CITY_NAMES`). Only flavour, like resident names.

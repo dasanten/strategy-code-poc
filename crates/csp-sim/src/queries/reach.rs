@@ -17,6 +17,7 @@ use csp_shared::balance::{CITY_AREA_MARGIN, CITY_REACH_WALK};
 use csp_shared::footprint::{footprint_tiles, LARGEST_SIDE};
 use csp_shared::terrain::{wrap, wrap_delta};
 use csp_shared::world::{Building, BuildingKind, WorldState};
+use rustc_hash::FxHashMap;
 
 use super::alliance::allied;
 use super::city_area::{id_number, is_city_building, side};
@@ -75,18 +76,21 @@ fn along(a: i32, sa: i32, b: i32, sb: i32, size: i32) -> i32 {
     }
 }
 
+/// No city, in `Reaches::of_building`.
+const NOBODY: u32 = u32::MAX;
+
 /// Places by square of the map.
 #[derive(Debug, Default)]
 struct Grid {
     size: i32,
     cell: i32,
     across: i32,
-    squares: HashMap<i32, Vec<u32>>,
+    squares: FxHashMap<i32, Vec<u32>>,
 }
 
 impl Grid {
     fn new(size: i32, cell: i32) -> Self {
-        Grid { size, cell, across: 1.max(size / cell), squares: HashMap::new() }
+        Grid { size, cell, across: 1.max(size / cell), squares: FxHashMap::default() }
     }
 
     fn square(&self, v: i32) -> i32 {
@@ -100,7 +104,7 @@ impl Grid {
     /// Puts a place into every square its footprint grown by `margin` touches.
     fn put(&mut self, at: u32, p: &Place, margin: i32) {
         let spread = |from: i32| {
-            let mut out: Vec<i32> = Vec::new();
+            let mut out: Vec<i32> = Vec::with_capacity(4);
             let last = from + p.side + margin - 1;
             for v in (from - margin..last).step_by(self.cell as usize).chain([last]) {
                 let s = self.square(v);
@@ -139,8 +143,10 @@ pub struct Reaches {
     around: Grid,
     /// The city buildings by the squares within a walk of them.
     walk: Grid,
-    /// The city of each building that is a place, by its place in `world.buildings`.
-    of_building: HashMap<u32, u32>,
+    /// The city of each building, by its place in `world.buildings`; `NOBODY` for one that is no place.
+    of_building: Vec<u32>,
+    /// Where the buildings with surroundings stand in `world.buildings`, in its order.
+    with_surroundings: Vec<u32>,
 }
 
 impl Reaches {
@@ -150,6 +156,7 @@ impl Reaches {
             size,
             around: Grid::new(size, FINE),
             walk: Grid::new(size, WALK + LARGEST_SIDE),
+            of_building: vec![NOBODY; world.buildings.len()],
             ..Reaches::default()
         };
         let mut number: HashMap<&str, u32> = HashMap::new();
@@ -162,6 +169,9 @@ impl Reaches {
             });
             out.put(i, b, city, true);
         }
+        out.with_surroundings = (0..world.buildings.len() as u32)
+            .filter(|&i| has_surroundings(&world.buildings[i as usize]))
+            .collect();
         // An NPC city's workplaces on its books.
         let mut books: HashMap<&str, &str> = HashMap::new();
         for c in &world.cities {
@@ -186,6 +196,20 @@ impl Reaches {
         out
     }
 
+    /// Follows `world.buildings` to where its buildings stand now, when only others came and went
+    /// than those with surroundings in a reach: no reach changed, only the places in the list.
+    pub(crate) fn renumber(&mut self, world: &WorldState) {
+        let had = std::mem::take(&mut self.with_surroundings);
+        let mut of_building = vec![NOBODY; world.buildings.len()];
+        // all: where each building is in the list.
+        let now = world.buildings.iter().enumerate().filter(|(_, b)| has_surroundings(b));
+        for ((i, _), was) in now.zip(had) {
+            of_building[i] = self.of_building[was as usize];
+            self.with_surroundings.push(i as u32);
+        }
+        self.of_building = of_building;
+    }
+
     fn put(&mut self, building: usize, b: &Building, city: u32, area: bool) {
         let place = Place { city, x: b.x as i32, y: b.y as i32, side: side(b.kind), area };
         let at = self.places.len() as u32;
@@ -193,7 +217,7 @@ impl Reaches {
         if area {
             self.walk.put(at, &place, WALK);
         }
-        self.of_building.insert(building as u32, city);
+        self.of_building[building] = city;
         self.places.push(place);
     }
 
@@ -240,7 +264,8 @@ impl Reaches {
     /// building or a workplace in reach, and for anything else the one its first tile in a reach
     /// lies in, so a road, a site or another realm's building beside the houses is too.
     pub fn city_of_building(&self, world: &WorldState, index: usize) -> Option<&str> {
-        if let Some(&city) = self.of_building.get(&(index as u32)) {
+        let city = self.of_building.get(index).copied().filter(|&c| c != NOBODY);
+        if let Some(city) = city {
             return Some(self.id(city));
         }
         let b = world.buildings.get(index)?;
