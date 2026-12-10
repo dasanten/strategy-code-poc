@@ -201,6 +201,23 @@ fn a_pair_of_horses_goes_on_breeding_and_the_city_wakes_before_the_foal() {
     assert_eq!(kept, progress + 150.0);
 }
 
+/// Found by the game year: woken within a day, a city had a pair bred part of a tick further.
+#[test]
+fn a_pair_of_horses_breeds_in_whole_ticks_whenever_the_city_wakes() {
+    let mut v = resting_village();
+    let stable = v.storage();
+    let pair = KeptBreeding { horse_ids: ["h1".into(), "h2".into()], progress: 255.0 };
+    let bred = IndexMap::from([(measure::pair_of(&pair), 301.0)]);
+    v.world.buildings[stable].breedings = Some(vec![pair]);
+    let id = v.world.buildings[stable].id.clone();
+    assert!(on_a_day(&mut v, |day| day.adds.buildings.entry(id).or_default().bred = bred));
+    v.world.tick += 101;
+    wake(&mut v.world, &mut Scratch::default(), &v.city, Why::Changed);
+    let kept = v.world.buildings[stable].breedings.as_ref().unwrap()[0].progress;
+    assert_eq!(kept.fract(), 0.0, "{kept}");
+    assert!((255.0 + 84.0..=255.0 + 85.0).contains(&kept), "{kept}");
+}
+
 /// Found by the game year: a village's Food rose by a whole load the day after the one it was
 /// measured on, its plan let a farmer go for it, and at rest nobody built.
 #[test]
