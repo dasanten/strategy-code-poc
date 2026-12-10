@@ -200,7 +200,8 @@ walked and woke the resting cities they came to (`resting::visits::met`).
 ### `step_rest`
 
 1. `request_carrying`, `request_storing`, `request_hauling`, `request_water_hauling`,
-   `request_road_materials`, `resolve_carrying_on`: every take and put, resolved together.
+   `request_road_materials`, `convoy_loading::loading`, `resolve_carrying_on`: every take and put,
+   resolved together; which caravans and traders are at it is asked before.
 2. `haul_on`: haulers, caravans and traders (`convoy_loading`) load and unload by hand in the
    tick's other fine steps too.
 3. `equipment::settle_all`: gear picked up or put down fills its slot at once.
