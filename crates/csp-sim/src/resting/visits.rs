@@ -16,7 +16,7 @@ use crate::queries::reach::Reaches;
 use crate::running::RunningOrder;
 use crate::tick::Scratch;
 use crate::walking::StepAction;
-use crate::world_index::{building_by_id, resident_by_id};
+use crate::world_index::{building_by_id, horse_index, resident_by_id};
 
 /// What somebody or something a traveller has with them holds, and how full they are.
 #[derive(Debug, Clone, PartialEq)]
@@ -77,7 +77,7 @@ fn changed_hands(world: &WorldState, before: &Party, now: &Party) -> bool {
         resident_by_id(world, id).is_some()
             || world.carriages.iter().any(|k| k.id == *id)
             || world.vessels.iter().any(|v| v.id == *id)
-            || world.horses.iter().any(|h| h.id == *id)
+            || horse_index(world, id).is_some()
     };
     let mut more: HashMap<Good, f64> = HashMap::new();
     for (id, was) in before {
@@ -201,7 +201,7 @@ pub fn met(world: &mut WorldState, scratch: &mut Scratch, size: i32) {
     if moved.is_empty() || !any_rests(world) {
         return;
     }
-    let reaches = scratch.rest.reaches.get(world, size);
+    let reaches = super::reaches::kept(world, size);
     let mut woken: BTreeSet<&str> = BTreeSet::new();
     let comes = Comes::new(world, &reaches);
     for r in moved.iter().filter_map(|id| resident_by_id(world, id)) {

@@ -4,6 +4,7 @@
 //! soldiers only hold tear-down orders like any Player's (ADR 0002); the crime and what falls to the
 //! ground go as anyone's.
 
+use crate::world_index::{building_index, city_by_id, resident_by_id};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
@@ -131,7 +132,7 @@ pub fn workplaces_to_wreck(world: &WorldState, p: &Punishment, owed: f64) -> Vec
         if worth >= owed {
             break;
         }
-        let Some(i) = world.buildings.iter().position(|x| &x.id == id) else { continue };
+        let Some(i) = building_index(world, id) else { continue };
         out.push(i);
         worth += wreck_worth(world.buildings[i].kind);
     }
@@ -248,11 +249,8 @@ pub fn count_wrecked(world: &mut WorldState, felled: &[Felled]) {
                 world.debts.remove(d);
             }
         }
-        let city = world
-            .cities
-            .iter()
-            .find(|c| c.id == city_id)
-            .map_or_else(|| "a city".to_string(), |c| c.name.clone());
+        let city =
+            city_by_id(world, &city_id).map_or_else(|| "a city".to_string(), |c| c.name.clone());
         let what = RealmEventWhat::Wrecked {
             building: b.kind,
             x: b.x,
@@ -299,11 +297,7 @@ pub fn wrecks_sound(world: &WorldState) -> Vec<InvariantViolation> {
             }
         }
         for m in &p.members {
-            let order = world
-                .residents
-                .iter()
-                .find(|r| r.id == m.resident_id)
-                .and_then(|r| r.order.as_ref());
+            let order = resident_by_id(world, &m.resident_id).and_then(|r| r.order.as_ref());
             let Some(ResidentOrder::TearDown(o)) = order else { continue };
             let listed = p.wrecks.as_ref().is_some_and(|w| w.contains(&o.building_id));
             if p.heading != PunishmentHeading::Out || !listed {

@@ -13,7 +13,7 @@ use crate::orders::{OrderKind, OrderKinds};
 use crate::queue::field_str;
 use crate::script_params::{set_start_params, with_once_param, with_target_param};
 
-use super::{bad_script, params_problem, resident_index, running, script_id_of, ScriptHost};
+use super::{bad_script, ordered_index, params_problem, running, script_id_of, ScriptHost};
 
 /// The run-script order (`runScriptOrder`): one of the Player's residents runs one of the
 /// Player's scripts, from a fresh memory, with the param values it gives set first; a default
@@ -31,7 +31,7 @@ impl OrderKind for RunScriptOrder {
         _: Option<&TerrainMap>,
     ) -> Option<String> {
         let realm = realm_of(world, sender.user_id);
-        let r = resident_index(world, order).map(|i| &world.residents[i]);
+        let r = ordered_index(world, order).map(|i| &world.residents[i]);
         let Some(realm) = realm.filter(|realm| commands(world, &realm.id, r)) else {
             return Some("not one of your residents".into());
         };
@@ -48,7 +48,7 @@ impl OrderKind for RunScriptOrder {
         order: &OrderRequest,
         _: Option<&TerrainMap>,
     ) {
-        let Some(i) = resident_index(world, order) else { return };
+        let Some(i) = ordered_index(world, order) else { return };
         let script_id = script_id_of(order.fields.get("scriptId")).unwrap_or(0);
         let script = self.host.script(script_id);
         let params = order.fields.get("params").and_then(Json::as_object).cloned();
@@ -79,7 +79,7 @@ impl OrderKind for SetDefenceScriptOrder {
         _: Option<&TerrainMap>,
     ) -> Option<String> {
         let realm = realm_of(world, sender.user_id);
-        let r = resident_index(world, order).map(|i| &world.residents[i]);
+        let r = ordered_index(world, order).map(|i| &world.residents[i]);
         let Some(realm) =
             realm.filter(|realm| r.is_some_and(|r| r.owner.as_ref() == Some(&realm.id)))
         else {
@@ -101,7 +101,7 @@ impl OrderKind for SetDefenceScriptOrder {
         order: &OrderRequest,
         _: Option<&TerrainMap>,
     ) {
-        let Some(i) = resident_index(world, order) else { return };
+        let Some(i) = ordered_index(world, order) else { return };
         let script_id = script_id_of(order.fields.get("scriptId"));
         let defend = script_id
             .and_then(|id| self.host.script(id))
@@ -134,7 +134,7 @@ impl OrderKind for SetAlarmScriptOrder {
         _: Option<&TerrainMap>,
     ) -> Option<String> {
         let realm = realm_of(world, sender.user_id);
-        let r = resident_index(world, order).map(|i| &world.residents[i]);
+        let r = ordered_index(world, order).map(|i| &world.residents[i]);
         let Some(realm) =
             realm.filter(|realm| r.is_some_and(|r| r.owner.as_ref() == Some(&realm.id)))
         else {
@@ -156,7 +156,7 @@ impl OrderKind for SetAlarmScriptOrder {
         order: &OrderRequest,
         _: Option<&TerrainMap>,
     ) {
-        let Some(i) = resident_index(world, order) else { return };
+        let Some(i) = ordered_index(world, order) else { return };
         let raw = order.fields.get("scriptId");
         let none = raw.and_then(Json::as_str) == Some("none");
         let script_id = script_id_of(raw);

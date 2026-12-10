@@ -1,5 +1,6 @@
 //! The order a waiting script waits on (`waitingOn`).
 
+use crate::world_index::{resident_by_id, resident_mut};
 use std::collections::HashMap;
 
 use csp_shared::world::{Resident, ResidentOrder, WorldState};
@@ -54,7 +55,9 @@ impl Waiting {
     /// (`startWaiting`); with none, or with its script ended, it does nothing.
     pub(super) fn start(&mut self, world: &mut WorldState, id: &str, script_id: u64) {
         let tick = world.tick as f64;
-        let Some(r) = world.residents.iter_mut().find(|r| r.id == id) else { return };
+        let Some(r) = resident_mut(world, id) else {
+            return;
+        };
         let (Some(order), Some(s)) = (&r.order, r.script.as_mut()) else { return };
         if s.script_id != script_id {
             return;
@@ -106,7 +109,7 @@ impl Waiting {
     pub fn sound(&self, world: &WorldState, residents: &[String]) -> Vec<InvariantViolation> {
         let mut out = Vec::new();
         for id in residents {
-            let Some(r) = world.residents.iter().find(|r| &r.id == id) else { continue };
+            let Some(r) = resident_by_id(world, id) else { continue };
             let Some(since) = r.script.as_ref().and_then(|s| s.waiting_since) else { continue };
             let mut fail = |m: String| {
                 out.push(InvariantViolation {

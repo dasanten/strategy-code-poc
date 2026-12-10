@@ -3,7 +3,11 @@
 //! (T86.6) the rest of it: building the `WallMap` from the world (`wallMap`, `wallsKey`) and the
 //! world queries about walls and gates.
 
+use crate::world_index::{building_by_id, city_by_id};
+mod key;
+
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use csp_shared::balance::{
     BROKEN_MATERIALS_RETURNED, STONE_WALL_STRENGTH, WALL_ENCLOSES_MAX, WALL_STRENGTH,
@@ -236,7 +240,9 @@ pub fn is_closed(b: &Building) -> bool {
 pub fn shut_out(world: &WorldState) -> Vec<(String, Vec<String>)> {
     let mut out: Vec<(String, Vec<String>)> = Vec::new();
     for s in &world.standings {
-        let Some(city) = world.cities.iter().find(|c| c.id == s.of) else { continue };
+        let Some(city) = city_by_id(world, &s.of[..]) else {
+            continue;
+        };
         if !npc_city_refuses(world, city, &s.toward) {
             continue;
         }
@@ -260,135 +266,173 @@ pub fn shut_out(world: &WorldState) -> Vec<(String, Vec<String>)> {
     out
 }
 
-/// A key that changes whenever what a `WallMap` is built from changes (`wallsKey`).
-pub fn walls_key(world: &WorldState) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    for b in world.buildings.iter().filter(|b| is_wall_or_gate(b)) {
-        let closed = if is_closed(b) { "!" } else { "" };
-        parts.push(format!(
-            "{}@{},{}:{}{closed}",
-            b.id,
-            b.x,
-            b.y,
-            b.city_id.as_deref().unwrap_or("")
-        ));
-    }
-    for c in &world.cities {
-        parts.push(format!("{}={}", c.id, c.realm_id.as_deref().unwrap_or("")));
-    }
-    for a in &world.alliances {
-        let members: Vec<&str> = a.members.iter().map(|m| m.realm_id.as_str()).collect();
-        parts.push(format!("{}+{}", a.id, members.join(",")));
-    }
-    for (city_id, sides) in shut_out(world) {
-        parts.push(format!("{city_id}-{}", sides.join(",")));
-    }
-    parts.join(";")
+pub use key::{walls_fingerprint, walls_key};
+
+/// `kept` brought to the world as it is now, or the map built whole when there is none.
+pub fn brought_up(
+    kept: Option<Arc<WallMap>>,
+    world: &WorldState,
+    terrain: &TerrainMap,
+) -> Arc<WallMap> {
+    let mut walls =
+        kept.unwrap_or_else(|| Arc::new(WallMap { size: terrain.size, ..WallMap::default() }));
+    Arc::make_mut(&mut walls).bring_to(world, terrain);
+    debug_assert!(
+        *walls == wall_map(world, terrain),
+        "the walls brought up to date differ from the walls read whole"
+    );
+    walls
 }
 
-/// What `walls_key` is built from, hashed in place: the same parts in the same order, without
-/// building a string for each wall. `Walking` checks it every tick to know when to build its
-/// `WallMap` again, so it has to be cheap near a city with many walls. Two different inputs
-/// giving the same 64-bit hash is the only way it differs from comparing `walls_key`s. It hashes
-/// with `FxHash`, several times cheaper than the standard SipHash (T89.6).
-pub fn walls_fingerprint(world: &WorldState) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut h = rustc_hash::FxHasher::default();
-    for b in world.buildings.iter().filter(|b| is_wall_or_gate(b)) {
-        0u8.hash(&mut h);
-        b.id.hash(&mut h);
-        b.x.to_bits().hash(&mut h);
-        b.y.to_bits().hash(&mut h);
-        b.city_id.hash(&mut h);
-        is_closed(b).hash(&mut h);
-    }
-    for c in &world.cities {
-        1u8.hash(&mut h);
-        c.id.hash(&mut h);
-        c.realm_id.hash(&mut h);
-    }
-    for a in &world.alliances {
-        2u8.hash(&mut h);
-        a.id.hash(&mut h);
-        for m in &a.members {
-            m.realm_id.hash(&mut h);
-        }
-    }
-    for (city_id, sides) in shut_out(world) {
-        3u8.hash(&mut h);
-        city_id.hash(&mut h);
-        sides.hash(&mut h);
-    }
-    h.finish()
-}
-
-/// Builds the `WallMap` for the world on `terrain` (`wallMap`). A tile is inside when it can't
-/// reach far out (`WALL_ENCLOSES_MAX` tiles) on foot without crossing a wall or gate. The fills
-/// start beside each wall in the world's order, as the TypeScript's `Map` iterates them.
+/// The `WallMap` for the world on `terrain` (`wallMap`). A tile is inside when it can't reach far
+/// out (`WALL_ENCLOSES_MAX` tiles) on foot without crossing a wall or gate.
 pub fn wall_map(world: &WorldState, terrain: &TerrainMap) -> WallMap {
-    let size = terrain.size;
-    let shut = shut_out(world);
-    let mut sides: HashMap<String, Vec<String>> = HashMap::new();
-    let mut side = |realm_id: Option<&str>| -> Vec<String> {
-        let Some(realm_id) = realm_id else { return Vec::new() };
-        sides.entry(realm_id.to_string()).or_insert_with(|| allied_realms(world, realm_id)).clone()
-    };
-    let mut tiles: FxHashMap<usize, WallTile> = FxHashMap::default();
-    let mut order: Vec<usize> = Vec::new();
-    for b in world.buildings.iter().filter(|b| is_wall_or_gate(b)) {
-        // `(b.cityId && realms.get(b.cityId)) ?? null`: the city's realm, if the city has one.
-        let realm_id = b
-            .city_id
-            .as_deref()
-            .and_then(|id| world.cities.iter().find(|c| c.id == id))
-            .and_then(|c| c.realm_id.clone());
-        let realms = side(realm_id.as_deref().or(b.city_id.as_deref()));
-        let shut_to = match (&b.kind, &b.city_id) {
-            (BuildingKind::Gate, Some(city_id)) => shut
-                .iter()
-                .find(|(id, _)| id == city_id)
-                .map(|(_, s)| s.clone())
-                .unwrap_or_default(),
-            _ => Vec::new(),
-        };
-        // A tower is wall on every tile of its footprint (`CONTEXT.md`: Tower).
-        let kind = if b.kind == BuildingKind::Gate { WallKind::Gate } else { WallKind::Wall };
-        for (x, y) in footprint_tiles(placed(b), size) {
-            let t = tile_index(size, x, y);
-            if !tiles.contains_key(&t) {
-                order.push(t);
-            }
-            let tile = WallTile {
-                kind,
-                realm_id: realm_id.clone(),
-                realms: realms.clone(),
-                closed: is_closed(b),
-                shut_to: shut_to.clone(),
-                tower: (b.kind == BuildingKind::Tower).then(|| b.id.clone()),
-            };
-            tiles.insert(t, tile);
+    let mut out = WallMap { size: terrain.size, ..WallMap::default() };
+    out.bring_to(world, terrain);
+    out
+}
+
+/// Where the walls and gates stand, not whose they are, with only what they shut in among `tiles`
+/// and around them: for a question about a few tiles, without going round every ring of the map.
+pub fn wall_map_at(
+    world: &WorldState,
+    terrain: &TerrainMap,
+    tiles: impl IntoIterator<Item = usize>,
+) -> WallMap {
+    let mut out = WallMap { size: terrain.size, ..WallMap::default() };
+    // Only where they stand: whose they are is not asked.
+    let kinds = [BuildingKind::Wall, BuildingKind::Gate, BuildingKind::Tower];
+    for (_, b) in crate::world_index::buildings_of_kinds(world, &kinds) {
+        if is_wall_or_gate(b) {
+            let tiles = footprint_tiles(placed(b), terrain.size).into_iter();
+            let gate = b.kind == BuildingKind::Gate;
+            let tile = || if gate { WallTile::gate(is_closed(b)) } else { WallTile::wall() };
+            out.tiles.extend(tiles.map(|(x, y)| (tile_index(terrain.size, x, y), tile())));
         }
     }
-    let passable = |t: usize| is_passable_terrain(terrain.tiles[t]);
-    let mut inside: FxHashSet<usize> = FxHashSet::default();
-    let mut outside: FxHashSet<usize> = FxHashSet::default();
-    for &w in &order {
-        for start in neighbours(size, w) {
-            let open = !tiles.contains_key(&start)
+    out.enclose(terrain, tiles);
+    out
+}
+
+impl WallMap {
+    /// Brings the map to the world as it is now, going round only the ground next to the walls that
+    /// came or went since: the land beyond them is shut in as before.
+    pub fn bring_to(&mut self, world: &WorldState, terrain: &TerrainMap) {
+        let size = self.size;
+        let changed = self.place(world);
+        let beside: Vec<usize> = changed
+            .into_iter()
+            .flat_map(|t| std::iter::once(t).chain(neighbours(size, t)))
+            .collect();
+        // What was shut in there may be so no more.
+        let mut todo: Vec<usize> = beside.clone();
+        while let Some(t) = todo.pop() {
+            if self.inside.remove(&t) {
+                todo.extend(neighbours(size, t));
+            }
+        }
+        self.enclose(terrain, beside);
+    }
+
+    /// Puts every finished wall, gate and tower on its tiles and takes the others off; answers the
+    /// tiles where one came or went.
+    fn place(&mut self, world: &WorldState) -> Vec<usize> {
+        let size = self.size;
+        let realms: HashMap<&str, Option<&str>> =
+            world.cities.iter().map(|c| (c.id.as_str(), c.realm_id.as_deref())).collect();
+        let shut: HashMap<String, Vec<String>> = shut_out(world).into_iter().collect();
+        let mut sides: HashMap<&str, Vec<String>> = HashMap::new();
+        let mut changed: Vec<usize> = Vec::new();
+        let mut now: FxHashSet<usize> =
+            FxHashSet::with_capacity_and_hasher(self.tiles.len(), Default::default());
+        let kinds = [BuildingKind::Wall, BuildingKind::Gate, BuildingKind::Tower];
+        let mut walls: Vec<(usize, &Building)> =
+            crate::world_index::buildings_of_kinds(world, &kinds)
+                .filter(|(_, b)| is_wall_or_gate(b))
+                .collect();
+        // Of two on one tile the later in the world counts.
+        walls.sort_unstable_by_key(|(i, _)| *i);
+        for (_, b) in walls {
+            let city = b.city_id.as_deref();
+            let realm_id = city.and_then(|id| realms.get(id).copied().flatten());
+            let of = match realm_id.or(city) {
+                Some(id) => sides.entry(id).or_insert_with(|| allied_realms(world, id)).as_slice(),
+                None => &[],
+            };
+            let gate = b.kind == BuildingKind::Gate;
+            let shut_to = city.filter(|_| gate).and_then(|id| shut.get(id));
+            let shut_to = shut_to.map_or(&[][..], Vec::as_slice);
+            // A tower is wall on every tile of its footprint (`CONTEXT.md`: Tower).
+            let kind = if gate { WallKind::Gate } else { WallKind::Wall };
+            let closed = is_closed(b);
+            let tower = (b.kind == BuildingKind::Tower).then_some(b.id.as_str());
+            for (x, y) in footprint_tiles(placed(b), size) {
+                let t = tile_index(size, x, y);
+                now.insert(t);
+                let had = self.tiles.get(&t);
+                if had.is_some_and(|w| {
+                    w.kind == kind
+                        && w.closed == closed
+                        && w.realm_id.as_deref() == realm_id
+                        && w.tower.as_deref() == tower
+                        && w.realms == of
+                        && w.shut_to == shut_to
+                }) {
+                    continue;
+                }
+                if had.is_none() {
+                    changed.push(t);
+                }
+                let tile = WallTile {
+                    kind,
+                    realm_id: realm_id.map(str::to_string),
+                    realms: of.to_vec(),
+                    closed,
+                    shut_to: shut_to.to_vec(),
+                    tower: tower.map(str::to_string),
+                };
+                self.tiles.insert(t, tile);
+            }
+        }
+        if now.len() < self.tiles.len() {
+            self.tiles.retain(|t, _| {
+                let stays = now.contains(t);
+                if !stays {
+                    changed.push(*t);
+                }
+                stays
+            });
+        }
+        changed
+    }
+
+    /// Adds what is shut in by walls of the ground around each of `starts`. Land with no wall next to
+    /// it is never inside, however small.
+    fn enclose(&mut self, terrain: &TerrainMap, starts: impl IntoIterator<Item = usize>) {
+        let size = self.size;
+        let passable = |t: usize| is_passable_terrain(terrain.tiles[t]);
+        // What was gone round already and is not shut in.
+        let mut outside: FxHashSet<usize> = FxHashSet::default();
+        for start in starts {
+            let open = !self.tiles.contains_key(&start)
                 && passable(start)
-                && !inside.contains(&start)
+                && !self.inside.contains(&start)
                 && !outside.contains(&start);
             if !open {
                 continue;
             }
-            // Fill from beside the wall; a fill that grows too large, or runs into the outside, is out.
+            // Go round from here; ground that grows too large, or runs into the outside, is out.
             let mut seen: FxHashSet<usize> = FxHashSet::from_iter([start]);
             let mut todo = vec![start];
-            let mut out = false;
+            let (mut out, mut walled) = (false, false);
             while !out {
                 let Some(t) = todo.pop() else { break };
                 for n in neighbours(size, t) {
-                    if seen.contains(&n) || tiles.contains_key(&n) || !passable(n) {
+                    if self.tiles.contains_key(&n) {
+                        walled = true;
+                        continue;
+                    }
+                    if seen.contains(&n) || !passable(n) {
                         continue;
                     }
                     if outside.contains(&n) || seen.len() as f64 >= WALL_ENCLOSES_MAX {
@@ -399,19 +443,24 @@ pub fn wall_map(world: &WorldState, terrain: &TerrainMap) -> WallMap {
                     todo.push(n);
                 }
             }
-            if out {
+            if out || !walled {
                 outside.extend(seen);
             } else {
-                inside.extend(seen);
+                self.inside.extend(seen);
             }
         }
     }
-    WallMap { size, tiles, inside }
 }
 
 /// Whether a resident stands on a wall of their own side or an ally's (`onOwnWall`).
 pub fn on_own_wall(world: &WorldState, r: &Resident) -> bool {
-    let wall = world.buildings.iter().find(|b| {
+    let on = crate::world_index::building_indices_on(
+        world,
+        r.x as i32,
+        r.y as i32,
+        csp_shared::balance::MAP_SIZE,
+    );
+    let wall = on.into_iter().map(|i| &world.buildings[i]).find(|b| {
         b.x == r.x && b.y == r.y && b.kind == BuildingKind::Wall && crate::ruins::standing(b)
     });
     wall.is_some_and(|w| of_wall_side(world, w, r))
@@ -420,7 +469,7 @@ pub fn on_own_wall(world: &WorldState, r: &Resident) -> bool {
 /// Whether a resident is of the side of a wall or gate (`wallSide`): its city's realm or that
 /// realm's allies; an NPC city's walls are its own residents' and its allies'.
 pub fn of_wall_side(world: &WorldState, wall: &Building, r: &Resident) -> bool {
-    let city = world.cities.iter().find(|c| Some(&c.id) == wall.city_id.as_ref());
+    let city = wall.city_id.as_deref().and_then(|id| city_by_id(world, id));
     let (Some(city), Some(side)) = (city, wall_side(r)) else { return false };
     let of = city.realm_id.as_deref().unwrap_or(&city.id);
     of == side || allied_realms(world, of).iter().any(|m| m == side)
@@ -481,7 +530,7 @@ pub fn foreign_wall<'w>(
     realm_id: Option<&str>,
     wall_id: Option<&str>,
 ) -> Result<&'w Building, String> {
-    let b = world.buildings.iter().find(|x| Some(x.id.as_str()) == wall_id);
+    let b = wall_id.and_then(|id| building_by_id(world, id));
     let Some(b) = b.filter(|b| {
         matches!(b.kind, BuildingKind::Wall | BuildingKind::Gate | BuildingKind::Tower)
     }) else {
@@ -490,7 +539,7 @@ pub fn foreign_wall<'w>(
     if b.site.is_some() {
         return Err("that wall is not finished yet".into());
     }
-    let city = world.cities.iter().find(|c| Some(&c.id) == b.city_id.as_ref());
+    let city = b.city_id.as_deref().and_then(|id| city_by_id(world, id));
     if let Some(own) = city.and_then(|c| c.realm_id.as_deref()) {
         if Some(own) == realm_id {
             return Err("that is one of your own walls".into());

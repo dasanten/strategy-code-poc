@@ -1,5 +1,6 @@
 //! Tests of wandering traders' stops.
 
+use crate::walls::wall_map;
 use std::sync::Arc;
 
 use csp_shared::balance::{

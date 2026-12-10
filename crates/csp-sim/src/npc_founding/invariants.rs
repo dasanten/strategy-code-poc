@@ -1,5 +1,6 @@
 //! The founding invariants (ADR 0004).
 
+use crate::world_index::{city_by_id, resident_by_id};
 use std::collections::HashMap;
 
 use csp_shared::world::WorldState;
@@ -35,7 +36,9 @@ pub fn founding_parties_sound(world: &WorldState) -> Vec<InvariantViolation> {
                 ));
             }
             seen.insert(id.clone(), city_id.clone());
-            let Some(r) = world.residents.iter().find(|r| r.id == id) else { continue };
+            let Some(r) = resident_by_id(world, &id) else {
+                continue;
+            };
             if r.health > 0.0 && r.owner.is_none() && r.city_id.as_deref() != Some(city_id) {
                 let of = r.city_id.as_deref().unwrap_or("no city");
                 let message = format!("{id} of {city_id}'s founding party belongs to {of}");
@@ -109,7 +112,7 @@ pub fn founding_party_sets_out_loaded(world: &WorldState, size: i32) -> Vec<Inva
             (0..world.residents.len()).filter(|&i| ids.contains(&world.residents[i].id)).collect()
         };
         let (Some(city), Some(home), Some(site)) = (
-            world.cities.iter().find(|c| &c.id == city_id),
+            city_by_id(world, city_id),
             crate::npc_behaviour::npc_home(world, city_id),
             plan.founding_site,
         ) else {

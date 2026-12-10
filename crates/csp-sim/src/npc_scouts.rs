@@ -4,6 +4,7 @@
 //! scouts brought home, and `CityPlan.scouts`, what each scout out has seen and not brought home
 //! yet.
 
+use crate::world_index::city_mut;
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
 use csp_shared::balance::{
@@ -84,6 +85,18 @@ pub fn knows_node(city: &City, home: (i32, i32), node: (i32, i32), size: i32) ->
         && !scouted.no_way.as_ref().is_some_and(|n| n.contains(&sector))
 }
 
+/// Whether a city knows of a node that yields `good`.
+pub fn knows_node_of(
+    world: &WorldState,
+    city: &City,
+    home: (i32, i32),
+    good: Good,
+    size: i32,
+) -> bool {
+    crate::world_index::nodes_of_good(world, good)
+        .any(|n| knows_node(city, home, (n.x as i32, n.y as i32), size))
+}
+
 /// Adds the sectors `to` lacks (`addAll`).
 fn add_all(to: &mut Vec<f64>, sectors: &[f64]) {
     for s in sectors {
@@ -109,7 +122,9 @@ pub fn give_up_site(world: &mut WorldState, city_id: &str, site: (i32, i32), siz
     if wrap_distance(size, (home.x as i32, home.y as i32), site) <= NPC_NODE_REACH {
         return false;
     }
-    let Some(city) = world.cities.iter_mut().find(|c| c.id == city_id) else { return false };
+    let Some(city) = city_mut(world, city_id) else {
+        return false;
+    };
     let no_way = scouted(city).no_way.get_or_insert_with(Vec::new);
     add_all(no_way, &[sector_of(size, site.0, site.1)]);
     true
@@ -222,7 +237,7 @@ pub fn step_scouts(world: &mut WorldState, city_id: &str, people: &[usize], size
         } else {
             scouts.shift_remove(&id);
         }
-        if let Some(city) = world.cities.iter_mut().find(|c| c.id == city_id) {
+        if let Some(city) = city_mut(world, city_id) {
             bring_home(city, &trip);
         }
     }

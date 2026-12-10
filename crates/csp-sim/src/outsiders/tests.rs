@@ -299,11 +299,13 @@ fn follows_the_city_as_it_grows_shrinks_and_changes_hands() {
     step_outsiders(&mut world, SIZE);
     assert_eq!(outsiders(&world, "c1"), None);
     world.buildings[st].site = None;
+    crate::resting::reaches::places_changed();
     step_outsiders(&mut world, SIZE);
     assert_eq!(outsiders(&world, "c1"), ids(&["x1"]));
     // It goes to another city, in place.
     add_city(&mut world, "c2", Some("r1"), 180.0, 180.0, None);
     world.buildings[st].city_id = Some("c2".into());
+    crate::world_index::forget_building_lookups();
     step_outsiders(&mut world, SIZE);
     assert_eq!(outsiders(&world, "c1"), None);
     assert_eq!(outsiders(&world, "c2"), ids(&["x1"]));

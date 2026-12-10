@@ -5,6 +5,7 @@
 //! its nearest neighbour's area. A way is worked out once and kept in the plan as plain data
 //! (`CityPlan.roads`); its streets are worked out each pass.
 
+use crate::world_index::{building_by_id, city_by_id};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -201,12 +202,12 @@ fn is_post(world: &WorldState, b: &Building, size: i32) -> bool {
     if b.kind != BuildingKind::Warehouse || b.site.is_some() {
         return false;
     }
-    let Some(owner) = world.cities.iter().find(|c| Some(&c.id) == b.city_id.as_ref()) else {
+    let Some(owner) = b.city_id.as_deref().and_then(|id| city_by_id(world, id)) else {
         return false;
     };
     let Some(trade_org) = owner.trade_org else { return false };
     let hall = if trade_org == TradeOrgCity::Hq {
-        world.buildings.iter().find(|x| x.id == owner.town_hall_id)
+        building_by_id(world, &owner.town_hall_id)
     } else {
         None
     };
@@ -252,7 +253,7 @@ fn neighbours(world: &WorldState, city: &City, home: &Building, size: i32) -> Ve
         .iter()
         .filter(|o| o.id != city.id && o.trade_org.is_none())
         .filter_map(|o| {
-            let hall = world.buildings.iter().find(|b| b.id == o.town_hall_id)?;
+            let hall = building_by_id(world, &o.town_hall_id)?;
             let at = (hall.x as i32, hall.y as i32);
             Some(RoadOn {
                 to: o.id.clone(),
@@ -294,7 +295,7 @@ fn leads_on(world: &WorldState, to: &str, size: i32) -> bool {
     if world.cities.iter().any(|c| c.id == to && c.trade_org.is_none()) {
         return true;
     }
-    world.buildings.iter().find(|b| b.id == to).is_some_and(|b| is_post(world, b, size))
+    building_by_id(world, to).is_some_and(|b| is_post(world, b, size))
 }
 
 /// Brings its streets and ways up to date and says whether it has a road to build now

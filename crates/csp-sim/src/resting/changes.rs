@@ -1,7 +1,8 @@
 //! What changes a city, and so wakes it (`CONTEXT.md`: Waking): the orders, by kind
 //! ([`changes_of`]), the edited scripts ([`script_edited`]), the admin's directives
-//! ([`directive`]), creative actions ([`changed`]) and the pay of mercenaries ([`weeks_paid`]). Whom a rule of the tick sends away, whoever
-//! they are, `home::sent_away` finds.
+//! ([`directive`]), creative actions ([`changed`]), the pay of mercenaries ([`weeks_paid`]) and a
+//! child of a pair of which one is out in the land ([`child_on_the_way`]). Whom a rule of the tick
+//! sends away, whoever they are, `home::sent_away` finds.
 //!
 //! `invariants::rests_untouched` finds a change that is missing here: what of a resting city only
 //! its days may change is compared across each tick the invariants are checked in.
@@ -15,17 +16,18 @@
 
 use std::collections::BTreeSet;
 
-use csp_shared::world::{OrderRequest, WorldState};
+use csp_shared::world::{CityRest, OrderRequest, WorldState};
 use serde_json::Value;
 
 use super::{wake, Why};
 use crate::order_sender::{realm_of, OrderSender};
+use crate::pairing::{can_start_carrying, BirthAction};
 use crate::queries::contract::week_due;
 use crate::queries::standing::TRADE_ORG;
 use crate::queries::trade_org::trade_org_hq;
 use crate::queries::vessels::{docked_at, vessel_by_id};
 use crate::tick::Scratch;
-use crate::world_index::{building_by_id, resident_by_id};
+use crate::world_index::{building_by_id, city_index, horse_by_id, resident_by_id};
 
 /// What an order of a kind changes the moment it is applied.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -184,6 +186,27 @@ pub fn weeks_paid(world: &mut WorldState, scratch: &mut Scratch) {
     }
 }
 
+/// Wakes the cities of the pairs of which one starts carrying in this tick: while one of them is out
+/// in the land, the other may be at rest.
+pub fn child_on_the_way(world: &mut WorldState, scratch: &mut Scratch, births: &[BirthAction]) {
+    if world.city_rests.is_empty() {
+        return;
+    }
+    let mut cities = BTreeSet::new();
+    for birth in births {
+        let BirthAction::Carry { parent_ids } = birth else { continue };
+        let of = parent_ids.iter().filter_map(|id| resident_by_id(world, id)?.city_id.as_ref());
+        let rests = of.filter(|c| matches!(world.city_rests.get(*c), Some(CityRest::Resting(_))));
+        let rests: Vec<String> = rests.cloned().collect();
+        if !rests.is_empty() && can_start_carrying(world, parent_ids).is_some() {
+            cities.extend(rests);
+        }
+    }
+    for id in cities {
+        wake(world, scratch, &id, Why::Changed);
+    }
+}
+
 /// Wakes the cities where someone runs the Player's script `script_id` or works by it: it has
 /// another version now, or is gone (`CONTEXT.md`: Running a script).
 pub fn script_edited(world: &mut WorldState, scratch: &mut Scratch, script_id: u64) {
@@ -239,13 +262,13 @@ fn cities_of_realm(world: &WorldState, realm_id: &str) -> Vec<String> {
 /// one a vessel is docked at, those of an army's members, or the ones an offer, demand or contract
 /// is about. A realm names none.
 fn cities_of(world: &WorldState, id: &str, out: &mut BTreeSet<String>) {
-    if world.cities.iter().any(|c| c.id == id) {
+    if city_index(world, id).is_some() {
         out.insert(id.to_string());
     } else if let Some(r) = resident_by_id(world, id) {
         out.extend(r.city_id.clone());
     } else if let Some(b) = building_by_id(world, id) {
         out.extend(b.city_id.clone());
-    } else if let Some(h) = world.horses.iter().find(|h| h.id == id) {
+    } else if let Some(h) = horse_by_id(world, id) {
         out.extend(h.city_id.clone());
     } else if let Some(k) = world.carriages.iter().find(|k| k.id == id) {
         out.extend(k.city_id.clone());
@@ -261,7 +284,7 @@ fn cities_of(world: &WorldState, id: &str, out: &mut BTreeSet<String>) {
         }
     } else if let Some(d) = world.demands.iter().find(|d| d.id == id) {
         for side in [&d.from_id, &d.to_id] {
-            if world.cities.iter().any(|c| c.id == *side) {
+            if city_index(world, side).is_some() {
                 out.insert(side.clone());
             }
         }

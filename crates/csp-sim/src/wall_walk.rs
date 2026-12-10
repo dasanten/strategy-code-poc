@@ -3,12 +3,11 @@
 //! keeps being up true to the walls each tick, and the invariants of it (ADR 0004).
 
 use csp_shared::balance::{FALL_DAMAGE, MAP_SIZE, TOWER_ROOM};
-use csp_shared::footprint::{covers, footprint_tiles};
+use csp_shared::footprint::covers;
 use csp_shared::terrain::{is_passable_terrain, tile_index, wrap_distance, TerrainMap};
 use csp_shared::world::{
     Building, BuildingKind, DeathCause, Realm, Resident, ResidentOrder, UpSide, WorldState,
 };
-use rustc_hash::FxHashMap;
 
 use crate::awake;
 use crate::invariants::{violation, InvariantViolation};
@@ -18,21 +17,13 @@ use crate::queries::names::placed;
 use crate::queries::walls::is_up;
 use crate::running::RunningOrder;
 use crate::survival::die_all;
-use crate::walls::{is_wall_or_gate, neighbours, of_wall_side, plain_ground, side_of, wall_map};
+use crate::walls::{is_wall_or_gate, neighbours, of_wall_side, plain_ground, side_of, wall_map_at};
+use crate::world_index::{building_indices_covering, city_by_id, resident_by_id};
 
-/// The finished walls, gates and towers by tile, a tower on every tile of its footprint.
-// all: every wall anyone awake may stand on.
-fn walls_by_tile(world: &WorldState) -> FxHashMap<(i64, i64), &Building> {
-    world
-        .buildings
-        .iter()
-        .filter(|b| is_wall_or_gate(b))
-        .flat_map(|b| {
-            footprint_tiles(placed(b), MAP_SIZE)
-                .into_iter()
-                .map(move |(x, y)| ((i64::from(x), i64::from(y)), b))
-        })
-        .collect()
+/// The finished wall, gate or tower whose footprint covers the tile, if one does.
+fn wall_on(world: &WorldState, x: i32, y: i32) -> Option<&Building> {
+    let on = building_indices_covering(world, x, y, MAP_SIZE);
+    on.into_iter().map(|i| &world.buildings[i]).rfind(|b| is_wall_or_gate(b))
 }
 
 /// Keeps who is up true to the walls (`stepWallWalk`), once everything else moved this tick:
@@ -45,10 +36,9 @@ pub fn step_wall_walk(world: &mut WorldState) {
     {
         return;
     }
-    let walls = walls_by_tile(world);
     let mut changes: Vec<(usize, Option<UpSide>)> = Vec::new();
     for (i, r) in awake::residents_at(world) {
-        let wall = walls.get(&(r.x as i64, r.y as i64));
+        let wall = wall_on(world, r.x as i32, r.y as i32);
         let up = match (wall, r.up) {
             (None, Some(_)) => None,
             (Some(w), Some(_)) if !of_wall_side(world, w, r) => None,
@@ -90,7 +80,11 @@ pub fn fall_from_broken(
     // The walls as they stood before these tiles broke: their inside is where the falls land.
     let standing = world.buildings.len();
     world.buildings.extend(broken.iter().cloned());
-    let walls = wall_map(world, terrain);
+    let around = falling.iter().flat_map(|(i, _)| {
+        let r = &world.residents[*i];
+        neighbours(size, tile_index(size, r.x as i32, r.y as i32))
+    });
+    let walls = wall_map_at(world, terrain, around.collect::<Vec<_>>());
     world.buildings.truncate(standing);
     let mut died = Vec::new();
     for (i, wall) in falling {
@@ -104,7 +98,7 @@ pub fn fall_from_broken(
         let city = wall
             .city_id
             .as_deref()
-            .and_then(|id| world.cities.iter().find(|c| c.id == id))
+            .and_then(|id| city_by_id(world, id))
             .and_then(|c| town_hall_of(world, c))
             .map(|h| (h.x as i32, h.y as i32));
         let xy = |n: usize| ((n as i32) % size, (n as i32) / size);
@@ -142,11 +136,10 @@ pub fn fall_from_broken(
 /// Nobody is up anywhere but on a finished wall or gate tile (ADR 0004).
 pub fn up_only_on_walls(world: &WorldState, _terrain: &TerrainMap) -> Vec<InvariantViolation> {
     let name = "up-only-on-walls";
-    let walls = walls_by_tile(world);
     world
         .residents
         .iter()
-        .filter(|r| r.up.is_some() && !walls.contains_key(&(r.x as i64, r.y as i64)))
+        .filter(|r| r.up.is_some() && wall_on(world, r.x as i32, r.y as i32).is_none())
         .map(|r| {
             let msg =
                 format!("{} is up on a wall walk at ({}, {}) with no wall there", r.id, r.x, r.y);
@@ -192,7 +185,7 @@ pub fn none_attack_up_from_below(
         .filter(|a| !is_up(world, a))
         .filter_map(|a| {
             let Some(ResidentOrder::Attack(o)) = &a.order else { return None };
-            let t = world.residents.iter().find(|t| t.id == o.target_id)?;
+            let t = resident_by_id(world, &o.target_id)?;
             // An archer may shoot up at them (`CONTEXT.md`: Ranged combat); one just out of Arrows
             // gives the order up on the next tick.
             if t.up.is_none() || !in_contact(size, tile(a), tile(t)) || ranged_weapon(a).is_some() {
@@ -207,13 +200,12 @@ pub fn none_attack_up_from_below(
 /// Nobody of another side is up on a city's wall or gate, but a climber (ADR 0004).
 pub fn up_only_on_own_walls(world: &WorldState, _terrain: &TerrainMap) -> Vec<InvariantViolation> {
     let name = "up-only-on-own-walls";
-    let walls = walls_by_tile(world);
     world
         .residents
         .iter()
         .filter(|r| r.up.is_some() && !matches!(r.order, Some(ResidentOrder::Climb(_))))
         .filter_map(|r| {
-            let w = walls.get(&(r.x as i64, r.y as i64))?;
+            let w = wall_on(world, r.x as i32, r.y as i32)?;
             if of_wall_side(world, w, r) {
                 return None;
             }

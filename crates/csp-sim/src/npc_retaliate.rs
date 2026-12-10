@@ -13,6 +13,7 @@
 //!   `ends_below` (a paid demand clears it), or its losses left it the weaker (its strength below
 //!   theirs). Then it turns to Fortify and a march under way is called off: its soldiers walk home.
 
+use crate::world_index::{city_by_id, resident_index, resident_mut};
 use csp_shared::balance::NPC_RETALIATE;
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::wrap_distance;
@@ -143,7 +144,8 @@ pub fn would_march(world: &WorldState, city: &City, org: &str, size: i32) -> Opt
         .map(fighter_strength)
         .sum();
     let tick = world.tick as f64;
-    let adults: Vec<usize> = (0..world.residents.len())
+    let adults: Vec<usize> = crate::queries::city::living_in(world, &city.id)
+        .into_iter()
         .filter(|&i| {
             let r = &world.residents[i];
             r.owner.is_none()
@@ -195,7 +197,7 @@ fn keep_march(world: &mut WorldState, city_id: &str, org: &str, size: i32) {
         plan.march = Some(CityMarch { city_id: m.city_id.clone(), resident_ids: ids.clone() });
     }
     for id in ids {
-        let i = world.residents.iter().position(|r| r.id == id).expect("a marcher");
+        let i = resident_index(world, &id).expect("a marcher");
         let r = &mut world.residents[i];
         if matches!(r.order, Some(ResidentOrder::Attack(_)))
             || is_at((r.x as i32, r.y as i32), placed(&hall), size)
@@ -214,14 +216,11 @@ fn keep_march(world: &mut WorldState, city_id: &str, org: &str, size: i32) {
 /// Calls off `city_id`'s march (`callOff`): its soldiers stop and walk home.
 pub fn call_off(world: &mut WorldState, city_id: &str) {
     let Some(m) = world.city_plans.get_mut(city_id).and_then(|p| p.march.take()) else { return };
-    let home = world
-        .cities
-        .iter()
-        .find(|c| c.id == city_id)
-        .and_then(|c| town_hall_of(world, c))
-        .map(|h| (h.x, h.y));
+    let home = city_by_id(world, city_id).and_then(|c| town_hall_of(world, c)).map(|h| (h.x, h.y));
     for id in m.resident_ids {
-        let Some(r) = world.residents.iter_mut().find(|r| r.id == id) else { continue };
+        let Some(r) = resident_mut(world, &id) else {
+            continue;
+        };
         r.order = None;
         if let Some(home) = home {
             walk_to(r, home);
@@ -235,7 +234,7 @@ pub fn marches_sound(world: &WorldState) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     for (city_id, plan) in &world.city_plans {
         let Some(m) = &plan.march else { continue };
-        let city = world.cities.iter().find(|c| &c.id == city_id);
+        let city = city_by_id(world, city_id);
         let org = city.and_then(|c| c.retaliating.as_deref());
         let mut fail = |message: String| {
             out.push(InvariantViolation {

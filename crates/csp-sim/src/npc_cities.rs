@@ -2,6 +2,7 @@
 //! region (`land_sites`), each laid out as a starting city is, on a site out of every Player's
 //! sight, with its first horses.
 
+use crate::world_index::{building_mut, city_buildings, city_by_id};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -365,11 +366,10 @@ pub fn place_npc_cities(world: &mut WorldState, terrain: &TerrainMap) -> Vec<Str
 /// north-west one); with no stable, on the ground by them. A city's horses are drawn from its own
 /// seed.
 pub fn give_npc_horses(world: &mut WorldState, terrain: &TerrainMap, city_id: &str) {
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id).cloned() else { return };
-    let stable = world
-        .buildings
-        .iter()
-        .find(|b| b.kind == BuildingKind::Stable && b.city_id.as_deref() == Some(city_id));
+    let Some(city) = city_by_id(world, city_id).cloned() else {
+        return;
+    };
+    let stable = city_buildings(world, city_id).find(|b| b.kind == BuildingKind::Stable);
     let stable = stable.map(|s| (s.id.clone(), s.site.is_none(), (s.x, s.y)));
     let spot = match &stable {
         Some((_, _, (x, y))) => Some((*x as i32, *y as i32)),
@@ -396,7 +396,7 @@ pub fn give_npc_horses(world: &mut WorldState, terrain: &TerrainMap, city_id: &s
     let food = (NPC_START_HORSES * NPC_START_HORSE_FOOD_DAYS * HORSE_FOOD_PER_DAY).ceil();
     let (fx, fy) = match stable {
         Some((id, true, _)) => {
-            let b = world.buildings.iter_mut().find(|b| b.id == id).expect("the stable");
+            let b = building_mut(world, &id).expect("the stable");
             *b.stock.get_or_insert_with(Stock::new).entry(Good::Food).or_insert(0.0) += food;
             return;
         }

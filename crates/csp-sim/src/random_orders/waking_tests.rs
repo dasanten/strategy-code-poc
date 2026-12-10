@@ -140,6 +140,7 @@ fn rests_untouched_all_along(seed: u64) {
         let mut up: Vec<String> = stirred.map(|(id, _)| id).collect();
         up.extend(sent_away(world, &reaches));
         world.city_rests.retain(|id, _| !up.contains(id));
+        world.rest_changes += 1;
         rested += world.city_rests.len();
     };
     let run = play(&mut world, terrain, seed, TICKS, &mut each, &mut rest);

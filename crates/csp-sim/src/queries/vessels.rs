@@ -2,6 +2,7 @@
 //! one stands, where a finished boat floats, what one holds, who is aboard and where they get off.
 //! Read-only, like the other queries.
 
+use crate::world_index::resident_by_id;
 use std::collections::{HashSet, VecDeque};
 
 use csp_shared::balance::{MAP_SIZE, PASSENGER_WEIGHT};
@@ -74,7 +75,7 @@ pub fn vessel_passengers<'w>(world: &'w WorldState, vessel_id: &str) -> Vec<&'w 
 pub fn vessel_crew<'w>(world: &'w WorldState, v: &Vessel) -> Vec<&'w Resident> {
     v.crew_ids
         .iter()
-        .filter_map(|id| world.residents.iter().find(|r| &r.id == id))
+        .filter_map(|id| resident_by_id(world, id))
         .filter(|r| r.aboard.as_deref() == Some(v.id.as_str()))
         .collect()
 }

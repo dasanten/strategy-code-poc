@@ -2,6 +2,7 @@
 //! realm's walled city goes and what it starts with. The same world and Player always get the
 //! same city.
 
+use crate::world_index::{building_by_id, city_by_id, resident_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -538,7 +539,7 @@ fn found_at(
         .and_then(|r| r.region_at(hall_x as i32, hall_y as i32))
         .filter(|r| r.kind == RegionKind::Heartland)
         .map(|r| r.name.clone());
-    let city = world.cities.iter().find(|c| c.id == city_id).expect("just founded");
+    let city = city_by_id(world, &city_id).expect("just founded");
     let what = RealmEventWhat::Founded {
         resident_id: leader_id,
         name: leader,
@@ -586,12 +587,12 @@ fn give_stable_hand(
     farm_id: &str,
     stable_id: &str,
 ) {
-    let of = |id: &str| world.buildings.iter().find(|b| b.id == id).expect("just built");
+    let of = |id: &str| building_by_id(world, id).expect("just built");
     let steps = farm_and_feed(of(farm_id), of(stable_id));
     debug_assert_eq!(crate::queue::queue_steps_problem(Some(&steps)), None);
     let items: Vec<QueueItemRequest> =
         serde_json::from_value(steps).expect("Farm and feed is a queue");
-    let i = world.residents.iter().position(|r| r.id == hand_id).expect("just added");
+    let i = resident_index(world, hand_id).expect("just added");
     world.residents[i].script = None;
     give_queue(world, i, realm_id, &items, true, Some(FARM_AND_FEED.to_string()));
 }

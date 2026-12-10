@@ -9,6 +9,7 @@ use csp_shared::world::{City, Temperament, WorldState};
 use ts_rs::TS;
 
 use super::alliance::realm_name;
+use crate::world_index::{city_by_id, city_index};
 
 /// The Trade Organization's id as a side in standings, contracts and trades (`TRADE_ORG`).
 pub const TRADE_ORG: &str = "trade-org";
@@ -51,7 +52,7 @@ pub fn organization_label(world: &WorldState, org: &str) -> String {
     if org == TRADE_ORG {
         return TRADE_ORG_NAME.to_string();
     }
-    match world.cities.iter().find(|c| c.id == org) {
+    match city_by_id(world, org) {
         Some(c) => c.name.clone(),
         None => realm_name(world, org),
     }
@@ -60,7 +61,7 @@ pub fn organization_label(world: &WorldState, org: &str) -> String {
 /// The Organization an id names for standing (`standingOrganization`): a Trade Org city is the
 /// Trade Organization, anything else itself.
 pub fn standing_organization<'a>(world: &WorldState, org: &'a str) -> &'a str {
-    if world.cities.iter().any(|c| c.id == org && c.trade_org.is_some()) {
+    if city_index(world, org).is_some_and(|i| world.cities[i].trade_org.is_some()) {
         TRADE_ORG
     } else {
         org
@@ -117,7 +118,7 @@ pub fn standings_for(world: &WorldState, realm_id: &str) -> Vec<StandingView> {
         if theirs == 0.0 && yours == 0.0 {
             continue;
         }
-        let city = world.cities.iter().find(|c| c.id == org);
+        let city = city_by_id(world, org);
         let is = if org == TRADE_ORG {
             OrganizationIs::TradeOrg
         } else if city.is_some() {

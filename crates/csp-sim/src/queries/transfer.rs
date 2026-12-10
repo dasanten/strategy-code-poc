@@ -1,6 +1,7 @@
 //! Transfers between realms, read only (`CONTEXT.md`: Transfer): fees, loads, the warehouses whose
 //! caravans carry them, and the checks of the transfer orders.
 
+use crate::world_index::city_by_id;
 use csp_shared::balance::{DELIVERY_LOAD, MAP_SIZE, TRANSFER_FEE_FACTOR};
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::wrap_distance;
@@ -130,8 +131,7 @@ pub fn transfer_problem(
     if n > transfer_load(good) {
         return Some("more than one carriage load".into());
     }
-    let to =
-        to_city_id.and_then(Value::as_str).and_then(|id| world.cities.iter().find(|c| c.id == id));
+    let to = to_city_id.and_then(Value::as_str).and_then(|id| city_by_id(world, id));
     let Some(to) = to
         .filter(|c| c.realm_id.as_deref().is_some_and(|r| world.realms.iter().any(|x| x.id == r)))
     else {
@@ -159,9 +159,7 @@ pub fn pick_up_transfer_problem(
     if let Some(p) = transfer_problem(world, realm_id, good, units, to_city_id) {
         return Some(p);
     }
-    let from = from_city_id
-        .and_then(Value::as_str)
-        .and_then(|id| world.cities.iter().find(|c| c.id == id));
+    let from = from_city_id.and_then(Value::as_str).and_then(|id| city_by_id(world, id));
     let Some(from) = from.filter(|c| c.realm_id.as_deref() == Some(realm_id)) else {
         return Some("not one of your cities".into());
     };

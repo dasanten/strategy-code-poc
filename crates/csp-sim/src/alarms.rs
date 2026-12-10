@@ -7,6 +7,7 @@
 //!
 //! [`GameAlarms`] is T86.7's [`Alarms`] trait for the conflict rules.
 
+use crate::world_index::{building_by_id, city_by_id, city_index, resident_by_id};
 use csp_shared::balance::{DEFEND_CALM_TICKS, SIGHT_RANGE};
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::wrap_distance;
@@ -72,10 +73,9 @@ pub fn runs_npc_alarm(world: &WorldState, r: &Resident) -> bool {
     if r.owner.is_some() || !alarm_default {
         return false;
     }
-    world
-        .cities
-        .iter()
-        .find(|c| Some(&c.id) == r.city_id.as_ref())
+    r.city_id
+        .as_deref()
+        .and_then(|id| city_by_id(world, id))
         .is_some_and(|c| c.realm_id.is_none() && c.trade_org.is_none())
 }
 
@@ -171,7 +171,9 @@ pub fn on_to_next_attacker(world: &mut WorldState, i: usize, size: i32) -> bool 
     let Some(running) = s.alarm.as_ref().filter(|a| a.kind == AlarmKind::Attacked) else {
         return false;
     };
-    let Some(city) = world.cities.iter().find(|c| c.id == running.city_id) else { return false };
+    let Some(city) = city_by_id(world, &running.city_id[..]) else {
+        return false;
+    };
     let Some(fresh) = &city.alarmed_attackers else { return false };
     let tick = world.tick as f64;
     let at = tile(r.x, r.y);
@@ -215,7 +217,9 @@ fn start_for(world: &mut WorldState, who: Vec<usize>, alarm: &Alarm) {
 /// An occupation of `city`'s town hall by `occupier` just started (`raiseOccupied`): it reaches
 /// all its residents in its area, whoever sees it or not.
 pub fn raise_occupied(world: &mut WorldState, city_id: &str, occupier: &str, size: i32) {
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id).cloned() else { return };
+    let Some(city) = city_by_id(world, city_id).cloned() else {
+        return;
+    };
     let Some(hall) = town_hall_of(world, &city).cloned() else { return };
     // Occupying takes someone armed there, so there is one to name; the Trade Org's are of no realm.
     let someone = world.residents.iter().find(|r| {
@@ -242,8 +246,10 @@ pub fn raise_occupied(world: &mut WorldState, city_id: &str, occupier: &str, siz
 /// `who`, an outsider, just came into `city`'s area (`raiseOutsider`): it reaches its residents in
 /// its area who see them, within sight range themselves, but for those already attacking someone.
 pub fn raise_outsider(world: &mut WorldState, city_id: &str, who_id: &str, size: i32) {
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id).cloned() else { return };
-    let Some(who) = world.residents.iter().find(|r| r.id == who_id).cloned() else { return };
+    let Some(city) = city_by_id(world, city_id).cloned() else {
+        return;
+    };
+    let Some(who) = resident_by_id(world, who_id).cloned() else { return };
     let org = city_organization(&city).to_string();
     let a = alarm(AlarmKind::Outsider, &city, &who, who.x, who.y, world.tick);
     let seen_from = |r: &Resident| wrap_distance(size, tile(r.x, r.y), tile(who.x, who.y));
@@ -286,7 +292,7 @@ fn raise_attacked(
     size: i32,
 ) {
     let tick = world.tick as f64;
-    let Some(ci) = world.cities.iter().position(|c| c.id == city_id) else { return };
+    let Some(ci) = city_index(world, city_id) else { return };
     let raised = world.cities[ci].alarmed_attackers.as_ref().and_then(|m| m.get(&a.id)).copied();
     if raised.is_some_and(|r| tick - r < DEFEND_CALM_TICKS) {
         world.cities[ci].alarmed_attackers.as_mut().expect("raised").insert(a.id.clone(), tick);
@@ -336,9 +342,9 @@ fn attacks_organization(a: &Resident, org: Option<&str>) -> bool {
 /// `a`'s blow at the wall or gate `wall_id` raises an `attacked` alarm in its city
 /// (`raiseWallAttacked`).
 pub fn raise_wall_attacked(world: &mut WorldState, attacker_id: &str, wall_id: &str, size: i32) {
-    let Some(a) = world.residents.iter().find(|r| r.id == attacker_id).cloned() else { return };
-    let Some(wall) = world.buildings.iter().find(|b| b.id == wall_id).cloned() else { return };
-    let Some(city) = world.cities.iter().find(|c| Some(&c.id) == wall.city_id.as_ref()) else {
+    let Some(a) = resident_by_id(world, attacker_id).cloned() else { return };
+    let Some(wall) = building_by_id(world, wall_id).cloned() else { return };
+    let Some(city) = wall.city_id.as_deref().and_then(|id| city_by_id(world, id)) else {
         return;
     };
     if attacks_organization(&a, Some(city_organization(city))) {
@@ -355,8 +361,8 @@ pub fn raise_resident_attacked(
     target_id: &str,
     size: i32,
 ) {
-    let Some(a) = world.residents.iter().find(|r| r.id == attacker_id).cloned() else { return };
-    let Some(t) = world.residents.iter().find(|r| r.id == target_id).cloned() else { return };
+    let Some(a) = resident_by_id(world, attacker_id).cloned() else { return };
+    let Some(t) = resident_by_id(world, target_id).cloned() else { return };
     let org = organization_of(&t).map(str::to_string);
     if !attacks_organization(&a, org.as_deref()) {
         return;
@@ -379,7 +385,7 @@ pub fn raise_resident_attacked(
 /// city of that Organization, it reaches its residents standing there who see it. Taking from your
 /// own raises none.
 pub fn raise_theft(world: &mut WorldState, thief_id: &str, victim_org: &str, size: i32) {
-    let Some(thief) = world.residents.iter().find(|r| r.id == thief_id).cloned() else { return };
+    let Some(thief) = resident_by_id(world, thief_id).cloned() else { return };
     if organization_of(&thief) == Some(victim_org) {
         return;
     }
@@ -421,7 +427,7 @@ pub fn goes_after_occupier(world: &WorldState, r: &Resident, target_id: &str, si
     if r.owner.is_some() || !occupied {
         return false;
     }
-    let Some(city) = world.cities.iter().find(|c| Some(&c.id) == r.city_id.as_ref()) else {
+    let Some(city) = r.city_id.as_deref().and_then(|id| city_by_id(world, id)) else {
         return false;
     };
     occupiers_of(world, city, size).into_iter().any(|i| world.residents[i].id == target_id)

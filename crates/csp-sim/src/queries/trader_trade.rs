@@ -1,6 +1,7 @@
 //! A wandering trader at a stop, read only (`CONTEXT.md`: Trader stop): where it stands and its
 //! prices.
 
+use crate::world_index::city_by_id;
 use csp_shared::balance::{TRADER_FLOOR_SHARE, WAREHOUSE_FLOOR};
 use csp_shared::protocol::{ShownTraderPrice, StandingTrader};
 use csp_shared::world::{Carriage, Good, PricedGood, Stock, Trader, WorldState};
@@ -46,7 +47,7 @@ pub fn trader_visits_to(world: &WorldState, realm_id: &str) -> Vec<TraderVisit> 
         .iter()
         .filter_map(|t| {
             let s = trader_standing(world, t)?;
-            let city = world.cities.iter().find(|c| c.id == s.city_id)?;
+            let city = city_by_id(world, &s.city_id[..])?;
             (city.realm_id.as_deref() == Some(realm_id)).then(|| TraderVisit {
                 city_id: s.city_id,
                 x: s.x,

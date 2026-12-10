@@ -4,6 +4,7 @@
 //! a job for every adult. Between passes the city only hands idle residents their planned job, and
 //! a worker stays where the plan put them until the next pass moves them.
 
+use crate::world_index::{building_by_id, building_index, city_by_id};
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
@@ -122,21 +123,17 @@ pub fn food_short(world: &WorldState, city: &City) -> bool {
 /// surplus, else last.
 pub fn workplaces(world: &WorldState, city: &City) -> Vec<usize> {
     let farms_first = !has_food_surplus(world, city);
-    let own: HashSet<&String> = city.workplace_ids.iter().flatten().collect();
-    let mut places: Vec<usize> = world
-        .buildings
-        .iter()
-        .enumerate()
-        .filter(|(_, b)| {
-            (b.city_id.as_ref() == Some(&city.id) || own.contains(&b.id))
-                && b.site.is_none()
+    let mut places: Vec<usize> = crate::world_index::buildings_and_workplaces(world, city)
+        .into_iter()
+        .filter(|&i| {
+            let b = &world.buildings[i];
+            b.site.is_none()
                 && max_workers(b.kind).is_some()
                 && csp_shared::balance::RECIPES
                     .get(crate::queries::names::kind_name(b.kind))
                     .is_none()
                 && workplace_good(world, b, None).is_some()
         })
-        .map(|(i, _)| i)
         .collect();
     let farm = |i: &usize| if world.buildings[*i].kind == BuildingKind::Farm { 0 } else { 1 };
     places.sort_by(|a, b| if farms_first { farm(a).cmp(&farm(b)) } else { farm(b).cmp(&farm(a)) });
@@ -226,7 +223,9 @@ pub fn plan_city(
         march: None,
     });
     plan.planned_at = tick;
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id).cloned() else { return };
+    let Some(city) = city_by_id(world, city_id).cloned() else {
+        return;
+    };
     // A founding party out is the founding's business, not shared out.
     let party: HashSet<String> =
         founding_party(world.city_plans.get(city_id)).into_iter().collect();
@@ -284,7 +283,7 @@ pub fn plan_city(
         let id = r.id.clone();
         // Whoever works where the vein ran dry is a spare hand again (`CONTEXT.md`: Running dry).
         let at = workplace_of(r).filter(|at| {
-            !world.buildings.iter().any(|b| &b.id == at && crate::npc_growth::on_dry_node(world, b))
+            !building_by_id(world, at).is_some_and(|b| crate::npc_growth::on_dry_node(world, b))
         });
         let feed = feed_job_kept(world, &city, r);
         if traders.contains(&id) {
@@ -335,7 +334,7 @@ pub fn plan_city(
             let gathers = jobs.get(&world.residents[i].id).is_some_and(|j| {
                 j.kind == CityJobKind::Work
                     && j.building_id.as_ref().is_some_and(|id| {
-                        world.buildings.iter().find(|b| &b.id == id).is_some_and(|b| {
+                        building_by_id(world, id).is_some_and(|b| {
                             chain_good(world, b).is_some_and(|g| gathered.contains(&g))
                         })
                     })
@@ -361,8 +360,7 @@ pub fn plan_city(
                     .is_some_and(|j| j.kind == CityJobKind::Trade || j.kind == CityJobKind::Feed)
             })
             .collect();
-        let city_now =
-            world.cities.iter().find(|c| c.id == city_id).cloned().unwrap_or(city.clone());
+        let city_now = city_by_id(world, city_id).cloned().unwrap_or(city.clone());
         plan_founding(
             world,
             &city_now,
@@ -957,7 +955,7 @@ fn short_place(
 fn can_take_part(world: &WorldState, city: &City, i: usize, project: &CityProject) -> bool {
     let x = match project {
         CityProject::TearDown { building_id } => {
-            return world.buildings.iter().any(|b| &b.id == building_id)
+            return building_index(world, building_id).is_some()
         }
         CityProject::Build { building, x, y, material } => (*building, *x, *y, *material),
     };
@@ -978,9 +976,7 @@ fn can_take_part(world: &WorldState, city: &City, i: usize, project: &CityProjec
 /// Whether a city's project is finished, or can't go on (`projectDone`).
 pub fn project_done(world: &WorldState, project: &CityProject) -> bool {
     match project {
-        CityProject::TearDown { building_id } => {
-            !world.buildings.iter().any(|b| &b.id == building_id)
-        }
+        CityProject::TearDown { building_id } => !building_index(world, building_id).is_some(),
         CityProject::Build { building, x, y, material } if is_stone(*building, *material) => {
             // Done once a finished stone one of its kind stands there, or something else does
             // (`CONTEXT.md`: Wood or stone); the wooden one it upgrades and its site go on.

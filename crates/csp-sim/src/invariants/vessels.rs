@@ -1,5 +1,6 @@
 //! Boats and ships: where they float, who is aboard, and their haul routes.
 
+use crate::world_index::resident_by_id;
 use std::collections::HashMap;
 
 use csp_shared::balance::{GOOD_WEIGHT, PASSENGER_WEIGHT};
@@ -147,7 +148,7 @@ pub fn ship_crew(world: &WorldState, _terrain: &TerrainMap) -> Out {
             if let Some(other) = crewing.insert(id, &v.id) {
                 fail(&[id, &v.id], format!("resident {id} crews both {other} and {}", v.id));
             }
-            let Some(r) = world.residents.iter().find(|r| &r.id == id) else {
+            let Some(r) = resident_by_id(world, id) else {
                 fail(&[&v.id], format!("ship {} has crew {id}, who is gone", v.id));
                 continue;
             };

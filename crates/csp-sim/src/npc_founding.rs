@@ -2,6 +2,10 @@
 //! with the materials of a town hall and a storage to a site out of a realm's territory, and the
 //! party's town hall becomes a city of its own.
 
+use crate::queries::territory::{control_sources, territory_from, Spread};
+use crate::world_index::{
+    building_by_id, city_buildings, city_by_id, resident_by_id, resident_mut,
+};
 use std::collections::HashSet;
 use std::f64::consts::PI;
 
@@ -25,7 +29,7 @@ use crate::npc_behaviour::{default_script, stop_work, Jobs};
 use crate::npc_chain::{short_goods, Shortage};
 use crate::npc_cities::{hall_tile, npc_site_fits_among, taken_ground, SiteWorld, FARM_RING};
 use crate::npc_escort::{founding_escorts_wanted, spare_soldiers};
-use crate::npc_scouts::knows_node;
+use crate::npc_scouts::knows_node_of;
 use crate::placing::Ground;
 use crate::queries::building::{build_materials, building_at, node_good};
 use crate::queries::city::{city_residents, has_food_surplus};
@@ -292,7 +296,7 @@ fn gathering(world: &WorldState, city: &City, materials: &Stock) -> bool {
     plan.jobs.values().any(|j| {
         j.kind == CityJobKind::Work
             && j.building_id.as_ref().is_some_and(|id| {
-                world.buildings.iter().find(|b| &b.id == id).is_some_and(|b| {
+                building_by_id(world, id).is_some_and(|b| {
                     crate::npc_chain::chain_good(world, b)
                         .is_some_and(|g| materials.contains_key(&g))
                 })
@@ -516,7 +520,7 @@ fn call_home(
             continue;
         }
         let Some(at) = planned.building_id.clone() else { continue };
-        let place = world.buildings.iter().find(|b| b.id == at);
+        let place = building_by_id(world, &at);
         let far = far_out((r.x as i32, r.y as i32), home_at, size)
             || place.is_some_and(|b| far_out((b.x as i32, b.y as i32), home_at, size));
         if far {
@@ -576,9 +580,8 @@ pub fn mother_holds(world: &WorldState, daughter: Option<&str>, need: &Stock) ->
     let Some(daughter) = daughter else { return false };
     let Some(mother) = supplying_mother(world, daughter) else { return false };
     let Some(lacks) = daughter_lacks(world, daughter) else { return false };
-    world.buildings.iter().any(|b| {
-        b.city_id.as_ref() == Some(&mother.id)
-            && b.kind == BuildingKind::Storage
+    city_buildings(world, &mother.id).any(|b| {
+        b.kind == BuildingKind::Storage
             && b.site.is_none()
             && need.keys().any(|g| held(&lacks, *g) > 0.0 && held_in(b.stock.as_ref(), *g) >= 1.0)
     })
@@ -592,12 +595,8 @@ pub fn mother_holds(world: &WorldState, daughter: Option<&str>, need: &Stock) ->
 pub fn mother_fetch(world: &WorldState, city_id: Option<&str>, storage_id: &str) -> Option<Stock> {
     let daughter = city_id?;
     let mother = supplying_mother(world, daughter)?;
-    world.buildings.iter().find(|b| {
-        b.id == storage_id
-            && b.kind == BuildingKind::Storage
-            && b.site.is_none()
-            && b.city_id.as_ref() == Some(&mother.id)
-    })?;
+    city_buildings(world, &mother.id)
+        .find(|b| b.id == storage_id && b.kind == BuildingKind::Storage && b.site.is_none())?;
     let mut goods = daughter_lacks(world, daughter)?;
     goods.insert(Good::Food, f64::INFINITY);
     Some(goods)
@@ -613,7 +612,7 @@ pub fn fetching_elsewhere(world: &WorldState, i: usize) -> Option<&str> {
     if !world.cities.iter().any(|c| c.id == city && c.realm_id.is_none()) {
         return None;
     }
-    let b = world.buildings.iter().find(|b| &b.id == storage_id)?;
+    let b = building_by_id(world, storage_id)?;
     (b.kind == BuildingKind::Storage && b.city_id.as_deref().is_some_and(|c| c != city))
         .then_some(storage_id.as_str())
 }
@@ -639,12 +638,7 @@ pub fn end_stale_mother_fetches(world: &mut WorldState, people: &[usize]) {
 /// its town hall's, beyond what its residents carry, its sites have and its storages hold. None
 /// once its storage stands: from then on it gathers what it lacks like any city.
 pub fn daughter_lacks(world: &WorldState, daughter: &str) -> Option<Stock> {
-    let mine = |b: &&Building| b.city_id.as_deref() == Some(daughter);
-    if world
-        .buildings
-        .iter()
-        .filter(mine)
-        .any(|b| b.kind == BuildingKind::Storage && b.site.is_none())
+    if city_buildings(world, daughter).any(|b| b.kind == BuildingKind::Storage && b.site.is_none())
     {
         return None;
     }
@@ -655,10 +649,10 @@ pub fn daughter_lacks(world: &WorldState, daughter: &str) -> Option<Stock> {
             *has.entry(*good).or_insert(0.0) += n;
         }
     };
-    for r in world.residents.iter().filter(|r| r.city_id.as_deref() == Some(daughter)) {
+    for r in &residents {
         add(&r.carried);
     }
-    for b in world.buildings.iter().filter(mine) {
+    for b in city_buildings(world, daughter) {
         if let Some(s) = &b.site {
             add(&s.delivered);
         }
@@ -777,8 +771,7 @@ fn party_candidates(
         if r.carrying.is_some() || !near(i) {
             return false;
         }
-        let partner =
-            r.pair.as_ref().and_then(|p| world.residents.iter().find(|x| x.id == p.partner_id));
+        let partner = r.pair.as_ref().and_then(|p| resident_by_id(world, &p.partner_id));
         partner.is_none_or(|p| p.carrying.is_none())
     };
     let by_room =
@@ -914,7 +907,7 @@ fn send_with_party(world: &mut WorldState, jobs: &mut Jobs, chosen: Vec<usize>) 
 fn end_pair(world: &mut WorldState, i: usize) {
     let id = world.residents[i].id.clone();
     if let Some(pair) = world.residents[i].pair.take() {
-        if let Some(p) = world.residents.iter_mut().find(|x| x.id == pair.partner_id) {
+        if let Some(p) = resident_mut(world, &pair.partner_id[..]) {
             if p.pair.as_ref().is_some_and(|pp| pp.partner_id == id) {
                 p.pair = None;
             }
@@ -969,11 +962,9 @@ pub fn daughter_min_distance(size: i32) -> f64 {
 /// The good a city wants its daughter near (`lackedGood`): the first good of a node that no node
 /// it knows of yields.
 pub fn lacked_good(world: &WorldState, city: &City, home: (i32, i32), size: i32) -> Option<Good> {
-    [Good::Wood, Good::Stone, Good::IronOre, Good::GoldOre].into_iter().find(|good| {
-        !world.nodes.iter().any(|n| {
-            node_good(n.kind) == *good && knows_node(city, home, (n.x as i32, n.y as i32), size)
-        })
-    })
+    [Good::Wood, Good::Stone, Good::IronOre, Good::GoldOre]
+        .into_iter()
+        .find(|good| !knows_node_of(world, city, home, *good, size))
 }
 
 /// A site for a city's daughter (`findFoundingSite`), by its town hall's tile: of
@@ -991,13 +982,20 @@ pub fn find_founding_site(
     let mut m = Mulberry32::new(f64::from(hash_str(&format!("{}:{}", city.id, world.tick))));
     let ground = taken_ground(world, terrain);
     let span = NPC_VILLAGE.size as i32 + 2 * FARM_RING;
-    let realms: HashSet<&String> = world.realms.iter().map(|r| &r.id).collect();
+    let realms: HashSet<&str> = world.realms.iter().map(|r| r.id.as_str()).collect();
     let owners: std::cell::OnceCell<crate::queries::territory::Territory> =
         std::cell::OnceCell::new();
     let on_realm = |x: i32, y: i32| {
-        let owners = &owners
-            .get_or_init(|| crate::queries::territory::compute_territory(world, size))
-            .owners;
+        // Only what can reach a site it looks at: the land around this city, not the world's.
+        let owners = owners.get_or_init(|| {
+            let looked_at = Spread::around(
+                (home.x as i32, home.y as i32),
+                NPC_FOUND_REACH + NPC_VILLAGE.size + f64::from(span),
+            );
+            let mut sources = control_sources(world, size);
+            sources.retain(|s| Spread::of(s, size).meets(&looked_at, size));
+            territory_from(world.tick, size, &sources)
+        });
         (0..span).any(|dy| {
             (0..span).any(|dx| {
                 let t = csp_shared::terrain::tile_index(
@@ -1005,7 +1003,7 @@ pub fn find_founding_site(
                     wrap(x - FARM_RING + dx, size),
                     wrap(y - FARM_RING + dy, size),
                 );
-                owners.get(&t).is_some_and(|o| realms.contains(o))
+                owners.owner_at(t).is_some_and(|o| realms.contains(o))
             })
         })
     };
@@ -1216,14 +1214,12 @@ pub fn step_founders(
 /// 2026-11-19, #1438): theirs from now, like the party's members, they walk to its town hall, and
 /// it puts what they carry to use.
 fn join_daughter(world: &mut WorldState, i: usize, daughter: &str) {
-    let hall = world
-        .cities
-        .iter()
-        .find(|c| c.id == daughter)
+    let hall = city_by_id(world, daughter)
         .and_then(|c| crate::queries::city::town_hall_of(world, c))
         .map(|h| Tile { x: h.x, y: h.y });
     let r = &mut world.residents[i];
     r.city_id = Some(daughter.to_string());
+    crate::world_index::residents_moved();
     r.script = None;
     r.order = hall.map(|target| {
         ResidentOrder::WalkTo(WalkOrder { target, path: None, progress: 0.0, army: None })
@@ -1309,7 +1305,7 @@ pub fn found_daughter(world: &mut WorldState, city_id: &str) -> Option<String> {
         return None;
     }
     let hall = building_at(world, site.x as i32, site.y as i32, MAP_SIZE).expect("the hall stands");
-    let daughter = world.cities.iter().find(|c| Some(&c.id) == hall.city_id.as_ref())?;
+    let daughter = hall.city_id.as_deref().and_then(|id| city_by_id(world, id))?;
     if daughter.id == city_id || daughter.realm_id.is_some() {
         return None;
     }
@@ -1324,6 +1320,7 @@ pub fn found_daughter(world: &mut WorldState, city_id: &str) -> Option<String> {
             continue;
         }
         r.city_id = Some(daughter.clone());
+        crate::world_index::residents_moved();
         // They leave the mother's defence behind: what it kept aside for them and its defence or
         // Alarm script end, and the daughter gives them their work (T100.8).
         let defending =
@@ -1359,7 +1356,7 @@ pub fn npc_cities_have_halls(world: &WorldState) -> Vec<InvariantViolation> {
         .iter()
         .filter(|c| c.realm_id.is_none())
         .filter(|c| {
-            !world.buildings.iter().find(|b| b.id == c.town_hall_id).is_some_and(|h| {
+            !building_by_id(world, &c.town_hall_id).is_some_and(|h| {
                 h.kind == BuildingKind::TownHall
                     && h.site.is_none()
                     && h.city_id.as_ref() == Some(&c.id)

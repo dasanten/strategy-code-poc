@@ -12,6 +12,7 @@
 //!   on a tile; heal a Resident, grow a child up, or kill one by a normal death.
 //! - **Move:** a Resident or a group stands on a tile at once, their way and work dropped.
 
+use crate::world_index::{building_index, city_by_id, horse_mut, resident_index};
 use csp_shared::balance::{
     ticks_for_age, ADULT_AGE, CREATIVE_HORSE_AGE_MAX, CREATIVE_STAT_MAX, LIFESPAN_MIN, MAP_SIZE,
     MAX_HEALTH, PASSENGER_WEIGHT, SKILL_MAX,
@@ -68,7 +69,7 @@ enum Holder {
 }
 
 fn holder(world: &WorldState, id: &str) -> Result<Holder, String> {
-    if let Some(i) = world.buildings.iter().position(|b| b.id == id) {
+    if let Some(i) = building_index(world, id) {
         let b = &world.buildings[i];
         if !KEEPS_GOODS.contains(&b.kind) || b.site.is_some() {
             return Err("Only a storage, warehouse, stable, haven or carriage holds goods.".into());
@@ -146,7 +147,7 @@ pub fn finish_now(
     id: &str,
     terrain: Option<&TerrainMap>,
 ) -> Result<String, String> {
-    let i = world.buildings.iter().position(|b| b.id == id).ok_or("No such building.")?;
+    let i = building_index(world, id).ok_or("No such building.")?;
     if world.buildings[i].site.is_some() {
         return finish_site_now(world, i, terrain);
     }
@@ -265,7 +266,7 @@ fn finish_line_tile(
                 return None;
             }
             let id = lay_out_site(world, line.resident, (x, y), kind, line.material, size);
-            world.buildings.iter().position(|b| b.id == id)?
+            building_index(world, &id)?
         }
     };
     complete(world, i);
@@ -332,7 +333,7 @@ pub const CREATIVE_ACTIONS: [&str; 9] = [
 /// realm; an NPC city, trading post or the Trade Organization's HQ keeps them as its own (no
 /// realm, that city), as its residents and horses are.
 fn joining(world: &WorldState, city_id: &str) -> Result<(Option<String>, String), String> {
-    let city = world.cities.iter().find(|c| c.id == city_id).ok_or("No such city.")?;
+    let city = city_by_id(world, city_id).ok_or("No such city.")?;
     Ok((city.realm_id.clone(), city.id.clone()))
 }
 
@@ -456,7 +457,7 @@ pub fn add_horse(
 }
 
 fn resident_at(world: &WorldState, id: &str) -> Result<usize, String> {
-    world.residents.iter().position(|r| r.id == id).ok_or_else(|| "No such resident.".into())
+    resident_index(world, id).ok_or_else(|| "No such resident.".into())
 }
 
 /// Heals the resident `id` (`CONTEXT.md`: Creative mode): their wounds close, and a Down resident
@@ -607,7 +608,7 @@ pub fn move_residents(
         r.x = tx;
         r.y = ty;
         let ridden = if horses_go { r.riding.clone() } else { r.riding.take() };
-        if let Some(h) = ridden.and_then(|h| world.horses.iter_mut().find(|x| x.id == h)) {
+        if let Some(h) = ridden.and_then(|h| horse_mut(world, &h)) {
             h.x = tx;
             h.y = ty;
         }

@@ -142,7 +142,8 @@ fn the_first_player_holds_cities_in_a_large_scene() {
     let free = |c: &&City| c.realm_id.is_none() && c.trade_org.is_none();
     let npc = scene.world.cities.iter().filter(free).count();
     let mut ran = None;
-    let out = lines(|out| ran = Some(bench_broadcast(SceneName::Large(6), scene, 1, 2, out)));
+    let out =
+        lines(|out| ran = Some(bench_broadcast(SceneName::Large(6), scene, 1, 2, false, out)));
     // Their starting city and every NPC city: fewer than the 20 a large world gives them.
     assert_eq!(ran.unwrap().holds, 1 + npc);
     assert!(out[0].starts_with("broadcast large-6, 2 ticks, 1 clients, the first holding "));

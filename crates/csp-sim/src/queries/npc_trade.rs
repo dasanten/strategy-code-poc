@@ -2,6 +2,7 @@
 //! Hiring from an NPC city, NPC reserve): its stock, its reserve, its prices, what it asks for its
 //! residents and whom it would lend.
 
+use crate::world_index::{building_by_id, buildings_and_workplaces, city_buildings};
 use csp_shared::world::PricedGood;
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -19,7 +20,7 @@ use csp_shared::world::{
     Building, BuildingKind, City, CityJob, CityJobKind, Good, Resident, Stock, WorldState,
 };
 
-use super::building::{node_good, recipe_for};
+use super::building::recipe_for;
 use super::city::{city_food_use, city_residents, for_sale};
 use super::horses::{horses_in, owns_horse, HorseOwner};
 use super::js_round;
@@ -30,7 +31,7 @@ use super::standing::standing_of;
 use super::warehouse::{price_for, Price};
 use crate::npc_behaviour::npc_home;
 use crate::npc_chain::{chain_good, reserve_lacks};
-use crate::npc_scouts::knows_node;
+use crate::npc_scouts::knows_node_of;
 
 /// An NPC city's finished storages (`npcStorages`): where it trades and is paid.
 pub fn npc_storages<'w>(world: &'w WorldState, city: &City) -> Vec<&'w Building> {
@@ -75,9 +76,7 @@ pub fn npc_makes_steel(world: &WorldState, city: &City) -> bool {
     }
     let Some(home) = npc_home(world, &city.id) else { return false };
     let at = (home.x as i32, home.y as i32);
-    world.nodes.iter().any(|n| {
-        node_good(n.kind) == Good::Coal && knows_node(city, at, (n.x as i32, n.y as i32), MAP_SIZE)
-    })
+    knows_node_of(world, city, at, Good::Coal, MAP_SIZE)
 }
 
 /// What each soldier of an NPC city wants to carry, in the order its smithy forges it
@@ -192,11 +191,9 @@ pub fn npc_city_soldier_target(city: &City, adults: f64) -> f64 {
 /// An NPC city's finished smithy, its own or among its workplaces, if any (`CONTEXT.md`: NPC
 /// city): where it forges its soldiers' weapons.
 pub fn npc_smithy(world: &WorldState, city: &City) -> Option<usize> {
-    world.buildings.iter().position(|b| {
-        b.kind == BuildingKind::Smithy
-            && b.site.is_none()
-            && (b.city_id.as_ref() == Some(&city.id)
-                || city.workplace_ids.iter().flatten().any(|id| *id == b.id))
+    buildings_and_workplaces(world, city).into_iter().find(|&i| {
+        let b = &world.buildings[i];
+        b.kind == BuildingKind::Smithy && b.site.is_none()
     })
 }
 
@@ -258,11 +255,8 @@ pub fn npc_stables_lack(world: &WorldState, city: &City) -> f64 {
         return 0.0;
     }
     let mut lack = 0.0;
-    for b in &world.buildings {
-        if b.kind != BuildingKind::Stable
-            || b.site.is_some()
-            || b.city_id.as_deref() != Some(city.id.as_str())
-        {
+    for b in city_buildings(world, &city.id) {
+        if b.kind != BuildingKind::Stable || b.site.is_some() {
             continue;
         }
         lack += (npc_stable_keep(world, city, b) - held_in(b.stock.as_ref(), Good::Food)).max(0.0);
@@ -529,17 +523,13 @@ pub fn spare_residents<'w>(
         .map(|s| s.good)
         .collect();
     let workplace_short = |id: &str| {
-        world
-            .buildings
-            .iter()
-            .find(|b| b.id == id)
+        building_by_id(world, id)
             .and_then(|b| chain_good(world, b))
             .is_some_and(|g| short.contains(&g))
     };
     let tick = world.tick as f64;
-    let adults: Vec<&Resident> = world
-        .residents
-        .iter()
+    let adults: Vec<&Resident> = crate::queries::city::city_residents(world, &city.id)
+        .into_iter()
         .filter(|r| {
             r.city_id.as_deref() == Some(city.id.as_str())
                 && r.owner.is_none()

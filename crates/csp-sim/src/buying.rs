@@ -1,6 +1,7 @@
 //! Buying an NPC city (`CONTEXT.md`: Buying a city): the buy order, carried out the tick it is
 //! given, and its invariants.
 
+use crate::world_index::{city_index, resident_by_id, resident_mut};
 use csp_shared::balance::{CITY_PRICE_STANDING_SWING, MAP_SIZE};
 use csp_shared::footprint::is_at;
 use csp_shared::world::{
@@ -30,7 +31,7 @@ pub fn validate_buy_city(
 ) -> Option<String> {
     let realm = realm_of(world, sender.user_id);
     let id = order.fields.get("residentId").and_then(Value::as_str);
-    let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id);
+    let r = id.and_then(|id| resident_by_id(world, id));
     let Some(realm) = realm.filter(|realm| commands(world, &realm.id, r)) else {
         return Some("not one of your residents".into());
     };
@@ -42,7 +43,7 @@ pub fn apply_buy_city(world: &mut WorldState, _sender: &OrderSender, order: &Ord
     let id = order.fields.get("residentId").and_then(Value::as_str);
     let city_id =
         order.fields.get("cityId").and_then(Value::as_str).unwrap_or_default().to_string();
-    if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+    if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
         r.order = Some(ResidentOrder::BuyCity(BuyCityOrder { city_id }));
     }
 }
@@ -80,7 +81,7 @@ pub fn resolve_purchases(world: &mut WorldState, size: i32) -> usize {
     for ri in awake::resident_indices(world) {
         let Some(ResidentOrder::BuyCity(o)) = world.residents[ri].order.clone() else { continue };
         world.residents[ri].order = None;
-        let Some(ci) = world.cities.iter().position(|c| c.id == o.city_id) else { continue };
+        let Some(ci) = city_index(world, &o.city_id[..]) else { continue };
         let city = &world.cities[ci];
         let Some(hall) = town_hall_of(world, city) else { continue };
         let Some(realm) = world.residents[ri].owner.clone() else { continue };

@@ -3,6 +3,7 @@
 //! heir lapses, with a line in the realm log, once they no longer qualify. The orders are plain
 //! `validate`/`apply` pairs, like renaming (ADR 0002).
 
+use crate::world_index::resident_by_id;
 use csp_shared::world::{HeirLapse, OrderRequest, RealmEventWhat, WorldState};
 
 use crate::events::record_event;
@@ -44,7 +45,7 @@ pub fn validate_name_heir(world: &WorldState, user_id: u64, o: &HeirRequest) -> 
         Err(e) => return Some(e),
     };
     let realm = &world.realms[ri];
-    let target = world.residents.iter().find(|r| Some(r.id.as_str()) == o.heir_id);
+    let target = o.heir_id.and_then(|id| resident_by_id(world, id));
     heir_problem(world, (&realm.id, &realm.leader_id), target)
 }
 
@@ -120,7 +121,7 @@ const CLEAR_HEIR_ACTION: ScriptAction = ScriptAction {
 fn lapse_of(world: &WorldState, ri: usize) -> Option<HeirLapse> {
     let realm = &world.realms[ri];
     let heir_id = realm.heir_id.as_deref()?;
-    let Some(heir) = world.residents.iter().find(|r| r.id == heir_id) else {
+    let Some(heir) = resident_by_id(world, heir_id) else {
         return Some(HeirLapse::Died);
     };
     if heir.owner.as_deref() != Some(realm.id.as_str()) {
@@ -176,12 +177,7 @@ pub fn lapse_heirs(world: &mut WorldState) {
     for ri in 0..world.realms.len() {
         let Some(why) = lapse_of(world, ri) else { continue };
         let heir_id = world.realms[ri].heir_id.as_deref().unwrap_or_default();
-        let name = world
-            .residents
-            .iter()
-            .find(|r| r.id == heir_id)
-            .map(|r| r.name.clone())
-            .unwrap_or_default();
+        let name = resident_by_id(world, heir_id).map(|r| r.name.clone()).unwrap_or_default();
         lapse(world, ri, why, name);
     }
 }
@@ -192,11 +188,8 @@ pub fn heirs_qualify(world: &WorldState) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     for (ri, realm) in world.realms.iter().enumerate() {
         let Some(heir_id) = realm.heir_id.as_deref() else { continue };
-        let child = world
-            .residents
-            .iter()
-            .find(|r| r.id == heir_id)
-            .is_some_and(|r| !can_work(r.born_at, world.tick as f64));
+        let child =
+            resident_by_id(world, heir_id).is_some_and(|r| !can_work(r.born_at, world.tick as f64));
         let problem = match lapse_of(world, ri) {
             Some(HeirLapse::Died) => "is dead",
             Some(HeirLapse::LeftRealm) => "is not of the realm",

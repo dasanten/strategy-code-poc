@@ -3,6 +3,7 @@
 //! rises by what later crimes cost. A resident pays it in Coins at any Trade Org warehouse. While
 //! it is owed the Trade Organization goes up its steps, the first a demand for it with a deadline.
 
+use crate::world_index::{building_index, resident_by_id, resident_mut};
 use csp_shared::balance::TRADE_ORG_LOSS;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
@@ -189,7 +190,7 @@ impl OrderKind for PayDebt {
         let f = &order.fields;
         let realm = world.realms.iter().find(|r| r.user_id == sender.user_id);
         let id = f.get("residentId").and_then(Value::as_str);
-        let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id);
+        let r = id.and_then(|id| resident_by_id(world, id));
         let Some(realm) = realm.filter(|realm| commands(world, &realm.id, r)) else {
             return Some("not one of your residents".into());
         };
@@ -211,7 +212,7 @@ impl OrderKind for PayDebt {
     ) {
         let f = &order.fields;
         let id = f.get("residentId").and_then(Value::as_str);
-        let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) else {
+        let Some(r) = id.and_then(|id| resident_mut(world, id)) else {
             return;
         };
         r.order = Some(ResidentOrder::PayDebt(PayDebtOrder {
@@ -283,7 +284,7 @@ pub fn resolve_debt_payments(world: &mut WorldState, ledger: &mut DebtLedger) ->
         let (x, y, name, rid) = (r.x, r.y, r.name.clone(), r.id.clone());
         let d = world.debts.iter().position(|d| d.org == realm).expect("checked");
         let warehouse_id = buy_off_coin_warehouse_at(world, x, y).expect("checked").id.clone();
-        let w = world.buildings.iter().position(|b| b.id == warehouse_id).expect("found");
+        let w = building_index(world, &warehouse_id).expect("found");
         let k =
             o.carriage_id.as_ref().and_then(|id| world.carriages.iter().position(|k| &k.id == id));
         let mut payer = match k {

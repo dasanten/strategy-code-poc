@@ -2,6 +2,7 @@
 //! Reviving): new horses, one tick of their hunger, health, going Down and dying, and the
 //! invariant that a Down horse lies still.
 
+use crate::world_index::resident_mut;
 use std::collections::HashMap;
 
 use csp_shared::balance::{
@@ -226,7 +227,7 @@ fn go_down(world: &mut WorldState, i: usize, rider: Option<usize>) {
         .and_then(|k| driver_of(world, &k.id))
         .map(|d| d.id.clone());
     if let Some(d) = driver {
-        if let Some(r) = world.residents.iter_mut().find(|r| r.id == d) {
+        if let Some(r) = resident_mut(world, &d) {
             r.order = None;
         }
     }

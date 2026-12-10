@@ -23,7 +23,7 @@ use crate::gathering::patch_left;
 use crate::queries::building::work_of;
 use crate::queries::names::held;
 use crate::repair::{decay_days, decays, repair_work_of};
-use crate::world_index::{building_by_id, resident_by_id};
+use crate::world_index::{building_by_id, node_by_id, pile_by_id, resident_by_id};
 
 /// How long before what comes at its own tick a city wakes, so it is played as it comes.
 const AHEAD: f64 = 2.0;
@@ -133,13 +133,15 @@ fn days_ahead(world: &WorldState, rest: &Resting) -> u64 {
         }
     }
     for (id, goods) in &day.adds.piles {
-        let Some(p) = world.piles.iter().find(|p| p.id == *id) else { continue };
+        let Some(p) = pile_by_id(world, id) else {
+            continue;
+        };
         for (good, a_day) in goods.iter().filter(|(_, n)| **n < 0.0) {
             days = days.min((held(&p.goods, *good) / -a_day).floor());
         }
     }
     for (id, a_day) in &day.adds.nodes {
-        let stock = world.nodes.iter().find(|n| n.id == *id).and_then(|n| n.stock.as_ref());
+        let stock = node_by_id(world, id).and_then(|n| n.stock.as_ref());
         days = days.min(stock.map_or(0.0, |s| until(s.left, *a_day, 0.0)));
     }
     for (at, a_day) in &day.adds.patches {

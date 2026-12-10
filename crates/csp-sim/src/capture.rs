@@ -1,6 +1,7 @@
 //! Occupying a town hall and capturing a city (`CONTEXT.md`: Occupying a town hall, Capturing a
 //! city, Integrating, What joins with a city).
 
+use crate::world_index::{building_by_id, city_buildings, horse_mut};
 use std::collections::HashSet;
 
 use csp_shared::balance::{OCCUPATION_GAME_DAYS, TRADE_ORG_DEBT_TRIPS};
@@ -38,7 +39,7 @@ pub struct Capture {
 }
 
 fn city_index(world: &WorldState, city_id: &str) -> Option<usize> {
-    world.cities.iter().position(|c| c.id == city_id)
+    crate::world_index::city_index(world, city_id)
 }
 
 /// Runs the occupations of town halls (`stepCaptures`): one starts the tick a realm occupies a
@@ -196,11 +197,7 @@ fn take_city(world: &mut WorldState, city_id: &str, size: i32, terrain: Option<&
     let own: Vec<String> = worked
         .into_iter()
         .filter(|id| {
-            world
-                .buildings
-                .iter()
-                .find(|b| b.id == *id)
-                .is_none_or(|b| b.city_id.as_deref() != Some(city_id))
+            building_by_id(world, id).is_none_or(|b| b.city_id.as_deref() != Some(city_id))
         })
         .collect();
     let city = &mut world.cities[ci];
@@ -318,12 +315,14 @@ fn change_hands(world: &mut WorldState, ci: usize, to: Option<&str>, size: i32) 
             }
             names.insert(r.name.clone());
             r.owner = to.map(str::to_string);
+            crate::world_index::residents_moved();
             r.order = None;
             if r.pair.as_ref().is_some_and(|p| !joined.contains(&p.partner_id)) {
                 r.pair = None;
             }
         } else {
             r.city_id = None;
+            crate::world_index::residents_moved();
             r.pair = None;
         }
     }
@@ -339,7 +338,7 @@ fn change_hands(world: &mut WorldState, ci: usize, to: Option<&str>, size: i32) 
         carriage.city_id = horse_city.clone();
         carriages.insert(carriage.id.clone());
         let horse = carriage.horse_id.clone();
-        if let Some(h) = world.horses.iter_mut().find(|h| Some(&h.id) == horse.as_ref()) {
+        if let Some(h) = horse.as_deref().and_then(|id| horse_mut(world, id)) {
             h.realm_id = realm_id.clone();
             h.city_id = horse_city.clone();
         }
@@ -393,14 +392,8 @@ fn comes_with_city(world: &WorldState, ci: usize, joining: &[usize], size: i32) 
             along.insert(k);
         }
     }
-    let stables: Vec<_> = world
-        .buildings
-        .iter()
-        .filter(|b| {
-            b.kind == BuildingKind::Stable
-                && b.site.is_none()
-                && b.city_id.as_deref() == Some(city.id.as_str())
-        })
+    let stables: Vec<_> = city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::Stable && b.site.is_none())
         .collect();
     let comes = |id: &str, realm: Option<&str>, home: Option<&str>, x: f64, y: f64| {
         if along.contains(id) {

@@ -631,6 +631,7 @@ fn what_it_bought_and_spent_counts_for_nothing_against_what_it_came_for_or_the_d
     assert_eq!(held(&s.p().members[0].own, Good::Coins), s.coins());
     // The city goes: it turns back having taken nothing, so the whole of it stays owed.
     s.world.residents.iter_mut().find(|r| r.id == "a1").unwrap().city_id = None;
+    crate::world_index::residents_moved();
     s.world.cities.iter_mut().find(|c| c.id == "c1").unwrap().realm_id = Some("r2".into());
     run(&mut s, 1, &mut never);
     assert_eq!(s.p().heading, PunishmentHeading::Home);

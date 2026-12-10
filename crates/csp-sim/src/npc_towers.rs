@@ -4,6 +4,7 @@
 //! part of the wall walk; one by a gate leaves the way in through the gate free. A city that moves
 //! its wall out builds them again on the new one, and tears the old ones down with the old wall.
 
+use crate::world_index::city_buildings;
 use csp_shared::footprint::{covers, footprint_tiles, near_footprint};
 use csp_shared::terrain::{wrap, wrap_delta, TerrainMap};
 use csp_shared::world::{Building, BuildingKind, City, CityProject, WallMaterial, WorldState};
@@ -56,11 +57,8 @@ pub fn tower_spots(
     size: i32,
 ) -> Vec<(i32, i32)> {
     let home_at = (home.x as i32, home.y as i32);
-    let walls: Vec<&Building> = world
-        .buildings
-        .iter()
-        .filter(|b| b.city_id.as_ref() == Some(&city.id) && is_wall(b) && b.site.is_none())
-        .collect();
+    let walls: Vec<&Building> =
+        city_buildings(world, &city.id).filter(|b| is_wall(b) && b.site.is_none()).collect();
     let outer = outer_walls(&walls, |b| (b.x as i32, b.y as i32), home_at, size);
     let Some(r) = outer.iter().map(|b| ring_of(home_at, (b.x as i32, b.y as i32), size)).max()
     else {
@@ -207,12 +205,8 @@ pub fn wants_stone_for_towers(world: &WorldState, city: &City, home: &Building, 
     if !is_npc_town(world, city) || !outer_ring_of_stone(world, city, home, size) {
         return false;
     }
-    let gates = world
-        .buildings
-        .iter()
-        .filter(|b| {
-            b.kind == BuildingKind::Gate && b.site.is_none() && b.city_id.as_ref() == Some(&city.id)
-        })
+    let gates = city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::Gate && b.site.is_none())
         .count();
     towers_of(world, city, size).len() < gates + 4
 }

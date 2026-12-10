@@ -2,6 +2,7 @@
 //! `params.name`, and the values the Player picks for them on a resident's card, kept per resident
 //! per script (`Resident.scriptParams`) as plain ids.
 
+use crate::world_index::{building_by_id, building_index, resident_mut};
 use std::sync::Arc;
 
 use csp_lang::{script_params, ParamDefault, ParamType};
@@ -65,7 +66,7 @@ pub fn param_target<'w>(
     id: &str,
 ) -> Option<ParamTarget<'w>> {
     let side = side?;
-    if let Some(b) = world.buildings.iter().find(|x| x.id == id) {
+    if let Some(b) = building_by_id(world, id) {
         if building_organization(world, b).as_deref() != Some(side) {
             let known = ty == ParamType::Building && anyones_to_work(b) && knows(world, side, b);
             return known.then_some(ParamTarget::Building(b));
@@ -122,8 +123,7 @@ fn still_fits(
         },
         ParamType::Building | ParamType::Storage => match value {
             ScriptParamValue::Id(id) => {
-                world.buildings.iter().any(|b| &b.id == id)
-                    || world.carriages.iter().any(|k| &k.id == id)
+                building_index(world, id).is_some() || world.carriages.iter().any(|k| &k.id == id)
             }
             ScriptParamValue::Number(_) => false,
         },
@@ -401,7 +401,7 @@ impl OrderKind for SetScriptParamOrder {
     ) {
         let f = &order.fields;
         let id = field_str(order, "residentId");
-        let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) else {
+        let Some(r) = id.and_then(|id| resident_mut(world, id)) else {
             return;
         };
         let script_id = f.get("scriptId").and_then(Value::as_f64).unwrap_or(0.0) as u64;

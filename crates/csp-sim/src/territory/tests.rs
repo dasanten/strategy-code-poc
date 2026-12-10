@@ -224,7 +224,7 @@ fn the_tracker_recomputes_once_a_game_hour() {
     let terrain = terrain();
     let mut tracker = TerritoryTracker::default();
     assert!(tracker.update(&world, &terrain));
-    assert!(tracker.current.as_ref().expect("worked out").owners.is_empty());
+    assert!(tracker.current.as_ref().expect("worked out").held().next().is_none());
     add_city(&mut world, "c1", Some("r1"), 120.0, 120.0, "Ashford");
     world.tick += TICKS_PER_GAME_HOUR as u64 - 1;
     assert!(!tracker.update(&world, &terrain));
@@ -234,4 +234,54 @@ fn the_tracker_recomputes_once_a_game_hour() {
     let current = tracker.current.as_ref().expect("worked out");
     assert_eq!(current.tick, world.tick);
     assert_eq!(territory_owner(current, 120, 120), Some("r1"));
+}
+
+/// Who holds every tile, by tile.
+fn holders(t: &Territory) -> Vec<(usize, String)> {
+    t.held().map(|(i, o)| (i, o.to_string())).collect()
+}
+
+#[test]
+fn what_is_kept_is_the_territory_worked_out_whole() {
+    let mut world = setup();
+    let terrain = terrain();
+    let mut tracker = TerritoryTracker::default();
+    for (i, (id, realm, x)) in [
+        ("c1", Some("r1"), 120.0),
+        ("c2", Some("r2"), 150.0),
+        ("c3", None, 172.0),
+        ("c4", Some("r1"), 470.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        add_city(&mut world, id, realm, x, 120.0 + i as f64, "Ashford");
+    }
+    let mut step = |world: &mut WorldState| {
+        world.tick += TICKS_PER_GAME_HOUR as u64;
+        assert!(tracker.update(world, &terrain));
+        let kept = tracker.current.as_ref().expect("worked out");
+        assert_eq!(holders(kept), holders(&compute_territory(world, SIZE)));
+        kept.changed().map(|(_, tiles)| tiles.len())
+    };
+    assert_eq!(step(&mut world), None);
+    assert_eq!(step(&mut world), Some(0));
+    // A city grows into its neighbours' land, ...
+    for _ in 0..25 {
+        person(&mut world, None, Some("r2"), 150.0, 122.0, Some("c2"), false);
+    }
+    assert!(step(&mut world).expect("what changed") > 0);
+    // ... one across the map's edge changes hands, ...
+    world.cities[3].realm_id = Some("r2".into());
+    assert!(step(&mut world).expect("what changed") > 0);
+    // ... a guarded workplace comes, ...
+    let worker = person(&mut world, None, Some("r1"), 0.0, 0.0, None, false);
+    workplace(&mut world, 200.0, 150.0, &[worker]);
+    person(&mut world, None, Some("r1"), 202.0, 150.0, None, true);
+    assert!(step(&mut world).expect("what changed") > 0);
+    // ... and it and a city go.
+    world.residents.pop();
+    world.cities.remove(1);
+    world.buildings.retain(|b| b.city_id.as_deref() != Some("c2"));
+    assert!(step(&mut world).expect("what changed") > 0);
 }

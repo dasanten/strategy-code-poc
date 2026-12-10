@@ -2,6 +2,9 @@
 //! construction site, putting work into it, and what a finished one becomes. Road and wall lines
 //! build their tiles through here too (`road_line`).
 
+use crate::world_index::{
+    building_index, building_mut, city_index, city_mut, resident_index, resident_mut,
+};
 use csp_shared::balance::MAP_SIZE;
 use csp_shared::terrain::{terrain_at, TerrainMap};
 use csp_shared::world::{
@@ -32,7 +35,7 @@ use crate::survival::gather_pile;
 
 /// Founds a city around the finished town hall `town_hall_id` (`foundCity` of `cities.ts`).
 fn found_city(world: &mut WorldState, town_hall_id: &str, realm_id: Option<&str>) {
-    if let Some(hall) = world.buildings.iter().position(|b| b.id == town_hall_id) {
+    if let Some(hall) = building_index(world, town_hall_id) {
         crate::cities::found_city(world, hall, realm_id);
     }
 }
@@ -158,7 +161,7 @@ fn laid_out_for(world: &WorldState, r: &Resident, kind: BuildingKind) -> Option<
         return None;
     }
     let city_id = r.city_id.as_ref()?;
-    world.cities.iter().any(|c| &c.id == city_id).then(|| city_id.clone())
+    city_index(world, city_id).is_some().then(|| city_id.clone())
 }
 
 /// A workplace other than a farm that a resident of an NPC city lays out is one of that city's
@@ -167,7 +170,7 @@ fn own_workplace(world: &mut WorldState, r: &Resident, kind: BuildingKind, id: &
     if max_workers(kind).is_none() || ON_PLAINS.contains(&kind) {
         return;
     }
-    let Some(city) = world.cities.iter_mut().find(|c| Some(&c.id) == r.city_id.as_ref()) else {
+    let Some(city) = r.city_id.as_deref().and_then(|id| city_mut(world, id)) else {
         return;
     };
     if city.realm_id.is_some() || r.owner.is_some() {
@@ -306,7 +309,7 @@ pub fn finish_site_by(
     }
     // A storage no city takes in is the builder's realm's (`CONTEXT.md`: Outpost storage).
     if kind == BuildingKind::Storage && owner.is_some() {
-        if let Some(b) = world.buildings.iter_mut().find(|b| b.id == id) {
+        if let Some(b) = building_mut(world, &id) {
             b.realm_id = owner.map(str::to_string);
         }
     }
@@ -345,7 +348,7 @@ pub fn resolve_building(
     let tick = world.tick as f64;
     let mut finished = false;
     for a in actions {
-        let Some(ri) = world.residents.iter().position(|x| x.id == a.resident_id) else {
+        let Some(ri) = resident_index(world, &a.resident_id) else {
             continue;
         };
         let Some(mut part) = building_part(world.residents[ri].order.as_ref()) else { continue };
@@ -380,8 +383,7 @@ pub fn resolve_building(
             }
             continue;
         }
-        let si =
-            part.site_id.as_ref().and_then(|id| world.buildings.iter().position(|b| &b.id == id));
+        let si = part.site_id.as_ref().and_then(|id| building_index(world, id));
         let at_site = si.filter(|&i| {
             let b = &world.buildings[i];
             b.site.is_some() && csp_shared::footprint::is_at((rx, ry), placed(b), size)
@@ -528,7 +530,7 @@ pub fn material_problem(order: &OrderRequest, building: Option<BuildingKind>) ->
 pub fn apply_build(world: &mut WorldState, order: &OrderRequest) {
     let Some(building) = str_field(order, "building").and_then(kind_of) else { return };
     let id = str_field(order, "residentId");
-    if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+    if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
         r.order = Some(ResidentOrder::Build(BuildOrder {
             building,
             at: Tile { x: r.x, y: r.y },

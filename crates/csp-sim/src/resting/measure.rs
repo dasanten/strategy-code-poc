@@ -25,7 +25,7 @@ use crate::queries::reach::Reaches;
 use crate::queries::residents::{can_work, is_down};
 use crate::ruins::standing;
 use crate::survival::FILL_PER_FOOD;
-use crate::world_index::{building_by_id, resident_by_id};
+use crate::world_index::{building_by_id, pile_by_id, resident_by_id};
 
 /// What each of `cities` holds now, in their order. All in one pass, as it goes through the whole
 /// world; asked only at the turn of a day.
@@ -351,7 +351,9 @@ pub fn day_of(world: &WorldState, m: &Measuring, now: &CityCount) -> MeasuredDay
 /// than a day.
 fn gathers_a_load(world: &WorldState, now: &CityCount, id: &str, goods: &Stock) -> bool {
     // all: one pile, looked up as a day ends.
-    let Some(pile) = world.piles.iter().find(|p| p.id == id) else { return false };
+    let Some(pile) = pile_by_id(world, id) else {
+        return false;
+    };
     let tick = world.tick as f64;
     now.residents.keys().filter_map(|r| resident_by_id(world, r)).any(|r| {
         let Some(ResidentOrder::WorkAt(o)) = &r.order else { return false };

@@ -5,6 +5,9 @@
 //! (ADR 0002); each tick the game gives its crew drive, pick-up, drop and walk orders, which request
 //! actions like a Player's do.
 
+use crate::world_index::{
+    building_index, city_buildings, city_by_id, city_index, resident_by_id, resident_index,
+};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -52,7 +55,7 @@ fn dist(size: i32, a: (f64, f64), b: (f64, f64)) -> f64 {
 /// Where a stop lies, for how far its neighbours on a loop are (`placeOf`): the middle of its town
 /// hall, by the TypeScript's default map size.
 fn place_of(world: &WorldState, stop_id: &str) -> Option<(f64, f64)> {
-    let city = world.cities.iter().find(|c| c.id == stop_id)?;
+    let city = city_by_id(world, stop_id)?;
     let hall = town_hall_of(world, city)?;
     let (x, y) = middle_of(placed(hall), MAP_SIZE);
     Some((f64::from(x), f64::from(y)))
@@ -241,7 +244,7 @@ fn trader_stop(world: &WorldState, t: &Trader) -> Option<usize> {
         TraderStop::CoinWarehouse => {
             let w = end.warehouse?;
             let coins = trade_coin_warehouse(world, &world.buildings[w])?.id.clone();
-            world.buildings.iter().position(|b| b.id == coins)
+            building_index(world, &coins)
         }
     }
 }
@@ -331,7 +334,7 @@ fn reach_lost_post(world: &mut WorldState, ti: usize, ki: usize, size: i32) {
     let t = &world.traders[ti];
     let crew: Vec<usize> = crew_ids_of(t.driver_id.as_deref(), &t.escort_ids)
         .iter()
-        .filter_map(|id| world.residents.iter().position(|r| &r.id == id))
+        .filter_map(|id| resident_index(world, id))
         .filter(|&i| {
             let r = &world.residents[i];
             r.health > 0.0 && dist(size, (r.x, r.y), k) <= SIGHT_RANGE
@@ -399,11 +402,8 @@ fn drive_to_lost_post(
     if horse_lies_down(world, ki) {
         return;
     }
-    let standing: Vec<&Building> = world
-        .buildings
-        .iter()
-        .filter(|b| b.city_id.as_deref() == Some(city.id.as_str()) && is_city_building(b))
-        .collect();
+    let standing: Vec<&Building> =
+        city_buildings(world, &city.id).filter(|b| is_city_building(b)).collect();
     if world.traders[ti].misses >= TRADER_DRIVE_TRIES || standing.is_empty() {
         go_on(world, ti);
         return;
@@ -491,10 +491,7 @@ fn run_trader(world: &mut WorldState, ti: usize, ri: usize, ki: usize, size: i32
     let at_hq = at_the_hq(world, &world.traders[ti]);
     if world.traders[ti].stop == TraderStop::Warehouse && at_hq {
         let t = &world.traders[ti];
-        let armed = t
-            .escort_ids
-            .iter()
-            .all(|id| world.residents.iter().find(|r| &r.id == id).is_none_or(is_armed));
+        let armed = t.escort_ids.iter().all(|id| resident_by_id(world, id).is_none_or(is_armed));
         if !armed || t.r#loop.len() < 2 {
             return;
         }
@@ -569,7 +566,7 @@ fn run_trader(world: &mut WorldState, ti: usize, ri: usize, ki: usize, size: i32
 fn follow_posts(world: &mut WorldState, ti: usize, posts: &[String], size: i32) {
     let stops = world.traders[ti].r#loop.clone();
     for id in stops {
-        if !world.cities.iter().any(|c| c.id == id) {
+        if !city_index(world, &id).is_some() {
             drop_from_loop(&mut world.traders[ti], &id);
         }
     }
@@ -707,7 +704,7 @@ pub fn traders_sound(world: &WorldState, terrain: &TerrainMap) -> Vec<InvariantV
             })
         };
         for id in &t.r#loop {
-            if !world.cities.iter().any(|c| &c.id == id) {
+            if !city_index(world, id).is_some() {
                 fail(format!("has {id} on its loop, which is no city"), vec![id.clone()]);
             }
         }
@@ -748,7 +745,7 @@ pub fn traders_sound(world: &WorldState, terrain: &TerrainMap) -> Vec<InvariantV
             fail("has no driver, though an escort could take over".into(), vec![]);
         }
         for id in crew_ids_of(t.driver_id.as_deref(), &t.escort_ids) {
-            match world.residents.iter().find(|x| x.id == id) {
+            match resident_by_id(world, &id) {
                 None => fail(format!("has crew {id}, who doesn't exist"), vec![]),
                 Some(r) if r.owner.is_some() || r.city_id != hq => {
                     fail(format!("has crew {id}, who isn't of the Trade Org HQ"), vec![id.clone()])

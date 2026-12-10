@@ -24,7 +24,7 @@ use crate::random::{hash_str, Mulberry32};
 use crate::regions::{RegionKind, Regions};
 use crate::sight::{sight_of, Eyes, InvariantViolation, Spot};
 use crate::tick::Scratch;
-use crate::world_index::world_index;
+use crate::world_index::{node_index, world_index};
 
 /// What [`new_vein_tile`] needs to know of the Players: whether a tile is in any Player's sight
 /// (theirs or an ally's), and which Players explored it.
@@ -401,7 +401,7 @@ pub fn veins_counted(world: &WorldState) -> Vec<InvariantViolation> {
         }
     }
     for v in &world.new_veins {
-        if !world.nodes.iter().any(|n| n.id == v.id) {
+        if !node_index(world, &v.id[..]).is_some() {
             out.push(violation(name, format!("hidden node {} is not there", v.id), &[&v.id]));
         }
     }

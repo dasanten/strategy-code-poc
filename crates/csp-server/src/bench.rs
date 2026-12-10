@@ -7,6 +7,7 @@
 //! The `large-<cities>` scenes (T134.1) are worlds many times the live one; their results go under
 //! ADR 0049's Measurements.
 
+mod broadcast;
 mod large;
 
 use std::path::{Path, PathBuf};
@@ -37,6 +38,7 @@ use csp_sim::world::{create_world, generate_world};
 use crate::db::open_db;
 use crate::saves::{gzip, load_or_create_world};
 
+pub use broadcast::{bench_broadcast, BroadcastBench};
 pub use large::{fill, large, LARGE_WARM_UP};
 
 /// Where a benchmark's lines go: stdout in the binaries, a `Vec` in the tests.
@@ -224,11 +226,13 @@ pub enum SceneName {
     Save,
     /// A full-size world with this many cities (T134.1).
     Large(usize),
+    /// The same with every city at rest that is left alone (T134.8).
+    Resting(usize),
 }
 
 impl SceneName {
     /// The scenes as a usage line names them.
-    pub const USAGE: &'static str = "village|villages|hq|save|large-<cities>";
+    pub const USAGE: &'static str = "village|villages|hq|save|large-<cities>|resting-<cities>";
 
     pub fn name(self) -> String {
         match self {
@@ -237,6 +241,7 @@ impl SceneName {
             SceneName::Hq => "hq".into(),
             SceneName::Save => "save".into(),
             SceneName::Large(cities) => format!("large-{cities}"),
+            SceneName::Resting(cities) => format!("resting-{cities}"),
         }
     }
 
@@ -246,7 +251,15 @@ impl SceneName {
             "villages" => Some(SceneName::Villages),
             "hq" => Some(SceneName::Hq),
             "save" => Some(SceneName::Save),
-            _ => name.strip_prefix("large-")?.parse().ok().map(SceneName::Large),
+            _ => {
+                let (kind, cities) = name.split_once('-')?;
+                let cities = cities.parse().ok()?;
+                match kind {
+                    "large" => Some(SceneName::Large(cities)),
+                    "resting" => Some(SceneName::Resting(cities)),
+                    _ => None,
+                }
+            }
         }
     }
 }
@@ -363,7 +376,7 @@ pub fn scene(name: SceneName) -> Result<Scene, String> {
         SceneName::Villages => villages(60),
         SceneName::Hq => hq(),
         SceneName::Save => save()?,
-        SceneName::Large(cities) => large(cities),
+        SceneName::Large(cities) | SceneName::Resting(cities) => large(cities),
     })
 }
 
@@ -400,6 +413,10 @@ fn p95(xs: &[f64]) -> f64 {
     percentile(&sorted, 0.95)
 }
 
+fn most(xs: &[f64]) -> f64 {
+    xs.iter().copied().fold(0.0, f64::max)
+}
+
 /// What `bench_sim` measured: each phase's ms, the tick's ms and the residents, tick by tick.
 pub struct SimBench {
     pub phases: Vec<(TickPhase, Vec<f64>)>,
@@ -411,10 +428,14 @@ pub struct SimBench {
 /// phase, the residents, and ms per tick per resident (`benchSim`). As in the TypeScript, only
 /// walking is wired: no Player's orders, queues or scripts, so the NPC cities' residents' scripts
 /// are what runs; the phases that belong to the server loop (`finish`) are not run and print 0.
-/// Last, what the world weighs: what is in it, its memory and a save of it.
+/// Last, what the world weighs (what is in it, its memory and a save of it) and what its
+/// invariants take.
 pub fn bench_sim(name: SceneName, scene: Scene, ticks: usize, out: &mut Out<'_>) -> SimBench {
     let Scene { mut world, terrain, warm_up } = scene;
+    // A world the server loads has every building in its city.
+    csp_sim::cities::update_city_membership(&mut world, terrain.size);
     let mut scratch = Scratch::default();
+    to_rest(name, &mut world, &terrain, &mut scratch, out);
     let mut reporter = Quiet;
     let mut phases: Vec<(TickPhase, Vec<f64>)> =
         TICK_PHASES.iter().map(|&p| (p, Vec::with_capacity(ticks))).collect();
@@ -448,10 +469,15 @@ pub fn bench_sim(name: SceneName, scene: Scene, ticks: usize, out: &mut Out<'_>)
     out("");
     let mut rows: Vec<Vec<String>> = phases
         .iter()
-        .map(|(p, xs)| vec![p.name().to_string(), fmt(mean(xs)), fmt(p95(xs))])
+        .map(|(p, xs)| vec![p.name().to_string(), fmt(mean(xs)), fmt(p95(xs)), fmt(most(xs))])
         .collect();
-    rows.push(vec!["tick (total)".into(), fmt(mean(&totals)), fmt(p95(&totals))]);
-    table(&["phase", "mean ms", "p95 ms"], &rows, out);
+    rows.push(vec![
+        "tick (total)".into(),
+        fmt(mean(&totals)),
+        fmt(p95(&totals)),
+        fmt(most(&totals)),
+    ]);
+    table(&["phase", "mean ms", "p95 ms", "max ms"], &rows, out);
     let mean_residents = mean(&residents);
     let per = if mean_residents == 0.0 { 1.0 } else { mean_residents };
     out("");
@@ -463,9 +489,52 @@ pub fn bench_sim(name: SceneName, scene: Scene, ticks: usize, out: &mut Out<'_>)
     ));
     out("(npc, walking, rest and lastSeen are parts of world; phases the server loop owns print 0.)");
     not_counted(warm_up, out);
+    stirred(name, &world, &scratch, warm_up + ticks, out);
     out("");
     weigh(&world, out);
+    out("");
+    checks(&world, &terrain, out);
     SimBench { phases, totals, residents }
+}
+
+/// In a resting scene, sends every city left alone to rest and says how many that were.
+fn to_rest(
+    name: SceneName,
+    world: &mut WorldState,
+    terrain: &TerrainMap,
+    scratch: &mut Scratch,
+    out: &mut Out<'_>,
+) {
+    if matches!(name, SceneName::Resting(_)) {
+        let resting = csp_sim::resting::rest_left_alone(world, terrain, scratch);
+        out(&format!("{resting} of {} cities rest", world.cities.len()));
+    }
+}
+
+/// In a resting scene, says what the cities do by now, and how often one woke over the `ticks`
+/// stepped and why.
+fn stirred(
+    name: SceneName,
+    world: &WorldState,
+    scratch: &Scratch,
+    ticks: usize,
+    out: &mut Out<'_>,
+) {
+    if !matches!(name, SceneName::Resting(_)) {
+        return;
+    }
+    let now = csp_sim::resting::CityRestCounts::of(world);
+    let woke = &scratch.rest.wakes;
+    out(&format!(
+        "{} of {} cities rest after {ticks} ticks, {} have a day measured, {} are awake; one woke {} times for a traveller, {} for a change, {} as its day held no longer",
+        now.resting,
+        world.cities.len(),
+        now.measuring,
+        now.awake,
+        woke.traveller,
+        woke.changed,
+        woke.day_over,
+    ));
 }
 
 /// Says how many ticks the scene stepped before the counted ones, if any.
@@ -518,231 +587,37 @@ fn weigh(world: &WorldState, out: &mut Out<'_>) {
     ));
 }
 
-// ----------------------------------------------------------------------------------- broadcast
+/// How many of the slowest invariants `checks` names.
+const SLOWEST: usize = 12;
 
-/// How many cities the first Player holds in a large scene (T134.1).
-const LARGE_HOLDS: usize = 20;
-
-/// The parts of the tick `bench_broadcast` prints: what is done for the Players.
-const PLAYER_PHASES: [TickPhase; 4] =
-    [TickPhase::LastSeen, TickPhase::Territory, TickPhase::Sight, TickPhase::Broadcast];
-
-/// What `bench_broadcast` measured: the Broadcast phase's ms, tick by tick.
-pub struct BroadcastBench {
-    pub broadcast: Vec<f64>,
-    /// How many cities the first Player holds.
-    pub holds: usize,
-    /// How many things the first Player remembers.
-    pub remembered: usize,
-}
-
-/// A Player's realm on the scene for each of `clients` Players (users 1 to `clients`), and the
-/// first Player remembering every building and city of the world as it stands, as if they had
-/// been everywhere. Returns how many things they remember.
-fn players_on(world: &mut WorldState, terrain: &TerrainMap, clients: usize) -> usize {
-    use csp_shared::world::Remembered;
-    for user in 1..=clients as u64 {
-        csp_sim::starting_city::found_starting_city(world, terrain, user, None);
+/// What each invariant takes on the world as it is, and the slowest tick's share of them at the
+/// rate the live game checks at.
+fn checks(world: &WorldState, terrain: &TerrainMap, out: &mut Out<'_>) {
+    use csp_sim::invariants::{invariants_for_tick, world_invariants};
+    let all = world_invariants();
+    let mut took: Vec<(&str, f64)> = Vec::with_capacity(all.len());
+    for inv in &all {
+        // Once before, for the lookups a game under way has ready. The scene is put together, not
+        // played, so what they find is not told.
+        inv.check(world, terrain);
+        let from = Instant::now();
+        inv.check(world, terrain);
+        took.push((inv.name, ms(from.elapsed())));
     }
-    let seen = |mut v: serde_json::Value, is: &str| {
-        let o = v.as_object_mut().expect("an object");
-        o.insert("is".into(), is.into());
-        o.insert("seenAt".into(), 0.into());
-        serde_json::from_value::<Remembered>(v).expect("remembered")
-    };
-    let mut memory: Vec<Remembered> = world
-        .buildings
-        .iter()
-        .map(|b| seen(serde_json::to_value(b).expect("a building"), "building"))
-        .collect();
-    memory.extend(
-        world.cities.iter().map(|c| seen(serde_json::to_value(c).expect("a city"), "city")),
-    );
-    let remembered = memory.len();
-    world.last_seen.insert(1, memory);
-    remembered
-}
-
-/// The first Player takes over the NPC cities nearest to their starting city until they hold
-/// `count`. Returns how many they hold.
-fn hold_cities(world: &mut WorldState, size: i32, count: usize) -> usize {
-    use csp_sim::queries::city::town_hall_of;
-    let realm = world.realms[0].id.clone();
-    let held = |world: &WorldState| {
-        world.cities.iter().filter(|c| c.realm_id.as_ref() == Some(&realm)).count()
-    };
-    let hall = |c: &csp_shared::world::City| {
-        town_hall_of(world, c).map(|h| (h.x as i32, h.y as i32)).expect("a town hall")
-    };
-    let home = world.cities.iter().find(|c| c.realm_id.as_ref() == Some(&realm)).map(hall);
-    let home = home.expect("the starting city");
-    let mut near: Vec<(f64, String)> = world
-        .cities
-        .iter()
-        .filter(|c| c.realm_id.is_none() && c.trade_org.is_none())
-        .map(|c| (csp_shared::terrain::wrap_distance(size, home, hall(c)), c.id.clone()))
-        .collect();
-    near.sort_by(|a, b| a.0.total_cmp(&b.0));
-    for (_, id) in near.into_iter().take(count.saturating_sub(held(world))) {
-        csp_sim::capture::join_realm(world, &id, &realm, size);
-    }
-    held(world)
-}
-
-/// The messages the first Player's socket gets, written one file each to the folder `BENCH_DUMP`
-/// names (`0000.json`, `0001.json`, ...), for measuring the client's side of them (T122.1:
-/// `scripts/wasm-rules-bench.mjs`). Nothing without it.
-struct Dump {
-    dir: Option<std::path::PathBuf>,
-    next: usize,
-}
-
-impl Dump {
-    fn from_env() -> Dump {
-        let dir = std::env::var_os("BENCH_DUMP").map(std::path::PathBuf::from);
-        if let Some(dir) = &dir {
-            std::fs::create_dir_all(dir).expect("the BENCH_DUMP folder can be made");
-        }
-        Dump { dir, next: 0 }
-    }
-
-    fn write(&mut self, text: &str) {
-        let Some(dir) = &self.dir else { return };
-        let path = dir.join(format!("{:04}.json", self.next));
-        std::fs::write(path, text).expect("a message can be written to BENCH_DUMP");
-        self.next += 1;
-    }
-}
-
-/// Steps the scene as `bench_sim` does with `clients` Players connected, one socket each, and
-/// times the Broadcast phase: what goes to every socket after the tick, Last seen with it
-/// (T99.7). The first Player remembers every building; the others only what they see. In a large
-/// scene the first Player holds `LARGE_HOLDS` cities. The other parts of the tick done for the
-/// Players are printed beside it (`PLAYER_PHASES`).
-pub fn bench_broadcast(
-    name: SceneName,
-    scene: Scene,
-    clients: usize,
-    ticks: usize,
-    out: &mut Out<'_>,
-) -> BroadcastBench {
-    use crate::realtime::{Outgoing, Realtime, RealtimeOptions, TickView};
-    use csp_sim::explored::ExploredTerrain;
-    use csp_sim::orders::OrderQueue;
-    use csp_sim::sight::SightTracker;
-
-    let Scene { mut world, terrain, warm_up } = scene;
-    let remembered = players_on(&mut world, &terrain, clients);
-    let holds = match name {
-        SceneName::Large(_) if clients > 0 => hold_cities(&mut world, terrain.size, LARGE_HOLDS),
-        SceneName::Large(_)
-        | SceneName::Village
-        | SceneName::Villages
-        | SceneName::Hq
-        | SceneName::Save => clients.min(1),
-    };
-    let conn = open_db(":memory:", None).expect("a database");
-    let realtime = Realtime::new(RealtimeOptions {
-        db: Arc::new(std::sync::Mutex::new(conn)),
-        origins: crate::config::Origins { allowed: Vec::new(), allow_missing: true },
-        limits: crate::config::RealtimeLimits {
-            max_payload_bytes: 1 << 20,
-            message_burst: 20,
-            messages_per_second: 10,
-            connections_per_user: 5,
-            pending_orders_per_realm: 50,
-            compress_over_bytes: 8 * 1024,
-        },
-        sight_check: None,
-        on_error: None,
-        now: None,
-    });
-    let mut scratch = Scratch::default();
-    let mut explored = ExploredTerrain::new(terrain.clone(), &world.nodes);
-    let mut orders = OrderQueue::new(Default::default(), None);
-    let mut sight = SightTracker::new();
-    let mut sockets = Vec::new();
-    for user in 1..=clients as i64 {
-        let (socket, rx) = realtime.attach(user);
-        let mut g = crate::app::GameView {
-            world: &mut world,
-            terrain: &terrain,
-            explored: &mut explored,
-            orders: &mut orders,
-            sight: &mut sight,
-            scratch: &mut scratch,
-            territory: None,
-        };
-        let account = serde_json::json!({ "name": format!("player {user}"), "isAdmin": false });
-        realtime.connected(&mut g, socket, &account, user);
-        sockets.push(rx);
-    }
-    // Sessions are checked once a minute from the hub's start: never, at this clock.
-    let since = crate::auth::now_ms();
-    let mut reporter = Quiet;
-    let terrain = Arc::new(terrain);
-    let mut walking = Walking::new(Arc::clone(&terrain));
-    let mut territory = csp_sim::territory::TerritoryTracker::default();
-    let mut phases = PLAYER_PHASES.map(|p| (p, Vec::with_capacity(ticks)));
-    let mut totals = Vec::with_capacity(ticks);
-    let mut bytes = 0usize;
-    let mut dump = Dump::from_env();
-    for i in 0..warm_up + ticks {
-        let mut finish = |timer: &csp_sim::tick::TickTimer,
-                          world: &mut WorldState,
-                          scratch: &mut Scratch| {
-            timer.time(TickPhase::Territory, || territory.update(world, &terrain));
-            let grown = timer.time(TickPhase::Sight, || {
-                let index = scratch.index(world, terrain.size);
-                sight.update(world, index, &mut explored)
-            });
-            timer.time(TickPhase::Broadcast, || {
-                let view = TickView { territory: territory.current.as_ref(), explored: &explored };
-                realtime.broadcast_tick(world, &terrain, scratch, &grown, view, since);
-            });
-        };
-        let mut opts = TickOptions::new(&mut reporter, 0.0, f64::INFINITY);
-        opts.walking = Some(&mut walking);
-        opts.finish = Some(&mut finish);
-        let Some(health) = run_tick(&mut world, &terrain, &mut scratch, opts) else {
-            panic!("tick {i} failed");
-        };
-        let counted = i >= warm_up;
-        if counted {
-            for (p, xs) in &mut phases {
-                xs.push(health.phases.get(*p));
-            }
-            totals.push(health.duration_ms);
-        }
-        for (c, rx) in sockets.iter_mut().enumerate() {
-            while let Ok(m) = rx.try_recv() {
-                if let Outgoing::Text(t) = m {
-                    bytes += if counted { t.len() } else { 0 };
-                    if c == 0 {
-                        dump.write(&t);
-                    }
-                }
-            }
-        }
-    }
+    let of = |name: &str| took.iter().find(|(n, _)| *n == name).map_or(0.0, |(_, t)| *t);
+    let rate = crate::config::LIVE_INVARIANT_SAMPLE_RATE;
+    let shares = (0..(1.0 / rate).round() as u64)
+        .map(|tick| invariants_for_tick(tick, rate, &all).iter().map(|i| of(i.name)).sum::<f64>());
     out(&format!(
-        "broadcast {}, {ticks} ticks, {clients} clients, the first holding {holds} cities and remembering {remembered} \
-         buildings and cities, {}x{} map: {}",
-        name.name(),
-        terrain.size,
-        terrain.size,
-        machine_line()
+        "invariants: all {} {} ms; of the live game's ticks, each checking a share, the slowest {} ms",
+        all.len(),
+        fmt(took.iter().map(|(_, t)| t).sum()),
+        fmt(shares.fold(0.0, f64::max)),
     ));
-    out("");
-    let row = |name: &str, xs: &[f64]| vec![name.to_string(), fmt(mean(xs)), fmt(p95(xs))];
-    let mut rows: Vec<_> = phases.iter().map(|(p, xs)| row(p.name(), xs)).collect();
-    rows.push(row("tick (total)", &totals));
-    table(&["phase", "mean ms", "p95 ms"], &rows, out);
-    not_counted(warm_up, out);
-    out("");
-    out(&format!("{:.1} KB sent a tick on average", bytes as f64 / ticks.max(1) as f64 / 1024.0));
-    let [.., (_, broadcast)] = phases;
-    BroadcastBench { broadcast, holds, remembered }
+    took.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let slowest: Vec<String> =
+        took.iter().take(SLOWEST).map(|(name, t)| format!("{name} {}", fmt(*t))).collect();
+    out(&format!("the slowest, in ms: {}", slowest.join(", ")));
 }
 
 #[cfg(test)]
@@ -791,7 +666,7 @@ mod tests {
     #[test]
     fn times_the_broadcast_with_players_connected_one_remembering_every_building() {
         let out = lines(|out| {
-            let bench = bench_broadcast(SceneName::Village, village(), 2, 3, out);
+            let bench = bench_broadcast(SceneName::Village, village(), 2, 3, false, out);
             assert_eq!(bench.broadcast.len(), 3);
             assert!(bench.remembered > 0);
         });

@@ -540,7 +540,7 @@ fn looks_for_its_daughter_on_no_realm_territory_near_a_node_of_what_it_lacks() {
     let home = npc_home(&world, &city).unwrap().clone();
     node(&mut world, &mut terrain, ResourceKind::Forest, home.x + 30.0, home.y);
     node(&mut world, &mut terrain, ResourceKind::Stone, hall.x - 40.0, hall.y);
-    let owners = compute_territory(&world, terrain.size).owners;
+    let territory = compute_territory(&world, terrain.size);
     let mut found = 0;
     for _ in 0..5 {
         world.tick += 977;
@@ -553,7 +553,7 @@ fn looks_for_its_daughter_on_no_realm_territory_near_a_node_of_what_it_lacks() {
         for dy in -20..=20 {
             for dx in -20..=20 {
                 let i = tile_index(terrain.size, site.0 + dx, site.1 + dy);
-                assert_ne!(owners.get(&i), Some(&realm));
+                assert_ne!(territory.owner_at(i), Some(realm.as_str()));
             }
         }
     }

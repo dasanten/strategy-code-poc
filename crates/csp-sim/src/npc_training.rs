@@ -2,6 +2,7 @@
 //! trains; ADR 0029). Nothing about it is stored but the jobs of its plan: its ground is the one in
 //! its area, and whose turn it is follows from the tick and their ids.
 
+use crate::world_index::{building_by_id, city_by_id, resident_by_id};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -272,8 +273,7 @@ pub fn go_train(
     else {
         return false;
     };
-    let Some(ground) = world.buildings.iter().find(|b| Some(&b.id) == job.ground_id.as_ref())
-    else {
+    let Some(ground) = job.ground_id.as_deref().and_then(|id| building_by_id(world, id)) else {
         return false;
     };
     if ground.site.is_some() {
@@ -319,7 +319,9 @@ pub fn npc_training_grounds_bounded(world: &WorldState, size: i32) -> Vec<Invari
         if building_at(world, *x as i32, *y as i32, MAP_SIZE).is_some() {
             continue;
         }
-        let Some(city) = world.cities.iter().find(|c| &c.id == city_id) else { continue };
+        let Some(city) = city_by_id(world, city_id) else {
+            continue;
+        };
         let problem = if city.trade_org.is_some() || !is_big_npc_city(world, city) {
             "is not a big NPC city"
         } else if city_ground(world, city, size).is_some() {
@@ -361,7 +363,7 @@ pub fn npc_trains_its_soldiers(world: &WorldState) -> Vec<InvariantViolation> {
                 entity_ids,
             });
         };
-        if world.cities.iter().find(|c| &c.id == city_id).is_some_and(|c| c.trade_org.is_some()) {
+        if city_by_id(world, city_id).is_some_and(|c| c.trade_org.is_some()) {
             report("is the Trade Organization\u{2019}s, and trains".into(), names.clone());
         }
         if teachers.len() != 1 {
@@ -371,7 +373,7 @@ pub fn npc_trains_its_soldiers(world: &WorldState) -> Vec<InvariantViolation> {
             report(format!("plans {} trainees", trainees.len()), names.clone());
         }
         for id in &names {
-            if world.residents.iter().find(|r| &r.id == id).is_some_and(|r| !is_armed(r)) {
+            if resident_by_id(world, id).is_some_and(|r| !is_armed(r)) {
                 report(format!("trains {id}, who is no soldier"), vec![id.clone()]);
             }
         }

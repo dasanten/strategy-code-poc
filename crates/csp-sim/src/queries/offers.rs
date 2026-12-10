@@ -1,5 +1,6 @@
 //! Offer queries (`CONTEXT.md`: Offer).
 
+use crate::world_index::building_by_id;
 use csp_shared::world::offers::SeenOffer;
 use csp_shared::world::{Offer, Stock, WorldState};
 
@@ -78,7 +79,7 @@ pub fn offer_storage<'w>(
     realm_id: &str,
     storage_id: &str,
 ) -> Option<&'w csp_shared::world::Building> {
-    let b = world.buildings.iter().find(|x| x.id == storage_id)?;
+    let b = building_by_id(world, storage_id)?;
     if b.kind != csp_shared::world::BuildingKind::Storage || b.site.is_some() {
         return None;
     }
@@ -244,7 +245,7 @@ pub fn accept_offer_problem(
     if !super::residents::can_work(resident.born_at, world.tick as f64) {
         return Some("children can’t trade");
     }
-    let storage = world.buildings.iter().find(|b| b.id == offer.storage_id);
+    let storage = building_by_id(world, &offer.storage_id);
     let size = csp_shared::balance::MAP_SIZE;
     let Some(storage) = storage
         .filter(|s| covers(super::names::placed(s), resident.x as i32, resident.y as i32, size))
