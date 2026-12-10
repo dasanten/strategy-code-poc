@@ -63,8 +63,8 @@ pub fn apply_hand_over(
     let (Some(from_id), Some(to_id)) = (o.resident_id, o.new_leader_id) else { return };
     let ri = world.realms.iter().position(|r| r.user_id == user_id).expect("checked");
     let realm_id = world.realms[ri].id.clone();
-    let from = resident_by_id(world, &from_id).expect("checked");
-    let to = resident_by_id(world, &to_id).expect("checked");
+    let from = resident_by_id(world, from_id).expect("checked");
+    let to = resident_by_id(world, to_id).expect("checked");
     let city = world
         .cities
         .iter()

@@ -357,7 +357,7 @@ fn direct_offer_event(
 
 /// A city's name for the realm log (`cityName`).
 fn city_name(world: &WorldState, city_id: &str) -> String {
-    crate::world_index::city_index(world, &city_id[..])
+    crate::world_index::city_index(world, city_id)
         .map(|i| &world.cities[i])
         .map_or_else(|| "a lost city".into(), |c| c.name.clone())
 }
@@ -991,7 +991,7 @@ fn lapsed(world: &WorldState, direct: &DirectOfferTerms) -> bool {
 /// (`carriedCitiesHold`).
 fn carried_cities_hold(world: &WorldState, offer: &Offer, c: &CarriedOfferTerms) -> bool {
     let holds = |city_id: &str, realm_id: Option<&str>| {
-        crate::world_index::city_index(world, &city_id[..])
+        crate::world_index::city_index(world, city_id)
             .map(|i| &world.cities[i])
             .and_then(|x| x.realm_id.as_deref())
             == realm_id

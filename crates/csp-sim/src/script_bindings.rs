@@ -165,7 +165,7 @@ pub fn bind_script(ctx: ScriptContext<'_>) -> Result<ScriptBindings<'_>, HostErr
             (ARMY_SCRIPT_API, ("armyId", army_id.to_string()), None)
         }
         (None, Some(id)) => {
-            let i = resident_index(world, &id);
+            let i = resident_index(world, id);
             let Some(i) = i else {
                 return Err(HostError(format!("no resident {id} to run a script for")));
             };

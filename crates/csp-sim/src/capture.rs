@@ -39,7 +39,7 @@ pub struct Capture {
 }
 
 fn city_index(world: &WorldState, city_id: &str) -> Option<usize> {
-    crate::world_index::city_index(world, &city_id[..])
+    crate::world_index::city_index(world, city_id)
 }
 
 /// Runs the occupations of town halls (`stepCaptures`): one starts the tick a realm occupies a

@@ -49,7 +49,7 @@ pub fn hitch_horse_problem(
 /// Down.
 pub fn horse_for<'w>(world: &'w WorldState, carriage: &Carriage) -> Option<&'w Horse> {
     if let Some(id) = carriage.horse_id.as_deref() {
-        return crate::world_index::horse_index(world, &id[..]).map(|i| &world.horses[i]);
+        return crate::world_index::horse_index(world, id).map(|i| &world.horses[i]);
     }
     world.horses.iter().find(|h| hitch_horse_problem(world, carriage, h).is_none())
 }

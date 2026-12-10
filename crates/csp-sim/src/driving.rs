@@ -145,7 +145,7 @@ impl OrderKind for Drive {
                 let hitched = carriage
                     .horse_id
                     .as_deref()
-                    .and_then(|id| crate::world_index::horse_index(world, &id[..]));
+                    .and_then(|id| crate::world_index::horse_index(world, id));
                 let stolen = horse_to_steal(world, r, carriage, realm, None).map(|h| {
                     crate::world_index::horse_index(world, &h.id[..]).expect("a horse of the world")
                 });

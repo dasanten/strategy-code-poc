@@ -79,13 +79,13 @@ pub enum Target {
 /// The target `target_id` names (`attackTarget`): the resident of that id, or else the finished
 /// wall or gate, or the siege machine; None once it is gone.
 pub fn attack_target(world: &WorldState, target_id: &str) -> Option<Target> {
-    if let Some(i) = resident_index(world, &target_id) {
+    if let Some(i) = resident_index(world, target_id) {
         return Some(Target::Resident(i));
     }
     if let Some(i) = crate::siege::machine_index(world, target_id) {
         return Some(Target::Machine(i));
     }
-    let i = building_index(world, &target_id)?;
+    let i = building_index(world, target_id)?;
     is_wall_or_gate(&world.buildings[i]).then_some(Target::Building(i))
 }
 
@@ -234,7 +234,7 @@ fn is_aggression(world: &WorldState, a: &Resident, t: &Resident, size: i32) -> b
             .is_some_and(|b| sides.contains(&building_organization(world, b)))
     };
     let Some(target) = o.and_then(|o| o.ties().strikes) else { return true };
-    match resident_by_id(world, &target) {
+    match resident_by_id(world, target) {
         None => !ours(target),
         Some(their_target) => !sides.contains(&organization_of(their_target).map(str::to_string)),
     }
@@ -386,7 +386,7 @@ pub fn apply_attack(world: &mut WorldState, order: &AttackRequest, size: Option<
     else {
         return;
     };
-    let Some(i) = resident_index(world, &resident_id) else { return };
+    let Some(i) = resident_index(world, resident_id) else { return };
     let r = &world.residents[i];
     let defending = fights_back(r, target_id);
     let no_crime = answers_attack(r, target_id)
@@ -746,7 +746,7 @@ fn break_wall(
     *world.residents[ai].skills.entry(csp_shared::world::SkillName::Combat).or_insert(0.0) +=
         learned;
     let power = attack_power(&world.residents[ai], tick);
-    let bi = building_index(world, &wall_id)?;
+    let bi = building_index(world, wall_id)?;
     let b = &mut world.buildings[bi];
     b.damage = Some(wall_strength(b).min(b.damage.unwrap_or(0.0) + power));
     if wall_strength_left(b) > 0.0 {

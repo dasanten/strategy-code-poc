@@ -428,7 +428,7 @@ pub fn drifters_sound(world: &WorldState, terrain: &TerrainMap) -> Vec<Invariant
             let m = format!("two drifters are on their way to realm {}", d.realm_id);
             out.push(violation(name, m, &[id]));
         }
-        match resident_by_id(world, &id) {
+        match resident_by_id(world, id) {
             None => out.push(violation(name, format!("drifter {id} is no resident"), &[id])),
             Some(r) if r.owner.is_some() || r.city_id.is_some() => {
                 let m = format!("drifter {id} belongs to an Organization");

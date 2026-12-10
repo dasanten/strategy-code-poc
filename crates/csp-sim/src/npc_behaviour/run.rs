@@ -131,7 +131,7 @@ fn run_city(
         step_founders(world, city_id, &members, storage, size);
     }
     let Some(city) =
-        crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i]).cloned()
+        crate::world_index::city_index(world, city_id).map(|i| &world.cities[i]).cloned()
     else {
         return plan_ms;
     };

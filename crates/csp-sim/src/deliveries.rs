@@ -84,7 +84,7 @@ fn delivery_mut<'w>(world: &'w mut WorldState, id: &str) -> Option<&'w mut Deliv
 }
 
 fn city_name(world: &WorldState, id: &str) -> Option<String> {
-    crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i]).map(|c| c.name.clone())
+    crate::world_index::city_index(world, id).map(|i| &world.cities[i]).map(|c| c.name.clone())
 }
 
 /// The building a job's step happens at (`stepBuilding`): the warehouse, its coin warehouse or the
@@ -205,7 +205,7 @@ fn step_delivery(
         let horse = k
             .horse_id
             .as_deref()
-            .and_then(|h| crate::world_index::horse_index(world, &h[..]).map(|i| &world.horses[i]));
+            .and_then(|h| crate::world_index::horse_index(world, h).map(|i| &world.horses[i]));
         if horse.is_some_and(|h| is_down(h.down_until)) {
             return Next::Goes;
         }

@@ -72,7 +72,7 @@ pub fn site_at<'w>(world: &'w WorldState, x: f64, y: f64, site_id: &str) -> Opti
 /// Where in `world.residents` the resident `resident_id` is, if they lie Down on (x, y)
 /// (`downOn`).
 pub fn down_index_on(world: &WorldState, x: f64, y: f64, resident_id: &str) -> Option<usize> {
-    let i = resident_index(world, &resident_id)?;
+    let i = resident_index(world, resident_id)?;
     let r = &world.residents[i];
     (is_down(r.down_until) && r.x == x && r.y == y).then_some(i)
 }

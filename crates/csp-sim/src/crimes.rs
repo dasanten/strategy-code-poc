@@ -63,7 +63,7 @@ pub fn organization_name(world: &WorldState, org: &str) -> String {
             None => "a realm".to_string(),
         };
     }
-    crate::world_index::city_index(world, &org[..])
+    crate::world_index::city_index(world, org)
         .map(|i| &world.cities[i])
         .map_or_else(|| "nobody".to_string(), |c| c.name.clone())
 }
@@ -95,7 +95,7 @@ pub fn commit_crime(
     culprit_id: &str,
     against: CrimeAgainst,
 ) {
-    let Some(culprit) = resident_by_id(world, &culprit_id) else { return };
+    let Some(culprit) = resident_by_id(world, culprit_id) else { return };
     let Some(org) = organization_of(culprit).map(str::to_string) else { return };
     let CrimeAgainst { victim_org, victim, goods, carriage, horse, boat, ship, building, post } =
         against;

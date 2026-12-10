@@ -594,7 +594,7 @@ fn give_stable_hand(
     debug_assert_eq!(crate::queue::queue_steps_problem(Some(&steps)), None);
     let items: Vec<QueueItemRequest> =
         serde_json::from_value(steps).expect("Farm and feed is a queue");
-    let i = resident_index(world, &hand_id).expect("just added");
+    let i = resident_index(world, hand_id).expect("just added");
     world.residents[i].script = None;
     give_queue(world, i, realm_id, &items, true, Some(FARM_AND_FEED.to_string()));
 }

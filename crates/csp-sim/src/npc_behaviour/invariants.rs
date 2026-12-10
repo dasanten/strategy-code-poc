@@ -115,7 +115,7 @@ pub fn npc_idle_off_the_storage(
         }
     }
     let stands_at_houses = |id: &str| {
-        !crate::world_index::city_index(world, &id[..])
+        !crate::world_index::city_index(world, id)
             .map(|i| &world.cities[i])
             .is_some_and(|c| c.trade_org.is_some())
     };
@@ -252,7 +252,7 @@ pub fn npc_far_workers_go_home_fed(
         }
         let Some(place) =
             script.memory.get("workplaceId").and_then(|v| v.as_str()).and_then(|id| {
-                crate::world_index::building_index(world, &id[..]).map(|i| &world.buildings[i])
+                crate::world_index::building_index(world, id).map(|i| &world.buildings[i])
             })
         else {
             continue;

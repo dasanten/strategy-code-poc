@@ -224,7 +224,7 @@ pub fn plan_city(
     });
     plan.planned_at = tick;
     let Some(city) =
-        crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i]).cloned()
+        crate::world_index::city_index(world, city_id).map(|i| &world.cities[i]).cloned()
     else {
         return;
     };
@@ -362,7 +362,7 @@ pub fn plan_city(
                     .is_some_and(|j| j.kind == CityJobKind::Trade || j.kind == CityJobKind::Feed)
             })
             .collect();
-        let city_now = crate::world_index::city_index(world, &city_id[..])
+        let city_now = crate::world_index::city_index(world, city_id)
             .map(|i| &world.cities[i])
             .cloned()
             .unwrap_or(city.clone());

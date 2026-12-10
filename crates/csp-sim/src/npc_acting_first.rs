@@ -110,7 +110,7 @@ fn would_invite(world: &WorldState, city_id: &str, org: &str) -> Vec<String> {
 
 /// `city_id` seeks allies against the Organization it feels most threatened by (`seekAllies`).
 fn seek_allies(world: &mut WorldState, city_id: &str) {
-    let Some(city) = crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i])
+    let Some(city) = crate::world_index::city_index(world, city_id).map(|i| &world.cities[i])
     else {
         return;
     };
@@ -139,7 +139,7 @@ fn coins_of(world: &WorldState, city: &City) -> f64 {
 /// `city_id` asks the Trade Org army for mercenaries if it feels threatened enough
 /// (`hireMercenaries`).
 fn hire_mercenaries(world: &mut WorldState, city_id: &str, size: i32) {
-    let Some(city) = crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i])
+    let Some(city) = crate::world_index::city_index(world, city_id).map(|i| &world.cities[i])
     else {
         return;
     };

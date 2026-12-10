@@ -552,7 +552,7 @@ fn goods_problem(
 }
 
 fn city_name(world: &WorldState, id: &str) -> String {
-    crate::world_index::city_index(world, &id[..])
+    crate::world_index::city_index(world, id)
         .map(|i| &world.cities[i])
         .map(|c| c.name.clone())
         .unwrap_or_default()
@@ -750,9 +750,8 @@ fn city_gives_in(world: &mut WorldState, city_id: &str, d: &Demand, size: i32) {
         DemandTerms::Goods { goods } => goods,
     };
     let units = |s: &Stock| s.values().sum::<f64>();
-    let city = crate::world_index::city_index(world, &city_id[..])
-        .map(|i| &world.cities[i])
-        .expect("checked");
+    let city =
+        crate::world_index::city_index(world, city_id).map(|i| &world.cities[i]).expect("checked");
     let mut from: Option<(Building, Stock)> = None;
     for storage in npc_storages(world, city) {
         let going =

@@ -20,10 +20,10 @@ pub const WONT_TURN: &str = "lent by that city, they won’t act against it";
 
 /// The Organization `target_id` belongs to: the resident's, or the building's.
 fn organization_of_target(world: &WorldState, target_id: &str) -> Option<String> {
-    if let Some(r) = resident_by_id(world, &target_id) {
+    if let Some(r) = resident_by_id(world, target_id) {
         return organization_of(r).map(str::to_string);
     }
-    let b = building_by_id(world, &target_id)?;
+    let b = building_by_id(world, target_id)?;
     building_organization(world, b)
 }
 

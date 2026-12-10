@@ -213,15 +213,13 @@ fn cities_of_realm(world: &WorldState, realm_id: &str) -> Vec<String> {
 /// one a vessel is docked at, those of an army's members, or the ones an offer, demand or contract
 /// is about. A realm names none.
 fn cities_of(world: &WorldState, id: &str, out: &mut BTreeSet<String>) {
-    if crate::world_index::city_index(world, &id[..]).is_some() {
+    if crate::world_index::city_index(world, id).is_some() {
         out.insert(id.to_string());
     } else if let Some(r) = resident_by_id(world, id) {
         out.extend(r.city_id.clone());
     } else if let Some(b) = building_by_id(world, id) {
         out.extend(b.city_id.clone());
-    } else if let Some(h) =
-        crate::world_index::horse_index(world, &id[..]).map(|i| &world.horses[i])
-    {
+    } else if let Some(h) = crate::world_index::horse_index(world, id).map(|i| &world.horses[i]) {
         out.extend(h.city_id.clone());
     } else if let Some(k) = world.carriages.iter().find(|k| k.id == id) {
         out.extend(k.city_id.clone());

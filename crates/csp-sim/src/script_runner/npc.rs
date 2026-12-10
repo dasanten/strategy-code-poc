@@ -84,8 +84,7 @@ pub(super) fn scout_edge(
 }
 
 pub(super) fn scout_ended(world: &mut WorldState, city_id: &str, reason: Option<&str>) {
-    if let Some(city) =
-        crate::world_index::city_index(world, &city_id[..]).map(|i| &mut world.cities[i])
+    if let Some(city) = crate::world_index::city_index(world, city_id).map(|i| &mut world.cities[i])
     {
         crate::npc_scouts::scout_ended(city, reason);
     }

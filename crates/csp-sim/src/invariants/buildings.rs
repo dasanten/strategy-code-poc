@@ -375,7 +375,7 @@ pub fn work_orders_on_workplaces(world: &WorldState, _: &TerrainMap) -> Out {
         }
     }
     for (id, n) in workers {
-        let place = crate::world_index::building_index(world, &id[..]).map(|i| &world.buildings[i]);
+        let place = crate::world_index::building_index(world, id).map(|i| &world.buildings[i]);
         if let Some(max) = place.and_then(|p| max_workers(p.kind)) {
             if n as f64 > max {
                 let msg = format!("{id} has {n} workers, over {}", js_number(max));

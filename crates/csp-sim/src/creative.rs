@@ -69,7 +69,7 @@ enum Holder {
 }
 
 fn holder(world: &WorldState, id: &str) -> Result<Holder, String> {
-    if let Some(i) = building_index(world, &id) {
+    if let Some(i) = building_index(world, id) {
         let b = &world.buildings[i];
         if !KEEPS_GOODS.contains(&b.kind) || b.site.is_some() {
             return Err("Only a storage, warehouse, stable, haven or carriage holds goods.".into());
@@ -147,7 +147,7 @@ pub fn finish_now(
     id: &str,
     terrain: Option<&TerrainMap>,
 ) -> Result<String, String> {
-    let i = building_index(world, &id).ok_or("No such building.")?;
+    let i = building_index(world, id).ok_or("No such building.")?;
     if world.buildings[i].site.is_some() {
         return finish_site_now(world, i, terrain);
     }
@@ -333,7 +333,7 @@ pub const CREATIVE_ACTIONS: [&str; 9] = [
 /// realm; an NPC city, trading post or the Trade Organization's HQ keeps them as its own (no
 /// realm, that city), as its residents and horses are.
 fn joining(world: &WorldState, city_id: &str) -> Result<(Option<String>, String), String> {
-    let city = crate::world_index::city_index(world, &city_id[..])
+    let city = crate::world_index::city_index(world, city_id)
         .map(|i| &world.cities[i])
         .ok_or("No such city.")?;
     Ok((city.realm_id.clone(), city.id.clone()))
@@ -459,7 +459,7 @@ pub fn add_horse(
 }
 
 fn resident_at(world: &WorldState, id: &str) -> Result<usize, String> {
-    resident_index(world, &id).ok_or_else(|| "No such resident.".into())
+    resident_index(world, id).ok_or_else(|| "No such resident.".into())
 }
 
 /// Heals the resident `id` (`CONTEXT.md`: Creative mode): their wounds close, and a Down resident

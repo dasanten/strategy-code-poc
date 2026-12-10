@@ -214,8 +214,7 @@ fn end_caravan(world: &mut WorldState, ci: usize) {
 /// robberies are forgotten; deliveries and transfers waiting at its warehouse go over to the HQ's
 /// goods warehouse.
 pub fn leave_trade_org(world: &mut WorldState, post_id: &str) {
-    let Some(post) =
-        crate::world_index::city_index(world, &post_id[..]).map(|i| &mut world.cities[i])
+    let Some(post) = crate::world_index::city_index(world, post_id).map(|i| &mut world.cities[i])
     else {
         return;
     };
@@ -270,8 +269,7 @@ pub fn leave_trade_org(world: &mut WorldState, post_id: &str) {
 
 /// A lost post comes back to the Trade Organization (`rejoinTradeOrg`).
 pub fn rejoin_trade_org(world: &mut WorldState, post_id: &str, size: i32) {
-    let Some(post) =
-        crate::world_index::city_index(world, &post_id[..]).map(|i| &mut world.cities[i])
+    let Some(post) = crate::world_index::city_index(world, post_id).map(|i| &mut world.cities[i])
     else {
         return;
     };
@@ -290,8 +288,7 @@ pub fn join_trade_org(
     size: i32,
     terrain: Option<&TerrainMap>,
 ) {
-    let Some(city) =
-        crate::world_index::city_index(world, &city_id[..]).map(|i| &mut world.cities[i])
+    let Some(city) = crate::world_index::city_index(world, city_id).map(|i| &mut world.cities[i])
     else {
         return;
     };
@@ -841,7 +838,7 @@ pub fn horse_lies_down(world: &WorldState, ki: usize) -> bool {
     let k = &world.carriages[ki];
     k.horse_id
         .as_deref()
-        .and_then(|h| crate::world_index::horse_index(world, &h[..]).map(|i| &world.horses[i]))
+        .and_then(|h| crate::world_index::horse_index(world, h).map(|i| &world.horses[i]))
         .is_some_and(|h| is_down(h.down_until))
 }
 
@@ -1211,7 +1208,7 @@ pub fn caravans_sound(world: &WorldState, size: i32) -> Vec<InvariantViolation> 
                 vec![],
             );
         }
-        let driver = c.driver_id.as_deref().and_then(|d| resident_by_id(world, &d));
+        let driver = c.driver_id.as_deref().and_then(|d| resident_by_id(world, d));
         if let Some(d) = driver {
             if let Some(ResidentOrder::Drive(o)) = &d.order {
                 if o.carriage_id != c.carriage_id {

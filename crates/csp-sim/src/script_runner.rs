@@ -243,7 +243,7 @@ fn memory_object(memory: &ScriptMemory) -> Object {
 /// Alarm default on to the next attacker, on a map of `size` tiles when given, or an Alarm script
 /// back on an outsider alarm).
 fn end_script(world: &mut WorldState, resident_id: &str, size: Option<i32>) -> bool {
-    let Some(i) = resident_index(world, &resident_id) else { return false };
+    let Some(i) = resident_index(world, resident_id) else { return false };
     if size.is_some_and(|size| on_to_next_attacker(world, i, size)) {
         return true;
     }

@@ -165,7 +165,7 @@ pub fn trade_org_army_target(adults: f64, wanted: f64) -> f64 {
 pub fn attackers_of(world: &WorldState, city: &City, size: i32) -> Vec<usize> {
     let occupiers = occupiers_of(world, city, size);
     let own = |id: &str| {
-        resident_by_id(world, &id)
+        resident_by_id(world, id)
             .is_some_and(|t| t.owner.is_none() && t.city_id.as_ref() == Some(&city.id))
     };
     let own_wall = |id: &str| {

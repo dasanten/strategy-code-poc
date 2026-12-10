@@ -103,8 +103,8 @@ fn rests_whole(world: &WorldState, r: &Resting, fail: &mut impl FnMut(String)) {
         }
     }
     let there = |ids: &[String], is: &dyn Fn(&str) -> bool| ids.iter().all(|id| is(id));
-    if !there(&r.piles, &|id| crate::world_index::pile_index(world, &id[..]).is_some())
-        || !there(&r.horses, &|id| crate::world_index::horse_index(world, &id[..]).is_some())
+    if !there(&r.piles, &|id| crate::world_index::pile_index(world, id).is_some())
+        || !there(&r.horses, &|id| crate::world_index::horse_index(world, id).is_some())
         || !there(&r.carriages, &|id| world.carriages.iter().any(|k| k.id == id))
     {
         fail("rests with something that is no more".into());

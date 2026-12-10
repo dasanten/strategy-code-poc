@@ -1214,7 +1214,7 @@ pub fn step_founders(
 /// 2026-11-19, #1438): theirs from now, like the party's members, they walk to its town hall, and
 /// it puts what they carry to use.
 fn join_daughter(world: &mut WorldState, i: usize, daughter: &str) {
-    let hall = crate::world_index::city_index(world, &daughter[..])
+    let hall = crate::world_index::city_index(world, daughter)
         .map(|i| &world.cities[i])
         .and_then(|c| crate::queries::city::town_hall_of(world, c))
         .map(|h| Tile { x: h.x, y: h.y });

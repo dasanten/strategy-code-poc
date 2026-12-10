@@ -97,7 +97,7 @@ pub fn take_over(world: &mut WorldState, thief: &str, realm_id: &str, taken: Tak
         victim_org.as_deref(),
         RealmEventWhat::TransportGone { x, y, carriage, horse: horse.clone(), boat, ship },
     );
-    if let Some(t) = resident_by_id(world, &thief) {
+    if let Some(t) = resident_by_id(world, thief) {
         let (resident_id, name) = (t.id.clone(), t.name.clone());
         crate::events::record_event(
             world,
@@ -120,7 +120,7 @@ pub fn take_over(world: &mut WorldState, thief: &str, realm_id: &str, taken: Tak
         // A caravan's or trader's is replaced, a supply wagon's gone for its army
         // (`caravanCarriageStolen`, `traderCarriageStolen`, `wagonStolen`).
         let id = world.carriages[i].id.clone();
-        if let Some(ti) = resident_index(world, &thief) {
+        if let Some(ti) = resident_index(world, thief) {
             crate::caravans::caravan_carriage_stolen(world, ti, &id);
             crate::traders::trader_carriage_stolen(world, ti, &id);
         }

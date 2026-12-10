@@ -66,8 +66,8 @@ impl OrderKind for Mount {
         else {
             return;
         };
-        let Some(i) = resident_index(world, &rid) else { return };
-        let Some(h) = crate::world_index::horse_index(world, &hid[..]) else { return };
+        let Some(i) = resident_index(world, rid) else { return };
+        let Some(h) = crate::world_index::horse_index(world, hid) else { return };
         // Two riders ordered onto one horse in the same tick: the first one rides it.
         let r = &world.residents[i];
         let commander = commander_of(world, &r.id, r.owner.as_deref());
@@ -134,7 +134,7 @@ impl OrderKind for Dismount {
         _terrain: Option<&TerrainMap>,
     ) {
         let Some(rid) = str_field(order, "residentId") else { return };
-        let Some(i) = resident_index(world, &rid) else { return };
+        let Some(i) = resident_index(world, rid) else { return };
         if world.residents[i].riding.take().is_none() {
             return;
         }

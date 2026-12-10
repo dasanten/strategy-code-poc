@@ -231,7 +231,7 @@ fn replace_driver(world: &mut WorldState, wi: usize, ki: usize, pi: Option<usize
     w.driver_id = None;
     w.holding = None;
     let Some(pi) = pi else { return };
-    let resident = |id: &str| resident_index(world, &id);
+    let resident = |id: &str| resident_index(world, id);
     let p = &world.punishments[pi];
     let alive: Vec<(usize, usize)> = p
         .members

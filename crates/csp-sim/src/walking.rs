@@ -279,7 +279,7 @@ fn land_moving_passengers(world: &mut WorldState, terrain: &TerrainMap) {
         }
         let target = target_of(world, going.to);
         if let To::Foe(id) = going.to {
-            let foe = resident_by_id(world, &id);
+            let foe = resident_by_id(world, id);
             // Not at someone aboard another vessel: there are no fights between vessels.
             let across = foe.is_some_and(|t| between_vessels(world, r, t));
             // From a docked ship, anyone on its haven is in reach (`CONTEXT.md`: Fighting at a

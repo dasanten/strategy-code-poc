@@ -33,7 +33,7 @@ type Fate = Option<String>;
 /// `size` is the map's.
 pub fn heir_takes_over(world: &mut WorldState, realm_id: &str, heir_id: &str, size: i32) {
     let Some(ri) = world.realms.iter().position(|r| r.id == realm_id) else { return };
-    let Some(heir) = resident_by_id(world, &heir_id) else { return };
+    let Some(heir) = resident_by_id(world, heir_id) else { return };
     let (heir_name, Some(home)) = (heir.name.clone(), heir.city_id.clone()) else { return };
     let cities: Vec<String> = world
         .cities

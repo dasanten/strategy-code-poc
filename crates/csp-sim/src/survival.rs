@@ -345,7 +345,7 @@ fn take(stock: &mut Stock, good: Good, units: f64) {
 /// (`CONTEXT.md`: Loot). Their pair ends with them, and they leave any caravan (`CONTEXT.md`:
 /// Caravan crew lost). Returns the resident removed, if they were there.
 pub fn die(world: &mut WorldState, id: &str) -> Option<Resident> {
-    let i = resident_index(world, &id)?;
+    let i = resident_index(world, id)?;
     let r = world.residents.remove(i);
     leave_caravans(world, &r.id);
     crate::heir::heir_died(world, &r.id, &r.name);
@@ -576,7 +576,7 @@ pub use crate::npc_behaviour::{is_npc_order, npc_home};
 /// workplaces. Returns whether they were sent.
 pub fn walk_home_if_away(world: &mut WorldState, city_id: &str, i: usize, size: i32) -> bool {
     let r = &world.residents[i];
-    let workplaces = crate::world_index::city_index(world, &city_id[..])
+    let workplaces = crate::world_index::city_index(world, city_id)
         .map(|i| &world.cities[i])
         .and_then(|c| c.workplace_ids.as_ref());
     let at_work = match &r.order {

@@ -31,9 +31,7 @@ use crate::sight::InvariantViolation;
 
 /// The city a realm can still be asked by (`askable`): an NPC city that isn't gone.
 fn askable<'w>(world: &'w WorldState, city_id: &str) -> Option<&'w City> {
-    crate::world_index::city_index(world, &city_id[..])
-        .map(|i| &world.cities[i])
-        .filter(|c| for_sale(c))
+    crate::world_index::city_index(world, city_id).map(|i| &world.cities[i]).filter(|c| for_sale(c))
 }
 
 /// One tick of persuasion (`stepPersuasion`). An ask is withdrawn, with a line in the realm log,

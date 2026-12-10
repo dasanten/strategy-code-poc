@@ -598,7 +598,7 @@ pub fn watch_problem(
     in_sight: impl FnOnce() -> bool,
 ) -> Option<&'static str> {
     let theirs = || {
-        let city = crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i]);
+        let city = crate::world_index::city_index(world, city_id).map(|i| &world.cities[i]);
         city.is_some_and(|c| allied(world, realm_id, city_organization(c)))
     };
     if theirs() || in_sight() {

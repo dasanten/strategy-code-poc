@@ -53,7 +53,7 @@ fn dist(size: i32, a: (f64, f64), b: (f64, f64)) -> f64 {
 /// Where a stop lies, for how far its neighbours on a loop are (`placeOf`): the middle of its town
 /// hall, by the TypeScript's default map size.
 fn place_of(world: &WorldState, stop_id: &str) -> Option<(f64, f64)> {
-    let city = crate::world_index::city_index(world, &stop_id[..]).map(|i| &world.cities[i])?;
+    let city = crate::world_index::city_index(world, stop_id).map(|i| &world.cities[i])?;
     let hall = town_hall_of(world, city)?;
     let (x, y) = middle_of(placed(hall), MAP_SIZE);
     Some((f64::from(x), f64::from(y)))

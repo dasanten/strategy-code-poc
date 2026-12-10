@@ -580,7 +580,7 @@ fn hit_wall(
     blow: f64,
 ) -> Option<Building> {
     alarms.raise_wall_attacked(world, attacker_id, target_id, size);
-    let bi = building_index(world, &target_id)?;
+    let bi = building_index(world, target_id)?;
     let b = &mut world.buildings[bi];
     b.damage = Some(wall_strength(b).min(b.damage.unwrap_or(0.0) + blow));
     if wall_strength_left(b) > 0.0 {

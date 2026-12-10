@@ -90,7 +90,7 @@ pub fn npc_training_problem(
     r: &Resident,
 ) -> Option<&'static str> {
     let city_id = sender.npc_city_id.as_deref()?;
-    let city = crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i]);
+    let city = crate::world_index::city_index(world, city_id).map(|i| &world.cities[i]);
     match city {
         Some(city) if city.trade_org.is_none() && is_big_npc_city(world, city) => {
             if is_armed(r) {

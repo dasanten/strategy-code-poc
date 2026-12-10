@@ -132,7 +132,7 @@ pub fn transfer_problem(
     }
     let to = to_city_id
         .and_then(Value::as_str)
-        .and_then(|id| crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i]));
+        .and_then(|id| crate::world_index::city_index(world, id).map(|i| &world.cities[i]));
     let Some(to) = to
         .filter(|c| c.realm_id.as_deref().is_some_and(|r| world.realms.iter().any(|x| x.id == r)))
     else {
@@ -162,7 +162,7 @@ pub fn pick_up_transfer_problem(
     }
     let from = from_city_id
         .and_then(Value::as_str)
-        .and_then(|id| crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i]));
+        .and_then(|id| crate::world_index::city_index(world, id).map(|i| &world.cities[i]));
     let Some(from) = from.filter(|c| c.realm_id.as_deref() == Some(realm_id)) else {
         return Some("not one of your cities".into());
     };

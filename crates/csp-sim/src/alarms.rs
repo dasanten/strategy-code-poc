@@ -221,7 +221,7 @@ fn start_for(world: &mut WorldState, who: Vec<usize>, alarm: &Alarm) {
 /// all its residents in its area, whoever sees it or not.
 pub fn raise_occupied(world: &mut WorldState, city_id: &str, occupier: &str, size: i32) {
     let Some(city) =
-        crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i]).cloned()
+        crate::world_index::city_index(world, city_id).map(|i| &world.cities[i]).cloned()
     else {
         return;
     };
@@ -252,11 +252,11 @@ pub fn raise_occupied(world: &mut WorldState, city_id: &str, occupier: &str, siz
 /// its area who see them, within sight range themselves, but for those already attacking someone.
 pub fn raise_outsider(world: &mut WorldState, city_id: &str, who_id: &str, size: i32) {
     let Some(city) =
-        crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i]).cloned()
+        crate::world_index::city_index(world, city_id).map(|i| &world.cities[i]).cloned()
     else {
         return;
     };
-    let Some(who) = resident_by_id(world, &who_id).cloned() else { return };
+    let Some(who) = resident_by_id(world, who_id).cloned() else { return };
     let org = city_organization(&city).to_string();
     let a = alarm(AlarmKind::Outsider, &city, &who, who.x, who.y, world.tick);
     let seen_from = |r: &Resident| wrap_distance(size, tile(r.x, r.y), tile(who.x, who.y));
@@ -299,7 +299,7 @@ fn raise_attacked(
     size: i32,
 ) {
     let tick = world.tick as f64;
-    let Some(ci) = crate::world_index::city_index(world, &city_id[..]) else { return };
+    let Some(ci) = crate::world_index::city_index(world, city_id) else { return };
     let raised = world.cities[ci].alarmed_attackers.as_ref().and_then(|m| m.get(&a.id)).copied();
     if raised.is_some_and(|r| tick - r < DEFEND_CALM_TICKS) {
         world.cities[ci].alarmed_attackers.as_mut().expect("raised").insert(a.id.clone(), tick);
@@ -349,7 +349,7 @@ fn attacks_organization(a: &Resident, org: Option<&str>) -> bool {
 /// `a`'s blow at the wall or gate `wall_id` raises an `attacked` alarm in its city
 /// (`raiseWallAttacked`).
 pub fn raise_wall_attacked(world: &mut WorldState, attacker_id: &str, wall_id: &str, size: i32) {
-    let Some(a) = resident_by_id(world, &attacker_id).cloned() else { return };
+    let Some(a) = resident_by_id(world, attacker_id).cloned() else { return };
     let Some(wall) = building_by_id(world, wall_id).cloned() else { return };
     let Some(city) = wall
         .city_id
@@ -373,8 +373,8 @@ pub fn raise_resident_attacked(
     target_id: &str,
     size: i32,
 ) {
-    let Some(a) = resident_by_id(world, &attacker_id).cloned() else { return };
-    let Some(t) = resident_by_id(world, &target_id).cloned() else { return };
+    let Some(a) = resident_by_id(world, attacker_id).cloned() else { return };
+    let Some(t) = resident_by_id(world, target_id).cloned() else { return };
     let org = organization_of(&t).map(str::to_string);
     if !attacks_organization(&a, org.as_deref()) {
         return;
@@ -397,7 +397,7 @@ pub fn raise_resident_attacked(
 /// city of that Organization, it reaches its residents standing there who see it. Taking from your
 /// own raises none.
 pub fn raise_theft(world: &mut WorldState, thief_id: &str, victim_org: &str, size: i32) {
-    let Some(thief) = resident_by_id(world, &thief_id).cloned() else { return };
+    let Some(thief) = resident_by_id(world, thief_id).cloned() else { return };
     if organization_of(&thief) == Some(victim_org) {
         return;
     }

@@ -82,7 +82,7 @@ impl OrderKind for Climb {
             return;
         };
         if let Some(r) =
-            crate::world_index::resident_index(world, &id[..]).map(|i| &mut world.residents[i])
+            crate::world_index::resident_index(world, id).map(|i| &mut world.residents[i])
         {
             let at = Tile { x: r.x, y: r.y };
             r.order = Some(ResidentOrder::Climb(ClimbOrder {

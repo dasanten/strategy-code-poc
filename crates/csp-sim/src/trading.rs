@@ -47,7 +47,7 @@ use crate::sight::InvariantViolation;
 
 fn resident_named(world: &WorldState, id: Option<&Value>) -> Option<usize> {
     let id = id?.as_str()?;
-    resident_index(world, &id)
+    resident_index(world, id)
 }
 
 /// Checks a buy or sell order (`tradeOrder(side).validate`): at a trader standing at a stop with
@@ -581,7 +581,7 @@ fn trade_with_city(
     if o.city_id.is_some() {
         return false;
     }
-    let ci = crate::world_index::city_index(world, &city_id[..]).expect("a city");
+    let ci = crate::world_index::city_index(world, city_id).expect("a city");
     // The city may have come to refuse the realm since the order was given.
     if trader.as_deref().is_some_and(|t| npc_city_refuses(world, &world.cities[ci], t)) {
         return false;
@@ -1048,7 +1048,7 @@ fn order_delivery(
     w: usize,
     payer: Holder,
 ) -> bool {
-    let city = o.city_id.as_deref().and_then(|id| crate::world_index::city_index(world, &id[..]));
+    let city = o.city_id.as_deref().and_then(|id| crate::world_index::city_index(world, id));
     let storage = city
         .filter(|&ci| world.cities[ci].realm_id.as_deref() == Some(realm))
         .and_then(|ci| delivery_storage(world, &world.cities[ci].id))

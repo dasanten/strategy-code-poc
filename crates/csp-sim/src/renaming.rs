@@ -67,7 +67,7 @@ pub fn apply_rename(world: &mut WorldState, user_id: u64, o: &RenameRequest) {
     let name = js_trim(name).to_string();
     let Some(ri) = world.realms.iter().position(|r| r.user_id == user_id) else { return };
     let Some(target) =
-        crate::world_index::resident_index(world, &target_id[..]).map(|i| &mut world.residents[i])
+        crate::world_index::resident_index(world, target_id).map(|i| &mut world.residents[i])
     else {
         return;
     };

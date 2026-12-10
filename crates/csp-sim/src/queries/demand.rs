@@ -134,7 +134,7 @@ pub fn answered_by_game(world: &WorldState, id: &str) -> Option<AnsweredBy> {
     if id == TRADE_ORG {
         return Some(AnsweredBy::TradeOrg);
     }
-    crate::world_index::city_index(world, &id[..]).is_some().then_some(AnsweredBy::City)
+    crate::world_index::city_index(world, id).is_some().then_some(AnsweredBy::City)
 }
 
 /// Whom else a realm can send a demand, for the game to answer (`npcOrgsKnownTo`): the Trade
@@ -319,9 +319,8 @@ pub fn demand_hand_over(
             Ok(DemandHandOver::SetAside { storage_id: storage.id.clone() })
         }
         Some("transfer") if to_trade_org => {
-            let from = text("fromCityId").and_then(|id| {
-                crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i])
-            });
+            let from = text("fromCityId")
+                .and_then(|id| crate::world_index::city_index(world, id).map(|i| &world.cities[i]));
             let Some(from) = from.filter(|c| c.realm_id.as_deref() == Some(realm_id)) else {
                 return Err("not one of your cities".into());
             };
@@ -334,9 +333,8 @@ pub fn demand_hand_over(
             })
         }
         Some("transfer") => {
-            let to = text("toCityId").and_then(|id| {
-                crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i])
-            });
+            let to = text("toCityId")
+                .and_then(|id| crate::world_index::city_index(world, id).map(|i| &world.cities[i]));
             let Some(to) = to.filter(|c| c.realm_id.as_deref() == Some(demand.from_id.as_str()))
             else {
                 return Err("send it to a city of theirs".into());
@@ -390,7 +388,7 @@ fn npc_demand_hand_over(
         return Err("the Trade Organization won’t carry for you".into());
     }
     let from = from_city_id
-        .and_then(|id| crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i]));
+        .and_then(|id| crate::world_index::city_index(world, id).map(|i| &world.cities[i]));
     let Some(from) = from.filter(|c| c.realm_id.as_deref() == Some(realm_id)) else {
         return Err("not one of your cities".into());
     };

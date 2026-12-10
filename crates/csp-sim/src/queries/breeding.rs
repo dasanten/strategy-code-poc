@@ -102,7 +102,7 @@ pub fn breeding_pair<'w>(
     owner: HorseOwner,
     breeder: Option<&str>,
 ) -> Option<[&'w Horse; 2]> {
-    let find = |id: &str| crate::world_index::horse_index(world, &id[..]).map(|i| &world.horses[i]);
+    let find = |id: &str| crate::world_index::horse_index(world, id).map(|i| &world.horses[i]);
     if let Some([a, b]) = kept_pair(world, stable, owner, breeder) {
         return Some([find(&a)?, find(&b)?]);
     }

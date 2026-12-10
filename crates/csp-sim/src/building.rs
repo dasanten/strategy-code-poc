@@ -33,7 +33,7 @@ use crate::survival::gather_pile;
 
 /// Founds a city around the finished town hall `town_hall_id` (`foundCity` of `cities.ts`).
 fn found_city(world: &mut WorldState, town_hall_id: &str, realm_id: Option<&str>) {
-    if let Some(hall) = building_index(world, &town_hall_id) {
+    if let Some(hall) = building_index(world, town_hall_id) {
         crate::cities::found_city(world, hall, realm_id);
     }
 }

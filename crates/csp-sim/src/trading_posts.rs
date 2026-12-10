@@ -101,7 +101,7 @@ fn storages_of(world: &WorldState, city_id: &str) -> Vec<usize> {
 /// with all it holds, on the spot `foundTradingPost` gave it, or another storage than the one its
 /// people eat from; with none, a new empty one on that spot, unless something else stands there.
 pub fn restore_warehouse(world: &mut WorldState, post_id: &str, size: i32) {
-    let Some(post) = crate::world_index::city_index(world, &post_id[..]).map(|i| &world.cities[i])
+    let Some(post) = crate::world_index::city_index(world, post_id).map(|i| &world.cities[i])
     else {
         return;
     };
@@ -154,7 +154,7 @@ fn house_tile(
     terrain: Option<&TerrainMap>,
 ) -> Option<(f64, f64)> {
     let terrain = terrain?;
-    let city = crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i])?;
+    let city = crate::world_index::city_index(world, city_id).map(|i| &world.cities[i])?;
     let hall = town_hall_of(world, city)?;
     crate::npc_growth::house_tile(world, city, hall, terrain, None, kind)
         .map(|(x, y)| (f64::from(x), f64::from(y)))
@@ -171,7 +171,7 @@ pub fn storages_become_warehouses(
     size: i32,
     terrain: Option<&TerrainMap>,
 ) {
-    let Some(city) = crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i])
+    let Some(city) = crate::world_index::city_index(world, city_id).map(|i| &world.cities[i])
     else {
         return;
     };

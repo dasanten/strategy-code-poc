@@ -180,7 +180,7 @@ pub fn invite(world: &mut WorldState, a: usize, id: &str) {
 /// An NPC city founds an alliance on its own (`CONTEXT.md`: Acting first), named after itself; it
 /// is its only member and its leader. Its place in `world.alliances`.
 pub fn npc_found_alliance(world: &mut WorldState, city_id: &str) -> usize {
-    let city = crate::world_index::city_index(world, &city_id[..])
+    let city = crate::world_index::city_index(world, city_id)
         .map(|i| &world.cities[i])
         .map_or("", |c| c.name.as_str());
     let mut name = String::new();
@@ -551,7 +551,7 @@ fn changed_command(world: &mut WorldState, ids: &[String]) {
 
 /// Who commands the resident or carriage `id` now (`commanderOfId`): `None` when it is gone.
 fn commander_of_id(world: &WorldState, id: &str) -> Option<Option<String>> {
-    if let Some(r) = resident_by_id(world, &id) {
+    if let Some(r) = resident_by_id(world, id) {
         return Some(commander_of(world, &r.id, r.owner.as_deref()));
     }
     world.carriages.iter().find(|k| k.id == id).map(|k| carriage_commander_of(world, k))
@@ -591,7 +591,7 @@ fn tell_members(world: &mut WorldState, a: usize, what: RealmEventWhat) {
 /// handed over comes back; the alliance leader's role passes to the longest-standing realm left, or
 /// NPC city with no realm left; an alliance with nobody left ends.
 fn end_membership(world: &mut WorldState, a: usize, realm_id: &str, why: AllianceLeftWhy) {
-    let city = crate::world_index::city_index(world, &realm_id[..]).is_some();
+    let city = crate::world_index::city_index(world, realm_id).is_some();
     let realm =
         if city { organization_label(world, realm_id) } else { realm_name(world, realm_id) };
     let (alliance_id, name) = (world.alliances[a].id.clone(), world.alliances[a].name.clone());

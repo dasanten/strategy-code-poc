@@ -56,7 +56,7 @@ impl Waiting {
     pub(super) fn start(&mut self, world: &mut WorldState, id: &str, script_id: u64) {
         let tick = world.tick as f64;
         let Some(r) =
-            crate::world_index::resident_index(world, &id[..]).map(|i| &mut world.residents[i])
+            crate::world_index::resident_index(world, id).map(|i| &mut world.residents[i])
         else {
             return;
         };

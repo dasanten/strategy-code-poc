@@ -145,7 +145,7 @@ pub fn step_place_problem(
     }
     for id in horse_ids {
         let Some(id) = id.as_str() else { continue };
-        let Some(horse) = crate::world_index::horse_index(world, &id[..]).map(|i| &world.horses[i])
+        let Some(horse) = crate::world_index::horse_index(world, id).map(|i| &world.horses[i])
         else {
             return Some("no such horse");
         };

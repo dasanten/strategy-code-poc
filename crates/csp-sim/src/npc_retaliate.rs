@@ -216,7 +216,7 @@ fn keep_march(world: &mut WorldState, city_id: &str, org: &str, size: i32) {
 /// Calls off `city_id`'s march (`callOff`): its soldiers stop and walk home.
 pub fn call_off(world: &mut WorldState, city_id: &str) {
     let Some(m) = world.city_plans.get_mut(city_id).and_then(|p| p.march.take()) else { return };
-    let home = crate::world_index::city_index(world, &city_id[..])
+    let home = crate::world_index::city_index(world, city_id)
         .map(|i| &world.cities[i])
         .and_then(|c| town_hall_of(world, c))
         .map(|h| (h.x, h.y));

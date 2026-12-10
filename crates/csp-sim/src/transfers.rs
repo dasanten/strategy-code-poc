@@ -60,9 +60,8 @@ pub fn order_pick_up(
     units: f64,
 ) {
     let from =
-        crate::world_index::city_index(world, &from_city_id[..]).map(|i| &world.cities[i]).cloned();
-    let to =
-        crate::world_index::city_index(world, &to_city_id[..]).map(|i| &world.cities[i]).cloned();
+        crate::world_index::city_index(world, from_city_id).map(|i| &world.cities[i]).cloned();
+    let to = crate::world_index::city_index(world, to_city_id).map(|i| &world.cities[i]).cloned();
     let storage = delivery_storage(world, from_city_id).map(xy);
     let (Some(from), Some(to), Some(storage)) = (from, to, storage) else { return };
     let Some(to_realm) = receiving_org(&to) else { return };
@@ -400,7 +399,7 @@ fn drop_transfer(world: &mut WorldState, id: &str) {
 
 /// The city's name, for the realm log (`cityName`).
 fn city_name(world: &WorldState, city_id: &str) -> String {
-    crate::world_index::city_index(world, &city_id[..])
+    crate::world_index::city_index(world, city_id)
         .map(|i| &world.cities[i])
         .map_or_else(|| "a lost city".into(), |c| c.name.clone())
 }
@@ -679,7 +678,7 @@ fn step_transfer(
         let horse = k
             .horse_id
             .as_deref()
-            .and_then(|h| crate::world_index::horse_index(world, &h[..]).map(|i| &world.horses[i]));
+            .and_then(|h| crate::world_index::horse_index(world, h).map(|i| &world.horses[i]));
         if horse.is_some_and(|h| is_down(h.down_until)) {
             return Next::Goes;
         }

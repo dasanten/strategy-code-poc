@@ -172,7 +172,7 @@ impl<'a> ScriptBindings<'a> {
 
     /// `vein` of the workplace `id` (`vein_word_at`), left out where it is null.
     pub(super) fn vein_at(&self, id: &str) -> Option<Map<String, Json>> {
-        let b = crate::world_index::building_index(self.world(), &id[..])
+        let b = crate::world_index::building_index(self.world(), id)
             .map(|i| &self.world().buildings[i])?;
         let word = self.vein_word_at(b)?;
         let mut m = Map::new();
@@ -223,7 +223,7 @@ impl<'a> ScriptBindings<'a> {
         m = merge(m, self.settings_at(id));
         m = merge(m, self.vein_at(id));
         if !self.world().offers.is_empty() {
-            if let Some(b) = crate::world_index::building_index(self.world(), &id[..])
+            if let Some(b) = crate::world_index::building_index(self.world(), id)
                 .map(|i| &self.world().buildings[i])
             {
                 m = merge(m, self.offers_of(b));

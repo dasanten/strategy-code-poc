@@ -367,7 +367,7 @@ pub fn place_npc_cities(world: &mut WorldState, terrain: &TerrainMap) -> Vec<Str
 /// seed.
 pub fn give_npc_horses(world: &mut WorldState, terrain: &TerrainMap, city_id: &str) {
     let Some(city) =
-        crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i]).cloned()
+        crate::world_index::city_index(world, city_id).map(|i| &world.cities[i]).cloned()
     else {
         return;
     };

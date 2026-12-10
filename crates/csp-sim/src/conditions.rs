@@ -79,7 +79,7 @@ const STOCKED: [BuildingKind; 4] =
 /// storage's stock, or the pile at a workplace. `None` when the building is gone, isn't the
 /// realm's or is none of these.
 pub fn place_stock(world: &WorldState, realm_id: &str, place_id: &str) -> Option<Stock> {
-    let b = building_by_id(world, &place_id)?;
+    let b = building_by_id(world, place_id)?;
     if building_realm(world, b) != Some(realm_id) {
         return None;
     }

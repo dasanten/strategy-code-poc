@@ -124,7 +124,7 @@ const CLEAR_HEIR_ACTION: ScriptAction = ScriptAction {
 fn lapse_of(world: &WorldState, ri: usize) -> Option<HeirLapse> {
     let realm = &world.realms[ri];
     let heir_id = realm.heir_id.as_deref()?;
-    let Some(heir) = resident_by_id(world, &heir_id) else {
+    let Some(heir) = resident_by_id(world, heir_id) else {
         return Some(HeirLapse::Died);
     };
     if heir.owner.as_deref() != Some(realm.id.as_str()) {
@@ -180,7 +180,7 @@ pub fn lapse_heirs(world: &mut WorldState) {
     for ri in 0..world.realms.len() {
         let Some(why) = lapse_of(world, ri) else { continue };
         let heir_id = world.realms[ri].heir_id.as_deref().unwrap_or_default();
-        let name = resident_by_id(world, &heir_id).map(|r| r.name.clone()).unwrap_or_default();
+        let name = resident_by_id(world, heir_id).map(|r| r.name.clone()).unwrap_or_default();
         lapse(world, ri, why, name);
     }
 }
@@ -191,8 +191,8 @@ pub fn heirs_qualify(world: &WorldState) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     for (ri, realm) in world.realms.iter().enumerate() {
         let Some(heir_id) = realm.heir_id.as_deref() else { continue };
-        let child = resident_by_id(world, &heir_id)
-            .is_some_and(|r| !can_work(r.born_at, world.tick as f64));
+        let child =
+            resident_by_id(world, heir_id).is_some_and(|r| !can_work(r.born_at, world.tick as f64));
         let problem = match lapse_of(world, ri) {
             Some(HeirLapse::Died) => "is dead",
             Some(HeirLapse::LeftRealm) => "is not of the realm",
