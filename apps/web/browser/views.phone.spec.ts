@@ -7,6 +7,7 @@ import {
   closeTab,
   enterCity,
   findSpot,
+  IN_REACH,
   leaveCity,
   openTab,
   pickBanner,
@@ -25,7 +26,7 @@ test('overview, city, order, overview on a phone', async ({ page }) => {
   await enterCity(page)
   await leaveCity(page)
 
-  await pickResident(page)
+  await pickResident(page, IN_REACH)
   await expect(cityBar(page)).toBeVisible()
   await press(page, card(page).getByRole('button', { name: 'Walk to' }))
   const spot = await findSpot(page, ({ readout }) => readout.startsWith('Plains'), { from: 3 })
@@ -111,7 +112,7 @@ test('a city left alone for some days has grown and lives on entering it', async
   await closeTab(page)
 
   // Picking one of its people goes in. Nobody gets hungrier in a city at rest.
-  await pickResident(page, { doing: 'Working the farm' })
+  await pickResident(page, IN_REACH)
   await expect(cityBar(page)).toBeVisible()
   const fed = card(page).getByText(/% fed$|^hungry$/)
   const before = await fed.innerText()
