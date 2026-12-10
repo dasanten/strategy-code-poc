@@ -77,7 +77,7 @@ fn changed_hands(world: &WorldState, before: &Party, now: &Party) -> bool {
         resident_by_id(world, id).is_some()
             || world.carriages.iter().any(|k| k.id == *id)
             || world.vessels.iter().any(|v| v.id == *id)
-            || world.horses.iter().any(|h| h.id == *id)
+            || crate::world_index::horse_index(world, &id[..]).is_some()
     };
     let mut more: HashMap<Good, f64> = HashMap::new();
     for (id, was) in before {

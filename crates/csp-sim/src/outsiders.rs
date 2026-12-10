@@ -241,10 +241,8 @@ fn step_outsiders_of_resting(world: &mut WorldState, size: i32) {
     let crew = caravan_crew(world);
     for ci in resting {
         let city = &world.cities[ci];
-        // all: the city rests, and its buildings with it.
-        let its = world.buildings.iter().enumerate();
-        let area: Vec<usize> = its
-            .filter(|(_, b)| b.city_id.as_ref() == Some(&city.id) && is_city_building(b))
+        let area: Vec<usize> = crate::world_index::buildings_of_city(world, &city.id)
+            .filter(|(_, b)| is_city_building(b))
             .map(|(bi, _)| bi)
             .collect();
         let still = |id: &&String| {
