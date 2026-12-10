@@ -418,7 +418,9 @@ describe('doingLine', () => {
       strike: 0,
       started: false,
     }
-    expect(soon({ order: attack }, 60)).toBe('Going after their target · about 1 min (4 game hours)')
+    expect(soon({ order: attack }, 60)).toBe(
+      'Going after their target · about 1 min (4 game hours)',
+    )
     expect(doingLine({ order: attack }, { scripts, buildings })).toBe('Going after their target')
   })
 })
@@ -551,5 +553,51 @@ describe('the Gather task’s Doing line (`CONTEXT.md`: Gather)', () => {
 
   it('names a bare gather order', () => {
     expect(line({ order: gathering })).toBe('Gathering wood')
+  })
+})
+
+describe('the Doing line of a resident at home in a city the Player is not in', () => {
+  const day = (r: DoingOf) =>
+    doingLine(r, { scripts, buildings, arrives: 5, tick: 0, inTheirDay: true })
+  const farmer = { scriptId: 1, building: 'farm' as const }
+
+  it('says what they do in their day, not the step they are at', () => {
+    for (const order of [work, walk, store, fetch, null])
+      expect(day({ order, script: farmer })).toBe('Working the farm')
+    const gatherer = { scriptId: 20, task: 'gather' as const, params: { good: 'wood' } }
+    for (const order of [walk, store, null])
+      expect(day({ order, script: gatherer })).toBe('Gathering wood')
+    expect(day({ order: work, script: { ...farmer, waiting: true } })).toBe('Working the farm')
+  })
+
+  it('keeps what is no step: what a smithy makes, a trainee learns and a route brings', () => {
+    const smith = { scriptId: 1, building: 'smithy' as const }
+    const making: ResidentOrder = { ...work, makes: 'tools' } as ResidentOrder
+    expect(day({ order: making, script: smith })).toBe('Working the smithy: making tools')
+    expect(day({ order: walk, script: smith })).toBe('Working the smithy')
+    expect(day({ order: haul, script: { scriptId: 3 } })).toBe('Hauling wood to 4, 5')
+    expect(day({ order: haul })).toBe('Hauling wood to 4, 5')
+  })
+
+  it('says of a script or queue of their own the work they do, else that they are busy', () => {
+    const mine = { scriptId: 5 }
+    expect(day({ order: build, script: mine })).toBe('Building a house')
+    expect(day({ order: walk, script: mine })).toBe('Busy in the city')
+    expect(day({ order: null, script: mine })).toBe('Busy in the city')
+    expect(day({ order: store, queue: {} })).toBe('Busy in the city')
+    expect(day({ order: walk, script: { ...mine, doing: 'On my rounds' } })).toBe('On my rounds')
+  })
+
+  it('leaves every other line as it is', () => {
+    const others: DoingOf[] = [
+      { order: null },
+      { order: walk },
+      { order: null, down: true },
+      { order: null, aboard: 'k1' },
+      { order: null, script: farmer, up: 'n' as never },
+      { order: walk, script: { scriptId: 9, task: 'defend' }, interrupted: { order: work } },
+    ]
+    for (const r of others)
+      expect(day(r)).toBe(doingLine(r, { scripts, buildings, arrives: 5, tick: 0 }))
   })
 })

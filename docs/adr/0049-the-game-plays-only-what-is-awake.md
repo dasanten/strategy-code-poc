@@ -205,6 +205,19 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
 - **A growing town hardly rests**: its jobs and sites change by the day. Of 30 days a village rested
   12 to 15, a Player's city 22 and a town building on 6.
 
+### T134.7: watching wakes a city (2026-12-10)
+
+- **A tick wakes what was watched when it began** (`Scratch::watched`), at its end, so the next one
+  plays the city. A socket that closes stops watching with it: offline, all of a Player's cities may
+  rest.
+- **Units are counted by the world's days, not the rest's.** A day that brings half a unit gives one
+  every other day however often the Player looks in; counted from each rest's own start, many short
+  rests lost such goods or made too many.
+- **The client is not told which cities rest, so the Doing line can't ask.** It says what someone
+  does in their day for everyone at home in a city the Player is not in, resting or awake
+  (`apps/web/src/residents/in-their-day.ts`).
+- A day's goods reach the Player a tick after they are added: the days are added last in a tick.
+
 ## Measurements
 
 ### T134.1: a large world, before anything rests (2026-12-09)

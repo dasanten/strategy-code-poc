@@ -186,7 +186,9 @@
   doing, shown to the owning Player only. It is derived from their task and current order
   ("Building a house: fetching 10 wood from the storage", "Working the farm"); the script they
   run is named on a small line of its own, left out when it is their task's own default script
-  ("Working the farm" alone). Breeding names the two horses. Long lines wrap rather than being cut off. A script can say it
+  ("Working the farm" alone). Of a home resident (Home routine) of a city whose city view the
+  Player is not in, it says what they do in their day ("Working the farm"), not the step they are at
+  nor how long it takes; whose script or queue names no work is "Busy in the city". Breeding names the two horses. Long lines wrap rather than being cut off. A script can say it
   itself with `doing(text)`: short
   text, kept in its memory, that shows instead until the script says something else or stops.
   **Estimates:** the Doing line and every meter or countdown that shows progress also say about
