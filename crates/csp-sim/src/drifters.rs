@@ -26,6 +26,7 @@ use csp_shared::world::{
 };
 
 use crate::events::record_event;
+use crate::goods_made::GoodsMade;
 use crate::invariants::violation;
 use crate::names::{resident_names_taken, unique_name};
 use crate::queries::city::{has_food_surplus, town_hall_of};
@@ -310,7 +311,7 @@ fn set_out(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut Scratch) 
             players_eyes(world, world_index(&mut scratch.index, world, terrain.size))
         });
         if let Some(from) = drifter_tile(world, terrain, ci, &realm_id, eyes) {
-            come_into_being(world, terrain, &realm_id, ci, from);
+            come_into_being(world, terrain, &realm_id, ci, from, &mut scratch.made);
         }
     }
 }
@@ -360,13 +361,14 @@ pub fn drifter_tile(
 
 /// A drifter comes into being on `from` and sets out for the city: drawn as a starting city's
 /// resident is, with a game-given name no living resident of the realm has, carrying
-/// `DRIFTER_FOOD` and nothing else, of no Organization.
+/// `DRIFTER_FOOD` and nothing else, of no Organization. That Food comes into the world with them.
 fn come_into_being(
     world: &mut WorldState,
     terrain: &TerrainMap,
     realm_id: &str,
     ci: usize,
     from: (i32, i32),
+    made: &mut GoodsMade,
 ) {
     let id = new_id("r", &mut world.next_id);
     let mut taken = resident_names_taken(world, Some(realm_id), None);
@@ -375,6 +377,7 @@ fn come_into_being(
     let place = NewResident { id: &id, owner: None, city_id: None, x, y, tick: world.tick as f64 };
     let mut r = new_resident(&mut || rand.next(), &place, Some(&mut taken));
     r.carried = [(Good::Food, DRIFTER_FOOD)].into_iter().collect();
+    made.note(&r.carried);
     let to = nearest_area_tile(world, ci, (x, y), Some(terrain))
         .or_else(|| town_hall_of(world, &world.cities[ci]).map(|h| (h.x, h.y)))
         .unwrap_or((x, y));
