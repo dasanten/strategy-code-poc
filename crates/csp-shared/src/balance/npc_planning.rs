@@ -255,6 +255,11 @@ pub const NPC_WALL_STONE_SET_ASIDE_TILES: f64 = 2.0 * NPC_WALL_TILES_PER_TRIP;
 /// minutes' walk on plains.
 pub const NPC_NODE_REACH: f64 = 160.0;
 
+/// Game days after which an NPC city counts again on a resource node it gave up because a builder
+/// found no way to it (`CONTEXT.md`: Scout): rarely enough that the tries cost nothing, soon enough
+/// that it notices when a wall round the node is gone or a road leads there.
+pub const NPC_NODE_GIVEN_UP_DAYS: f64 = 10.0;
+
 /// How many of an NPC city's residents it takes to send one scout at a time, rounded up
 /// (`CONTEXT.md`: Scout): a village one, a town of 16 two, a city of 48 four.
 pub const NPC_RESIDENTS_PER_SCOUT: f64 = 12.0;

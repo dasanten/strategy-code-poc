@@ -129,7 +129,13 @@
   it knows no node of: its trader and a founding go by that too. A scout killed on the way brings
   nothing. Called off for what is short, they come home first with what they saw. Unexplored to a
   scout is what their city doesn't know and they haven't seen. A place a scout or a builder finds no
-  way to is given up, and the city no longer counts on the nodes there. It stops scouting once it
+  way to is given up, and the city no longer counts on the nodes there. Within its set reach it is
+  the one node that is given up, not the land round it: a node across the water can be the nearest
+  as the crow flies. The city then goes by what it still knows: the next nearest node, or its
+  trader. How the game reads that (#1839, Daniel to confirm): a node is given up once a builder finds no way to it from the city itself; one who finds none from further out walks home
+  and tries from there. A site begun on it is left, and builders on the way there turn to other work.
+  After 10 game days (a balance number) the city counts on the node again, should a road lead there
+  by then or a wall round it be gone. It stops scouting once it
   knows its limit: once a scout finds nothing left they can get to, on their Food. Nothing protects
   them on the way.
 - **NPC trader:** an NPC city's own trade run. Once a good's surplus makes a full load and a

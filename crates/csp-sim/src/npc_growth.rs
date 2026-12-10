@@ -31,14 +31,14 @@ use crate::npc_chain::{
 };
 use crate::npc_inner_wall::{inner_wall_project, outer_walls, Rings as InnerRings};
 use crate::npc_plan::farmers_to_feed;
-use crate::npc_scouts::knows_node;
+use crate::npc_scouts::{gave_up_site, nearest_node};
 use crate::npc_stone_walls::{outer_ring_of_stone, stone_upgrade_project, wants_stone_for_walls};
 use crate::npc_supply::{materials_at_hand, may_begin, site_stuck};
 use crate::npc_training::wants_training_ground;
 use crate::placing::Ground;
 use crate::queries::building::{
     build_materials_of, build_problem, building_at, construction_at, is_stone, materials_needed,
-    max_workers, node_corner, node_pick_distance, node_workplace, work_needed, workplace_node,
+    max_workers, node_workplace, work_needed, workplace_node,
 };
 use crate::queries::city::{has_food_surplus, in_city_area};
 use crate::queries::city_area::{city_area_tiles, cuts_city, free_housing};
@@ -150,7 +150,8 @@ fn trade_org_chain_project(
     terrain: &TerrainMap,
 ) -> Option<CityProject> {
     let own: HashSet<&String> = city.workplace_ids.iter().flatten().collect();
-    if let Some(begun) = sites(world).find(|b| own.contains(&b.id)) {
+    if let Some(begun) = sites(world).find(|b| own.contains(&b.id) && !gave_up_site(world, city, b))
+    {
         return Some(build(begun.kind, (begun.x as i32, begun.y as i32)));
     }
     let rings = if city.trade_org == Some(TradeOrgCity::Hq) {
@@ -354,7 +355,7 @@ pub fn take_part(
             memory["foodAt"] = num(at);
             memory["foodTake"] = num(take);
         }
-        // Until the Build default walks out, nobody takes them for stuck (`no_way_out`).
+        // Until the Build default walks out, nobody takes them for stuck (`site_ahead`).
         if set_out.is_some() {
             memory["setOut"] = json!(true);
         }
@@ -691,33 +692,6 @@ fn may_begin_project(
             *material,
             terrain.size,
         )
-}
-
-/// The nearest free resource node yielding `good` that the city knows of, with where its workplace
-/// goes (`nearestNode`, `nodeCorner`). The Trade Organization's HQ knows of every node, however far
-/// (`CONTEXT.md`: Trade Org HQ, Running dry).
-pub(crate) fn nearest_node(
-    world: &WorldState,
-    city: &City,
-    home: &Building,
-    terrain: &TerrainMap,
-    good: Good,
-) -> Option<(csp_shared::world::ResourceKind, (i32, i32))> {
-    let home_at = (home.x as i32, home.y as i32);
-    let mut best: Option<(csp_shared::world::ResourceKind, (i32, i32), f64)> = None;
-    for node in crate::world_index::nodes_of_good(world, good) {
-        let at = (node.x as i32, node.y as i32);
-        let d = node_pick_distance(wrap_distance(terrain.size, home_at, at), node);
-        let known =
-            city.trade_org == Some(TradeOrgCity::Hq) || knows_node(city, home_at, at, terrain.size);
-        if best.as_ref().is_some_and(|b| d >= b.2) || !known {
-            continue;
-        }
-        if let Some(corner) = node_corner(world, terrain, node) {
-            best = Some((node.kind, corner, d));
-        }
-    }
-    best.map(|(k, at, _)| (k, at))
 }
 
 /// Whether an NPC city's storages hold less Food than its reserve (`CONTEXT.md`: NPC reserve, NPC
