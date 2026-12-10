@@ -21,7 +21,7 @@ use super::goods::free_stock;
 use super::names::{held, kind_name, placed};
 use super::residents::is_armed;
 use super::standing::TRADE_ORG;
-use crate::world_index::{buildings_of_city, city_buildings};
+use crate::world_index::{building_index, buildings_of_city, city_buildings};
 
 /// Kinds of city building (`CITY_BUILDINGS`, `CONTEXT.md`: City building): what a city is made
 /// of. Farms, workplaces and stables are not.
@@ -73,7 +73,7 @@ pub fn city_membership(world: &WorldState, size: i32) -> HashMap<String, String>
     // A `Map` keyed by city id: the first city keeps its place, a later one of the same id its hall.
     let mut halls: Vec<(String, usize)> = Vec::new();
     for c in &world.cities {
-        if let Some(i) = world.buildings.iter().position(|b| b.id == c.town_hall_id) {
+        if let Some(i) = building_index(world, &c.town_hall_id) {
             match halls.iter_mut().find(|(id, _)| *id == c.id) {
                 Some(h) => h.1 = i,
                 None => halls.push((c.id.clone(), i)),
@@ -253,10 +253,7 @@ pub fn city_area_tiles(world: &WorldState, city_id: &str, size: i32) -> Vec<(i32
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     let m = CITY_AREA_MARGIN as i32;
-    for b in &world.buildings {
-        if b.city_id.as_deref() != Some(city_id) || !is_city_building(b) {
-            continue;
-        }
+    for b in city_buildings(world, city_id).filter(|b| is_city_building(b)) {
         let s = side(b.kind);
         let (bx, by) = tile_of(b);
         for dy in -m..s + m {

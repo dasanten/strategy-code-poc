@@ -3,6 +3,7 @@
 //! passenger stands on its tile; aboard a vessel, on its water tile, stepping on from a land tile
 //! beside it and off onto a free one.
 
+use crate::world_index::resident_by_id;
 use csp_shared::terrain::{is_passable_terrain, terrain_at, TerrainMap};
 use csp_shared::world::{OrderRequest, Resident, Vessel, VesselKind, WorldState};
 
@@ -314,8 +315,7 @@ fn attack_tile(world: &WorldState, order: &OrderRequest) -> Option<(i32, i32)> {
 /// next land tile; never someone aboard another vessel. They stay aboard for it.
 fn fights_from_aboard(world: &WorldState, r: &Resident, order: &OrderRequest, size: i32) -> bool {
     let Some(at) = attack_tile(world, order) else { return false };
-    let target =
-        str_field(order, "targetId").and_then(|id| world.residents.iter().find(|t| t.id == id));
+    let target = str_field(order, "targetId").and_then(|id| resident_by_id(world, &id));
     let across = target.is_some_and(|t| between_vessels(world, r, t));
     // From a docked ship, anyone on its haven (`CONTEXT.md`: Fighting at a vessel).
     let haven = target.is_some_and(|t| across_docked_ship(world, r, t));

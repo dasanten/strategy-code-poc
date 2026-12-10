@@ -15,7 +15,7 @@
 //!
 //! Only orders a Player could give (ADR 0002); both are plain data on the city's plan.
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, resident_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -253,7 +253,7 @@ fn keep_taking(world: &mut WorldState, city: &City, size: i32) {
         return;
     }
     for id in &t.soldier_ids {
-        let Some(i) = world.residents.iter().position(|r| &r.id == id) else { continue };
+        let Some(i) = resident_index(world, id) else { continue };
         if world.residents[i].script.is_some() {
             continue;
         }
@@ -338,7 +338,7 @@ fn keep_escort(world: &mut WorldState, city: &City, size: i32) {
     let home = npc_home(world, &city.id).map(|h| (h.x as i32, h.y as i32));
     let mut fed_out: Vec<String> = Vec::new();
     for id in &ids {
-        let Some(i) = world.residents.iter().position(|r| &r.id == id) else { continue };
+        let Some(i) = resident_index(world, id) else { continue };
         let r = &world.residents[i];
         let away = wrap_distance(size, tile_of(r), site) > 2.0;
         let fighting = matches!(r.order, Some(ResidentOrder::Attack(_)));

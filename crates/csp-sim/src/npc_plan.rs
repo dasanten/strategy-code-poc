@@ -123,21 +123,17 @@ pub fn food_short(world: &WorldState, city: &City) -> bool {
 /// surplus, else last.
 pub fn workplaces(world: &WorldState, city: &City) -> Vec<usize> {
     let farms_first = !has_food_surplus(world, city);
-    let own: HashSet<&String> = city.workplace_ids.iter().flatten().collect();
-    let mut places: Vec<usize> = world
-        .buildings
-        .iter()
-        .enumerate()
-        .filter(|(_, b)| {
-            (b.city_id.as_ref() == Some(&city.id) || own.contains(&b.id))
-                && b.site.is_none()
+    let mut places: Vec<usize> = crate::world_index::buildings_and_workplaces(world, city)
+        .into_iter()
+        .filter(|&i| {
+            let b = &world.buildings[i];
+            b.site.is_none()
                 && max_workers(b.kind).is_some()
                 && csp_shared::balance::RECIPES
                     .get(crate::queries::names::kind_name(b.kind))
                     .is_none()
                 && workplace_good(world, b, None).is_some()
         })
-        .map(|(i, _)| i)
         .collect();
     let farm = |i: &usize| if world.buildings[*i].kind == BuildingKind::Farm { 0 } else { 1 };
     places.sort_by(|a, b| if farms_first { farm(a).cmp(&farm(b)) } else { farm(b).cmp(&farm(a)) });

@@ -7,7 +7,12 @@
 //! The area index is not kept between ticks: building it is one walk over the buildings, so it is
 //! built afresh each call.
 
+use crate::resting::reaches::places_changes;
+use crate::world_index::{lookup_stamp, resident_by_id, LookupStamp};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
+use std::rc::Rc;
 
 use csp_shared::balance::CITY_AREA_MARGIN;
 use csp_shared::footprint::{near_footprint, FOOTPRINT};
@@ -67,7 +72,34 @@ impl AreaIndex {
     }
 }
 
-/// The world's area index (`areasBySquare`).
+/// What the area index was read from: the buildings and the changes made to them in place, the
+/// map's size and the cities in their order.
+type AreaStamp = (LookupStamp, u64, u64);
+
+thread_local! {
+    static AREAS: RefCell<Option<(AreaStamp, Rc<AreaIndex>)>> = const { RefCell::new(None) };
+}
+
+/// The world's area index, worked out again only when a building or a city changes it.
+fn kept_areas(world: &WorldState, size: i32) -> Rc<AreaIndex> {
+    let mut h = rustc_hash::FxHasher::default();
+    // all: which cities there are, resting or not.
+    world.cities.iter().for_each(|c| c.id.hash(&mut h));
+    let stamp = (lookup_stamp(world, size), places_changes(), h.finish());
+    AREAS.with(|kept| {
+        let mut kept = kept.borrow_mut();
+        match &*kept {
+            Some((s, index)) if *s == stamp => index.clone(),
+            _ => {
+                let index = Rc::new(areas_by_square(world, size));
+                *kept = Some((stamp, index.clone()));
+                index
+            }
+        }
+    })
+}
+
+/// Works out the world's area index (`areasBySquare`).
 fn areas_by_square(world: &WorldState, size: i32) -> AreaIndex {
     let across = (size / SQUARE_TILES).max(1);
     let mut index = AreaIndex {
@@ -139,7 +171,11 @@ fn in_area(world: &WorldState, buildings: &[usize], r: &Resident, size: i32) -> 
 /// The outsiders standing in each watching city's area, by city index, each list in the order of
 /// `world.residents` (`outsidersByCity`).
 fn outsiders_by_city(world: &WorldState, size: i32) -> HashMap<usize, Vec<String>> {
-    let index = areas_by_square(world, size);
+    let index = kept_areas(world, size);
+    debug_assert!(
+        index.squares == areas_by_square(world, size).squares,
+        "a building changed in place a city's area: call resting::reaches::places_changed()"
+    );
     let mut inside: HashMap<usize, Vec<String>> = HashMap::new();
     let mut crew: Option<HashSet<String>> = None;
     for r in awake::residents(world) {
@@ -182,7 +218,7 @@ pub fn step_outsiders(world: &mut WorldState, size: i32) {
         let city_id = world.cities[ci].id.clone();
         for armed in [true, false] {
             for id in &came {
-                let is = world.residents.iter().find(|r| &r.id == id).is_some_and(is_armed);
+                let is = resident_by_id(world, id).is_some_and(is_armed);
                 if is == armed {
                     raise_outsider(world, &city_id, id, size);
                 }

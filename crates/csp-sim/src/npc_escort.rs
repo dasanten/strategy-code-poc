@@ -29,7 +29,7 @@ use crate::queries::goods::units_that_fit;
 use crate::queries::names::{held, held_in, placed};
 use crate::queries::residents::is_armed;
 use crate::sight::InvariantViolation;
-use crate::world_index::{building_by_id, city_buildings, resident_index};
+use crate::world_index::{building_by_id, city_buildings, resident_by_id, resident_index};
 
 /// Soldiers more a city sends along on a way it knows to be dangerous (`CONTEXT.md`: Escort): by
 /// the danger places it remembers by the way from its town hall (`npc_threat::danger_escorts`), and
@@ -261,7 +261,7 @@ fn guard(
     }
     let here = (at.0 as i32, at.1 as i32);
     if let Some(ResidentOrder::Attack(o)) = &r.order {
-        let far = world.residents.iter().find(|x| x.id == o.target_id).is_none_or(|x| {
+        let far = resident_by_id(world, &o.target_id).is_none_or(|x| {
             x.health <= 0.0 || wrap_distance(size, at_of(x), here) > CARAVAN_GUARD_RANGE
         });
         if far {
@@ -463,7 +463,7 @@ pub fn npc_escorts_sound(world: &WorldState) -> Vec<InvariantViolation> {
                         vec![city_id.clone(), e.clone()],
                     );
                 }
-                let Some(r) = world.residents.iter().find(|r| &r.id == e) else { continue };
+                let Some(r) = resident_by_id(world, e) else { continue };
                 if r.health > 0.0 && r.owner.is_none() && r.city_id.as_ref() != Some(city_id) {
                     push(
                         format!("{city_id}'s escort {e} is not of the city"),

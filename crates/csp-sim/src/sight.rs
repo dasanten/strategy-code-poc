@@ -46,7 +46,7 @@ use crate::queries::vessels::{
     docked_at, rower_of, vessel_crew, vessel_load_level, vessel_passengers,
 };
 use crate::queries::warehouse::{trade_coin_warehouse, warehouse_prices};
-use crate::world_index::{building_by_id, city_buildings, WorldIndex};
+use crate::world_index::{building_by_id, city_buildings, resident_by_id, WorldIndex};
 
 /// A spot something can be seen from or at.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1288,7 +1288,7 @@ pub fn sent_inside_unseen(
                     || r.health.is_some()
                     || r.struck.is_some()
                     || r.down_until.is_some();
-                let it = world.residents.iter().find(|x| x.id == r.id);
+                let it = resident_by_id(world, &r.id);
                 let carried = r.carried.values().any(|n| *n > 0.0);
                 (told && !it.is_some_and(|it| insight.fares(world, index, it)))
                     || (carried && !it.is_some_and(|it| insight.carried(world, index, it)))

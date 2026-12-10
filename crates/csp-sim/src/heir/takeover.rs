@@ -3,6 +3,7 @@
 //! heir as its Leader and only the city the heir lives in. Every other city becomes self-managed
 //! as at a Leader death without an heir (`end_realm`), holding the Player in good standing.
 
+use crate::world_index::resident_by_id;
 use std::collections::HashSet;
 
 use csp_shared::balance::FORMER_PLAYER_STANDING;
@@ -32,7 +33,7 @@ type Fate = Option<String>;
 /// `size` is the map's.
 pub fn heir_takes_over(world: &mut WorldState, realm_id: &str, heir_id: &str, size: i32) {
     let Some(ri) = world.realms.iter().position(|r| r.id == realm_id) else { return };
-    let Some(heir) = world.residents.iter().find(|r| r.id == heir_id) else { return };
+    let Some(heir) = resident_by_id(world, &heir_id) else { return };
     let (heir_name, Some(home)) = (heir.name.clone(), heir.city_id.clone()) else { return };
     let cities: Vec<String> = world
         .cities

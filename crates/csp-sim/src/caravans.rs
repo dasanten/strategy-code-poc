@@ -4,6 +4,7 @@
 //! each tick the game gives its crew drive, pick-up, drop and walk orders, which request actions
 //! like a Player's do.
 
+use crate::world_index::{building_of_city, resident_by_id, resident_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -166,9 +167,7 @@ pub fn route_end(world: &WorldState, post_id: &str, end: Heading) -> RouteEnd {
 /// The storage and warehouse of trading post `post_id` (`postEnd`).
 pub fn post_end(world: &WorldState, post_id: &str) -> RouteEnd {
     let own = |kind: BuildingKind| {
-        world.buildings.iter().position(|b| {
-            b.city_id.as_deref() == Some(post_id) && b.site.is_none() && b.kind == kind
-        })
+        building_of_city(world, post_id, |b| b.site.is_none() && b.kind == kind)
     };
     RouteEnd { storage: own(BuildingKind::Storage), warehouse: own(BuildingKind::Warehouse) }
 }
@@ -225,6 +224,7 @@ pub fn leave_trade_org(world: &mut WorldState, post_id: &str) {
             continue;
         }
         b.kind = BuildingKind::Storage;
+        crate::world_index::forget_building_lookups();
         warehouses.insert(b.id.clone());
     }
     let mut i = 0;
@@ -424,10 +424,6 @@ pub fn leave_caravans(world: &mut WorldState, resident_id: &str) {
     }
 }
 
-fn resident_index(world: &WorldState, id: &str) -> Option<usize> {
-    world.residents.iter().position(|r| r.id == id)
-}
-
 /// A surviving escort takes over from the driver who is gone (`replaceDriver`).
 fn replace_driver(world: &mut WorldState, c: Convoy) {
     let escorts: Vec<usize> =
@@ -565,6 +561,10 @@ pub fn crew_threats(
     (0..world.residents.len())
         .filter(|&i| {
             let r = &world.residents[i];
+            // The order first: next to nobody is after somebody.
+            if !matches!(r.order, Some(ResidentOrder::Attack(_) | ResidentOrder::PickUp(_))) {
+                return false;
+            }
             if r.health <= 0.0 || crew.contains(&r.id) {
                 return false;
             }
@@ -595,7 +595,7 @@ fn guard_caravan(world: &mut WorldState, c: Convoy, ki: usize, size: i32) {
             continue;
         }
         if let Some(ResidentOrder::Attack(o)) = &world.residents[i].order {
-            let t = world.residents.iter().find(|x| x.id == o.target_id);
+            let t = resident_by_id(world, &o.target_id);
             if t.is_some_and(|t| dist(size, (t.x, t.y), k) > CARAVAN_GUARD_RANGE) {
                 world.residents[i].order = None;
             }
@@ -1004,9 +1004,7 @@ pub fn step_crew(
 pub fn waiting_for_escort(world: &WorldState, size: i32) -> HashSet<String> {
     let mut waiting = HashSet::new();
     for c in convoys_of(world) {
-        let Some(driver) =
-            c.driver_id(world).and_then(|d| world.residents.iter().find(|r| r.id == d))
-        else {
+        let Some(driver) = c.driver_id(world).and_then(|d| resident_by_id(world, &d)) else {
             continue;
         };
         if !matches!(driver.order, Some(ResidentOrder::Drive(_))) {
@@ -1016,7 +1014,7 @@ pub fn waiting_for_escort(world: &WorldState, size: i32) -> HashSet<String> {
             continue;
         }
         let behind = c.escort_ids(world).iter().any(|id| {
-            let r = world.residents.iter().find(|x| &x.id == id);
+            let r = resident_by_id(world, id);
             match r.and_then(|r| r.order.as_ref().map(|o| (r, o))) {
                 Some((_, ResidentOrder::Attack(_))) => true,
                 Some((r, ResidentOrder::WalkTo(_))) => {
@@ -1166,7 +1164,7 @@ pub fn caravans_sound(world: &WorldState, size: i32) -> Vec<InvariantViolation> 
             fail(c, "has no driver, though an escort could take over".into(), vec![]);
         }
         for id in crew_ids_of(c.driver_id.as_deref(), &c.escort_ids) {
-            match world.residents.iter().find(|x| x.id == id) {
+            match resident_by_id(world, &id) {
                 None => fail(c, format!("has crew {id}, who doesn't exist"), vec![]),
                 Some(r) if r.owner.is_some() || r.city_id != hq => fail(
                     c,
@@ -1195,8 +1193,7 @@ pub fn caravans_sound(world: &WorldState, size: i32) -> Vec<InvariantViolation> 
                 vec![],
             );
         }
-        let driver =
-            c.driver_id.as_deref().and_then(|d| world.residents.iter().find(|x| x.id == d));
+        let driver = c.driver_id.as_deref().and_then(|d| resident_by_id(world, &d));
         if let Some(d) = driver {
             if let Some(ResidentOrder::Drive(o)) = &d.order {
                 if o.carriage_id != c.carriage_id {

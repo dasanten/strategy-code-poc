@@ -22,6 +22,7 @@ pub fn hq_falls(world: &mut WorldState, hq_id: &str) {
     for b in &mut world.buildings {
         if b.city_id.as_deref() == Some(hq_id) && b.kind == BuildingKind::Warehouse {
             b.kind = BuildingKind::Storage;
+            crate::world_index::forget_building_lookups();
         }
     }
     world.caravans.clear();

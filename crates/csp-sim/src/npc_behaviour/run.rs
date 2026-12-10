@@ -781,13 +781,11 @@ fn breed_horses(world: &mut WorldState, city: &City, i: usize) -> bool {
     if (horses + foals) as f64 >= npc_horses_wanted(world, city) {
         return false;
     }
-    for stable in &world.buildings {
-        if stable.kind != BuildingKind::Stable
-            || stable.site.is_some()
-            || stable.city_id.as_ref() != Some(&city.id)
-        {
-            continue;
-        }
+    let stables: Vec<Building> = city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::Stable && b.site.is_none())
+        .cloned()
+        .collect();
+    for stable in &stables {
         let tending = world.residents.iter().any(|x| {
             x.script.as_ref().is_some_and(|s| {
                 s.task == Some(Task::Breed)

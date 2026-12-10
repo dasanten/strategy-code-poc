@@ -5,7 +5,7 @@
 //! A trader goes to a Player's offer in reach when one suits the city, and only the planning pass
 //! looks for one (ADR 0016).
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, resident_by_id};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -962,9 +962,7 @@ pub fn npc_traders_sound(world: &WorldState) -> Vec<InvariantViolation> {
                     vec![city_id.clone(), t.resident_id.clone()],
                 );
             }
-            let Some(r) =
-                world.residents.iter().find(|r| r.id == t.resident_id).filter(|r| r.health > 0.0)
-            else {
+            let Some(r) = resident_by_id(world, &t.resident_id).filter(|r| r.health > 0.0) else {
                 continue;
             };
             if r.city_id.as_ref() != Some(city_id) || r.owner.is_some() || is_armed(r) {

@@ -3,7 +3,7 @@
 //! along its route (`CaravanJob`), then goes back to its route. Each step is one drive, pick-up or
 //! drop order of the driver's, which request actions like a Player's do (ADR 0002).
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, building_index};
 use csp_shared::balance::{
     DELIVERY_DRIVE_TRIES, DELIVERY_LOAD, MAP_SIZE, STANDING_TRADE_COINS_PER_POINT,
 };
@@ -197,7 +197,7 @@ fn step_delivery(
         }
     }
     let Some(b) = step_building(world, job) else { return Next::Finish };
-    let bi = world.buildings.iter().position(|x| x.id == b).expect("a building");
+    let bi = building_index(world, &b).expect("a building");
     let driver = &world.residents[ri];
     if !is_at((driver.x as i32, driver.y as i32), placed(&world.buildings[bi]), MAP_SIZE) {
         // Its horse Down, the carriage stands until it wakes or dies (`CONTEXT.md`: Down).
@@ -347,7 +347,7 @@ fn step_delivery(
         }
         CaravanJobStep::Collect => {
             let d = d.expect("checked at the storage");
-            let warehouse = world.buildings.iter().position(|x| x.id == job.warehouse_id);
+            let warehouse = building_index(world, &job.warehouse_id);
             if job.target.is_none() {
                 let q = match warehouse {
                     Some(w) => {

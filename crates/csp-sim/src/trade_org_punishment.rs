@@ -49,7 +49,7 @@ use crate::trade_org_buying::{buy_food, pack_purse};
 use crate::trade_org_debt::{owe_trade_org, FirstOwed};
 use crate::trade_org_takes::hall_blockers;
 use crate::trade_org_wrecks::{find_workplaces, tear_down_next, workplaces_to_wreck};
-use crate::world_index::{city_buildings, resident_index};
+use crate::world_index::{building_index, city_buildings, resident_by_id, resident_index};
 
 fn tile(x: f64, y: f64) -> (i32, i32) {
     (x as i32, y as i32)
@@ -940,9 +940,8 @@ fn run_punishment(world: &mut WorldState, hq: &City, pi: usize, size: i32) {
             }
         }
     }
-    let hall_index = |world: &WorldState| {
-        holding.as_ref().and_then(|h| world.buildings.iter().position(|b| b.id == h.2))
-    };
+    let hall_index =
+        |world: &WorldState| holding.as_ref().and_then(|h| building_index(world, &h.2));
     let keeper: Option<usize> = hall_index(world).and_then(|hi| {
         let hall = &world.buildings[hi];
         members.iter().map(|&(_, ri)| ri).find(|&ri| {
@@ -1197,7 +1196,7 @@ pub fn punishments_sound(world: &WorldState) -> Vec<InvariantViolation> {
         for m in &p.members {
             let id = &m.resident_id;
             let both = || vec![p.id.clone(), id.clone()];
-            let r = world.residents.iter().find(|x| &x.id == id);
+            let r = resident_by_id(world, id);
             if held(&m.own, Good::Coins) < 0.0 {
                 fail(format!("{id} brought {} Coins", n(held(&m.own, Good::Coins))), both());
             }

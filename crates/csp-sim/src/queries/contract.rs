@@ -2,7 +2,7 @@
 //! the next week is due, and a contract as one of its sides sees it. `contractOf` is T85.5's, in
 //! `alliance.rs`.
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, resident_by_id};
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{City, ContractSide, MercenaryContract, WorldState};
 use serde::Serialize;
@@ -124,11 +124,7 @@ pub fn contracts_for(world: &WorldState, realm_id: &str) -> Vec<ContractView> {
                     .iter()
                     .map(|id| ContractResident {
                         id: id.clone(),
-                        name: world
-                            .residents
-                            .iter()
-                            .find(|r| r.id == *id)
-                            .map_or("?".into(), |r| r.name.clone()),
+                        name: resident_by_id(world, id).map_or("?".into(), |r| r.name.clone()),
                     })
                     .collect(),
                 days: c.days,

@@ -40,7 +40,7 @@ use crate::script_actions::{arg, arg_as, ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
 use crate::sight::{sight_of, Spot};
 use crate::standing::raise_standing_by_trade;
-use crate::world_index::WorldIndex;
+use crate::world_index::{building_index, resident_by_id, WorldIndex};
 
 fn text<'o>(f: &'o Map<String, Value>, k: &str) -> Option<&'o str> {
     f.get(k).and_then(Value::as_str)
@@ -837,7 +837,7 @@ fn accept_now(
     let Some(side) = side.filter(|s| *s != offer.realm_id && offer_open_to(offer, s)) else {
         return false;
     };
-    let Some(si) = world.buildings.iter().position(|b| b.id == offer.storage_id) else {
+    let Some(si) = building_index(world, &offer.storage_id) else {
         return false;
     };
     let at = |x: f64, y: f64| is_at((x as i32, y as i32), placed(&world.buildings[si]), MAP_SIZE);
@@ -1197,7 +1197,7 @@ pub fn trade_org_only_buys_food(
 ) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     for t in &ledger.records {
-        let r = world.residents.iter().find(|x| x.id == t.resident_id);
+        let r = resident_by_id(world, &t.resident_id);
         let city = r
             .filter(|r| r.owner.is_none())
             .and_then(|r| world.cities.iter().find(|c| Some(&c.id) == r.city_id.as_ref()));

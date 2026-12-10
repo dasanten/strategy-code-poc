@@ -39,7 +39,7 @@ use crate::scripts::RunnableScript;
 use crate::sight::entities_in_sight;
 use crate::tick::ScriptErrorWhere;
 use crate::workplace_settings::WorkSettingsHost;
-use crate::world_index::WorldIndex;
+use crate::world_index::{resident_by_id, resident_index, WorldIndex};
 
 pub use self::invariants::{
     defaults_have_a_target, line_builders_apart, line_builders_on_their_line,
@@ -134,9 +134,8 @@ fn params_problem(
     start_params_problem(world, realm_id, &script_params(&source), Some(params))
 }
 
-fn resident_index(world: &WorldState, order: &OrderRequest) -> Option<usize> {
-    let id = field_str(order, "residentId");
-    world.residents.iter().position(|x| Some(x.id.as_str()) == id)
+fn ordered_index(world: &WorldState, order: &OrderRequest) -> Option<usize> {
+    resident_index(world, field_str(order, "residentId")?)
 }
 
 fn running(script_id: u64, memory: ScriptMemory) -> RunningScript {
@@ -165,7 +164,7 @@ impl Runner {
         if self.army {
             world.armies.iter().find(|a| a.id == self.id)?.script.as_ref()
         } else {
-            world.residents.iter().find(|r| r.id == self.id)?.script.as_ref()
+            resident_by_id(world, &self.id)?.script.as_ref()
         }
     }
 
@@ -239,7 +238,7 @@ fn memory_object(memory: &ScriptMemory) -> Object {
 /// Alarm default on to the next attacker, on a map of `size` tiles when given, or an Alarm script
 /// back on an outsider alarm).
 fn end_script(world: &mut WorldState, resident_id: &str, size: Option<i32>) -> bool {
-    let Some(i) = world.residents.iter().position(|x| x.id == resident_id) else { return false };
+    let Some(i) = resident_index(world, &resident_id) else { return false };
     if size.is_some_and(|size| on_to_next_attacker(world, i, size)) {
         return true;
     }
@@ -259,7 +258,7 @@ fn end_script(world: &mut WorldState, resident_id: &str, size: Option<i32>) -> b
 /// to what it interrupted, as on `end()`.
 fn stop_script(world: &mut WorldState, r: &Runner) {
     if !r.army {
-        if let Some(i) = world.residents.iter().position(|x| x.id == r.id) {
+        if let Some(i) = resident_index(world, &r.id) {
             if resume_interrupted(world, i) {
                 return;
             }

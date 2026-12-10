@@ -4,7 +4,7 @@
 //! deliveries ordered there, and carries it out instead of going on along its route
 //! (`TransferJob`), then goes back to its route.
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, building_index};
 use csp_shared::balance::{DELIVERY_DRIVE_TRIES, DELIVERY_LOAD, MAP_SIZE};
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::wrap_distance;
@@ -280,7 +280,7 @@ pub fn hand_in(
     }
     let tiles = transfer_tiles(size, xy(&world.buildings[w]), None, storage);
     let (units, fee) = quote_transfer(&holder_stock(world, payer), o.good, o.units, tiles, 0.0);
-    let cwi = world.buildings.iter().position(|b| b.id == cw).expect("a coin warehouse");
+    let cwi = building_index(world, &cw).expect("a coin warehouse");
     world.buildings[cwi].stock.get_or_insert_with(Stock::new);
     let into = if o.good == Good::Coins {
         Holder::Storage(cwi)
@@ -416,7 +416,7 @@ fn drop_off(world: &WorldState, t: &Transfer) -> Option<usize> {
         let w = building_by_id(world, &t.warehouse_id)?;
         trade_coin_warehouse(world, w).map(|b| b.id.clone())
     }?;
-    world.buildings.iter().position(|b| b.id == id)
+    building_index(world, &id)
 }
 
 /// The building a pick-up collects at (`pickUpAt`), by index.
@@ -426,10 +426,10 @@ fn pick_up_at(
     t: Option<&Transfer>,
 ) -> Option<usize> {
     if let Some(debt) = t.and_then(|t| t.debt.as_ref()) {
-        return world.buildings.iter().position(|b| b.id == debt.storage_id);
+        return building_index(world, &debt.storage_id);
     }
     let id = delivery_storage(world, from_city_id?)?.id.clone();
-    world.buildings.iter().position(|b| b.id == id)
+    building_index(world, &id)
 }
 
 /// Whether the city is still the realm's, with a storage (`holds`). An NPC city paid a demand by
@@ -477,9 +477,9 @@ fn count_on_board(job: &mut TransferJob, load: &Stock) {
 
 /// The building a job's step happens at (`stepBuilding`), by index.
 fn step_building(world: &WorldState, job: &TransferJob, t: Option<&Transfer>) -> Option<usize> {
-    let w = world.buildings.iter().position(|b| b.id == job.warehouse_id)?;
-    let coin = trade_coin_warehouse(world, &world.buildings[w])
-        .and_then(|c| world.buildings.iter().position(|b| b.id == c.id));
+    let w = building_index(world, &job.warehouse_id)?;
+    let coin =
+        trade_coin_warehouse(world, &world.buildings[w]).and_then(|c| building_index(world, &c.id));
     match job.step {
         TransferJobStep::Collect | TransferJobStep::Fee => {
             pick_up_at(world, job.from_city_id.as_deref(), t)

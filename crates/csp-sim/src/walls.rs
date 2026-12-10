@@ -286,7 +286,7 @@ pub fn walls_key(world: &WorldState) -> String {
     parts.join(";")
 }
 
-/// What `walls_key` is built from, hashed in place: the same parts in the same order, without
+/// What `walls_key` is built from, hashed in place: the same parts, kind by kind, without
 /// building a string for each wall. `Walking` checks it every tick to know when to build its
 /// `WallMap` again, so it has to be cheap near a city with many walls. Two different inputs
 /// giving the same 64-bit hash is the only way it differs from comparing `walls_key`s. It hashes
@@ -294,7 +294,11 @@ pub fn walls_key(world: &WorldState) -> String {
 pub fn walls_fingerprint(world: &WorldState) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = rustc_hash::FxHasher::default();
-    for b in world.buildings.iter().filter(|b| is_wall_or_gate(b)) {
+    let walls = [BuildingKind::Wall, BuildingKind::Gate, BuildingKind::Tower];
+    for (_, b) in crate::world_index::buildings_of_kinds(world, &walls) {
+        if !is_wall_or_gate(b) {
+            continue;
+        }
         0u8.hash(&mut h);
         b.id.hash(&mut h);
         b.x.to_bits().hash(&mut h);

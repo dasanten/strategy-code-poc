@@ -1,6 +1,7 @@
 //! Driving (`CONTEXT.md`: Carriage, Hitched horse, Supply line, Stealing a carriage or horse): the
 //! drive, unhitch and hitch orders.
 
+use crate::world_index::resident_by_id;
 use csp_shared::balance::MAP_SIZE;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{Army, DriveOrder, OrderRequest, ResidentOrder, Tile, WorldState};
@@ -38,7 +39,7 @@ pub fn army_to_supply<'w>(
 
 /// Where an army stands to start with: its first member's tile (`armyStart`).
 pub fn army_start(world: &WorldState, army: &Army) -> Tile {
-    let first = army.member_ids.first().and_then(|id| world.residents.iter().find(|r| r.id == *id));
+    let first = army.member_ids.first().and_then(|id| resident_by_id(world, id));
     Tile { x: first.map_or(0.0, |r| r.x), y: first.map_or(0.0, |r| r.y) }
 }
 

@@ -4,6 +4,7 @@
 //! The registry ([`order_kinds`]) is built from what each kind says about itself
 //! (`order_meta::ORDER_METAS`).
 
+use crate::world_index::resident_index;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -269,9 +270,7 @@ impl OrderQueue {
             let meta = meta_of(kind_name);
             let keeps = meta.is_some_and(|m| m.keeps_script);
             let resident_id = str_field(&order, "residentId").map(str::to_string);
-            let ri = resident_id
-                .as_deref()
-                .and_then(|id| world.residents.iter().position(|x| x.id == id));
+            let ri = resident_id.as_deref().and_then(|id| resident_index(world, &id));
             // An order replacing what they do, given under attack, stands against further blows
             // (`CONTEXT.md`: A Player's order under attack). What a script or queue requests
             // itself doesn't come through here.
@@ -317,7 +316,7 @@ impl OrderQueue {
                 leave_on_own_orders(world, &before);
             }
             if let (Some(id), Some((attacked, order_before))) = (resident_id, given) {
-                if let Some(i) = world.residents.iter().position(|x| x.id == id) {
+                if let Some(i) = resident_index(world, &id) {
                     note_given(world, i, attacked, order_before.as_ref());
                 }
             }

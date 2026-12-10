@@ -1,7 +1,7 @@
 //! Climbing over walls (`CONTEXT.md`: Walls in combat, climbed): the climb order, and climbing a
 //! tick further each tick until over.
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, resident_index};
 use csp_shared::balance::{CLIMB_TICKS, FINE_STEPS, MAP_SIZE};
 use csp_shared::terrain::{wrap_delta, TerrainMap};
 use csp_shared::world::{BuildingKind, ClimbOrder, OrderRequest, ResidentOrder, Tile, WorldState};
@@ -131,7 +131,7 @@ pub fn resolve_climbing(
     alarms: &mut dyn Alarms,
 ) {
     for a in actions {
-        let Some(i) = world.residents.iter().position(|x| x.id == a.resident_id) else { continue };
+        let Some(i) = resident_index(world, &a.resident_id) else { continue };
         let r = &world.residents[i];
         let Some(ResidentOrder::Climb(o)) = &r.order else { continue };
         let wall = building_by_id(world, &o.wall_id);

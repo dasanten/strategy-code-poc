@@ -7,6 +7,7 @@
 //! reach. It is broken by blows like a wall (`combat.rs`) and torn down by its realm
 //! (`teardown.rs`).
 
+use crate::world_index::{building_index, resident_index};
 use csp_shared::balance::{
     carriage_can_enter, BROKEN_MATERIALS_RETURNED, CARRIAGE_SPEED, CATAPULT_BLOW, CATAPULT_REACH,
     CATAPULT_SHOT_TICKS, FINE_STEPS, MAP_SIZE, RAM_BLOW, RAM_STRIKE_TICKS, SIEGE_PUSH_SHARE,
@@ -107,7 +108,7 @@ pub fn is_crew(m: &SiegeMachine, r: &Resident) -> bool {
 pub fn crew_of(world: &WorldState, m: &SiegeMachine) -> Vec<usize> {
     m.crew_ids
         .iter()
-        .filter_map(|id| world.residents.iter().position(|r| r.id == *id))
+        .filter_map(|id| resident_index(world, id))
         .filter(|&i| on_its_tile(&world.residents[i], m) && !is_down(world.residents[i].down_until))
         .collect()
 }
@@ -579,7 +580,7 @@ fn hit_wall(
     blow: f64,
 ) -> Option<Building> {
     alarms.raise_wall_attacked(world, attacker_id, target_id, size);
-    let bi = world.buildings.iter().position(|b| b.id == target_id)?;
+    let bi = building_index(world, &target_id)?;
     let b = &mut world.buildings[bi];
     b.damage = Some(wall_strength(b).min(b.damage.unwrap_or(0.0) + blow));
     if wall_strength_left(b) > 0.0 {

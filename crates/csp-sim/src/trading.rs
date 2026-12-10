@@ -2,6 +2,7 @@
 //! stop, Swap, Horse market, Delivery): the buy, sell, swap and horse orders, carried out the
 //! tick they are given, and the invariants over this tick's trades.
 
+use crate::world_index::resident_index;
 use csp_shared::balance::{
     DELIVERY_LOAD, GOOD_WEIGHT, MAP_SIZE, NPC_HORSES_KEPT, STANDING_TRADE_COINS_PER_POINT,
 };
@@ -46,7 +47,7 @@ use crate::sight::InvariantViolation;
 
 fn resident_named(world: &WorldState, id: Option<&Value>) -> Option<usize> {
     let id = id?.as_str()?;
-    world.residents.iter().position(|r| r.id == id)
+    resident_index(world, &id)
 }
 
 /// Checks a buy or sell order (`tradeOrder(side).validate`): at a trader standing at a stop with
@@ -308,7 +309,7 @@ pub struct TradeLedger {
 }
 
 fn building_index(world: &WorldState, id: &str) -> usize {
-    world.buildings.iter().position(|b| b.id == id).expect("a building of the world")
+    crate::world_index::building_index(world, id).expect("a building of the world")
 }
 
 fn carriage_index(world: &WorldState, id: Option<&str>) -> Option<usize> {

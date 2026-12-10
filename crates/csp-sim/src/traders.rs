@@ -5,7 +5,7 @@
 //! (ADR 0002); each tick the game gives its crew drive, pick-up, drop and walk orders, which request
 //! actions like a Player's do.
 
-use crate::world_index::city_buildings;
+use crate::world_index::{building_index, city_buildings, resident_by_id, resident_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -242,7 +242,7 @@ fn trader_stop(world: &WorldState, t: &Trader) -> Option<usize> {
         TraderStop::CoinWarehouse => {
             let w = end.warehouse?;
             let coins = trade_coin_warehouse(world, &world.buildings[w])?.id.clone();
-            world.buildings.iter().position(|b| b.id == coins)
+            building_index(world, &coins)
         }
     }
 }
@@ -332,7 +332,7 @@ fn reach_lost_post(world: &mut WorldState, ti: usize, ki: usize, size: i32) {
     let t = &world.traders[ti];
     let crew: Vec<usize> = crew_ids_of(t.driver_id.as_deref(), &t.escort_ids)
         .iter()
-        .filter_map(|id| world.residents.iter().position(|r| &r.id == id))
+        .filter_map(|id| resident_index(world, id))
         .filter(|&i| {
             let r = &world.residents[i];
             r.health > 0.0 && dist(size, (r.x, r.y), k) <= SIGHT_RANGE
@@ -489,10 +489,7 @@ fn run_trader(world: &mut WorldState, ti: usize, ri: usize, ki: usize, size: i32
     let at_hq = at_the_hq(world, &world.traders[ti]);
     if world.traders[ti].stop == TraderStop::Warehouse && at_hq {
         let t = &world.traders[ti];
-        let armed = t
-            .escort_ids
-            .iter()
-            .all(|id| world.residents.iter().find(|r| &r.id == id).is_none_or(is_armed));
+        let armed = t.escort_ids.iter().all(|id| resident_by_id(world, id).is_none_or(is_armed));
         if !armed || t.r#loop.len() < 2 {
             return;
         }
@@ -746,7 +743,7 @@ pub fn traders_sound(world: &WorldState, terrain: &TerrainMap) -> Vec<InvariantV
             fail("has no driver, though an escort could take over".into(), vec![]);
         }
         for id in crew_ids_of(t.driver_id.as_deref(), &t.escort_ids) {
-            match world.residents.iter().find(|x| x.id == id) {
+            match resident_by_id(world, &id) {
                 None => fail(format!("has crew {id}, who doesn't exist"), vec![]),
                 Some(r) if r.owner.is_some() || r.city_id != hq => {
                     fail(format!("has crew {id}, who isn't of the Trade Org HQ"), vec![id.clone()])

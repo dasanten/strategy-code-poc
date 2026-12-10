@@ -8,7 +8,7 @@
 //! the rules of other tickets do on a Leader's death is called through the hooks at the bottom of
 //! the file, each marked with the ticket that ports it.
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, resident_by_id, resident_index};
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
@@ -298,9 +298,9 @@ pub fn die_all(
         .collect();
     // Every death is written down before any realm ends, so all of them reach the Player.
     for id in died {
-        let Some(r) = world.residents.iter().find(|r| &r.id == id) else { continue };
+        let Some(r) = resident_by_id(world, id) else { continue };
         let leader = world.realms.iter().any(|x| &x.leader_id == id);
-        let heir = heirs.get(id).and_then(|h| world.residents.iter().find(|r| &r.id == h));
+        let heir = heirs.get(id).and_then(|h| resident_by_id(world, h));
         let what = RealmEventWhat::Died {
             resident_id: id.clone(),
             name: r.name.clone(),
@@ -345,7 +345,7 @@ fn take(stock: &mut Stock, good: Good, units: f64) {
 /// (`CONTEXT.md`: Loot). Their pair ends with them, and they leave any caravan (`CONTEXT.md`:
 /// Caravan crew lost). Returns the resident removed, if they were there.
 pub fn die(world: &mut WorldState, id: &str) -> Option<Resident> {
-    let i = world.residents.iter().position(|x| x.id == id)?;
+    let i = resident_index(world, &id)?;
     let r = world.residents.remove(i);
     leave_caravans(world, &r.id);
     crate::heir::heir_died(world, &r.id, &r.name);
@@ -868,7 +868,7 @@ fn caravan_food(world: &WorldState, r: &Resident, size: i32) -> Option<usize> {
 /// For a resident of no realm driving a supply wagon or in its punishment, the wagon close by
 /// with Food (`wagonFood` of `supply-wagons.ts`).
 fn wagon_food(world: &WorldState, r: &Resident, size: i32) -> Option<usize> {
-    let ri = world.residents.iter().position(|x| x.id == r.id)?;
+    let ri = resident_index(world, &r.id)?;
     crate::supply_wagons::wagon_food(world, ri, size)
 }
 

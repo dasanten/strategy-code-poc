@@ -15,7 +15,8 @@ use std::rc::Rc;
 
 use csp_shared::footprint::{covers, footprint_tiles, LARGEST_SIDE};
 use csp_shared::terrain::{tile_index, wrap};
-use csp_shared::world::{Building, Carriage, Horse, Resident, WorldState};
+use csp_shared::world::{Building, BuildingKind, Carriage, City, Horse, Resident, WorldState};
+use rustc_hash::FxHasher;
 
 use crate::queries::building::{road_tiles, SHARES_A_TILE};
 use crate::queries::names::placed;
@@ -295,20 +296,39 @@ pub fn world_index<'s>(
 // Most of a grown world's buildings are roads of no city, and a tick asks for a city's buildings,
 // or for what stands on a tile, thousands of times: scanning `world.buildings` for each answer
 // was most of a tick. These lookups read the list in one pass and keep where things stand while
-// the tick, the list (where it is and how long) and `next_id` stay the same: a building added
-// takes a new id, and one removed shortens the list. A building's kind, site and ruin are read
-// from the world each time, never from here.
+// the list stays the same (`ListStamp`), from tick to tick: a building added goes to its end
+// with a new id, and one removed shortens it. A building's site and ruin are read from the world
+// each time, never from here.
 //
-// Two changes show in none of that: a building's `city_id` set in place (`update_city_membership`,
-// `found_city`) and, in tests, a building moved in place or swapped for another with no new id.
+// Three changes show in none of that: a building's `city_id` set in place (`update_city_membership`,
+// `found_city`), its kind (a storage become a warehouse) and, in tests, a building moved in place or swapped for another with no new id.
 // Whoever does either calls [`forget_building_lookups`]. Debug builds compare every answer with
 // the scan it replaces and panic on a difference, so a test that needs the call says so.
 
-/// What a building lookup was read from.
-type LookupStamp = (u64, usize, usize, u64, i32);
+/// What a building lookup was read from: the list of buildings ([`ListStamp`]), how often the
+/// lookups were forgotten, and the map's size.
+pub type LookupStamp = (ListStamp, u64, i32);
 
-fn lookup_stamp(world: &WorldState, size: i32) -> LookupStamp {
-    (world.tick, world.buildings.as_ptr() as usize, world.buildings.len(), world.next_id, size)
+/// Which list this is, as far as one that only has items taken out and new ones put at its end can
+/// tell: where it is, how long, and its first and last item. One added takes a new id.
+pub type ListStamp = (usize, usize, u64);
+
+/// The stamp of a list; `hash` feeds in what tells its items apart.
+pub fn list_stamp<T>(list: &[T], hash: impl Fn(&T, &mut FxHasher)) -> ListStamp {
+    let mut h = FxHasher::default();
+    for x in list.first().into_iter().chain(list.last()) {
+        hash(x, &mut h);
+    }
+    (list.as_ptr() as usize, list.len(), h.finish())
+}
+
+/// What the lookups of the world's buildings go by: the same while none is added, removed or
+/// changes city, place or kind ([`forget_building_lookups`]).
+pub fn lookup_stamp(world: &WorldState, size: i32) -> LookupStamp {
+    let list = list_stamp(&world.buildings, |b, h| {
+        (&b.id, b.x.to_bits(), b.y.to_bits()).hash(h);
+    });
+    (list, FORGOTTEN.with(std::cell::Cell::get), size)
 }
 
 /// Where each city's buildings stand in `world.buildings`.
@@ -335,14 +355,22 @@ struct BuildingsByTile {
 thread_local! {
     static BUILDINGS_BY_CITY: RefCell<BuildingsByCity> = RefCell::default();
     static BUILDINGS_BY_TILE: RefCell<BuildingsByTile> = RefCell::default();
+    static BUILDINGS_BY_KIND: RefCell<BuildingsByKind> = RefCell::default();
+    static FORGOTTEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
-/// Forgets where the world's buildings stand, for a step that changes a building's `city_id` or
+/// Where the buildings of each kind stand in `world.buildings`.
+#[derive(Default)]
+struct BuildingsByKind {
+    stamp: Option<LookupStamp>,
+    of: rustc_hash::FxHashMap<BuildingKind, Rc<[u32]>>,
+}
+
+/// Forgets where the world's buildings stand, for a step that changes a building's `city_id`, kind or
 /// place without adding or removing one (see above).
 pub fn forget_building_lookups() {
     crate::resting::reaches::places_changed();
-    BUILDINGS_BY_CITY.with(|l| l.borrow_mut().stamp = None);
-    BUILDINGS_BY_TILE.with(|l| l.borrow_mut().stamp = None);
+    FORGOTTEN.with(|n| n.set(n.get() + 1));
 }
 
 /// What to do about an answer that differs from the scan's, for the debug check's message.
@@ -394,6 +422,50 @@ pub fn city_buildings<'w, 'c>(
     city_id: &'c str,
 ) -> impl Iterator<Item = &'w Building> + use<'w, 'c> {
     buildings_of_city(world, city_id).map(|(_, b)| b)
+}
+
+/// Where the buildings that are the city's or among its workplaces stand in `world.buildings`, in
+/// the world's order.
+pub fn buildings_and_workplaces(world: &WorldState, city: &City) -> Vec<usize> {
+    let mut out: Vec<usize> = buildings_of_city(world, &city.id).map(|(i, _)| i).collect();
+    out.extend(city.workplace_ids.iter().flatten().filter_map(|id| building_index(world, id)));
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// The buildings of one of `kinds` with where they stand in `world.buildings`, kind by kind, each in
+/// the world's order, sites and ruins included: without going through all the others.
+pub fn buildings_of_kinds<'w>(
+    world: &'w WorldState,
+    kinds: &[BuildingKind],
+) -> impl Iterator<Item = (usize, &'w Building)> + use<'w> {
+    let stamp = lookup_stamp(world, 0);
+    let found: Vec<Rc<[u32]>> = BUILDINGS_BY_KIND.with(|l| {
+        let mut l = l.borrow_mut();
+        if l.stamp != Some(stamp) {
+            let mut of: rustc_hash::FxHashMap<BuildingKind, Vec<u32>> = Default::default();
+            for (i, b) in world.buildings.iter().enumerate() {
+                of.entry(b.kind).or_default().push(i as u32);
+            }
+            l.of = of.into_iter().map(|(kind, at)| (kind, at.into())).collect();
+            l.stamp = Some(stamp);
+        }
+        kinds.iter().filter_map(|k| l.of.get(k).cloned()).collect()
+    });
+    #[cfg(debug_assertions)]
+    {
+        let all = world.buildings.iter().filter(|b| kinds.contains(&b.kind)).count();
+        let right = found
+            .iter()
+            .flat_map(|at| at.iter())
+            .all(|&i| world.buildings.get(i as usize).is_some_and(|b| kinds.contains(&b.kind)));
+        let n: usize = found.iter().map(|at| at.len()).sum();
+        assert!(right && n == all, "the buildings of {kinds:?} {STALE}");
+    }
+    found.into_iter().flat_map(move |at| {
+        (0..at.len()).map(move |n| (at[n] as usize, &world.buildings[at[n] as usize]))
+    })
 }
 
 /// Where the first of the city's buildings that `is` holds for stands in `world.buildings`.

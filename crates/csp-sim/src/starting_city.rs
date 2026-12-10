@@ -2,7 +2,7 @@
 //! realm's walled city goes and what it starts with. The same world and Player always get the
 //! same city.
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, resident_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -592,7 +592,7 @@ fn give_stable_hand(
     debug_assert_eq!(crate::queue::queue_steps_problem(Some(&steps)), None);
     let items: Vec<QueueItemRequest> =
         serde_json::from_value(steps).expect("Farm and feed is a queue");
-    let i = world.residents.iter().position(|r| r.id == hand_id).expect("just added");
+    let i = resident_index(world, &hand_id).expect("just added");
     world.residents[i].script = None;
     give_queue(world, i, realm_id, &items, true, Some(FARM_AND_FEED.to_string()));
 }

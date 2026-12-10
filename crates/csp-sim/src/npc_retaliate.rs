@@ -13,6 +13,7 @@
 //!   `ends_below` (a paid demand clears it), or its losses left it the weaker (its strength below
 //!   theirs). Then it turns to Fortify and a march under way is called off: its soldiers walk home.
 
+use crate::world_index::resident_index;
 use csp_shared::balance::NPC_RETALIATE;
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::wrap_distance;
@@ -195,7 +196,7 @@ fn keep_march(world: &mut WorldState, city_id: &str, org: &str, size: i32) {
         plan.march = Some(CityMarch { city_id: m.city_id.clone(), resident_ids: ids.clone() });
     }
     for id in ids {
-        let i = world.residents.iter().position(|r| r.id == id).expect("a marcher");
+        let i = resident_index(world, &id).expect("a marcher");
         let r = &mut world.residents[i];
         if matches!(r.order, Some(ResidentOrder::Attack(_)))
             || is_at((r.x as i32, r.y as i32), placed(&hall), size)

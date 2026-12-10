@@ -1,6 +1,7 @@
 //! Stealing a carriage or horse (`CONTEXT.md`: Stealing a carriage or horse, with its vessel
 //! part): taking it over for the thief's realm, once the shared check allows it.
 
+use crate::world_index::{resident_by_id, resident_index};
 use csp_shared::world::{CrimeKind, RealmEventWhat, Stock, WorldState};
 
 /// What stealing takes over (`Taken`): a carriage with its hitched horse, a horse, or a vessel.
@@ -96,7 +97,7 @@ pub fn take_over(world: &mut WorldState, thief: &str, realm_id: &str, taken: Tak
         victim_org.as_deref(),
         RealmEventWhat::TransportGone { x, y, carriage, horse: horse.clone(), boat, ship },
     );
-    if let Some(t) = world.residents.iter().find(|r| r.id == thief) {
+    if let Some(t) = resident_by_id(world, &thief) {
         let (resident_id, name) = (t.id.clone(), t.name.clone());
         crate::events::record_event(
             world,
@@ -119,7 +120,7 @@ pub fn take_over(world: &mut WorldState, thief: &str, realm_id: &str, taken: Tak
         // A caravan's or trader's is replaced, a supply wagon's gone for its army
         // (`caravanCarriageStolen`, `traderCarriageStolen`, `wagonStolen`).
         let id = world.carriages[i].id.clone();
-        if let Some(ti) = world.residents.iter().position(|r| r.id == thief) {
+        if let Some(ti) = resident_index(world, &thief) {
             crate::caravans::caravan_carriage_stolen(world, ti, &id);
             crate::traders::trader_carriage_stolen(world, ti, &id);
         }

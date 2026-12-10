@@ -22,7 +22,7 @@ use crate::random::{hash_str, Mulberry32};
 use crate::residents::{base_stats, new_child, NewResident};
 use crate::script_actions::{arg, ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
-use crate::world_index::resident_by_id;
+use crate::world_index::{resident_by_id, resident_index};
 
 /// An action a pair requests (`BirthAction`): one of them starts carrying, or a child is born.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -186,7 +186,7 @@ pub fn resolve_births(world: &mut WorldState, actions: &[BirthAction]) -> Vec<St
 /// on the way) and a food surplus (`startCarrying`): one partner, at random, carries.
 // all: everyone of the city who carries a child.
 fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2]) {
-    let find = |id: &str| world.residents.iter().position(|r| r.id == id);
+    let find = |id: &str| resident_index(world, &id);
     let (Some(a), Some(b)) = (find(&parent_ids[0]), find(&parent_ids[1])) else { return };
     let (ra, rb) = (&world.residents[a], &world.residents[b]);
     if !paired_with(ra, rb)
@@ -234,7 +234,7 @@ fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2]) {
 /// A child is born when its time has come (`giveBirth`): on the carrying parent's tile, into their
 /// city and realm, inheriting both parents' base stats; the realm log says so, and the pair ends.
 fn give_birth(world: &mut WorldState, parent_id: &str) -> Option<String> {
-    let pi = world.residents.iter().position(|r| r.id == parent_id)?;
+    let pi = resident_index(world, &parent_id)?;
     let parent = &world.residents[pi];
     let carrying = parent.carrying.clone()?;
     if (world.tick as f64) - carrying.since < CARRYING_TICKS {

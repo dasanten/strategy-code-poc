@@ -426,15 +426,13 @@ pub fn streets_owed(
 ) -> Vec<(i32, i32)> {
     let size = terrain.size;
     let Some(plan) = layout_plan(world, city, home, gate, size) else { return Vec::new() };
-    let own: HashSet<&String> = city.workplace_ids.iter().flatten().collect();
+
     // Insertion order, as a `Map` keeps it; the sort below is stable.
     let mut owed: Vec<(i32, i32)> = Vec::new();
     let mut seen: HashMap<usize, ()> = HashMap::new();
-    for b in &world.buildings {
+    for b in crate::world_index::buildings_and_workplaces(world, city) {
+        let b = &world.buildings[b];
         if b.site.is_some() || !STREET_SIDE.contains(&b.kind) {
-            continue;
-        }
-        if b.city_id.as_ref() != Some(&city.id) && !own.contains(&b.id) {
             continue;
         }
         for (fx, fy) in footprint_tiles(placed(b), size) {

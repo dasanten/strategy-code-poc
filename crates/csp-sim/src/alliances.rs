@@ -5,6 +5,7 @@
 //! records, plain data (ADR 0002). Each is checked when it arrives and again when it applies.
 //! Alliances and their parts are compared by id, which is unique.
 
+use crate::world_index::resident_by_id;
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{ALLIANCE_LEAVE_DELAY, ALLIANCE_RECALL_DELAY};
@@ -413,11 +414,8 @@ pub const HAND_OVER_TO_ALLIANCE: AllianceOrder = AllianceOrder {
             return Some("hand over at least one".into());
         }
         for id in &resident_ids {
-            let Some(r) = world
-                .residents
-                .iter()
-                .find(|x| x.id == *id)
-                .filter(|r| r.owner.as_deref() == Some(realm_id))
+            let Some(r) =
+                resident_by_id(world, id).filter(|r| r.owner.as_deref() == Some(realm_id))
             else {
                 return Some("not all of them are your residents".into());
             };
@@ -513,9 +511,7 @@ pub(crate) static RECALL_FROM_ALLIANCE_META: OrderMeta =
 /// `Some(None)` for nobody's.
 fn owner_of_part<'w>(world: &'w WorldState, part: &AllianceArmyPart) -> Option<Option<&'w str>> {
     match part.is {
-        AllianceArmyPartIs::Resident => {
-            world.residents.iter().find(|r| r.id == part.id).map(|r| r.owner.as_deref())
-        }
+        AllianceArmyPartIs::Resident => resident_by_id(world, &part.id).map(|r| r.owner.as_deref()),
         AllianceArmyPartIs::Carriage => {
             world.carriages.iter().find(|k| k.id == part.id).map(|k| k.realm_id.as_deref())
         }
@@ -553,7 +549,7 @@ fn changed_command(world: &mut WorldState, ids: &[String]) {
 
 /// Who commands the resident or carriage `id` now (`commanderOfId`): `None` when it is gone.
 fn commander_of_id(world: &WorldState, id: &str) -> Option<Option<String>> {
-    if let Some(r) = world.residents.iter().find(|x| x.id == id) {
+    if let Some(r) = resident_by_id(world, &id) {
         return Some(commander_of(world, &r.id, r.owner.as_deref()));
     }
     world.carriages.iter().find(|k| k.id == id).map(|k| carriage_commander_of(world, k))

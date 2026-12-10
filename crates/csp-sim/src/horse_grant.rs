@@ -1,7 +1,7 @@
 //! The Horse grant and the Horse offer (`CONTEXT.md`: Horse grant, Horse offer): new horses for a
 //! Player realm, in its stable or by its storage or Leader.
 
-use crate::world_index::{building_by_id, city_buildings};
+use crate::world_index::{building_by_id, city_buildings, resident_by_id};
 use std::collections::HashSet;
 
 use csp_shared::balance::{HORSE_GRANT_FOOD, HORSE_GRANT_HORSES};
@@ -73,7 +73,7 @@ fn place_new_horses(
     seed: f64,
 ) -> Option<Granted> {
     let size = terrain.size;
-    let leader = world.residents.iter().find(|r| r.id == realm.leader_id)?;
+    let leader = resident_by_id(world, &realm.leader_id)?;
     let (leader_at, leader_city) = ((leader.x, leader.y), leader.city_id.clone());
     // `world.cities` keeps the order cities were founded or taken in: the first is the oldest.
     let cities: Vec<_> =

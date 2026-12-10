@@ -26,7 +26,7 @@ use crate::queries::army::{army_of, ARMY_NAME_MAX_LENGTH};
 use crate::queries::combat::in_contact;
 use crate::running::RunningOrder;
 use crate::sight::InvariantViolation;
-use crate::world_index::resident_index;
+use crate::world_index::{resident_by_id, resident_index};
 
 /// The fields an army order may carry (`OrderRequest` as the army kinds read it).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -154,8 +154,7 @@ fn check(
         if ids.iter().collect::<HashSet<_>>().len() != ids.len() {
             return Some("a resident is named twice".into());
         }
-        let own =
-            |id: &String| commands(world, realm_id, world.residents.iter().find(|r| r.id == *id));
+        let own = |id: &String| commands(world, realm_id, resident_by_id(world, id));
         if !ids.iter().all(own) {
             return Some("not all of them are your residents".into());
         }
@@ -184,7 +183,7 @@ fn check(
                     // A member lent by the target's city won't go after them (`CONTEXT.md`:
                     // Hiring from an NPC city).
                     army.member_ids.iter().find_map(|id| {
-                        let m = world.residents.iter().find(|r| &r.id == id)?;
+                        let m = resident_by_id(world, id)?;
                         crate::lent::refusal(world, m, &t.id).map(|no| format!("{}, {no}", m.name))
                     })
                 }
@@ -522,7 +521,7 @@ fn carry_out(world: &mut WorldState, a: usize, members: &[usize], size: i32) {
             set_started(world);
         }
         ArmyOrder::Follow { target_id, started } => {
-            let target = world.residents.iter().find(|x| x.id == target_id).map(|t| (t.x, t.y));
+            let target = resident_by_id(world, &target_id).map(|t| (t.x, t.y));
             let seen = target.is_some_and(|t| {
                 members.iter().any(|&m| {
                     let r = &world.residents[m];

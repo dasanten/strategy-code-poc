@@ -6,7 +6,7 @@
 //! this in its planning pass and keeps the project in its plan; each tick it only gives its
 //! builders their part in it (`take_part`).
 
-use crate::world_index::{building_by_id, city_buildings};
+use crate::world_index::{building_by_id, buildings_of_kinds, city_buildings, resident_by_id};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::f64::consts::PI;
@@ -238,10 +238,7 @@ pub fn is_builder(r: &csp_shared::world::Resident) -> bool {
 fn partner_carrying(world: &WorldState, i: usize) -> bool {
     let r = &world.residents[i];
     let Some(pair) = &r.pair else { return false };
-    world
-        .residents
-        .iter()
-        .find(|x| x.id == pair.partner_id)
+    resident_by_id(world, &pair.partner_id)
         .is_some_and(|p| p.carrying.as_ref().is_some_and(|c| c.partner_id == r.id))
 }
 
@@ -1319,13 +1316,9 @@ pub fn wall_rings(world: &WorldState, city: &City, home: &Building, size: i32) -
         dx: wrap_delta(hx, b.x as i32, size),
         dy: wrap_delta(hy, b.y as i32, size),
     };
-    let candidates: Vec<&Building> = world
-        .buildings
-        .iter()
+    let candidates: Vec<&Building> = city_buildings(world, &city.id)
         .filter(|b| {
-            b.city_id.as_ref() == Some(&city.id)
-                && (b.kind == BuildingKind::Wall || b.kind == BuildingKind::Gate)
-                && b.site.is_none()
+            (b.kind == BuildingKind::Wall || b.kind == BuildingKind::Gate) && b.site.is_none()
         })
         .collect();
     let walls = outer_walls(&candidates, |b| (b.x as i32, b.y as i32), (hx, hy), size);
@@ -1339,15 +1332,12 @@ pub fn wall_rings(world: &WorldState, city: &City, home: &Building, size: i32) -
     if outer != inner && outer != target {
         return None;
     }
-    let is_wall = |b: &Building| b.kind == BuildingKind::Wall || b.kind == BuildingKind::Gate;
-    let begun =
-        world.buildings.iter().any(|b| is_wall(b) && b.site.is_some() && ring_of(off(b)) == target);
-    let outside = world.buildings.iter().any(|b| {
-        b.kind == BuildingKind::House
+    let begun = buildings_of_kinds(world, &[BuildingKind::Wall, BuildingKind::Gate])
+        .any(|(_, b)| b.site.is_some() && ring_of(off(b)) == target);
+    let outside = buildings_of_kinds(world, &[BuildingKind::House]).any(|(_, b)| {
+        (b.city_id.as_ref() == Some(&city.id)
+            || (b.site.is_some() && in_city_area(world, &city.id, b.x as i32, b.y as i32, size)))
             && ring_of(off(b)) > inner
-            && (b.city_id.as_ref() == Some(&city.id)
-                || (b.site.is_some()
-                    && in_city_area(world, &city.id, b.x as i32, b.y as i32, size)))
     });
     let gate = walls.iter().find(|b| b.kind == BuildingKind::Gate && ring_of(off(b)) == inner);
     let new_gate = match gate.map(|g| off(g)) {

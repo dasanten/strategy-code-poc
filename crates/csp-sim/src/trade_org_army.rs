@@ -34,7 +34,7 @@ use crate::queries::trade_org::{in_inner_ring_around, punishers, trade_org_hq, t
 use crate::queries::warehouse::warehouse_keeps;
 use crate::sight::InvariantViolation;
 use crate::trade_org::hq_layout;
-use crate::world_index::{building_by_id, resident_index};
+use crate::world_index::{building_by_id, resident_by_id, resident_index};
 
 /// Whether the resident is one of the HQ's own (`ofHq`).
 fn of_hq(hq: &City, r: &Resident) -> bool {
@@ -537,7 +537,7 @@ pub fn trade_org_army_sound(world: &WorldState, size: i32) -> Vec<InvariantViola
     for c in &world.contracts {
         if c.lender_id == TRADE_ORG {
             for id in &c.resident_ids {
-                let r = world.residents.iter().find(|x| x.id == *id);
+                let r = resident_by_id(world, id);
                 if r.is_some_and(|r| hq.is_none_or(|hq| !of_hq(hq, r))) {
                     fail(
                         format!("contract {} rents out {id}, who is not of the Trade Org HQ", c.id),

@@ -1,6 +1,7 @@
 //! Reviving and Feeding a horse (`CONTEXT.md`: Reviving, Feeding a horse): the feed order, and
 //! feeding as the world steps.
 
+use crate::world_index::resident_index;
 use csp_shared::balance::MAP_SIZE;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
@@ -199,7 +200,7 @@ pub fn step_feeding(world: &mut WorldState, size: i32, _scratch: &mut Scratch) {
             take_food(&mut world.residents[i], eaten);
             continue;
         }
-        let Some(t) = world.residents.iter().position(|x| x.id == o.target_id) else { continue };
+        let Some(t) = resident_index(world, &o.target_id) else { continue };
         if feed_problem(&world.residents[i], Some(&world.residents[t]), tick, size).is_some() {
             continue;
         }

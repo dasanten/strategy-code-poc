@@ -3,6 +3,7 @@
 //! rises by what later crimes cost. A resident pays it in Coins at any Trade Org warehouse. While
 //! it is owed the Trade Organization goes up its steps, the first a demand for it with a deadline.
 
+use crate::world_index::building_index;
 use csp_shared::balance::TRADE_ORG_LOSS;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
@@ -283,7 +284,7 @@ pub fn resolve_debt_payments(world: &mut WorldState, ledger: &mut DebtLedger) ->
         let (x, y, name, rid) = (r.x, r.y, r.name.clone(), r.id.clone());
         let d = world.debts.iter().position(|d| d.org == realm).expect("checked");
         let warehouse_id = buy_off_coin_warehouse_at(world, x, y).expect("checked").id.clone();
-        let w = world.buildings.iter().position(|b| b.id == warehouse_id).expect("found");
+        let w = building_index(world, &warehouse_id).expect("found");
         let k =
             o.carriage_id.as_ref().and_then(|id| world.carriages.iter().position(|k| &k.id == id));
         let mut payer = match k {

@@ -18,6 +18,12 @@ pub fn places_changed() {
     CHANGES.with(|n| n.set(n.get() + 1));
 }
 
+/// How often [`places_changed`] was called: whatever is kept of where the cities' finished buildings
+/// stand goes by it.
+pub fn places_changes() -> u64 {
+    CHANGES.with(Cell::get)
+}
+
 /// What the reaches were read from: the buildings (where the list is and how long), the cities,
 /// the map's size and the changes made in place.
 type Stamp = (usize, usize, usize, i32, u64);

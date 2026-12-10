@@ -1,5 +1,6 @@
 //! The scripts of NPC cities: each resident runs its task's default script (ADR 0046).
 
+use crate::world_index::{resident_by_id, resident_index};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -147,7 +148,7 @@ pub(super) fn run_city_scripts(
     let sender = npc_sender(city);
     let mut runs = 0;
     for id in people {
-        let Some(i) = world.residents.iter().position(|r| &r.id == id) else { continue };
+        let Some(i) = resident_index(world, id) else { continue };
         let Some(running) = world.residents[i].script.clone() else { continue };
         let Some(task) = running.task else { continue };
         // A resident lent out is run by the hirer.
@@ -242,10 +243,7 @@ pub(super) fn run_city_scripts(
             }
             continue;
         }
-        let still = world
-            .residents
-            .iter()
-            .find(|r| &r.id == id)
+        let still = resident_by_id(world, id)
             .and_then(|r| r.script.as_ref())
             .is_some_and(|s| s.script_id == 0 && s.task == Some(task));
         if waited && still {

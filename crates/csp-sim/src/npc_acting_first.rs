@@ -15,7 +15,7 @@
 //!   from its storages, like a transfer. Its mercenaries go after attackers in its City area and
 //!   otherwise walk to its town hall and stand there.
 
-use crate::world_index::city_buildings;
+use crate::world_index::{city_buildings, resident_index};
 use csp_shared::balance::{
     set_out_food, NPC_ACTING_FIRST, NPC_ALLIANCE_JOIN_STANDING, NPC_NODE_REACH, NPC_TRADER_REACH,
     TRADE_ORG_ARMY, WALK_TICKS_PER_TILE,
@@ -256,7 +256,7 @@ fn run_mercenaries(world: &mut WorldState, size: i32) {
         let attackers = attackers_of(world, &city, size);
         let occupiers = occupiers_of(world, &city, size);
         for id in ids {
-            let Some(i) = world.residents.iter().position(|r| r.id == id) else { continue };
+            let Some(i) = resident_index(world, &id) else { continue };
             let r = &world.residents[i];
             if r.health <= 0.0 || matches!(r.order, Some(ResidentOrder::Attack(_))) {
                 continue;

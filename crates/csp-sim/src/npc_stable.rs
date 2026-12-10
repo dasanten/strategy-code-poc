@@ -97,11 +97,8 @@ pub fn feed_job_kept(world: &WorldState, city: &City, r: &Resident) -> Option<Ci
 /// child or a breeder. Whether one was sent; their job becomes `feed`.
 pub fn plan_feeder(world: &WorldState, city: &City, adults: &[usize], jobs: &mut Jobs) -> bool {
     let mut needs: Vec<(&Building, StableNeed)> = Vec::new();
-    for b in &world.buildings {
-        if b.kind != BuildingKind::Stable
-            || b.site.is_some()
-            || b.city_id.as_ref() != Some(&city.id)
-        {
+    for b in crate::world_index::city_buildings(world, &city.id) {
+        if b.kind != BuildingKind::Stable || b.site.is_some() {
             continue;
         }
         if let Some(need) = stable_need(world, city, b).filter(|n| n.due) {

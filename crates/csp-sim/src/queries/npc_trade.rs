@@ -2,7 +2,7 @@
 //! Hiring from an NPC city, NPC reserve): its stock, its reserve, its prices, what it asks for its
 //! residents and whom it would lend.
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, buildings_and_workplaces, city_buildings};
 use csp_shared::world::PricedGood;
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -193,11 +193,9 @@ pub fn npc_city_soldier_target(city: &City, adults: f64) -> f64 {
 /// An NPC city's finished smithy, its own or among its workplaces, if any (`CONTEXT.md`: NPC
 /// city): where it forges its soldiers' weapons.
 pub fn npc_smithy(world: &WorldState, city: &City) -> Option<usize> {
-    world.buildings.iter().position(|b| {
-        b.kind == BuildingKind::Smithy
-            && b.site.is_none()
-            && (b.city_id.as_ref() == Some(&city.id)
-                || city.workplace_ids.iter().flatten().any(|id| *id == b.id))
+    buildings_and_workplaces(world, city).into_iter().find(|&i| {
+        let b = &world.buildings[i];
+        b.kind == BuildingKind::Smithy && b.site.is_none()
     })
 }
 
@@ -259,11 +257,8 @@ pub fn npc_stables_lack(world: &WorldState, city: &City) -> f64 {
         return 0.0;
     }
     let mut lack = 0.0;
-    for b in &world.buildings {
-        if b.kind != BuildingKind::Stable
-            || b.site.is_some()
-            || b.city_id.as_deref() != Some(city.id.as_str())
-        {
+    for b in city_buildings(world, &city.id) {
+        if b.kind != BuildingKind::Stable || b.site.is_some() {
             continue;
         }
         lack += (npc_stable_keep(world, city, b) - held_in(b.stock.as_ref(), Good::Food)).max(0.0);

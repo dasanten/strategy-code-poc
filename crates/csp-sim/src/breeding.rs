@@ -2,7 +2,7 @@
 //! a tick at a time, until a foal is born. The breed order is a plain `validate`/`apply` pair for
 //! the order queue (T86.2).
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, building_index, resident_index};
 use csp_shared::balance::{
     FOAL_STAT_SPREAD, MAP_SIZE, MAX_HEALTH, MAX_HUNGER, STABLE_BREED_DAYS, STABLE_CAPACITY,
 };
@@ -244,15 +244,14 @@ pub fn resolve_breeding(world: &mut WorldState, actions: &[BreedAction], size: i
     drop_lost_breedings(world, size);
     let mut foals = Vec::new();
     for a in actions {
-        let Some(ri) = world.residents.iter().position(|x| x.id == a.resident_id) else { continue };
+        let Some(ri) = resident_index(world, &a.resident_id) else { continue };
         let Some(ResidentOrder::Breed(o)) = &world.residents[ri].order else { continue };
         let o = o.clone();
         if !breeding_goes_on(world, ri, size) {
             world.residents[ri].order = None;
             continue;
         }
-        let si =
-            world.buildings.iter().position(|b| b.id == o.stable_id).expect("breeding goes on");
+        let si = building_index(world, &o.stable_id).expect("breeding goes on");
         let kept = kept_breeding(&world.buildings[si], &o.horse_ids).map(|k| k.progress);
         set_progress(world, ri, kept.unwrap_or(0.0));
         // all: what stands in this stable.

@@ -1,5 +1,6 @@
 //! Running every script once a tick, realm by realm, each with its step budget (`runAll`).
 
+use crate::world_index::resident_index;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -294,8 +295,7 @@ impl ScriptRunner {
                 .run_one(world, scratch, realm_id, user_id, sender, r, steps, used, violations);
         }
         let script = self.host.script(running.script_id).filter(|s| s.user_id == user_id);
-        let resident =
-            if r.army { None } else { world.residents.iter().position(|x| x.id == r.id) };
+        let resident = if r.army { None } else { resident_index(world, &r.id) };
         if script.is_none() {
             if let Some(i) = resident {
                 let picked_defence = running.task == Some(Task::Defend)

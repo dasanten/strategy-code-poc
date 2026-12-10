@@ -53,7 +53,7 @@ use crate::trade_org_punishment::waiting_on_the_road;
 use crate::walls::{
     may_move, may_step, stranded_on_wall, up_after, wall_map, wall_side, walls_fingerprint, WallMap,
 };
-use crate::world_index::resident_index;
+use crate::world_index::{resident_by_id, resident_index};
 
 /// Time the pathfinder may use per tick (`PATH_BUDGET_MS`, ADR 0004).
 pub const PATH_BUDGET_MS: f64 = 50.0;
@@ -277,7 +277,7 @@ fn land_moving_passengers(world: &mut WorldState, terrain: &TerrainMap) {
         }
         let target = target_of(world, going.to);
         if let To::Foe(id) = going.to {
-            let foe = world.residents.iter().find(|t| t.id == id);
+            let foe = resident_by_id(world, &id);
             // Not at someone aboard another vessel: there are no fights between vessels.
             let across = foe.is_some_and(|t| between_vessels(world, r, t));
             // From a docked ship, anyone on its haven is in reach (`CONTEXT.md`: Fighting at a
@@ -418,7 +418,7 @@ fn attack_holds(world: &mut WorldState, i: usize, size: i32) -> bool {
     let r = &world.residents[i];
     let Some(o) = &r.order else { return false };
     if let ResidentOrder::Attack(a) = o {
-        let target = world.residents.iter().position(|t| t.id == a.target_id);
+        let target = resident_index(world, &a.target_id);
         if target.is_some_and(|t| t != i && strikes_from_here(world, size, i, t)) {
             if let Some(ResidentOrder::Attack(a)) = &mut world.residents[i].order {
                 a.path = None;
@@ -673,7 +673,7 @@ impl Walking {
                     }
                     let crew: Vec<usize> = vessel_crew(world, v)
                         .iter()
-                        .filter_map(|c| world.residents.iter().position(|x| x.id == c.id))
+                        .filter_map(|c| resident_index(world, &c.id))
                         .collect();
                     let gain =
                         sail_speed(&crew.iter().map(|&c| &world.residents[c]).collect::<Vec<_>>())
@@ -857,7 +857,7 @@ impl Walking {
             };
             self.searching.remove(&id);
             self.searching_order.retain(|x| *x != id);
-            let Some(i) = world.residents.iter().position(|r| r.id == id) else { continue };
+            let Some(i) = resident_index(world, &id) else { continue };
             let r = &world.residents[i];
             let Some(going) = moving(r.order.as_ref()).filter(|g| g.path.is_none()) else {
                 continue;

@@ -21,8 +21,10 @@
 //! What rests is what the resting cities list (`WorldState::city_rests`, `src/resting.rs`). While
 //! none rests every position is awake and nothing is kept.
 
+use crate::world_index::{list_stamp, ListStamp};
 use std::cell::RefCell;
 use std::collections::HashSet;
+use std::hash::Hash;
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -126,9 +128,8 @@ impl DoubleEndedIterator for Positions {
 
 impl ExactSizeIterator for Positions {}
 
-/// What the kept positions of a list were read from: the list (where it is and how long), the
-/// next id (what is added takes a new one, what is removed shortens the list) and what rests.
-type Stamp = (usize, usize, u64, u64);
+/// What the kept positions of a list were read from: the list and what rests.
+type Stamp = (ListStamp, u64);
 
 /// The awake positions of one of the world's lists, kept until the list or what rests changes.
 type Kept = RefCell<Option<(Stamp, Rc<[u32]>)>>;
@@ -158,7 +159,7 @@ fn positions<T>(
     ids: impl Fn(&Resting) -> &HashSet<String>,
 ) -> Positions {
     let Some((change, resting)) = resting(world) else { return Positions(At::All(0..list.len())) };
-    let stamp = (list.as_ptr() as usize, list.len(), world.next_id, change);
+    let stamp = (list_stamp(list, |x, h| id_of(x).hash(h)), change);
     let awake = |x: &T| !ids(&resting).contains(id_of(x));
     let at = kept.with(|k| {
         let mut k = k.borrow_mut();

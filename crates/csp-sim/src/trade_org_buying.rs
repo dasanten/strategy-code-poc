@@ -4,6 +4,7 @@
 //! anyone uses (ADR 0002). Their purse and what they buy are their own (`Punishment.members`), so
 //! neither counts as taken.
 
+use crate::world_index::building_index;
 use csp_shared::balance::TRADE_ORG_PUNISH;
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::wrap_distance;
@@ -174,7 +175,7 @@ fn sales_near(
         if wrap_distance(size, at, tile(o.x, o.y)) > reach || !deals_with(world, p, &o.realm_id) {
             continue;
         }
-        let Some(place) = world.buildings.iter().position(|b| b.id == o.storage_id) else {
+        let Some(place) = building_index(world, &o.storage_id) else {
             continue;
         };
         let wanted = (units / o.gives_units).ceil();

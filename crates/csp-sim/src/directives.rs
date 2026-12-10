@@ -3,6 +3,7 @@
 //! sends its army through its normal rules until the goals are met, an admin lifts it, or the
 //! target buys it off where the admin allows it.
 
+use crate::world_index::building_index;
 use std::collections::HashSet;
 use ts_rs::TS;
 
@@ -407,7 +408,7 @@ pub fn resolve_buy_offs(world: &mut WorldState) -> (usize, Vec<BuyOffRecord>) {
         let (rid, name, rx, ry) = (r.id.clone(), r.name.clone(), r.x, r.y);
         let d = world.directives.iter().find(|x| x.id == o.directive_id).expect("checked").clone();
         let w = buy_off_coin_warehouse_at(world, rx, ry).expect("checked").id.clone();
-        let wi = world.buildings.iter().position(|b| b.id == w).expect("checked");
+        let wi = building_index(world, &w).expect("checked");
         let price = d.price.expect("checked");
         let k =
             o.carriage_id.as_ref().and_then(|id| world.carriages.iter().position(|k| k.id == *id));

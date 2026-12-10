@@ -221,10 +221,7 @@ pub fn reachable_walls<'w>(
 ) -> (Vec<&'w Building>, Vec<&'w Building>) {
     let mut gates = Vec::new();
     let mut walls: HashMap<usize, &Building> = HashMap::new();
-    for b in &world.buildings {
-        if b.city_id.as_ref() != Some(&city.id) || b.site.is_some() {
-            continue;
-        }
+    for b in city_buildings(world, &city.id).filter(|b| b.site.is_none()) {
         if b.kind == BuildingKind::Gate {
             gates.push(b);
         } else if b.kind == BuildingKind::Wall {

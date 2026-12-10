@@ -2,7 +2,7 @@
 //! with the materials of a town hall and a storage to a site out of a realm's territory, and the
 //! party's town hall becomes a city of its own.
 
-use crate::world_index::{building_by_id, city_buildings};
+use crate::world_index::{building_by_id, city_buildings, resident_by_id};
 use std::collections::HashSet;
 use std::f64::consts::PI;
 
@@ -773,8 +773,7 @@ fn party_candidates(
         if r.carrying.is_some() || !near(i) {
             return false;
         }
-        let partner =
-            r.pair.as_ref().and_then(|p| world.residents.iter().find(|x| x.id == p.partner_id));
+        let partner = r.pair.as_ref().and_then(|p| resident_by_id(world, &p.partner_id));
         partner.is_none_or(|p| p.carrying.is_none())
     };
     let by_room =

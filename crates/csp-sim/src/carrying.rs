@@ -2,7 +2,7 @@
 //! pick-up and drop orders, and the take and put actions every goods order requests, resolved one
 //! after another at the end of the tick (ADR 0002).
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, resident_by_id, resident_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::MAP_SIZE;
@@ -321,7 +321,7 @@ pub fn resolve_carrying_on(
     let mut robbed = HashSet::new();
     let mut thefts = Vec::new();
     for a in actions {
-        let Some(ri) = world.residents.iter().position(|x| x.id == a.resident_id) else {
+        let Some(ri) = resident_index(world, &a.resident_id) else {
             continue;
         };
         match a.kind {
@@ -505,7 +505,7 @@ fn guarded_from(world: &WorldState, ri: usize, spot: &GoodsSpot, size: i32) -> b
 fn spot_organization(world: &WorldState, spot: &GoodsSpot) -> Option<String> {
     match spot {
         GoodsSpot::Resident { resident_id } => {
-            world.residents.iter().find(|x| &x.id == resident_id).and_then(organization_of)
+            resident_by_id(world, resident_id).and_then(organization_of)
         }
         GoodsSpot::Storage { storage_id } => {
             building_by_id(world, storage_id).and_then(|b| building_organization(world, b))

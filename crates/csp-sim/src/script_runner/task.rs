@@ -31,7 +31,7 @@ use crate::workplace_settings::{
     start_work_by_settings, work_script_id, work_settings_of, WorkMemory, WorkSettingsHost,
 };
 
-use super::{num, resident_index, running};
+use super::{num, ordered_index, running};
 
 /// Where a task order finds the Player's version of a task's default script (`DefaultScriptHost`).
 pub trait DefaultScriptHost {
@@ -301,7 +301,7 @@ impl TaskOrder {
         }
         let Some(task) = raw.and_then(task_of) else { return Some("no such task".into()) };
         let realm = realm_of(world, sender.user_id);
-        let r = resident_index(world, o).map(|i| &world.residents[i]);
+        let r = ordered_index(world, o).map(|i| &world.residents[i]);
         let Some(realm) = realm.filter(|realm| commands(world, &realm.id, r)) else {
             return Some("not one of your residents".into());
         };
@@ -477,7 +477,7 @@ impl OrderKind for TaskOrder {
         let Some(task) = order.fields.get("task").and_then(task_of) else { return };
         let realm_id = realm_of(world, sender.user_id).map(|r| r.id.clone());
         let o = with_kept_pair(world, order, task, realm_id.as_deref());
-        let Some(i) = resident_index(world, &o) else { return };
+        let Some(i) = ordered_index(world, &o) else { return };
         let at = (world.residents[i].x, world.residents[i].y);
         let script_id =
             task_script_id(self.host.as_ref(), world, sender, task, field_str(&o, "workplaceId"));

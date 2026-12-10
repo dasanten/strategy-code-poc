@@ -3,7 +3,7 @@
 //! mercenary contract (`step_contracts`). It accepts or declines, and its lent residents take
 //! weapons and armour from its storage.
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, resident_by_id, resident_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::{NPC_ARCHER_ARROWS, PROTECTION_DEFENCE, WEAPON_ATTACK};
@@ -152,7 +152,7 @@ fn arm_lent(
         true
     };
     for id in &c.resident_ids {
-        let Some(i) = world.residents.iter().position(|x| &x.id == id) else { continue };
+        let Some(i) = resident_index(world, id) else { continue };
         let r = &world.residents[i];
         if !in_city_area(world, &city.id, r.x as i32, r.y as i32, size) {
             continue;
@@ -241,12 +241,7 @@ pub fn npc_hire_sound(world: &WorldState) -> Vec<InvariantViolation> {
             );
         }
         for id in &c.resident_ids {
-            if world
-                .residents
-                .iter()
-                .find(|r| &r.id == id)
-                .is_some_and(|r| !can_work(r.born_at, tick))
-            {
+            if resident_by_id(world, id).is_some_and(|r| !can_work(r.born_at, tick)) {
                 fail(
                     format!("NPC city {} lends child {id}", city.id),
                     vec![c.id.clone(), id.clone()],

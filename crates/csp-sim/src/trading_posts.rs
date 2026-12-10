@@ -112,6 +112,7 @@ pub fn restore_warehouse(world: &mut WorldState, post_id: &str, size: i32) {
     let old = storages.iter().copied().find(at).or_else(|| storages.iter().skip(1).last().copied());
     if let Some(old) = old {
         world.buildings[old].kind = BuildingKind::Warehouse;
+        crate::world_index::forget_building_lookups();
         return;
     }
     let Some((x, y)) = spot else { return };
@@ -226,6 +227,7 @@ pub fn storages_become_warehouses(
     for &i in &storages {
         if Some(i) != kept {
             world.buildings[i].kind = BuildingKind::Warehouse;
+            crate::world_index::forget_building_lookups();
         }
     }
     if storages.is_empty() {

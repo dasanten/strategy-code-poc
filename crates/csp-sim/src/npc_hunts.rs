@@ -94,8 +94,8 @@ fn home_tile(world: &WorldState, city_id: &str) -> Option<(i32, i32)> {
 
 /// The city's finished storage, by index.
 fn storage_of(world: &WorldState, city_id: &str) -> Option<usize> {
-    world.buildings.iter().position(|b| {
-        b.kind == BuildingKind::Storage && b.site.is_none() && b.city_id.as_deref() == Some(city_id)
+    crate::world_index::building_of_city(world, city_id, |b| {
+        b.kind == BuildingKind::Storage && b.site.is_none()
     })
 }
 
@@ -377,7 +377,7 @@ pub fn npc_hunts_sound(world: &WorldState) -> Vec<InvariantViolation> {
             fail("has a soldier on two hunts".into(), ids.clone());
         }
         for h in hunts {
-            let r = world.residents.iter().find(|x| x.id == h.resident_id);
+            let r = resident_by_id(world, &h.resident_id);
             if r.is_some_and(|r| r.owner.is_some() || r.city_id.as_ref() != Some(&city.id)) {
                 fail(
                     format!("has {} out hunting, who isn\u{2019}t its own", h.resident_id),

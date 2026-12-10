@@ -4,6 +4,7 @@
 //! walk there, Feed. A reviver lost on the way is replaced at the next pass, which sees the Down
 //! resident still has nobody.
 
+use crate::world_index::{resident_by_id, resident_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::{FEED_UNITS, NPC_REVIVE_REACH, OWN_FOOD};
@@ -83,7 +84,7 @@ pub fn send_revivers(
     leave: &mut dyn FnMut(usize, &Jobs),
 ) {
     for target_id in waiting {
-        let Some(target) = world.residents.iter().position(|r| &r.id == target_id) else {
+        let Some(target) = resident_index(world, target_id) else {
             continue;
         };
         let by_job = |jobs: &Jobs, kind: CityJobKind| -> Vec<usize> {
@@ -215,7 +216,7 @@ pub fn npc_revivers(world: &WorldState, size: i32) -> Vec<InvariantViolation> {
                     entity_ids,
                 });
             };
-            let r = world.residents.iter().find(|r| &r.id == resident_id);
+            let r = resident_by_id(world, resident_id);
             if let Some(r) = r {
                 if !can_work(r.born_at, tick) {
                     fail("a child".into(), &[]);
@@ -234,7 +235,7 @@ pub fn npc_revivers(world: &WorldState, size: i32) -> Vec<InvariantViolation> {
             if !seen.insert(target_id.clone()) {
                 fail(format!("a second reviver of {target_id}"), &[&target_id]);
             }
-            let target = world.residents.iter().find(|r| r.id == target_id);
+            let target = resident_by_id(world, &target_id);
             if let Some(t) = target {
                 if t.down_until.is_some()
                     && !near_city_area(world, &city.id, t.x, t.y, NPC_REVIVE_REACH, size)

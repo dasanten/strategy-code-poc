@@ -40,7 +40,7 @@ use crate::queries::warehouse::{stock_floor, warehouse_keeps};
 use crate::running::RunningOrder;
 use crate::sight::InvariantViolation;
 use crate::work::start_work;
-use crate::world_index::{building_of_city, city_buildings};
+use crate::world_index::{building_of_city, city_buildings, resident_by_id};
 
 /// A resident's tile.
 fn tile(world: &WorldState, i: usize) -> (i32, i32) {
@@ -160,10 +160,7 @@ pub fn trade_org_army_target(adults: f64, wanted: f64) -> f64 {
 pub fn attackers_of(world: &WorldState, city: &City, size: i32) -> Vec<usize> {
     let occupiers = occupiers_of(world, city, size);
     let own = |id: &str| {
-        world
-            .residents
-            .iter()
-            .find(|x| x.id == id)
+        resident_by_id(world, &id)
             .is_some_and(|t| t.owner.is_none() && t.city_id.as_ref() == Some(&city.id))
     };
     let own_wall = |id: &str| {
@@ -607,12 +604,9 @@ fn army_let_past(world: &WorldState, city: &City) -> HashSet<String> {
 /// An NPC city closes its gates while an armed outsider stands within `NPC_GATE_WATCH_RANGE` of one
 /// of them, and opens them again once none does (`watchGates`).
 fn watch_gates(world: &mut WorldState, city: &City, size: i32) {
-    let gates: Vec<usize> = (0..world.buildings.len())
-        .filter(|&i| {
-            let b = &world.buildings[i];
-            // The kind first: cheaper than comparing the city's id.
-            b.kind == BuildingKind::Gate && b.site.is_none() && b.city_id.as_ref() == Some(&city.id)
-        })
+    let gates: Vec<usize> = crate::world_index::buildings_of_city(world, &city.id)
+        .filter(|(_, b)| b.kind == BuildingKind::Gate && b.site.is_none())
+        .map(|(i, _)| i)
         .collect();
     if gates.is_empty() {
         return;
@@ -651,7 +645,7 @@ pub fn npc_gate_shut_to_its_punishers(world: &WorldState, size: i32) -> Vec<Inva
             .filter(|b| b.kind == BuildingKind::Gate && b.site.is_none() && b.closed != Some(true))
             .collect();
         for m in &p.members {
-            let Some(r) = world.residents.iter().find(|x| x.id == m.resident_id) else { continue };
+            let Some(r) = resident_by_id(world, &m.resident_id) else { continue };
             if r.health <= 0.0 || !is_armed(r) {
                 continue;
             }

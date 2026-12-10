@@ -2,6 +2,7 @@
 //! trains; ADR 0029). Nothing about it is stored but the jobs of its plan: its ground is the one in
 //! its area, and whose turn it is follows from the tick and their ids.
 
+use crate::world_index::resident_by_id;
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -371,7 +372,7 @@ pub fn npc_trains_its_soldiers(world: &WorldState) -> Vec<InvariantViolation> {
             report(format!("plans {} trainees", trainees.len()), names.clone());
         }
         for id in &names {
-            if world.residents.iter().find(|r| &r.id == id).is_some_and(|r| !is_armed(r)) {
+            if resident_by_id(world, id).is_some_and(|r| !is_armed(r)) {
                 report(format!("trains {id}, who is no soldier"), vec![id.clone()]);
             }
         }

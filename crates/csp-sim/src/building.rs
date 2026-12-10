@@ -2,6 +2,7 @@
 //! construction site, putting work into it, and what a finished one becomes. Road and wall lines
 //! build their tiles through here too (`road_line`).
 
+use crate::world_index::{building_index, resident_index};
 use csp_shared::balance::MAP_SIZE;
 use csp_shared::terrain::{terrain_at, TerrainMap};
 use csp_shared::world::{
@@ -32,7 +33,7 @@ use crate::survival::gather_pile;
 
 /// Founds a city around the finished town hall `town_hall_id` (`foundCity` of `cities.ts`).
 fn found_city(world: &mut WorldState, town_hall_id: &str, realm_id: Option<&str>) {
-    if let Some(hall) = world.buildings.iter().position(|b| b.id == town_hall_id) {
+    if let Some(hall) = building_index(world, &town_hall_id) {
         crate::cities::found_city(world, hall, realm_id);
     }
 }
@@ -345,7 +346,7 @@ pub fn resolve_building(
     let tick = world.tick as f64;
     let mut finished = false;
     for a in actions {
-        let Some(ri) = world.residents.iter().position(|x| x.id == a.resident_id) else {
+        let Some(ri) = resident_index(world, &a.resident_id) else {
             continue;
         };
         let Some(mut part) = building_part(world.residents[ri].order.as_ref()) else { continue };
@@ -380,8 +381,7 @@ pub fn resolve_building(
             }
             continue;
         }
-        let si =
-            part.site_id.as_ref().and_then(|id| world.buildings.iter().position(|b| &b.id == id));
+        let si = part.site_id.as_ref().and_then(|id| building_index(world, id));
         let at_site = si.filter(|&i| {
             let b = &world.buildings[i];
             b.site.is_some() && csp_shared::footprint::is_at((rx, ry), placed(b), size)

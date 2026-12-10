@@ -9,6 +9,7 @@
 //! checks that the places it names could make sense ([`step_place_problem`]); whether it can start
 //! is checked when its turn comes.
 
+use crate::world_index::resident_index;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -473,7 +474,7 @@ impl QueueRunner {
             awake::residents(world).filter(|r| r.queue.is_some()).map(|r| r.id.clone()).collect();
         let size = self.size();
         for id in ids {
-            let Some(i) = world.residents.iter().position(|r| r.id == id) else { continue };
+            let Some(i) = resident_index(world, &id) else { continue };
             let Some(q) = &world.residents[i].queue else { continue };
             let realm_id = q.realm_id.clone();
             let r = &world.residents[i];

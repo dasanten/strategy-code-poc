@@ -2,18 +2,53 @@
 //! which tiles footprints and resource nodes already cover, so the world generator and NPC cities
 //! can try many spots quickly. `buildProblem` stays the rule; this is the same check, kept fast.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use csp_shared::footprint::{footprint_tiles, Placed};
 use csp_shared::terrain::{is_passable_terrain, terrain_at, touches_water, Terrain, TerrainMap};
 use csp_shared::world::{BuildingKind, ResourceNode, WorldState};
 
+use rustc_hash::FxHashSet;
+
 pub use crate::queries::building::node_workplace;
 use crate::queries::building::{OFF_NODES, ON_NODE, ON_PLAINS};
 use crate::queries::names::{kind_name, placed};
+use crate::world_index::{lookup_stamp, LookupStamp};
+
+thread_local! {
+    static BUILT: RefCell<Option<(LookupStamp, Rc<FxHashSet<(i32, i32)>>)>> =
+        const { RefCell::new(None) };
+}
+
+/// Every tile a footprint covers, roads aside, read again only when the buildings changed.
+// all: a city builds around what stands, whoever's it is.
+fn built_on(world: &WorldState, size: i32) -> Rc<FxHashSet<(i32, i32)>> {
+    let stamp = lookup_stamp(world, size);
+    BUILT.with(|kept| {
+        let mut kept = kept.borrow_mut();
+        if let Some((s, tiles)) = &*kept {
+            if *s == stamp {
+                return tiles.clone();
+            }
+        }
+        let mut tiles = FxHashSet::default();
+        for b in &world.buildings {
+            if b.kind != BuildingKind::Road {
+                tiles.extend(footprint_tiles(placed(b), size));
+            }
+        }
+        let tiles = Rc::new(tiles);
+        *kept = Some((stamp, tiles.clone()));
+        tiles
+    })
+}
 
 /// The ground as the game lays out buildings on it (`Ground`).
 pub struct Ground<'t> {
+    /// What the world's buildings cover, and what is covered or kept free besides.
+    built: Rc<FxHashSet<(i32, i32)>>,
     taken: HashSet<(i32, i32)>,
     nodes: HashMap<(i32, i32), ResourceNode>,
     pub terrain: &'t TerrainMap,
@@ -27,20 +62,14 @@ impl<'t> Ground<'t> {
         terrain: &'t TerrainMap,
         more: impl IntoIterator<Item = (i32, i32)>,
     ) -> Self {
-        let mut taken = HashSet::new();
-        for b in &world.buildings {
-            if b.kind != BuildingKind::Road {
-                taken.extend(footprint_tiles(placed(b), terrain.size));
-            }
-        }
         let nodes = world.nodes.iter().map(|n| ((n.x as i32, n.y as i32), n.clone())).collect();
-        taken.extend(more);
-        Ground { taken, nodes, terrain }
+        let built = built_on(world, terrain.size);
+        Ground { built, taken: more.into_iter().collect(), nodes, terrain }
     }
 
     /// Whether no footprint covers the tile.
     pub fn free(&self, x: i32, y: i32) -> bool {
-        !self.taken.contains(&(x, y))
+        !self.built.contains(&(x, y)) && !self.taken.contains(&(x, y))
     }
 
     /// The resource node on the tile, if there is one.
@@ -65,7 +94,7 @@ impl<'t> Ground<'t> {
             return false;
         }
         for (tx, ty) in tiles {
-            if self.taken.contains(&(tx, ty)) {
+            if !self.free(tx, ty) {
                 return false;
             }
             let t = terrain_at(self.terrain, tx, ty);
