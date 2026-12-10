@@ -98,9 +98,12 @@ that it comes to the same as from the start.
 
 `resting` (`src/resting.rs`, ADR 0049) keeps in `WorldState::city_rests` which cities measure a game
 day and which have a measured day to rest on; a city in no entry is awake. `resting::home` says who
-is at home (`at_home`) and who travels (`under_way`, `set_to_leave`), which cities are left alone
+is at home (`AtHome`) and who travels (`under_way`, `set_to_leave`; on the land between a city and its
+workplaces whoever was sent out does, with the horse and carriage they take along), which cities are left alone
 (`kept_up`, asked at the turn of a day, which says why another is kept awake) and which something
-came up in (`stirred`, each tick).
+came up in (`stirred`, each tick). One of a city's people going Down out of its reach ends its day, so
+that it has one in full to send somebody; after that they keep it awake only while somebody is on the
+way to them.
 `resting::measure` counts what a city holds (`CityCount`) at both ends of the day; the difference is
 the day's result (`MeasuredDay`). `Scratch::reaches`
 keeps the cities' reaches: a step that changes in place what a building is to them (finished, ruined,
@@ -120,7 +123,8 @@ breeding) belongs in `CityCount`, `days::add` and, if something comes of it, `un
 steps. What changes a city from outside goes through
 `resting::changes`, which wakes it before the change is made: `changes_of` says it for every order
 kind, the server calls `script_edited`, `directive` and `changed` for what it changes between
-ticks, and `weeks_paid` wakes whom a mercenary contract's week is paid from or into. The invariant `resting-city-untouched` finds a rule that forgot. Whoever
+ticks, `weeks_paid` wakes whom a mercenary contract's week is paid from or into and
+`child_on_the_way` the city of a pair one of whom starts carrying while the other is out in the land. The invariant `resting-city-untouched` finds a rule that forgot. Whoever
 of a resting NPC city is out in the land is awake, and `run_city` goes on steering them tick by
 tick; only the planning pass waits. A test that compares tick for tick plays its cities awake:
 `scratch.rest.all_awake`.
@@ -225,7 +229,8 @@ walked and woke the resting cities they came to (`resting::visits::met`).
     after new veins, so no node can come up on a gatherer's tile this tick.
 20. `step_teaching`, `step_training`: training grounds.
 21. `request_breeding`, `resolve_breeding`: breeding horses.
-22. `request_births`, `resolve_births`: pairing and children.
+22. `request_births`, `resting::changes::child_on_the_way`, `resolve_births`: pairing and children; the
+    city of a pair that starts carrying wakes first.
 23. `tick += 1`: the tick turns.
 24. `repair::step_decay`, `repair::trade_org_repairs`: decay at the turn of the day.
 25. `gathering::step_patches`: patches grown back leave the list.

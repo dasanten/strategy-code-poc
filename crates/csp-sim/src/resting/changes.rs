@@ -1,7 +1,8 @@
 //! What changes a city, and so wakes it (`CONTEXT.md`: Waking): the orders, by kind
 //! ([`changes_of`]), the edited scripts ([`script_edited`]), the admin's directives
-//! ([`directive`]), creative actions ([`changed`]) and the pay of mercenaries ([`weeks_paid`]). Whom a rule of the tick sends away, whoever
-//! they are, `home::sent_away` finds.
+//! ([`directive`]), creative actions ([`changed`]), the pay of mercenaries ([`weeks_paid`]) and a
+//! child of a pair of which one is out in the land ([`child_on_the_way`]). Whom a rule of the tick
+//! sends away, whoever they are, `home::sent_away` finds.
 //!
 //! `invariants::rests_untouched` finds a change that is missing here: what of a resting city only
 //! its days may change is compared across each tick the invariants are checked in.
@@ -15,11 +16,12 @@
 
 use std::collections::BTreeSet;
 
-use csp_shared::world::{OrderRequest, WorldState};
+use csp_shared::world::{CityRest, OrderRequest, WorldState};
 use serde_json::Value;
 
 use super::{wake, Why};
 use crate::order_sender::{realm_of, OrderSender};
+use crate::pairing::{can_start_carrying, BirthAction};
 use crate::queries::contract::week_due;
 use crate::queries::standing::TRADE_ORG;
 use crate::queries::trade_org::trade_org_hq;
@@ -177,6 +179,27 @@ pub fn weeks_paid(world: &mut WorldState, scratch: &mut Scratch) {
         }
         for id in [&c.hirer_id, &c.storage_id] {
             cities_of(world, id, &mut cities);
+        }
+    }
+    for id in cities {
+        wake(world, scratch, &id, Why::Changed);
+    }
+}
+
+/// Wakes the cities of the pairs of which one starts carrying in this tick: while one of them is out
+/// in the land, the other may be at rest.
+pub fn child_on_the_way(world: &mut WorldState, scratch: &mut Scratch, births: &[BirthAction]) {
+    if world.city_rests.is_empty() {
+        return;
+    }
+    let mut cities = BTreeSet::new();
+    for birth in births {
+        let BirthAction::Carry { parent_ids } = birth else { continue };
+        let of = parent_ids.iter().filter_map(|id| resident_by_id(world, id)?.city_id.as_ref());
+        let rests = of.filter(|c| matches!(world.city_rests.get(*c), Some(CityRest::Resting(_))));
+        let rests: Vec<String> = rests.cloned().collect();
+        if !rests.is_empty() && can_start_carrying(world, parent_ids).is_some() {
+            cities.extend(rests);
         }
     }
     for id in cities {

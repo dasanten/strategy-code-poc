@@ -18,6 +18,7 @@ use crate::awake::VISITED;
 use crate::breeding::STABLE_BREED_TICKS;
 use crate::invariants::check_all;
 use crate::npc_test_world::{village, Runner, Village};
+use crate::queries::reach::Reaches;
 use crate::queries::residents::{age_in_years, can_work};
 use crate::world_index::building_by_id;
 
@@ -200,6 +201,23 @@ fn a_pair_of_horses_goes_on_breeding_and_the_city_wakes_before_the_foal() {
     assert_eq!(kept, progress + 150.0);
 }
 
+/// Found by the game year: woken within a day, a city had a pair bred part of a tick further.
+#[test]
+fn a_pair_of_horses_breeds_in_whole_ticks_whenever_the_city_wakes() {
+    let mut v = resting_village();
+    let stable = v.storage();
+    let pair = KeptBreeding { horse_ids: ["h1".into(), "h2".into()], progress: 255.0 };
+    let bred = IndexMap::from([(measure::pair_of(&pair), 301.0)]);
+    v.world.buildings[stable].breedings = Some(vec![pair]);
+    let id = v.world.buildings[stable].id.clone();
+    assert!(on_a_day(&mut v, |day| day.adds.buildings.entry(id).or_default().bred = bred));
+    v.world.tick += 101;
+    wake(&mut v.world, &mut Scratch::default(), &v.city, Why::Changed);
+    let kept = v.world.buildings[stable].breedings.as_ref().unwrap()[0].progress;
+    assert_eq!(kept.fract(), 0.0, "{kept}");
+    assert!((255.0 + 84.0..=255.0 + 85.0).contains(&kept), "{kept}");
+}
+
 /// Found by the game year: a village's Food rose by a whole load the day after the one it was
 /// measured on, its plan let a farmer go for it, and at rest nobody built.
 #[test]
@@ -225,6 +243,35 @@ fn a_city_does_not_rest_when_the_next_load_of_food_changes_its_plan() {
         |peak: f64| move |day: &mut MeasuredDay| (day.until, day.food_peak) = (0, peak);
     assert!(on_a_day(&mut v, measured_at(18.0)), "a load came in on that day too");
     assert!(!on_a_day(&mut v, measured_at(0.0)), "none did on that day");
+}
+
+/// Found by comparing the villages of a game year: at rest one went on quarrying, played in full its
+/// hands left to lay a road.
+#[test]
+fn a_city_wakes_once_it_has_stone_to_spare_for_a_road() {
+    let mut v = resting_village();
+    let storage = v.storage();
+    let city = v.world.cities.iter().find(|c| c.id == v.city).expect("the village").clone();
+    let stone = |w: &mut WorldState, n: f64| {
+        w.buildings[storage].stock.as_mut().unwrap().insert(Good::Stone, n);
+        crate::npc_roads::spares_for_a_road(w, &city, Some(storage))
+    };
+    let enough = (0..400).map(f64::from).find(|n| stone(&mut v.world, *n)).expect("enough");
+    stone(&mut v.world, enough - 1.0);
+    // Nobody is born, grows up or dies in the days ahead.
+    for r in &mut v.world.residents {
+        (r.pair, r.carrying) = (None, None);
+        (r.born_at, r.lifespan) = (v.world.tick as f64 - ticks_for_age(30.0), 90.0);
+    }
+    let mut rests_for = |a_day: f64| {
+        rest_mut(&mut v).day.until = 0;
+        let change = adds(&v, Good::Stone, a_day);
+        assert!(on_a_day(&mut v, change));
+        let rest = days::rest_of(&v.world, &v.city).expect("at rest");
+        (rest.until - rest.since) / DAY
+    };
+    let without = rests_for(0.0);
+    assert!(rests_for(0.4) < without, "{without} days as it is");
 }
 
 #[test]
@@ -378,6 +425,22 @@ fn a_watched_city_is_awake_and_rests_again_on_its_day_when_nobody_watches() {
     assert_eq!(runner.scratch.rest.wakes, Wakes { watched: 1, ..Wakes::default() });
 }
 
+/// Found by the game year: back at rest they would never go Down, nor be fed.
+#[test]
+fn a_city_someone_starves_in_after_a_visit_is_measured_again() {
+    let mut v = resting_village();
+    let city = v.city.clone();
+    let mut runner = Runner::new(&v.terrain);
+    runner.scratch.watched = BTreeSet::from([city.clone()]);
+    runner.step(&mut v.world, &v.terrain);
+    assert!(matches!(v.world.city_rests.get(&city), Some(CityRest::Measured(_))));
+    v.world.residents[0].hunger = 0.0;
+    v.world.residents[0].carried.clear();
+    runner.scratch.watched.clear();
+    runner.step(&mut v.world, &v.terrain);
+    assert!(v.world.city_rests.get(&city).is_none());
+}
+
 /// A Player who looks in again and again gets what the city would have made left alone: a good of
 /// which a day brings little comes as often over many short rests as over one long one.
 #[test]
@@ -467,6 +530,14 @@ fn the_invariants_find_a_rest_that_is_not_sound() {
     assert_eq!(found(&|v| v.world.residents[0].hunger = 0.0), 1, "starving in their sleep");
     assert_eq!(found(&|v| v.world.residents[0].x += 1.0), 1, "walking in their sleep");
     assert_eq!(found(&|v| v.world.residents[0].lifespan = 1.0), 1, "past their years");
+    let gone_down = |v: &mut Village, ago: f64| {
+        let who = rest_mut(v).day.stood.shift_remove_index(0).expect("one").0;
+        let until = v.world.tick as f64 + crate::survival::DOWN_TICKS - ago;
+        let r = v.world.residents.iter_mut().find(|r| r.id == who).expect("there");
+        (r.health, r.down_until) = (0.0, Some(until));
+    };
+    assert_eq!(found(&|v| gone_down(v, -1.0)), 1, "Down out there since its day");
+    assert_eq!(found(&|v| gone_down(v, 400.0)), 0, "Down out there before it");
     assert_eq!(found(&|v| rest_mut(v).until = 0), 1, "past the tick the day holds until");
     assert_eq!(found(&|v| rest_mut(v).days = 3), 1, "days added that never were");
     let below = |v: &mut Village| {
@@ -510,19 +581,30 @@ fn one_of_a_resting_citys_people_out_in_the_land_is_not_forgotten() {
     assert!(v.world.residents[i].x < 300.0, "on the way home");
     assert!(days::rest_of(&v.world, &v.city).is_some(), "the city rests on");
     assert_eq!(v.world.city_plans[&v.city].planned_at, planned, "and plans nothing");
+    let reaches = Reaches::of(&v.world, 600);
+    let in_reach = |world: &WorldState| {
+        let r = &world.residents[i];
+        reaches.city_at(r.x as i32, r.y as i32).is_some()
+    };
     while days::rest_of(&v.world, &v.city).is_some() {
+        assert!(!in_reach(&v.world), "the land round it is not the city yet");
         runner.step(&mut v.world, &v.terrain);
         assert!(v.world.tick < 30 * DAY, "they never come home");
     }
+    assert!(in_reach(&v.world));
     assert_eq!(runner.scratch.rest.wakes, Wakes { traveller: 1, ..Wakes::default() });
     assert!(v.world.residents[i].down_until.is_none());
 
-    // Down out there, somebody has to go for them.
+    // Gone Down out there, somebody may go for them: their city has a day for it.
     let mut v = resting_village();
     let i = out(&mut v);
-    v.world.residents[i].down_until = Some(v.world.tick as f64 + 100.0);
     v.world.residents[i].health = 0.0;
+    let since_long = v.world.tick as f64 + 100.0;
+    v.world.residents[i].down_until = Some(since_long);
     let mut runner = Runner::new(&v.terrain);
+    runner.step(&mut v.world, &v.terrain);
+    assert!(days::rest_of(&v.world, &v.city).is_some(), "nobody went for them in its day");
+    v.world.residents[i].down_until = Some(v.world.tick as f64 + crate::survival::DOWN_TICKS);
     runner.step(&mut v.world, &v.terrain);
     assert!(days::rest_of(&v.world, &v.city).is_none());
 }

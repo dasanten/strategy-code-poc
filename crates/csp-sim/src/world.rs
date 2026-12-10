@@ -336,6 +336,7 @@ fn step_rest(
     resolve_breeding(world, &breeding, size);
     let births = request_births(world);
     let births_len = births.len();
+    crate::resting::changes::child_on_the_way(world, scratch, &births);
     resolve_births(world, &births);
     world.tick += 1;
     // Buildings lose their day's share of condition at the turn of the day (`CONTEXT.md`: Decay).

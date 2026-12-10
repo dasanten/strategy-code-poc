@@ -6,6 +6,7 @@ use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{CityRest, Good, Patch, ResidentOrder, Resting, Stock, WorldState};
 
 use super::measure::pair_of;
+use crate::breeding::STABLE_BREED_TICKS;
 use crate::equipment::settle_equipment;
 use crate::gathering::patch_now;
 use crate::goods_made::GoodsMade;
@@ -62,7 +63,9 @@ pub fn add(
             site.work = (site.work + a.work * share).max(0.0);
         }
         for k in b.breedings.iter_mut().flatten() {
-            k.progress += a.bred.get(&pair_of(k)).map_or(0.0, |n| n.max(0.0) * share);
+            // In whole ticks, as they breed; the last one, with the foal, is played.
+            let n = a.bred.get(&pair_of(k)).map_or(0.0, |n| whole(n.max(0.0), from, to));
+            k.progress = (k.progress + n).min(f64::max(STABLE_BREED_TICKS - 1.0, k.progress));
         }
         if !a.bred.is_empty() {
             tell_breeders(world, rest, i);

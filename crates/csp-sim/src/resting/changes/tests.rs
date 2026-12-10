@@ -3,7 +3,9 @@
 
 use std::sync::OnceLock;
 
-use csp_shared::world::{BuildingKind, ContractSide, Good, MercenaryContract, WorldState};
+use csp_shared::world::{
+    Building, BuildingKind, ContractSide, Good, MercenaryContract, Pair, WorldState,
+};
 use serde_json::json;
 
 use super::*;
@@ -299,4 +301,31 @@ fn a_week_paid_from_afar_wakes_the_city_it_is_paid_into() {
     game.world.contracts[0].started_at = Some(tick - crate::queries::contract::TICKS_PER_GAME_WEEK);
     weeks_paid(&mut game.world, &mut game.scratch);
     assert!(rest_of(&game.world, &city).is_none(), "the second is paid now");
+}
+
+/// Found by the game year: a pair of which one was out in the land had a child on the way, carried
+/// by the one at rest.
+#[test]
+fn a_child_on_the_way_wakes_the_city_of_the_pair() {
+    let (mut game, city) = resting_city();
+    let w = &mut game.world;
+    let ids = [w.residents[1].id.clone(), w.residents[2].id.clone()];
+    for (i, partner) in [(1, 1), (2, 0)] {
+        w.residents[i].pair = Some(Pair { partner_id: ids[partner].clone(), since: 0.0 });
+    }
+    let births = [BirthAction::Carry { parent_ids: ids }];
+    let food = |w: &mut WorldState, n: f64| {
+        let of = w.buildings.iter_mut().filter(|b| b.kind == BuildingKind::Storage);
+        for stock in of.filter_map(|b| b.stock.as_mut()) {
+            stock.insert(Good::Food, n);
+        }
+    };
+    let house = of_kind(w, BuildingKind::House).clone();
+    w.buildings.extend((0..4).map(|n| Building { id: format!("house{n}"), ..house.clone() }));
+    food(w, 0.0);
+    child_on_the_way(&mut game.world, &mut game.scratch, &births);
+    assert!(rest_of(&game.world, &city).is_some(), "there is no Food for a child");
+    food(&mut game.world, 10_000.0);
+    child_on_the_way(&mut game.world, &mut game.scratch, &births);
+    assert!(rest_of(&game.world, &city).is_none());
 }

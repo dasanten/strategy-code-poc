@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use csp_shared::world::{CityRest, Good, Resident, ResidentOrder, Stock, WorldState};
 
-use super::home::{at_home, on_business};
+use super::home::{on_business, AtHome};
 use super::{wake, Why};
 use crate::awake;
 use crate::combat::StrikeAction;
@@ -116,13 +116,16 @@ fn parties(world: &WorldState, reaches: &Reaches) -> BTreeMap<String, Party> {
             party.insert(id.to_string(), Holds { goods, hunger, inside });
         }
     };
+    let home = AtHome::new(world, reaches);
     for r in awake::residents(world) {
-        let home = at_home(reaches, r);
-        if home.is_some() && !business.contains(&r.id) {
+        let near = reaches.cities_near(r.x as i32, r.y as i32);
+        if near.is_empty() || (!business.contains(&r.id) && home.city(r).is_some()) {
             continue;
         }
         let inside = reaches.city_at(r.x as i32, r.y as i32);
-        for city in reaches.cities_near(r.x as i32, r.y as i32) {
+        // Of their own city, whoever was sent out is no visitor near it.
+        let own = r.city_id.as_deref().filter(|c| inside != Some(*c));
+        for city in near.into_iter().filter(|c| own != Some(*c)) {
             put(city, &r.id, r.carried.clone(), Some(r.hunger), inside == Some(city));
         }
     }
@@ -154,15 +157,35 @@ fn parties(world: &WorldState, reaches: &Reaches) -> BTreeMap<String, Party> {
     out
 }
 
-/// The cities a resident comes to as a traveller: those whose reach they are in or near. At home
-/// only their own, and their own only once they are in its reach.
-pub fn comes_to<'a>(reaches: &'a Reaches, r: &Resident) -> Vec<&'a str> {
-    if let Some(home) = at_home(reaches, r) {
-        return vec![home];
+/// Whom somebody comes to.
+pub struct Comes<'w> {
+    reaches: &'w Reaches,
+    home: AtHome<'w>,
+}
+
+impl<'w> Comes<'w> {
+    pub fn new(world: &'w WorldState, reaches: &'w Reaches) -> Self {
+        Comes { reaches, home: AtHome::new(world, reaches) }
     }
-    let mut near = reaches.cities_near(r.x as i32, r.y as i32);
-    near.retain(|c| r.city_id.as_deref() != Some(c));
-    near
+
+    /// The cities a resident comes to as a traveller: those whose reach they are in or near. Their
+    /// own only once they are in its reach, and then only that. None for who is on the land between
+    /// their city and a workplace and was not sent out.
+    pub fn to(&self, r: &Resident) -> Vec<&'w str> {
+        let own = r.city_id.as_deref();
+        if let Some(home) = own.and(self.reaches.city_at(r.x as i32, r.y as i32)) {
+            if Some(home) == own {
+                return vec![home];
+            }
+        }
+        let mut near = self.reaches.cities_near(r.x as i32, r.y as i32);
+        near.retain(|c| own != Some(c));
+        // Asked last, as it takes the longest.
+        if !near.is_empty() && self.home.city(r).is_some() {
+            near.clear();
+        }
+        near
+    }
 }
 
 /// Whether any city rests.
@@ -180,8 +203,9 @@ pub fn met(world: &mut WorldState, scratch: &mut Scratch, size: i32) {
     }
     let reaches = super::reaches::kept(world, size);
     let mut woken: BTreeSet<&str> = BTreeSet::new();
+    let comes = Comes::new(world, &reaches);
     for r in moved.iter().filter_map(|id| resident_by_id(world, id)) {
-        woken.extend(comes_to(&reaches, r));
+        woken.extend(comes.to(r));
     }
     let woken: Vec<String> = woken.into_iter().map(str::to_string).collect();
     let robbed: Vec<String> = resting(world)
@@ -242,8 +266,11 @@ pub fn besieged(world: &WorldState) -> HashSet<&str> {
 
 /// The cities someone who is no resident at home there is in or near, so that they stay awake.
 pub fn visited(world: &WorldState, reaches: &Reaches) -> HashSet<String> {
-    let away = awake::residents(world).filter(|r| at_home(reaches, r).is_none());
-    away.flat_map(|r| comes_to(reaches, r)).map(str::to_string).collect()
+    let comes = Comes::new(world, reaches);
+    let away = awake::residents(world).filter(|r| {
+        reaches.city_at(r.x as i32, r.y as i32).is_none_or(|c| r.city_id.as_deref() != Some(c))
+    });
+    away.flat_map(|r| comes.to(r)).map(str::to_string).collect()
 }
 
 #[cfg(test)]

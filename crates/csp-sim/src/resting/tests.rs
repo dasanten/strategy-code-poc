@@ -5,15 +5,17 @@ use std::collections::BTreeMap;
 
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
-    Alarm, AlarmKind, Building, BuildingKind, Caravan, CaravanStop, Good, HaulOrder, HaulPhase,
-    HaulStop, Heading, MeasuredDay, ResidentOrder, Stock, Tile, WalkOrder,
+    Alarm, AlarmKind, Building, BuildingKind, Caravan, CaravanStop, CityJobKind, Good, HaulOrder,
+    HaulPhase, HaulStop, Heading, MeasuredDay, ResidentOrder, Stock, Tile, WalkOrder,
 };
 
 use super::*;
 use crate::game_test_world::Game;
 use crate::goods_made::tally_goods;
+use crate::horses::{new_horse, NewHorse};
 use crate::invariants::{check_invariants_with, invariant_named, Ledgers};
 use crate::npc_test_world::{village, Runner, Village};
+use crate::queries::reach::Reaches;
 use crate::test_support::{building, resident, world_with_city};
 
 /// The day the city rests on, which it must.
@@ -313,17 +315,121 @@ fn whoever_is_sent_beyond_reach_keeps_the_city_awake_and_wakes_it_as_they_leave(
     assert!(!goes_on(gone));
 }
 
-/// Somebody has to go for them. Found by the game year: their city went to rest at each turn of
-/// the day and woke the tick after.
+/// Stands the first resident on the land between the village and its workplaces, on a wider map,
+/// and gives them an order.
+fn on_the_land(v: &mut Village, order: Option<ResidentOrder>) {
+    v.terrain = crate::test_support::plains(600);
+    let reaches = Reaches::of(&v.world, 600);
+    let r = &mut v.world.residents[0];
+    r.x = v.home.x;
+    while reaches.city_at(r.x as i32, r.y as i32).is_some() {
+        r.x += 1.0;
+    }
+    r.x += 10.0;
+    assert_eq!(reaches.city_of(r.city_id.as_deref(), r.x, r.y), r.city_id.as_deref());
+    r.order = order;
+}
+
+fn walk(x: f64, y: f64) -> Option<ResidentOrder> {
+    let target = Tile { x, y };
+    Some(ResidentOrder::WalkTo(WalkOrder { target, path: None, progress: 0.0, army: None }))
+}
+
+/// Gives the village a plan with these jobs.
+fn plan(v: &mut Village, jobs: serde_json::Value) {
+    let plan = serde_json::json!({ "plannedAt": v.world.tick, "jobs": jobs });
+    v.world.city_plans.insert(v.city.clone(), serde_json::from_value(plan).expect("a plan"));
+}
+
+/// Daniel, 2026-12-10 (#1826): past the reach they are a traveller, and the city is measured on the
+/// days that go on without them.
 #[test]
-fn one_of_its_people_down_far_off_keeps_a_city_awake() {
-    let down = |v: &mut Village, _: &mut Scratch| {
-        v.terrain = crate::test_support::plains(600);
-        let r = &mut v.world.residents[0];
-        (r.x, r.y, r.health) = (334.0, 334.0, 0.0);
-        r.down_until = Some(1e6);
+fn whoever_was_sent_out_keeps_the_city_awake_only_in_its_reach() {
+    let counted = |v: &Village| match &v.world.city_rests[&v.city] {
+        CityRest::Measuring(m) => m.start.residents.contains_key(&v.world.residents[0].id),
+        CityRest::Measured(_) | CityRest::Resting(_) => panic!("not measuring"),
     };
-    assert!(!begins(down));
+    let home = || {
+        let v = village(None);
+        walk(v.home.x, v.home.y)
+    };
+    let day = |order: Option<ResidentOrder>, job: Option<CityJobKind>| {
+        let (mut v, mut scratch) = at_a_turn();
+        on_the_land(&mut v, order);
+        let who = v.world.residents[0].id.clone();
+        if let Some(kind) = job {
+            plan(&mut v, serde_json::json!({ who: { "kind": kind } }));
+        }
+        turn(&mut v, &mut scratch);
+        counted(&v)
+    };
+    assert!(day(None, None), "one who crosses it to their work is at home");
+    assert!(day(home(), None), "or comes back to the city");
+    assert!(!day(walk(334.0, 334.0), None), "one sent far off is not");
+    assert!(!day(home(), Some(CityJobKind::Scout)), "nor a scout, out or on the way back");
+}
+
+/// What they ride or drive goes with them and is none of the city's.
+#[test]
+fn the_horse_and_carriage_of_one_sent_out_travel_with_them() {
+    for (order, home) in [(None, true), (walk(334.0, 334.0), false)] {
+        let (mut v, mut scratch) = at_a_turn();
+        on_the_land(&mut v, order);
+        let (city, x, y) = (v.city.clone(), v.world.residents[0].x, v.world.residents[0].y);
+        let horse = NewHorse {
+            id: "h".into(),
+            realm_id: None,
+            city_id: Some(city.clone()),
+            x,
+            y,
+            tick: 0.0,
+        };
+        v.world.horses.push(new_horse(&mut || 0.5, horse));
+        let carriage = serde_json::json!({
+            "id": "k", "realmId": null, "cityId": city, "x": x, "y": y, "horseId": "h", "load": {}
+        });
+        v.world.carriages.push(serde_json::from_value(carriage).expect("a carriage"));
+        v.world.residents[0].aboard = Some("k".into());
+        turn(&mut v, &mut scratch);
+        let CityRest::Measuring(m) = &v.world.city_rests[&v.city] else { panic!("not measuring") };
+        let counted = (m.start.horses.contains_key("h"), m.start.carriages.contains_key("k"));
+        assert_eq!(counted, (home, home));
+    }
+}
+
+/// Daniel, 2026-12-10 (#1826).
+#[test]
+fn one_down_out_of_reach_keeps_the_city_awake_only_while_somebody_is_on_the_way_to_them() {
+    let down = |far: bool, revives: bool| {
+        begins(|v, _| {
+            on_the_land(v, None);
+            let r = &mut v.world.residents[0];
+            if far {
+                (r.x, r.y) = (334.0, 334.0);
+            }
+            (r.health, r.down_until) = (0.0, Some(v.world.tick as f64 + 100.0));
+            let (id, by) = (v.world.residents[0].id.clone(), v.world.residents[1].id.clone());
+            if revives {
+                plan(v, serde_json::json!({ by: { "kind": "revive", "targetId": id } }));
+            }
+        })
+    };
+    for far in [false, true] {
+        assert!(down(far, false), "nobody comes: {far}");
+        assert!(!down(far, true), "somebody is on the way: {far}");
+    }
+}
+
+/// The city, played in full, may send somebody: it has a day for it.
+#[test]
+fn one_who_goes_down_out_of_reach_begins_the_day_again() {
+    let down = |v: &mut Village, _: &mut Scratch| {
+        on_the_land(v, None);
+        v.world.residents[0].health = 0.0;
+        v.world.residents[0].down_until =
+            Some(v.world.tick as f64 + 1.0 + crate::survival::DOWN_TICKS);
+    };
+    assert!(!goes_on(down));
 }
 
 #[test]
@@ -362,6 +468,18 @@ fn a_day_in_which_a_building_is_finished_does_not_count() {
         let (x, y) = (v.home.x, v.home.y + 3.0);
         v.world.buildings.push(building("new", BuildingKind::House, Some(&v.city), x, y));
     }));
+}
+
+/// Found by the game year: a daughter city with a town hall and no storage yet rested, and as what is
+/// eaten is taken from the storage, its founders ate nothing and got no hungrier.
+#[test]
+fn a_day_a_city_with_nothing_in_store_lived_from_its_peoples_hands_does_not_count() {
+    let empty = |v: &mut Village| {
+        for b in &mut v.world.buildings {
+            b.stock = b.stock.as_ref().map(|_| Stock::new());
+        }
+    };
+    assert!(!counts(empty));
 }
 
 #[test]

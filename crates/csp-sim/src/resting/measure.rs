@@ -2,7 +2,7 @@
 //! everything its home routine works on, taken at the start and the end of its measured day, and
 //! from the two what each further day adds ([`day_of`]).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
 
 use csp_shared::balance::{
@@ -16,7 +16,7 @@ use csp_shared::world::{
 };
 use indexmap::IndexMap;
 
-use super::home::at_home;
+use super::home::AtHome;
 use crate::gathering::patch_now;
 use crate::queries::building::{recipe_for, recipe_input, recipe_output, workplace_good};
 use crate::queries::goods::units_that_fit;
@@ -71,8 +71,10 @@ pub fn count_cities(
             count_wear(&p.id, c);
         }
     }
+    let home = AtHome::new(world, reaches);
+    let taken = home.taken_along();
     for k in &world.carriages {
-        let at = reaches.city_of(k.city_id.as_deref(), k.x, k.y);
+        let at = place_of(reaches, &taken, &k.id, (k.city_id.as_deref(), k.x, k.y));
         if let Some(c) = at.and_then(|c| out.get_mut(c)) {
             c.carriages.insert(k.id.clone(), k.load.clone());
             count_wear(&k.id, c);
@@ -90,13 +92,13 @@ pub fn count_cities(
         }
     }
     for r in &world.residents {
-        if let Some(c) = at_home(reaches, r).and_then(|c| out.get_mut(c)) {
+        if let Some(c) = home.city(r).and_then(|c| out.get_mut(c)) {
             c.residents.insert(r.id.clone(), count_resident(world, r));
             count_wear(&r.id, c);
         }
     }
     for h in &world.horses {
-        let at = reaches.city_of(h.city_id.as_deref(), h.x, h.y);
+        let at = place_of(reaches, &taken, &h.id, (h.city_id.as_deref(), h.x, h.y));
         if let Some(c) = at.and_then(|c| out.get_mut(c)) {
             c.horses.insert(h.id.clone(), HorseCount { hunger: h.hunger, health: h.health });
         }
@@ -105,6 +107,18 @@ pub fn count_cities(
         c.jobs = jobs_of(world, id);
     }
     out
+}
+
+/// The city whose reach a horse or carriage is in (`Reaches::city_of`). On the land between a city and
+/// its workplaces none, if somebody sent out takes it along.
+fn place_of<'a>(
+    reaches: &'a Reaches,
+    taken: &HashSet<&str>,
+    id: &str,
+    (city, x, y): (Option<&str>, f64, f64),
+) -> Option<&'a str> {
+    let city = city.filter(|_| !taken.contains(id));
+    reaches.city_of(city, x, y)
 }
 
 /// How many of an NPC city's residents do each job of its plan now, by kind and place.
@@ -124,12 +138,15 @@ fn same_hands(then: &IndexMap<String, i64>, now: &IndexMap<String, i64>) -> bool
 }
 
 /// Whether a city that was awake for a visit still goes the way of its measured day: it has the
-/// same buildings, sites, residents and hands at each job (`CONTEXT.md`: Back to rest).
+/// same buildings, sites, residents and hands at each job, and nobody starves by now (`CONTEXT.md`:
+/// Back to rest).
 pub fn still_holds(world: &WorldState, city: &str, day: &MeasuredDay, parts: &Parts) -> bool {
+    let starves = |id: &String| resident_by_id(world, id).is_none_or(|r| r.hunger <= 0.0);
     parts.standing == day.standing
         && parts.sites == day.sites
         && parts.stood.len() == day.stood.len()
         && parts.stood.keys().all(|id| day.stood.contains_key(id))
+        && !parts.stood.keys().any(starves)
         && same_hands(&day.jobs, &jobs_of(world, city))
 }
 
@@ -202,20 +219,22 @@ pub fn parts_of(
             c.piles.push(p.id.clone());
         }
     }
+    let home = AtHome::new(world, reaches);
+    let taken = home.taken_along();
     for k in &world.carriages {
-        let at = reaches.city_of(k.city_id.as_deref(), k.x, k.y);
+        let at = place_of(reaches, &taken, &k.id, (k.city_id.as_deref(), k.x, k.y));
         if let Some(c) = at.and_then(|c| out.get_mut(c)) {
             c.carriages.push(k.id.clone());
         }
     }
     for h in &world.horses {
-        let at = reaches.city_of(h.city_id.as_deref(), h.x, h.y);
+        let at = place_of(reaches, &taken, &h.id, (h.city_id.as_deref(), h.x, h.y));
         if let Some(c) = at.and_then(|c| out.get_mut(c)) {
             c.horses.push(h.id.clone());
         }
     }
     for r in &world.residents {
-        if let Some(c) = at_home(reaches, r).and_then(|c| out.get_mut(c)) {
+        if let Some(c) = home.city(r).and_then(|c| out.get_mut(c)) {
             c.stood.insert(r.id.clone(), Tile { x: r.x, y: r.y });
         }
     }
@@ -271,7 +290,7 @@ pub fn note_levels(world: &mut WorldState) {
 
 /// Whether the day from `start` to `now` is one the next can go like (`CONTEXT.md`: Measured day):
 /// the same people and horses were there at both ends, nobody grew up, went Down or starved, no
-/// building was begun, finished, repaired or fell.
+/// building was begun, finished, repaired or fell, and it has something in store to live on.
 /// What was otherwise, if it is not.
 pub fn otherwise(
     world: &WorldState,
@@ -290,7 +309,10 @@ pub fn otherwise(
     let repaired = |(id, b): (&String, &BuildingCount)| {
         start.buildings.get(id).is_some_and(|was| b.decay < was.decay)
     };
+    // What they ate came from no storage but from their hands, which a further day can't repeat.
+    let stores_nothing = now.buildings.values().all(|b| b.stock.values().all(|n| *n <= 0.0));
     match now {
+        _ if stores_nothing && !now.residents.is_empty() => Some("it has nothing in store"),
         _ if start.standing != now.standing => Some("a building finished or fell"),
         _ if start.sites != now.sites => Some("a site was begun or finished"),
         _ if !same_hands(&start.jobs, &now.jobs) => Some("its hands were shared out anew"),

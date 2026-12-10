@@ -286,6 +286,30 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
   home. The measurements of T134.8 begin with every city at rest and last a day, so they show less of
   it. Left as the rule says; the proposal is #1826.
 
+### T134.10: whoever is sent out is no longer at home (2026-12-10, #1826)
+
+- **Decided by Daniel:** one of a city's people sent out beyond its reach keeps it awake only while
+  still in the reach itself; on the land between the city and its workplaces they travel already, and
+  the city is measured without them. One of its people Down out of its reach keeps it awake only while
+  somebody is on the way to them.
+- **At home on the land between** is whoever crosses it to or from their work (`home::AtHome`). Not
+  who has an order that leads out of the reach, whom the plan has out, or who comes home to a city that
+  rests without them. The horse they ride and the carriage they drive travel with them.
+- **Going Down out there ends the day** of their city, as it did: it then has one in full, in which it
+  sends somebody if it will. What was dropped is only that it stayed awake as long as they lay there.
+- **What the year runs found, each fixed with a test:** a daughter city with no storage yet rested, and
+  as the day's Food is taken from a storage its founders ate nothing; a city in which somebody began
+  to starve during a visit went back to rest; a pair of which one was out in the land had a child on the
+  way, carried by the one at rest, without the city waking; a village rested on past the Stone it would
+  have laid a road with; and horses bred at rest came on by part of a tick.
+- **The comparison** takes the hunger of those at home and those away each by itself, with the same
+  tolerance: at rest the meters at home stand still at the turn of the day, the travellers' run on, and
+  one average of both was at no hour of a full day what it was at rest.
+- **What it brought**, over a game year with goods fetched from piles too (#1814): the HQ rests 56 % of
+  its days (41 % before), NPC villages 15 % (12 %), towns 8 % (3 %), big towns 1 % (0 %); trading posts
+  49 % (51 %), as more travellers came by. A big town nearly always has somebody setting out or coming
+  back at the turn of the day; the proposal for that is #1832.
+
 ## Measurements
 
 ### T134.1: a large world, before anything rests (2026-12-09)

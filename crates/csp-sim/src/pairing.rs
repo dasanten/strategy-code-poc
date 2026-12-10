@@ -182,33 +182,38 @@ pub fn resolve_births(world: &mut WorldState, actions: &[BirthAction]) -> Vec<St
     born
 }
 
-/// A pair still paired starts carrying when their city has free housing (counting the children
-/// on the way) and a food surplus (`startCarrying`): one partner, at random, carries.
+/// Where the two of a pair stand in `world.residents` if one of them can start carrying now: they
+/// are still paired, and their city has free housing (counting the children on the way) and a food
+/// surplus.
 // all: everyone of the city who carries a child.
-fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2]) {
+pub fn can_start_carrying(world: &WorldState, parent_ids: &[String; 2]) -> Option<(usize, usize)> {
     let find = |id: &str| resident_index(world, id);
-    let (Some(a), Some(b)) = (find(&parent_ids[0]), find(&parent_ids[1])) else { return };
+    let (a, b) = (find(&parent_ids[0])?, find(&parent_ids[1])?);
     let (ra, rb) = (&world.residents[a], &world.residents[b]);
     if !paired_with(ra, rb)
         || !paired_with(rb, ra)
         || ra.carrying.is_some()
         || rb.carrying.is_some()
     {
-        return;
+        return None;
     }
-    let Some(city) = world.cities.iter().find(|c| ra.city_id.as_ref() == Some(&c.id)) else {
-        return;
-    };
+    let city = world.cities.iter().find(|c| ra.city_id.as_ref() == Some(&c.id))?;
     if rb.city_id.as_ref() != Some(&city.id) {
-        return;
+        return None;
     }
     let on_the_way = crate::queries::city::city_residents(world, &city.id)
         .into_iter()
         .filter(|r| r.carrying.is_some() && r.city_id.as_ref() == Some(&city.id))
         .count() as f64;
-    if free_housing(world, &city.id) - on_the_way <= 0.0 || !has_food_surplus(world, city) {
-        return;
-    }
+    let room = free_housing(world, &city.id) - on_the_way > 0.0;
+    (room && has_food_surplus(world, city)).then_some((a, b))
+}
+
+/// A pair that can (`can_start_carrying`) starts carrying (`startCarrying`): one partner, at
+/// random, carries.
+fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2]) {
+    let Some((a, b)) = can_start_carrying(world, parent_ids) else { return };
+    let (ra, rb) = (&world.residents[a], &world.residents[b]);
     let mut rand = Mulberry32::new(f64::from(hash_str(&format!(
         "{}:{}:{}:{}",
         world.seed, world.tick, ra.id, rb.id
