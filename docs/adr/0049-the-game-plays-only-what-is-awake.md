@@ -129,7 +129,8 @@ Numbers in game days follow it by themselves, numbers in ticks go through `at_no
 social and political ones through `real_days`, which keeps their real length.
 
 - **Fine steps** (`fine_steps.rs`) play moving and fighting as T132.1 said. Haulers who load by hand
-  take their handfuls as often, or loading a carriage took four times the game time.
+  take their handfuls as often, or loading a carriage took four times the game time; so do caravans and
+  wandering traders (`convoy_loading.rs`, #1824: posts got their Food later, one below its floor).
 - **Follows the game clock:** walking, work, hunger, healing, spoilage, wear, decay of goods, aging,
   pairing, veins, zeal, training, equipping, fighting, climbing, occupying, the NPC cities' hourly
   plan and where traders stop.

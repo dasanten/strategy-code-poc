@@ -449,7 +449,7 @@ fn next_of(goods: &mut Stock, keeps: &[Good], most: impl Fn(Good) -> f64) -> Opt
 /// goods; at its goods warehouse the trader first waits for its escort to be armed and with no post
 /// left stays there. At the HQ and at a post alike it leaves only with enough Food for the way to
 /// its next stop (`waits_for_food`).
-fn run_trader(world: &mut WorldState, ti: usize, ri: usize, ki: usize, size: i32) {
+pub(crate) fn run_trader(world: &mut WorldState, ti: usize, ri: usize, ki: usize, size: i32) {
     let c = Convoy::Trader(ti);
     if let Some(lost) = lost_post_ahead(world, &world.traders[ti]) {
         drive_to_lost_post(world, ti, &lost, ri, ki, size);

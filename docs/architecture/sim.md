@@ -201,7 +201,8 @@ walked and woke the resting cities they came to (`resting::visits::met`).
 
 1. `request_carrying`, `request_storing`, `request_hauling`, `request_water_hauling`,
    `request_road_materials`, `resolve_carrying_on`: every take and put, resolved together.
-2. `haul_on`: haulers load and unload by hand in the tick's other fine steps too.
+2. `haul_on`: haulers, caravans and traders (`convoy_loading`) load and unload by hand in the
+   tick's other fine steps too.
 3. `equipment::settle_all`: gear picked up or put down fills its slot at once.
 4. `step_feeding`: reviving and feeding horses.
 5. `equipping::step_equipping`: gear swapped or taken off. Needs: before anything counts gear.

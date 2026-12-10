@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use csp_shared::balance::MAP_SIZE;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
-    DropOrder, GoodsSpot, OrderRequest, PickUpOrder, ResidentOrder, Stock, WorldState,
+    DropOrder, GoodsSpot, OrderRequest, PickUpOrder, Resident, ResidentOrder, Stock, WorldState,
 };
 use serde_json::Value;
 
@@ -276,25 +276,17 @@ impl RunningOrder for DropOrder {
 
 /// Requests this tick's take and put actions from pick-up and drop orders (`requestCarrying`).
 pub fn request_carrying(world: &WorldState) -> Vec<CarryAction> {
-    let mut actions = Vec::new();
-    for r in awake::residents(world) {
-        match &r.order {
-            Some(ResidentOrder::PickUp(o)) => actions.push(CarryAction {
-                kind: CarryKind::Take,
-                resident_id: r.id.clone(),
-                spot: o.from.clone(),
-                goods: o.goods.clone(),
-            }),
-            Some(ResidentOrder::Drop(o)) => actions.push(CarryAction {
-                kind: CarryKind::Put,
-                resident_id: r.id.clone(),
-                spot: o.to.clone(),
-                goods: o.goods.clone(),
-            }),
-            _ => {}
-        }
-    }
-    actions
+    awake::residents(world).filter_map(carry_of).collect()
+}
+
+/// The take or put a resident's pick-up or drop order asks for.
+pub(crate) fn carry_of(r: &Resident) -> Option<CarryAction> {
+    let (kind, spot, goods) = match &r.order {
+        Some(ResidentOrder::PickUp(o)) => (CarryKind::Take, &o.from, &o.goods),
+        Some(ResidentOrder::Drop(o)) => (CarryKind::Put, &o.to, &o.goods),
+        _ => return None,
+    };
+    Some(CarryAction { kind, resident_id: r.id.clone(), spot: spot.clone(), goods: goods.clone() })
 }
 
 /// A theft of goods this tick whose alarm is still to be raised (`Theft`).

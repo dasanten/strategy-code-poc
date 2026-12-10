@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use csp_shared::balance::{AVERAGE_HORSE_STATS, HAUL_KEEP_FOOD, MAX_HEALTH};
+use csp_shared::balance::{AVERAGE_HORSE_STATS, HAUL_KEEP_FOOD, MAX_HEALTH, MEAL_UNITS};
 use csp_shared::terrain::{terrain_at, Terrain, TerrainMap};
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{Good, ResourceKind, StatName, WorldState};
@@ -24,7 +24,7 @@ use crate::world::step_world;
 
 /// Ticks in a real hour: walking and driving take real time.
 const REAL_HOUR: usize = 3600;
-/// How long the Player sleeps: a real night, eight hours, is 20 game days.
+/// How long the Player sleeps: a real night, eight hours, however many game days that is.
 const NIGHT: u64 = 8 * REAL_HOUR as u64;
 /// The iron mine is at least this far from home, in tiles along the carriage's road.
 const FAR: usize = 80;
@@ -36,8 +36,8 @@ const DRIVER_FOOD: f64 = 30.0;
 const MINERS_NIGHT_FOOD: f64 = 270.0;
 /// Food for the horse on the carriage: about 15 game days.
 const HORSE_FOOD: f64 = 60.0;
-/// Iron ore that is home by morning at the least.
-const MORNING_ORE: f64 = 30.0;
+/// Iron ore that is home by morning at the least, for each game day of the night.
+const MORNING_ORE_A_DAY: f64 = 1.5;
 
 struct Scenario {
     world: WorldState,
@@ -127,7 +127,9 @@ impl Scenario {
                 self.run_until(10, |s| s.idle(&one));
                 self.order(json!({ "kind": "drop", "residentId": r, "spot": to, "goods": goods }));
                 self.run_until(10, |s| s.idle(&one));
-                assert_eq!(held(&self.r(r).carried, good), before);
+                // All of it but a meal, which they may have had meanwhile.
+                let eaten = before - held(&self.r(r).carried, good);
+                assert!(eaten == 0.0 || (good == Good::Food && eaten == MEAL_UNITS), "{eaten}");
                 left -= take;
             }
         }
@@ -154,7 +156,7 @@ fn scenario() -> Scenario {
     let stable = (stable.x, stable.y);
     let carriage = world.carriages[0].id.clone();
     // Stand-in for the lumber camp and quarry the realm would have run first, and for the
-    // harvests of the farms it would run: a night is 20 game days of eating for the whole realm.
+    // harvests of the farms it would run, which feed the whole realm all night.
     let stock = world.buildings[si].stock.get_or_insert_with(Default::default);
     stock.insert(Good::Wood, 40.0);
     stock.insert(Good::Stone, 20.0);
@@ -318,7 +320,8 @@ fn runs_a_realm_through_the_night_with_a_far_iron_mine_and_a_haul_route() {
     assert_eq!((o["kind"].clone(), o["goods"].clone()), (json!("haul"), json!(["ironOre"])));
     let horse = s.world.carriages.iter().find(|k| k.id == carriage).unwrap().horse_id.clone();
     assert!(s.world.horses.iter().any(|h| Some(&h.id) == horse.as_ref()));
-    assert!(ore_home(&s) >= MORNING_ORE, "{}", ore_home(&s));
+    let morning_ore = MORNING_ORE_A_DAY * NIGHT as f64 / TICKS_PER_GAME_DAY;
+    assert!(ore_home(&s) >= morning_ore, "{}", ore_home(&s));
     assert!(ore_home(&s) / dug(&s) > 0.6, "{} of {}", ore_home(&s), dug(&s));
     assert_eq!(check_all(&s.world, &s.terrain), []);
 }

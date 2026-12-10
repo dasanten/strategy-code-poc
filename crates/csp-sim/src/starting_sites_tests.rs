@@ -17,7 +17,7 @@ fn placed(seed: i64, size: i32) -> (WorldState, TerrainMap, Regions) {
 
 /// Every rule of the starting sites (`CONTEXT.md`: Starting site) on one generated map: every
 /// heartland has its number of them, none closer to another than the rules allow, a walk of
-/// `min_seconds` to `max_seconds` (20 to 40 real minutes on a full-size map) from each to the
+/// `min_seconds` to `max_seconds` (`STARTING_SITE_WALK` on a full-size map) from each to the
 /// nearest other one, a forest, stone and iron node in reach of each and room for a starting city
 /// on each; and the nodes placed for them keep the nodes' own rules.
 fn assert_the_sites(seed: i64, size: i32) {
@@ -108,15 +108,13 @@ fn every_heartland_has_its_starting_sites_seed_4_2048() {
 }
 
 /// On full-size maps, with the balance file's numbers as they are: the walk between neighbouring
-/// sites takes 20 to 40 real minutes. Run with `cargo test --release -- --ignored`.
+/// sites takes `STARTING_SITE_WALK`. Run with `cargo test --release -- --ignored`.
 #[test]
 #[ignore = "25.1 s alone: generates full-size maps"]
-fn starting_sites_are_a_20_to_40_minute_walk_apart_on_full_size_maps() {
+fn starting_sites_are_the_balances_walk_apart_on_full_size_maps() {
     let rules = SiteRules::for_size(MAP_SIZE);
     assert_eq!(rules.min_seconds, STARTING_SITE_WALK.min_minutes * 60.0);
     assert_eq!(rules.max_seconds, STARTING_SITE_WALK.max_minutes * 60.0);
-    assert_eq!(rules.min_seconds, 20.0 * 60.0);
-    assert_eq!(rules.max_seconds, 40.0 * 60.0);
     for seed in [1, 2, 3] {
         assert_the_sites(seed, MAP_SIZE);
     }

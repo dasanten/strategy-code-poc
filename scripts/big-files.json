@@ -17,7 +17,7 @@
   "crates/csp-sim/src/npc_behaviour/run.rs": 1034,
   "crates/csp-sim/src/npc_defence.rs": 853,
   "crates/csp-sim/src/npc_founding.rs": 1379,
-  "crates/csp-sim/src/npc_founding/tests.rs": 1679,
+  "crates/csp-sim/src/npc_founding/tests.rs": 1607,
   "crates/csp-sim/src/npc_growth.rs": 1599,
   "crates/csp-sim/src/npc_plan.rs": 1024,
   "crates/csp-sim/src/npc_trader.rs": 981,
