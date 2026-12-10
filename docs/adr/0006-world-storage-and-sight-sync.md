@@ -73,6 +73,6 @@ holds again.
 
 ## Measured with a large world (T134.8, 2026-12-10)
 
-With 3,000 cities, most of them at rest, the JSON of a snapshot takes about 110 ms of the one tick in
-30 that saves (54 MiB), and compressing it 490 ms off the tick (4 MiB). That stalls no tick, so a
+With 3,000 cities, most of them at rest, the JSON of a snapshot takes about 115 ms of the one tick in
+30 that saves (57 MiB), and compressing it 550 ms off the tick (5 MiB). That stalls no tick, so a
 snapshot stays the whole world every 30 ticks. The numbers are in ADR 0049 (T134.8).
