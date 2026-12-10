@@ -13,9 +13,10 @@ import type {
   City,
   SeenHorse,
 } from '@csp/shared-types'
-import { useRef, useEffect } from 'react'
+import { useContext, useRef, useEffect } from 'react'
 import { PanelHead } from '../ui/panel-head.js'
 import { doingLine, interruptedLine, scriptLine } from './doing-view.js'
+import { InTheirDay } from './in-their-day.js'
 import { stockWeight } from '@csp/lang-wasm'
 import { carryCapacity } from '@csp/balance'
 import { pct, meterClass } from './resident-labels.js'
@@ -79,6 +80,7 @@ export function ResidentsList({
   /** A phone's narrow screen: the rows are the same two lines there. */
   phone?: boolean
 }) {
+  const inTheirDay = useContext(InTheirDay)
   const tableRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!selectedId) return
@@ -118,6 +120,7 @@ export function ResidentsList({
                     horses,
                     cities,
                     arrives: arrivesIn?.(r),
+                    inTheirDay: inTheirDay(r.id),
                   }),
                 })}
                 under={

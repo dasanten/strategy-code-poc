@@ -1,6 +1,6 @@
 import { type SkillName, STAT_NAMES } from '@csp/shared-types'
 import { equipmentLine } from './equipment-view.js'
-import { type ReactNode, useEffect } from 'react'
+import { type ReactNode, useContext, useEffect } from 'react'
 import { carryLine, CARD_TABS, CARD_TAB_LABELS, statLine } from './residents-view.js'
 import {
   type ActionId,
@@ -30,6 +30,7 @@ import { rallyProblem } from '../realm/zeal.js'
 import { useKeptRows, useEscapeClosesPanel, useActionKeys } from '../screen/SelectionCard.js'
 import { rememberLastScript } from '../script/script-run-view.js'
 import { interruptedLine, scriptLine, doingLine } from './doing-view.js'
+import { InTheirDay } from './in-their-day.js'
 import { type OrderPanelSpec, CommandBar, OrderGrid } from '../screen/CommandBar.js'
 import { GOOD_LABELS, carriedItems } from '../ui/goods-grid.js'
 import { GoodsGrid } from '../ui/GoodsGrid.js'
@@ -59,6 +60,7 @@ import { ResidentOrderPanel } from './ResidentOrderPanel.js'
  * script) opens its panel. Queue, Stats and Script show the rest.
  */
 export function ResidentCard(card: ResidentCardProps) {
+  const inTheirDay = useContext(InTheirDay)
   const {
     resident: r,
     arrivesIn,
@@ -338,6 +340,7 @@ export function ResidentCard(card: ResidentCardProps) {
             horses,
             cities,
             arrives: arrivesIn?.(r),
+            inTheirDay: inTheirDay(r.id),
             tick,
           })}
         </strong>,
@@ -437,6 +440,7 @@ export function ResidentCard(card: ResidentCardProps) {
             horses,
             cities,
             arrives: arrivesIn?.(r),
+            inTheirDay: inTheirDay(r.id),
           })}
           queuePlan={queuePlan}
           onPlanQueue={onPlanQueue}
