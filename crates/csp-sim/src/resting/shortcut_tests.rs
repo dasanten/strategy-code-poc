@@ -147,3 +147,26 @@ fn a_city_of_many_that_fares_otherwise_is_found() {
     let worst = apart(&fares(60.0, DAY)[1], &in_full, 1);
     assert!(worst.of > 1.0 && worst.what.contains("Food"), "{worst:?}");
 }
+
+/// Found by the game year: at rest the meters at home stand still and the travellers' run on, so one
+/// average of both was at no hour of a full day what it was at rest.
+#[test]
+fn those_at_home_and_those_away_are_each_as_hungry_as_played_in_full() {
+    let mut v = village(None);
+    let of = v.world.residents.iter_mut().filter(|r| r.city_id.as_ref() == Some(&v.city));
+    let mut people: Vec<_> = of.collect();
+    people.iter_mut().for_each(|r| r.hunger = 90.0);
+    people[0].hunger = 50.0;
+    let away = BTreeSet::from([people[0].id.clone()]);
+    let play = Play::new(v.world, &v.terrain, Some(&v.city), true).with_away(&away);
+    let day = &play.days[0];
+    assert_eq!(day.hunger, [90.0, 50.0]);
+    let in_full = [vec![day.clone(); 3]];
+    assert_eq!(apart(day, &in_full, 0).of, 0.0);
+    for (hunger, whose) in [([80.0, 50.0], "at home"), ([90.0, 40.0], "away")] {
+        let mut rested = day.clone();
+        rested.hunger = hunger;
+        let worst = apart(&rested, &in_full, 0);
+        assert!(worst.of > 1.0 && worst.what.contains(whose), "{worst:?}");
+    }
+}

@@ -33,7 +33,9 @@ use crate::script_runner::Waiting;
 const UNITS: f64 = 3.0;
 const SHARE: f64 = 0.1;
 /// Points of the hunger meter, the residents' average, beyond what it was at any hour of those days:
-/// it goes up and down by 30 in one, and a city that woke for a visitor eats at other hours.
+/// it goes up and down by 30 in one, and a city that woke for a visitor eats at other hours. Those
+/// at home and those out travelling each have their own: at rest the meters at home stand still at
+/// the turn of the day while the travellers' run on, and together they are at no hour of a full day.
 const HUNGER: f64 = 5.0;
 /// Share of the residents' average skill.
 const SKILL: f64 = 0.05;
@@ -42,13 +44,16 @@ pub const FOOD: [f64; 8] = [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 5.0];
 /// Of the quick runs, which are so held to less.
 pub const FEW: &[f64] = &[0.0, 1.0, -1.0];
 
+/// No hour of the day looked at.
+const NOT_YET: [(f64, f64); 2] = [(f64::INFINITY, f64::NEG_INFINITY); 2];
+
 /// One way the city's days go: rested or in full, with what it held after each day.
 pub struct Play {
     pub game: Game,
     start: Start,
     pub days: Vec<Fares>,
-    /// The least and the most average hunger since the day began.
-    fed: (f64, f64),
+    /// The least and the most average hunger since the day began, of those at home and those away.
+    fed: [(f64, f64); 2],
 }
 
 /// The world as the plays part.
@@ -58,6 +63,8 @@ struct Start {
     since: f64,
     /// Who lived there.
     there: BTreeSet<String>,
+    /// Who of them was out travelling while it rested.
+    away: BTreeSet<String>,
     /// What its buildings were built of.
     built: Stock,
 }
@@ -93,10 +100,11 @@ fn only(world: &WorldState, size: i32, city: &str) -> WorldState {
 pub struct Fares {
     /// All there is of each good, and what was built in since the start.
     goods: Stock,
-    /// The residents' averages.
-    hunger: f64,
+    /// The average of the residents at home, and of those who were away at the start.
+    pub(super) hunger: [f64; 2],
     /// The least and the most that was at any hour of the day that ended.
-    fed: (f64, f64),
+    fed: [(f64, f64); 2],
+    /// The residents' averages.
     skills: f64,
     standing: f64,
     decay: f64,
@@ -106,12 +114,15 @@ pub struct Fares {
     born: Vec<i64>,
 }
 
-/// The average hunger of everyone, or of one city's residents.
+/// The average hunger of everyone, or of one city's residents: those at home, and those away.
 // all: the residents of a city, once an hour of a comparison.
-fn hunger(world: &WorldState, city: Option<&str>) -> f64 {
-    let of = world.residents.iter().filter(|r| city.is_none() || r.city_id.as_deref() == city);
-    let (sum, n) = of.fold((0.0, 0.0), |(sum, n), r| (sum + r.hunger, n + 1.0));
-    sum / f64::max(n, 1.0)
+fn hunger(world: &WorldState, city: Option<&str>, away: &BTreeSet<String>) -> [f64; 2] {
+    [false, true].map(|out| {
+        let of = world.residents.iter().filter(|r| city.is_none() || r.city_id.as_deref() == city);
+        let of = of.filter(|r| away.contains(&r.id) == out);
+        let (sum, n) = of.fold((0.0, 0.0), |(sum, n), r| (sum + r.hunger, n + 1.0));
+        sum / f64::max(n, 1.0)
+    })
 }
 
 impl Fares {
@@ -123,7 +134,8 @@ impl Fares {
     }
 
     // all: the world holds one city.
-    fn of_all(world: &WorldState, Start { since, there, built: before, .. }: &Start) -> Self {
+    fn of_all(world: &WorldState, start: &Start) -> Self {
+        let Start { since, there, away, built: before, .. } = start;
         let n = f64::max(world.residents.len() as f64, 1.0);
         let own = world.residents.iter().filter(|r| r.born_at >= *since || there.contains(&r.id));
         let mut born: Vec<i64> = own.map(|r| (r.born_at / TICKS_PER_GAME_DAY) as i64).collect();
@@ -135,11 +147,11 @@ impl Fares {
         for (good, n) in before {
             *goods.entry(*good).or_default() -= n;
         }
-        let hungry = hunger(world, None);
+        let hungry = hunger(world, None, away);
         Fares {
             goods,
             hunger: hungry,
-            fed: (hungry, hungry),
+            fed: hungry.map(|n| (n, n)),
             skills: world.residents.iter().flat_map(|r| r.skills.values()).sum::<f64>() / n,
             standing: world.buildings.iter().filter(|b| standing(b)).count() as f64,
             decay: world.buildings.iter().filter_map(|b| b.decay).sum(),
@@ -169,6 +181,7 @@ impl Play {
             city: city.map(str::to_string),
             since: game.world.tick as f64,
             there: game.world.residents.iter().map(|r| r.id.clone()).collect(),
+            away: BTreeSet::new(),
             built: Stock::new(),
         };
         start.built = match city {
@@ -176,7 +189,14 @@ impl Play {
             None => built(&game.world),
         };
         let days = vec![Fares::of(&game.world, terrain.size, &start)];
-        Play { game, start, days, fed: (f64::INFINITY, f64::NEG_INFINITY) }
+        Play { game, start, days, fed: NOT_YET }
+    }
+
+    /// The same, with `away` out travelling while the city rests.
+    pub(super) fn with_away(mut self, away: &BTreeSet<String>) -> Self {
+        self.start.away = away.clone();
+        self.days = vec![Fares::of(&self.game.world, self.game.terrain.size, &self.start)];
+        self
     }
 
     /// One tick. Whoever joined the Player's city of a world of one gets the Work default, as its
@@ -185,13 +205,15 @@ impl Play {
         self.game.tick();
         let world = &mut self.game.world;
         if world.tick.is_multiple_of(TICKS_PER_GAME_HOUR as u64) {
-            let now = hunger(world, self.start.city.as_deref());
-            self.fed = (self.fed.0.min(now), self.fed.1.max(now));
+            let now = hunger(world, self.start.city.as_deref(), &self.start.away);
+            for (fed, now) in self.fed.iter_mut().zip(now) {
+                *fed = (fed.0.min(now), fed.1.max(now));
+            }
         }
         if world.tick.is_multiple_of(DAY) {
             let fares = Fares::of(world, self.game.terrain.size, &self.start);
             self.days.push(Fares { fed: self.fed, ..fares });
-            self.fed = (f64::INFINITY, f64::NEG_INFINITY);
+            self.fed = NOT_YET;
         }
         if self.start.city.is_some() || !world.city_plans.is_empty() {
             return;
@@ -287,12 +309,15 @@ pub fn apart(rested: &Fares, in_full: &[Vec<Fares>], day: usize) -> Worst {
     check("residents", &|f| f.residents, 0.0, 0.0);
     check("buildings", &|f| f.standing, 1.0, 0.0);
     check("decay", &|f| f.decay, 0.0, 0.01);
-    let least = range(&|f| f.fed.0).0;
-    let most = range(&|f| f.fed.1).1;
-    worst.see(beyond(rested.hunger, (least, most), HUNGER, 0.0), || {
-        let n = rested.hunger;
-        format!("after {day} days {n:.1} hunger, played in full {least:.1} to {most:.1}")
-    });
+    for (i, whose) in ["at home", "away"].into_iter().enumerate() {
+        let (n, least, most) =
+            (rested.hunger[i], range(&|f| f.fed[i].0).0, range(&|f| f.fed[i].1).1);
+        worst.see(beyond(n, (least, most), HUNGER, 0.0), || {
+            format!(
+                "after {day} days {n:.1} hunger {whose}, played in full {least:.1} to {most:.1}"
+            )
+        });
+    }
     if !in_full.iter().any(|play| play[day].born == rested.born) {
         worst.see(f64::INFINITY, || {
             let full = &in_full[0][day].born;
@@ -358,6 +383,13 @@ fn sample_with(
     food: &[f64],
 ) -> Sample {
     let days = *at.last().expect("a day to compare");
+    let away: BTreeSet<String> = match world.city_rests.get(city) {
+        Some(CityRest::Resting(rest)) => {
+            let of = world.residents.iter().filter(|r| r.city_id.as_deref() == Some(city));
+            of.map(|r| r.id.clone()).filter(|id| !rest.day.stood.contains_key(id)).collect()
+        }
+        _ => BTreeSet::new(),
+    };
     let in_full = |more: f64| {
         let mut world = world.clone();
         let mut scratch = Scratch::default();
@@ -366,14 +398,14 @@ fn sample_with(
             wake(&mut world, &mut scratch, &id, Why::Changed);
         }
         more_food(&mut world, Some(city), more);
-        let mut play = Play::new(world, terrain, Some(city), true);
+        let mut play = Play::new(world, terrain, Some(city), true).with_away(&away);
         while play.days.len() <= days + 2 {
             play.tick();
         }
         play.days
     };
     let rested = || {
-        let mut play = Play::new(world.clone(), terrain, Some(city), false);
+        let mut play = Play::new(world.clone(), terrain, Some(city), false).with_away(&away);
         let (mut ticks, mut resting) = (0, 0);
         while play.days.len() <= days {
             play.tick();
