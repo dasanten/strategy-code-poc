@@ -87,7 +87,7 @@ fn a_big_city_whose_vein_runs_dry_ends_a_season_working_the_next_node_no_idler_t
     // Room for the few daughters a full city needs to spread out, but not for one after the other:
     // five, as the map had at 480 tiles between cities.
     let spots = [(650, 0), (0, 650), (650, 650), (325, 325), (975, 975)];
-    room_for_daughters_at(&mut staged.terrain, home, &spots);
+    room_for_daughters_at(&mut staged.world, staged.terrain.size, home, &spots);
 
     let mut dry_day: Option<f64> = None;
     let mut planned_at = None;

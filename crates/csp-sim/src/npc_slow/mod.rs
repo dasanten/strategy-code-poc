@@ -5,12 +5,16 @@
 
 use std::sync::Arc;
 
-use csp_shared::balance::{NPC_CITY_MIN_DISTANCE, NPC_VILLAGE};
+use csp_shared::balance::NPC_VILLAGE;
 use csp_shared::terrain::{tile_index, wrap, wrap_distance, Terrain, TerrainMap};
-use csp_shared::world::{Building, BuildingKind, ResourceKind, ResourceNode, Stock, WorldState};
+use csp_shared::world::{
+    Building, BuildingKind, ResourceKind, ResourceNode, StartingSite, Stock, WorldState,
+};
 
+use crate::land_sites::starting_site_clearance;
 use crate::queries::npc_trade::npc_reserve;
 use crate::random::new_id;
+use crate::starting_sites::site_middle;
 use crate::walking::Walking;
 
 mod big_city;
@@ -58,23 +62,25 @@ pub fn add_node(
     id
 }
 
-/// Leaves room for daughters of the city at `home` only round `spots`, offsets from it: a Hills tile
-/// every few tiles of the other land as far off as daughters stand (`NPC_CITY_MIN_DISTANCE`), so
-/// no village's square there is all Plains. For a run about something else, whose city would send
-/// one party after the other.
-pub fn room_for_daughters_at(terrain: &mut TerrainMap, home: (i32, i32), spots: &[(i32, i32)]) {
-    const EVERY: usize = 12;
-    let size = terrain.size;
-    for y in (0..size).step_by(EVERY) {
-        for x in (0..size).step_by(EVERY) {
-            let t = tile_index(size, x, y);
-            let near = wrap_distance(size, home, (x, y)) < NPC_CITY_MIN_DISTANCE - NPC_VILLAGE.size;
+/// Leaves room for daughters of the city at `home` only round `spots`, offsets from it: the rest of
+/// the land is free starting sites, which no NPC city comes near and nothing else minds. For a run
+/// about something else, whose city would send one party after the other.
+pub fn room_for_daughters_at(
+    world: &mut WorldState,
+    size: i32,
+    home: (i32, i32),
+    spots: &[(i32, i32)],
+) {
+    let clear = starting_site_clearance(size);
+    for y in (0..size).step_by(clear as usize) {
+        for x in (0..size).step_by(clear as usize) {
+            let site = StartingSite { x, y, region: 1, city_id: None };
             let open = spots.iter().any(|(dx, dy)| {
                 let spot = (wrap(home.0 + dx, size), wrap(home.1 + dy, size));
-                wrap_distance(size, spot, (x, y)) < 2.0 * NPC_VILLAGE.size
+                wrap_distance(size, spot, site_middle(&site)) < clear + NPC_VILLAGE.size
             });
-            if !near && !open && terrain.tiles[t] == Terrain::Plains as u8 {
-                terrain.tiles[t] = Terrain::Hills as u8;
+            if !open {
+                world.starting_sites.push(site);
             }
         }
     }
