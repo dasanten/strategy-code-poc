@@ -27,7 +27,7 @@ use csp_shared::world::{City, CrimeKind, DangerPlace, Resident, WorldState};
 use crate::awake;
 use crate::npc_plan::plan_due;
 use crate::queries::city::{for_sale, town_hall_of};
-use crate::queries::city_area::{city_area_tiles, in_city_area};
+use crate::queries::city_area::in_city_area;
 use crate::queries::contract::is_lent_by;
 use crate::queries::persuasion::fighter_strength;
 use crate::queries::residents::is_armed;
@@ -68,7 +68,7 @@ fn raise_threat(world: &mut WorldState, city_id: &str, org: &str, by: f64) {
 /// wherever they are. Its own and residents it lent out don't count.
 pub fn seen_armed<'w>(world: &'w WorldState, city: &City, size: i32) -> HashMap<&'w str, f64> {
     let mut out = HashMap::new();
-    let area: HashSet<(i32, i32)> = city_area_tiles(world, &city.id, size).into_iter().collect();
+    let in_area = |(x, y): (i32, i32)| in_city_area(world, &city.id, x.into(), y.into(), size);
     let tile = |r: &Resident| (r.x as i32, r.y as i32);
     let eyes: Vec<(i32, i32)> = crate::queries::city::city_residents(world, &city.id)
         .into_iter()
@@ -83,11 +83,11 @@ pub fn seen_armed<'w>(world: &'w WorldState, city: &City, size: i32) -> HashMap<
         return out;
     }
     let near = |t: (i32, i32)| {
-        area.contains(&t) || eyes.iter().any(|&e| wrap_distance(size, e, t) <= SIGHT_RANGE)
+        eyes.iter().any(|&e| wrap_distance(size, e, t) <= SIGHT_RANGE) || in_area(t)
     };
     let sight = SIGHT_RANGE as i32;
     let mut close = crate::crowd::in_area(world, &city.id, sight, size);
-    for &e in eyes.iter().filter(|e| !area.contains(e)) {
+    for &e in eyes.iter().filter(|e| !in_area(**e)) {
         close.extend(crate::crowd::near(world, e, sight, size));
     }
     close.sort_unstable();

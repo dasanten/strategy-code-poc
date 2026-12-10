@@ -179,6 +179,9 @@ struct Grid {
     places: Vec<u32>,
     /// Those that came since, whatever square they are in.
     more: Vec<u32>,
+    /// The only city with places in each square; `NOBODY` with none or several. One of `more`
+    /// counts too.
+    sole: Vec<u32>,
 }
 
 impl Grid {
@@ -201,9 +204,42 @@ impl Grid {
                 next[k] += 1;
             });
         }
+        out.sole = starts
+            .windows(2)
+            .map(|w| {
+                let mut here = sorted[w[0] as usize..w[1] as usize].iter();
+                let city = |at: &u32| places[*at as usize].city;
+                let first = here.next().map_or(NOBODY, city);
+                if here.all(|at| city(at) == first) {
+                    first
+                } else {
+                    NOBODY
+                }
+            })
+            .collect();
         out.starts = starts;
         out.places = sorted;
         out
+    }
+
+    /// Takes in places that came since.
+    fn add(&mut self, from: u32, places: &[Place], margin: i32) {
+        let mut sole = std::mem::take(&mut self.sole);
+        for (at, p) in (from..).zip(places) {
+            self.more.push(at);
+            self.touched(p, margin, |k| {
+                if sole[k] != p.city {
+                    sole[k] = NOBODY;
+                }
+            });
+        }
+        self.sole = sole;
+    }
+
+    /// The only city that may have the tile, if there is only one.
+    fn sole(&self, x: i32, y: i32) -> Option<u32> {
+        let k = (self.square(y) * self.across + self.square(x)) as usize;
+        self.sole.get(k).copied().filter(|&c| c != NOBODY)
     }
 
     fn square(&self, v: i32) -> i32 {
@@ -373,7 +409,7 @@ impl Reaches {
             let city = b.city_id.as_deref().and_then(|id| self.number.get(id).copied());
             let Some(city) = city else { continue };
             known[n].place = self.put(b, city, true);
-            self.walk.more.push(known[n].place);
+            self.walk.add(known[n].place, &self.places[known[n].place as usize..], WALK);
             areas.push(self.places[known[n].place as usize]);
         }
         let mut came = came.into_iter().peekable();
@@ -396,9 +432,9 @@ impl Reaches {
             }
             k.place = city.map_or(NOBODY, |city| self.put(b, city, false));
         }
-        let from = self.around_next as u32..self.places.len() as u32;
-        self.around.more.extend(from.clone());
-        self.near.more.extend(from);
+        let (from, new) = (self.around_next as u32, &self.places[self.around_next..]);
+        self.around.add(from, new, MARGIN);
+        self.near.add(from, new, NEAR);
         self.around_next = self.places.len();
         self.keep(world, known);
         true
@@ -459,6 +495,10 @@ impl Reaches {
 
     /// The city whose reach tile (x, y) lies in, if any.
     pub fn city_at(&self, x: i32, y: i32) -> Option<&str> {
+        if let Some(city) = self.around.sole(x, y) {
+            let mut here = self.held(&self.around, x, y).filter(|p| p.city == city);
+            return here.any(|p| p.gap(x, y, self.size) <= MARGIN).then(|| self.id(city));
+        }
         let near = |area: bool| {
             self.held(&self.around, x, y).filter_map(move |p| {
                 let gap = p.gap(x, y, self.size);
@@ -507,6 +547,11 @@ impl Reaches {
     /// The cities in whose reach tile (x, y) lies or that are at most `REST_WAKE_MARGIN` tiles
     /// from it, each once.
     pub fn cities_near(&self, x: i32, y: i32) -> Vec<&str> {
+        if let Some(city) = self.near.sole(x, y) {
+            let mut here = self.held(&self.near, x, y).filter(|p| p.city == city);
+            let near = here.any(|p| p.gap(x, y, self.size) <= NEAR);
+            return near.then(|| self.id(city)).into_iter().collect();
+        }
         let mut out: Vec<u32> = Vec::new();
         for p in self.held(&self.near, x, y) {
             if !out.contains(&p.city) && p.gap(x, y, self.size) <= NEAR {
