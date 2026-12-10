@@ -429,7 +429,8 @@ pub struct SimBench {
 /// Last, what the world weighs: what is in it, its memory and a save of it.
 pub fn bench_sim(name: SceneName, scene: Scene, ticks: usize, out: &mut Out<'_>) -> SimBench {
     let Scene { mut world, terrain, warm_up } = scene;
-    csp_sim::cities::settle_ahead(&world, terrain.size);
+    // A world the server loads has every building in its city.
+    csp_sim::cities::update_city_membership(&mut world, terrain.size);
     let mut scratch = Scratch::default();
     to_rest(name, &mut world, &terrain, &mut scratch, out);
     let changes = world.rest_changes;
@@ -713,7 +714,8 @@ pub fn bench_broadcast(
         on_error: None,
         now: None,
     });
-    csp_sim::cities::settle_ahead(&world, terrain.size);
+    // A world the server loads has every building in its city.
+    csp_sim::cities::update_city_membership(&mut world, terrain.size);
     let mut scratch = Scratch::default();
     if let Some(realm) = world.realms.first().filter(|r| r.user_id == 1 && !at_rest) {
         let held = world.cities.iter().filter(|c| c.realm_id.as_ref() == Some(&realm.id));
