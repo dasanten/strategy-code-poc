@@ -380,9 +380,11 @@ T134.7 included. Same machine, release build.
 | Cities not at rest after a day |              35 |                261 |              1,519 |
 | Woken in the day               |              33 |                261 |              1,505 |
 
-The day at 3,000 cities was run several times while this was written. With the machine to itself the
-slowest tick took 757 to 810 ms; in two runs beside other work, in which the snapshot took half as
-long again too, it took 1,334 and 1,367.
+The day at 3,000 cities was run many times while this was written. With the machine to itself the
+slowest tick took 757 to 810 ms. **Beside other work the budget does not hold at 3,000 cities**: with
+the processor about 60% busy a tick took 570 to 650 ms on average and 1,095 to 1,143 at most, other
+runs had single ticks of 1,250 to 1,367, and one run took 817 on average with a tick of 4,455. So 3,000 cities
+leave little to spare; 1,000 take a third of it.
 
 **Half of the 3,000 cities are awake after a day, all for a traveller.** Nobody passes out of reach of
 every city where they stand this close: one wakes a city from 48 tiles beyond its reach. That is the
