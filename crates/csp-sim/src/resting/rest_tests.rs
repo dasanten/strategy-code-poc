@@ -549,7 +549,7 @@ fn the_invariants_find_a_rest_that_is_not_sound() {
 }
 
 /// The land is always real: the city's people out in it are steered while it rests, so one left
-/// with nothing to do comes home, and wakes it.
+/// with nothing to do comes home, and wakes it: from then on its days go on with them.
 #[test]
 fn one_of_a_resting_citys_people_out_in_the_land_is_not_forgotten() {
     let out = |v: &mut Village| {
@@ -586,13 +586,16 @@ fn one_of_a_resting_citys_people_out_in_the_land_is_not_forgotten() {
         let r = &world.residents[i];
         reaches.city_at(r.x as i32, r.y as i32).is_some()
     };
-    while days::rest_of(&v.world, &v.city).is_some() {
+    while runner.scratch.rest.wakes == Wakes::default() {
         assert!(!in_reach(&v.world), "the land round it is not the city yet");
         runner.step(&mut v.world, &v.terrain);
         assert!(v.world.tick < 30 * DAY, "they never come home");
     }
     assert!(in_reach(&v.world));
     assert_eq!(runner.scratch.rest.wakes, Wakes { traveller: 1, ..Wakes::default() });
+    let who = &v.world.residents[i].id;
+    let rest = days::rest_of(&v.world, &v.city).expect("they brought nothing");
+    assert!(rest.day.stood.contains_key(who));
     assert!(v.world.residents[i].down_until.is_none());
 
     // Gone Down out there, somebody may go for them: their city has a day for it.

@@ -40,12 +40,7 @@ pub fn count_cities(
     if out.is_empty() {
         return out;
     }
-    let count_wear = |holder: &str, c: &mut CityCount| {
-        if let Some(wear) = world.wear.get(holder) {
-            let worn = wear.iter().map(|(g, pieces)| (*g, pieces.iter().sum())).collect();
-            c.wear.insert(holder.to_string(), worn);
-        }
-    };
+    let count_wear = |holder: &str, c: &mut CityCount| c.wear.extend(wear_of(world, holder));
     for (i, b) in world.buildings.iter().enumerate() {
         let Some(c) = reaches.city_of_building(world, i).and_then(|c| out.get_mut(c)) else {
             continue;
@@ -104,7 +99,7 @@ pub fn count_cities(
         }
     }
     for (id, c) in &mut out {
-        c.jobs = jobs_of(world, id);
+        c.jobs = jobs_of(world, id, |r| c.residents.contains_key(r));
     }
     out
 }
@@ -121,10 +116,21 @@ fn place_of<'a>(
     reaches.city_of(city, x, y)
 }
 
-/// How many of an NPC city's residents do each job of its plan now, by kind and place.
-fn jobs_of(world: &WorldState, city: &str) -> IndexMap<String, i64> {
+/// How worn the used gear of one resident, building, pile or carriage is, by its id.
+pub fn wear_of(world: &WorldState, holder: &str) -> Option<(String, IndexMap<Good, f64>)> {
+    let worn = world.wear.get(holder)?;
+    Some((holder.to_string(), worn.iter().map(|(g, pieces)| (*g, pieces.iter().sum())).collect()))
+}
+
+/// How many of an NPC city's residents at home do each job of its plan now, by kind and place.
+fn jobs_of(
+    world: &WorldState,
+    city: &str,
+    at_home: impl Fn(&String) -> bool,
+) -> IndexMap<String, i64> {
     let mut out = IndexMap::new();
-    for job in world.city_plans.get(city).into_iter().flat_map(|p| p.jobs.values()) {
+    let jobs = world.city_plans.get(city).into_iter().flat_map(|p| &p.jobs);
+    for (_, job) in jobs.filter(|(id, _)| at_home(id)) {
         let place = job.building_id.as_ref().and_then(|b| building_by_id(world, b));
         let at = place.map_or("", |b| kind_name(b.kind));
         *out.entry(format!("{:?} {at}", job.kind)).or_default() += 1;
@@ -147,7 +153,7 @@ pub fn still_holds(world: &WorldState, city: &str, day: &MeasuredDay, parts: &Pa
         && parts.stood.len() == day.stood.len()
         && parts.stood.keys().all(|id| day.stood.contains_key(id))
         && !parts.stood.keys().any(starves)
-        && same_hands(&day.jobs, &jobs_of(world, city))
+        && same_hands(&day.jobs, &jobs_of(world, city, |r| parts.stood.contains_key(r)))
 }
 
 /// What the resident's work has made of the next unit or batch so far, its input taken off: what
@@ -247,7 +253,7 @@ pub fn pair_of(k: &csp_shared::world::KeptBreeding) -> String {
 }
 
 /// What a resident carries, needs and knows.
-fn count_resident(world: &WorldState, r: &Resident) -> ResidentCount {
+pub fn count_resident(world: &WorldState, r: &Resident) -> ResidentCount {
     ResidentCount {
         hunger: r.hunger,
         health: r.health,
@@ -458,10 +464,14 @@ fn adds(world: &WorldState, start: &CityCount, now: &CityCount) -> CityCount {
     day
 }
 
-/// How many hands do another job in `now` than in `start`, with the same people in both.
+/// How many hands do another job in `now` than in `start`. Whoever is in only one of the two set out
+/// or came home, and moved from no job to another.
 fn moved(start: &IndexMap<String, i64>, now: &IndexMap<String, i64>) -> i64 {
-    let had = |job: &String| start.get(job).copied().unwrap_or(0);
-    now.iter().map(|(job, n)| (n - had(job)).max(0)).sum()
+    let more = |now: &IndexMap<String, i64>, start: &IndexMap<String, i64>| -> i64 {
+        let had = |job: &String| start.get(job).copied().unwrap_or(0);
+        now.iter().map(|(job, n)| (n - had(job)).max(0)).sum()
+    };
+    more(now, start).min(more(start, now))
 }
 
 /// The keys of both, each once, `before`'s first.

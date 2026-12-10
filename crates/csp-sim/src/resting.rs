@@ -20,6 +20,7 @@ mod asks;
 pub mod census;
 pub mod changes;
 pub mod days;
+pub mod goings;
 pub mod home;
 pub mod measure;
 pub mod reaches;
@@ -172,6 +173,7 @@ pub fn wake(world: &mut WorldState, scratch: &mut Scratch, city_id: &str, why: W
             world.rest_changes += 1;
             scratch.rest.wakes.count(why);
             scratch.rest.note(|| Noted::Woke(city_id.to_string(), why));
+            scratch.rest.visits.goings.woke(city_id, &r);
             let gone = (world.tick - r.since) as f64 / TICKS_PER_GAME_DAY;
             if gone > r.days as f64 {
                 days::add(world, &r, (r.days as f64, gone), &mut scratch.made);
@@ -266,15 +268,21 @@ pub fn step_resting(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut 
     }
     let reaches = reaches::kept(world, size);
     add_days(world, scratch);
+    // Whoever was picked is played from here on; the day goes on without them (`goings`).
     for id in home::sent_away(world, &reaches) {
-        wake(world, scratch, &id, Why::Changed);
+        wake(world, scratch, &id, Why::Traveller);
     }
     for (id, why) in home::stirred(world, &reaches) {
-        wake(world, scratch, &id, why);
+        day_ends(world, scratch, (&id, why), "a visitor, a fight or somebody Down within the day");
     }
     for id in scratch.rest.visits.touched(world, &reaches) {
-        wake(world, scratch, &id, Why::Changed);
+        day_ends(world, scratch, (&id, Why::Changed), "a visitor took or brought goods");
     }
+    let now = goings::look(world, &reaches);
+    for (id, by) in scratch.rest.visits.goings.ended(world, &now) {
+        day_ends(world, scratch, (&id, Why::Changed), by);
+    }
+    scratch.rest.visits.goings.step(world, now);
     for id in scratch.watched.clone() {
         if days::rest_of(world, &id).is_some() {
             wake(world, scratch, &id, Why::Watched);
@@ -290,16 +298,34 @@ pub fn step_resting(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut 
         kept.iter().filter(|(_, by)| by.is_none()).map(|(id, _)| id.clone()).collect();
     let near = visits::visited(world, &reaches);
     back_to_rest(world, terrain, &mut scratch.rest, &reaches, |id| {
-        calm.contains(id) && !near.contains(id)
+        calm.contains(id) && !near.contains_key(id)
     });
     if turn {
         for (id, by) in &kept {
-            if let Some(by) = by {
+            let waits = matches!(world.city_rests.get(id), Some(CityRest::Measured(_)));
+            if let Some(by) = by.or_else(|| near.get(id).copied().filter(|_| waits)) {
                 scratch.rest.note(|| Noted::Kept(id.clone(), by));
             }
         }
         turn_of_the_day(world, terrain, scratch, &reaches, (&calm, &near));
+        // Those whose day begins now are followed from here on.
+        scratch.rest.visits.goings = goings::look(world, &reaches);
     }
+}
+
+/// Wakes a city, noting `by` what if that ends a day being measured or kept.
+fn day_ends(
+    world: &mut WorldState,
+    scratch: &mut Scratch,
+    (id, why): (&str, Why),
+    by: &'static str,
+) {
+    let kept =
+        matches!(world.city_rests.get(id), Some(CityRest::Measuring(_) | CityRest::Measured(_)));
+    if kept && !why.keeps_the_day() {
+        scratch.rest.note(|| Noted::Kept(id.to_string(), by));
+    }
+    wake(world, scratch, id, why);
 }
 
 /// Adds the day just over to each resting city whose day ends now, and wakes those whose measured
@@ -364,7 +390,7 @@ fn turn_of_the_day(
     terrain: &TerrainMap,
     scratch: &mut Scratch,
     reaches: &Reaches,
-    (calm, near): (&HashSet<String>, &HashSet<String>),
+    (calm, near): (&HashSet<String>, &HashMap<String, &'static str>),
 ) {
     // Those counted now: whose day ends, and whose begins.
     let counted: BTreeSet<String> = crate::awake::cities(world)
@@ -393,7 +419,8 @@ fn turn_of_the_day(
             let day = measure::day_of(world, &m, &now);
             let change = measure::change(&m.start, &now);
             scratch.rest.measured.push(MeasuredNow { city: id.clone(), start: m.start, change });
-            if near.contains(&id) {
+            if let Some(by) = near.get(&id) {
+                scratch.rest.note(|| Noted::Kept(id.clone(), by));
                 world.city_rests.insert(id, CityRest::Measured(day));
                 continue;
             }
@@ -417,6 +444,8 @@ fn begin(tick: u64, start: CityCount) -> Measuring {
     }
 }
 
+#[cfg(test)]
+mod goings_tests;
 #[cfg(test)]
 mod rest_tests;
 #[cfg(test)]
