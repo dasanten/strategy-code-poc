@@ -830,7 +830,7 @@ pub fn horse_lies_down(world: &WorldState, ki: usize) -> bool {
 }
 
 /// One tick of a caravan whose driver is idle with the carriage (`runCaravan`).
-fn run_caravan(world: &mut WorldState, ci: usize, ri: usize, ki: usize, size: i32) {
+pub(crate) fn run_caravan(world: &mut WorldState, ci: usize, ri: usize, ki: usize, size: i32) {
     if world.caravans[ci].job.is_some() {
         return run_delivery(world, ci, ri, ki, size);
     }

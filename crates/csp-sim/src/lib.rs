@@ -20,6 +20,8 @@ pub mod climbing;
 pub mod combat;
 pub mod conditions;
 pub mod contracts;
+#[doc(hidden)]
+mod convoy_loading;
 pub mod creative;
 pub mod crimes;
 pub mod crowd;
