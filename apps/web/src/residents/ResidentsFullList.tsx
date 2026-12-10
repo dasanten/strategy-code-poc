@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useLayoutEffect, useRef, useState } from 'react'
 import type {
   Building,
   City,
@@ -8,6 +8,7 @@ import type {
   SeenResident,
 } from '@csp/shared-types'
 import { doingLine, interruptedLine, scriptLine } from './doing-view.js'
+import { InTheirDay } from './in-their-day.js'
 import { PanelHead } from '../ui/panel-head.js'
 import {
   AGE_OPTIONS,
@@ -106,6 +107,7 @@ export function ResidentsFullList({
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const choice = fittingChoice(saved, groups)
+  const inTheirDay = useContext(InTheirDay)
   const doingOf = (r: Resident) =>
     doingLine(r, {
       scripts,
@@ -114,6 +116,7 @@ export function ResidentsFullList({
       horses,
       cities,
       arrives: arrivesIn?.(r),
+      inTheirDay: inTheirDay(r.id),
     })
   const listed = sortResidents(filterResidents(all, choice, tick), choice, {
     tick,

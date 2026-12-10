@@ -240,12 +240,13 @@ export function ControlsSection() {
         city it lies in. When a city of yours or an ally’s is attacked, or your residents in one
         raise an alarm, a notice says so, and its Enter takes you in as well. In a city view the map
         draws the buildings, residents and goods of that city and its workplaces in reach, and stays
-        with them; everything on their cards works as ever, in both control modes. Leave, Escape
-        with nothing else open, or zooming out past the far edge (on a touch screen, pinching the
-        city away) brings you back to the land where you were. You can always enter your own cities
-        and your allies’, any other only while you see it: one you only remember says so on its
-        card. A new realm starts in its city’s view, and reloading the page keeps you in the view
-        you were in.
+        with them; everything on their cards works as ever, in both control modes. While you are not
+        in a city’s view, the Doing line of your residents at home there says what they do in their
+        day, such as “Working the farm”, and not each step of it. Leave, Escape with nothing else
+        open, or zooming out past the far edge (on a touch screen, pinching the city away) brings
+        you back to the land where you were. You can always enter your own cities and your allies’,
+        any other only while you see it: one you only remember says so on its card. A new realm
+        starts in its city’s view, and reloading the page keeps you in the view you were in.
       </p>
       <p>
         The map has three zoom tiers: far shows terrain, territory and the finished roads you see or

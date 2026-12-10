@@ -20,8 +20,11 @@ use csp_server::realtime::{
 };
 use csp_server::server::{Game, GameThread, TickSettings};
 use csp_shared::terrain::{Terrain, TerrainMap};
+use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::protocol::OrderRequest;
-use csp_shared::world::{Realm, WorldState};
+use csp_shared::world::{
+    BuildingCount, CityCount, CityRest, Good, MeasuredDay, Realm, Resting, Stock, Tile, WorldState,
+};
 use csp_sim::explored::ExploredTerrain;
 use csp_sim::order_sender::OrderSender;
 use csp_sim::orders::{OrderKind, OrderKinds, OrderQueue};
@@ -1173,6 +1176,81 @@ async fn a_player_watches_one_city_whatever_tab_asked_last_and_none_once_gone() 
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("still watched after the socket closed");
+}
+
+/// The Player is sent what a resting city holds as its days are added; entering it wakes it within
+/// a tick, and once they are gone it rests again (`CONTEXT.md`: Watching, Resting city).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_resting_city_shows_its_days_and_is_awake_while_its_player_watches_it() {
+    let s = start(StartOptions::default()).await;
+    with_cities(&s).await;
+    s.world(|w| {
+        for r in &mut w.residents {
+            (r.x, r.y) = (100.0, 5.0);
+        }
+        // The Player's one at home there sees it.
+        let at_home = w.residents.iter_mut().find(|r| r.owner.as_deref() == Some("r1")).unwrap();
+        (at_home.x, at_home.y, at_home.city_id) = (20.0, 20.0, Some("home".into()));
+        let stood = [(at_home.id.clone(), Tile { x: 20.0, y: 20.0 })].into_iter().collect();
+        // Its first day is over in this tick.
+        let since = w.tick;
+        w.tick += TICKS_PER_GAME_DAY as u64;
+        let mut day = MeasuredDay {
+            from: 0,
+            to: 0,
+            adds: CityCount::default(),
+            least: Default::default(),
+            standing: 1,
+            sites: 0,
+            stood,
+        };
+        let adds = BuildingCount { stock: Stock::from([(Good::Wood, 6.0)]), ..Default::default() };
+        day.adds.buildings.insert("home-hall".into(), adds);
+        let rest = Resting {
+            since,
+            days: 0,
+            until: u64::MAX,
+            day,
+            buildings: vec!["home-hall".into()],
+            piles: vec![],
+            horses: vec![],
+            carriages: vec![],
+        };
+        w.city_rests.insert("home".into(), CityRest::Resting(rest));
+        w.rest_changes += 1;
+        let hall = w.buildings.iter_mut().find(|b| b.id == "home-hall").unwrap();
+        hall.stock = Some(Stock::from([(Good::Wood, 10.0)]));
+    })
+    .await;
+    let rests = || s.world(|w| matches!(w.city_rests.get("home"), Some(CityRest::Resting(_))));
+    let mut c = connect(&s).await;
+    let wood = |entities: &Value| {
+        let hall = entities.as_array().unwrap().iter().find(|e| e["id"] == "home-hall");
+        hall.map(|b| b["stock"]["wood"].clone())
+    };
+    assert_eq!(wood(&c.next("welcome").await["entities"]), Some(json!(10.0)));
+    // The day is added last in a tick, after what is in sight was worked out: the next one says so.
+    s.tick().await;
+    s.tick().await;
+    let said = [c.next("tick").await, c.next("tick").await];
+    assert_eq!(said.iter().find_map(|m| wood(&m["changed"])), Some(json!(16.0)));
+    assert!(rests().await, "a day added wakes nobody");
+
+    watch(&mut c, json!("home")).await;
+    s.tick().await;
+    assert!(!rests().await, "awake within a tick");
+    s.tick().await;
+    assert!(!rests().await, "and while it is watched");
+
+    c.socket.close(None).await.unwrap();
+    for _ in 0..40 {
+        s.tick().await;
+        if rests().await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("awake with its Player offline");
 }
 
 // ---------------------------------------------------------------------------------- sessions

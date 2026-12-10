@@ -111,9 +111,12 @@ describe('overviewOf', () => {
     expect(ids(land.carriages)).toEqual(['wagon'])
   })
 
-  it('shows those picked wherever they are', () => {
-    const w = world({ residents: [at('a', 103), at('b', 103)] })
-    expect(ids(overviewOf(w, ['b']).land.residents)).toEqual(['b'])
+  it('shows those picked wherever they are, and still says they are at home', () => {
+    const w = world({ residents: [at('a', 103), at('b', 103), at('out', 103, 'c2')] })
+    const overview = overviewOf(w, ['b'])
+    expect(ids(overview.land.residents)).toEqual(['b', 'out'])
+    expect([...overview.atHome]).toEqual(['a', 'b'])
+    expect(overviewOf(w, [], 'c1').atHome.size).toBe(0)
   })
 
   it('shows a siege machine of others at the walls, not one kept at home', () => {
