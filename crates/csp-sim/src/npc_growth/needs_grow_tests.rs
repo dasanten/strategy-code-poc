@@ -445,6 +445,7 @@ fn does_not_open_in_a_small_city() {
         t.world.residents[i].city_id = None;
         left -= 1;
     }
+    crate::world_index::residents_moved();
     assert!(!is_big_npc_city(&t.world, t.c()));
     let mut stock = t.reserve();
     stock.insert(Good::Stone, 10_000.0);

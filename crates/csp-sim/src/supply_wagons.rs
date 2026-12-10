@@ -6,6 +6,7 @@
 //! to follow it goes home by itself. Plain data (ADR 0002); each tick the game gives its driver
 //! orders a Player could give.
 
+use crate::world_index::{resident_by_id, resident_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::{trip_food, wagon_food_for, CARAVAN_SPREAD, OWN_FOOD, TRADE_ORG_PUNISH};
@@ -230,7 +231,7 @@ fn replace_driver(world: &mut WorldState, wi: usize, ki: usize, pi: Option<usize
     w.driver_id = None;
     w.holding = None;
     let Some(pi) = pi else { return };
-    let resident = |id: &str| world.residents.iter().position(|r| r.id == id);
+    let resident = |id: &str| resident_index(world, id);
     let p = &world.punishments[pi];
     let alive: Vec<(usize, usize)> = p
         .members
@@ -494,7 +495,7 @@ fn run_wagon(world: &mut WorldState, hq: &City, wi: usize, size: i32) -> bool {
     let pi = world.punishments.iter().position(|x| wagon.punishment_id.as_ref() == Some(&x.id));
     let find_driver = |world: &WorldState| {
         let id = world.supply_wagons[wi].driver_id.clone();
-        id.and_then(|id| world.residents.iter().position(|r| r.id == id))
+        id.and_then(|id| resident_index(world, &id))
     };
     if pi.is_none() && wagon.punishment_id.is_some() {
         world.supply_wagons[wi].punishment_id = None;
@@ -640,7 +641,7 @@ pub fn supply_wagons_sound(world: &WorldState) -> Vec<InvariantViolation> {
             );
         }
         let Some(did) = &w.driver_id else { continue };
-        let r = world.residents.iter().find(|x| &x.id == did);
+        let r = resident_by_id(world, did);
         match r {
             None => fail(w, format!("has driver {did}, who doesn't exist"), vec![]),
             Some(r) if r.owner.is_some() || r.city_id != hq => fail(

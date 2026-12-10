@@ -224,12 +224,9 @@ pub fn hq_project(world: &WorldState, hq: &City, terrain: &TerrainMap) -> Option
     let next = rings.building.unwrap_or(rings.outermost + 1);
     // No ring past the last that fits on the map.
     let ring = if next <= hq_last_ring(size) { hq_ring_tiles(hall, next, size) } else { vec![] };
-    let begun = world
-        .buildings
-        .iter()
+    let begun = crate::world_index::sites(world)
         .find(|b| {
-            b.site.is_some()
-                && b.kind == BuildingKind::House
+            b.kind == BuildingKind::House
                 && in_city_area(world, &hq.id, b.x as i32, b.y as i32, size)
         })
         .or_else(|| {
@@ -283,10 +280,7 @@ pub fn hq_rings_sound(world: &WorldState, terrain: &TerrainMap) -> Vec<Invariant
     for k in 0..=top {
         on_ring.extend(hq_ring_tiles(hall, k, size).iter().map(|t| (t.x, t.y)));
     }
-    for b in &world.buildings {
-        if b.city_id.as_deref() != Some(hq.id.as_str()) {
-            continue;
-        }
+    for b in crate::world_index::city_buildings(world, &hq.id) {
         let wall = matches!(b.kind, BuildingKind::Wall | BuildingKind::Gate);
         if wall && !on_ring.contains(&(b.x as i32, b.y as i32)) {
             let kind = if b.kind == BuildingKind::Wall { "wall" } else { "gate" };

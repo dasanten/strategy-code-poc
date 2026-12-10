@@ -1,6 +1,7 @@
 //! City membership and the city area. A torn-down town hall's city is dissolved here directly
 //! (`dissolve_city`), as teardown calls it; storages laid out and finished are building's to test.
 
+use crate::queries::city_area::city_membership;
 use csp_shared::balance::{CITY_AREA_MARGIN, CITY_BUILDING_REACH, HOME_FOOD_LOW};
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{

@@ -3,12 +3,13 @@
 //! (ADR 0002): the cities go into `Trader.calls`, the stop it is at into `Trader.stand`, and the game
 //! gives its driver the same drive orders as for the rest of its loop.
 
+use crate::world_index::city_by_id;
 use std::collections::HashSet;
 
 use csp_shared::balance::{
     CARRIAGE_SPEED, TRADER_DRIVE_TRIES, TRADER_STOP_REACH, TRADER_STOP_TICKS, WALL_ENCLOSES_MAX,
 };
-use csp_shared::footprint::{footprint_tiles, middle_of};
+use csp_shared::footprint::{footprint_tiles, middle_of, LARGEST_SIDE};
 use csp_shared::terrain::{
     is_passable_terrain, terrain_at, tile_index, wrap, wrap_delta, wrap_distance, TerrainMap,
 };
@@ -22,7 +23,7 @@ use crate::queries::names::placed;
 use crate::queries::trader_trade::trader_standing;
 use crate::sight::InvariantViolation;
 use crate::terrain_gen::js_hypot;
-use crate::walls::wall_map;
+use crate::walls::wall_map_at;
 
 /// A way shorter than this, in tiles, is no way at all (`SAME_PLACE`).
 const SAME_PLACE: f64 = 16.0;
@@ -58,7 +59,7 @@ pub fn on_a_traders_loop(world: &WorldState, city: &City, size: i32) -> bool {
     let hall = town_hall_of(world, city).expect("takes stops");
     let at = middle_of(placed(hall), size);
     let place_of = |id: &String| {
-        let place = world.cities.iter().find(|c| &c.id == id)?;
+        let place = city_by_id(world, id)?;
         town_hall_of(world, place).map(|h| middle_of(placed(h), size))
     };
     for trader in &world.traders {
@@ -129,10 +130,17 @@ pub fn stop_tile(
 ) -> Option<(i32, i32)> {
     let hall = town_hall_of(world, city)?;
     let size = terrain.size;
-    let inside = wall_map(world, terrain).inside;
+    let (cx, cy) = tile(hall.x, hall.y);
+    let far = stop_search();
+    let around = (-far..=2 + far).flat_map(|dy| {
+        (-far..=2 + far).map(move |dx| tile_index(size, wrap(cx + dx, size), wrap(cy + dy, size)))
+    });
+    let inside = wall_map_at(world, terrain, around).inside;
     let mut taken: HashSet<(i32, i32)> = HashSet::new();
     for b in &world.buildings {
-        if b.kind != BuildingKind::Road {
+        let near =
+            |from: i32, at: f64| wrap_delta(from, at as i32, size).abs() <= far + LARGEST_SIDE;
+        if b.kind != BuildingKind::Road && near(cx, b.x) && near(cy, b.y) {
             taken.extend(footprint_tiles(placed(b), size));
         }
     }
@@ -194,10 +202,7 @@ pub fn run_stops(
                 world.traders[ti].calls.as_mut().and_then(|c| (!c.is_empty()).then(|| c.remove(0)));
             let Some(next) = next else { return false };
             let k = (world.carriages[ki].x, world.carriages[ki].y);
-            let at = world
-                .cities
-                .iter()
-                .find(|c| c.id == next)
+            let at = city_by_id(world, &next)
                 .filter(|c| takes_stops(world, c))
                 .and_then(|c| stop_tile(world, terrain, c, k));
             let Some((x, y)) = at else { continue };
@@ -212,11 +217,7 @@ pub fn run_stops(
             t.stand = None;
             t.misses = 0.0;
         };
-        let takes = world
-            .cities
-            .iter()
-            .find(|c| c.id == stand.city_id)
-            .is_some_and(|c| takes_stops(world, c));
+        let takes = city_by_id(world, &stand.city_id[..]).is_some_and(|c| takes_stops(world, c));
         if !takes {
             passed_by(world);
             continue;

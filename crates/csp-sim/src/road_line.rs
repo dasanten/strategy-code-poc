@@ -4,6 +4,7 @@
 //! (`building.rs`); the puts of materials (`requestRoadMaterials`) are requested here and resolved
 //! with carrying.
 
+use crate::world_index::{building_by_id, resident_by_id, resident_mut};
 use csp_shared::balance::{MAP_SIZE, ROAD_LINE_MAX_TILES};
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
@@ -103,7 +104,7 @@ pub fn validate_line(
     }
     let material = material_field(order).filter(|m| *m == WallMaterial::Stone);
     let id = str_field(order, "residentId");
-    let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id);
+    let r = id.and_then(|id| resident_by_id(world, id));
     let realm = realm_of(world, sender.user_id);
     let (Some(realm), Some(r)) = (realm, r) else {
         return Some("not one of your residents".into());
@@ -151,7 +152,9 @@ pub fn apply_line(
         return;
     };
     let id = str_field(order, "residentId");
-    let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) else { return };
+    let Some(r) = id.and_then(|id| resident_mut(world, id)) else {
+        return;
+    };
     let tiles = road_line(from, to, terrain.map_or(MAP_SIZE, |t| t.size));
     let line = LineOrder {
         tiles: tiles.into_iter().map(|(x, y)| (x as f64, y as f64)).collect(),
@@ -258,7 +261,7 @@ pub fn request_road_materials(world: &WorldState) -> Vec<CarryAction> {
         let Some(site_id) = o.site_id.as_deref().filter(|_| o.phase == LinePhase::Building) else {
             continue;
         };
-        let Some(site) = world.buildings.iter().find(|b| b.id == site_id) else { continue };
+        let Some(site) = building_by_id(world, site_id) else { continue };
         if site.site.is_none() || site.x != r.x || site.y != r.y {
             continue;
         }

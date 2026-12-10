@@ -4,6 +4,7 @@
 //! walk there, Feed. A reviver lost on the way is replaced at the next pass, which sees the Down
 //! resident still has nobody.
 
+use crate::world_index::{city_by_id, resident_by_id, resident_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::{FEED_UNITS, NPC_REVIVE_REACH, OWN_FOOD};
@@ -38,16 +39,16 @@ pub fn down_to_revive(world: &WorldState, city: &City, size: i32) -> Vec<String>
     if held(&free_stock(world, &storage.id, storage.stock.as_ref()), Good::Food) < 1.0 {
         return Vec::new();
     }
-    let mut down: Vec<&csp_shared::world::Resident> = world
-        .residents
-        .iter()
-        .filter(|r| {
-            r.city_id.as_ref() == Some(&city.id)
-                && r.owner.is_none()
-                && r.down_until.is_some()
-                && near_city_area(world, &city.id, r.x, r.y, NPC_REVIVE_REACH, size)
-        })
-        .collect();
+    let mut down: Vec<&csp_shared::world::Resident> =
+        crate::queries::city::city_residents(world, &city.id)
+            .into_iter()
+            .filter(|r| {
+                r.city_id.as_ref() == Some(&city.id)
+                    && r.owner.is_none()
+                    && r.down_until.is_some()
+                    && near_city_area(world, &city.id, r.x, r.y, NPC_REVIVE_REACH, size)
+            })
+            .collect();
     down.sort_by(|a, b| a.down_until.unwrap().total_cmp(&b.down_until.unwrap()));
     down.into_iter().map(|r| r.id.clone()).collect()
 }
@@ -83,7 +84,7 @@ pub fn send_revivers(
     leave: &mut dyn FnMut(usize, &Jobs),
 ) {
     for target_id in waiting {
-        let Some(target) = world.residents.iter().position(|r| &r.id == target_id) else {
+        let Some(target) = resident_index(world, target_id) else {
             continue;
         };
         let by_job = |jobs: &Jobs, kind: CityJobKind| -> Vec<usize> {
@@ -132,7 +133,7 @@ fn nearest(world: &WorldState, people: &[usize], to: usize, size: i32) -> Option
 /// `None` once they are awake or dead.
 pub fn revive_target(world: &WorldState, job: Option<&CityJob>) -> Option<usize> {
     let job = job.filter(|j| j.kind == CityJobKind::Revive)?;
-    let i = world.residents.iter().position(|x| Some(&x.id) == job.target_id.as_ref())?;
+    let i = job.target_id.as_deref().and_then(|id| resident_index(world, id))?;
     world.residents[i].down_until.is_some().then_some(i)
 }
 
@@ -197,7 +198,9 @@ pub fn npc_revivers(world: &WorldState, size: i32) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     let tick = world.tick as f64;
     for (city_id, plan) in &world.city_plans {
-        let Some(city) = world.cities.iter().find(|c| &c.id == city_id) else { continue };
+        let Some(city) = city_by_id(world, city_id) else {
+            continue;
+        };
         if plan.planned_at != tick {
             continue;
         }
@@ -215,7 +218,7 @@ pub fn npc_revivers(world: &WorldState, size: i32) -> Vec<InvariantViolation> {
                     entity_ids,
                 });
             };
-            let r = world.residents.iter().find(|r| &r.id == resident_id);
+            let r = resident_by_id(world, resident_id);
             if let Some(r) = r {
                 if !can_work(r.born_at, tick) {
                     fail("a child".into(), &[]);
@@ -234,7 +237,7 @@ pub fn npc_revivers(world: &WorldState, size: i32) -> Vec<InvariantViolation> {
             if !seen.insert(target_id.clone()) {
                 fail(format!("a second reviver of {target_id}"), &[&target_id]);
             }
-            let target = world.residents.iter().find(|r| r.id == target_id);
+            let target = resident_by_id(world, &target_id);
             if let Some(t) = target {
                 if t.down_until.is_some()
                     && !near_city_area(world, &city.id, t.x, t.y, NPC_REVIVE_REACH, size)

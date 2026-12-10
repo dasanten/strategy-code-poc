@@ -1,6 +1,7 @@
 //! The Fall of the HQ (`CONTEXT.md`: Fall of the HQ): captured, the Trade Org HQ is a city like
 //! any other, and everything the Trade Organization had under way ends with it.
 
+use crate::world_index::{city_by_id, city_mut};
 use csp_shared::world::{
     BuildingKind, DebtWhat, DeliveryKind, EndedWithHq, RealmEventWhat, WorldState,
 };
@@ -16,23 +17,20 @@ use crate::sight::InvariantViolation;
 /// its demands and its contracts end. Each realm with a delivery or transfer under way reads that
 /// it ended; each that owed reads that its debt ended.
 pub fn hq_falls(world: &mut WorldState, hq_id: &str) {
-    if let Some(hq) = world.cities.iter_mut().find(|c| c.id == hq_id) {
+    if let Some(hq) = city_mut(world, hq_id) {
         hq.trade_org = None;
     }
     for b in &mut world.buildings {
         if b.city_id.as_deref() == Some(hq_id) && b.kind == BuildingKind::Warehouse {
             b.kind = BuildingKind::Storage;
+            crate::world_index::forget_building_lookups();
         }
     }
     world.caravans.clear();
     world.traders.clear();
     world.route_robberies.clear();
     let city_name = |world: &WorldState, id: &str| {
-        world
-            .cities
-            .iter()
-            .find(|c| c.id == id)
-            .map_or_else(|| "a lost city".into(), |c| c.name.clone())
+        city_by_id(world, id).map_or_else(|| "a lost city".into(), |c| c.name.clone())
     };
     let deliveries = std::mem::take(&mut world.deliveries);
     for d in &deliveries {

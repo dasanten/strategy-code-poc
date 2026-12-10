@@ -2,6 +2,7 @@
 //! carriage between two stops, unloading and loading through the take and put actions of
 //! `carrying.rs`.
 
+use crate::world_index::{resident_by_id, resident_index, resident_mut};
 use csp_shared::balance::{CARRIAGE_CAPACITY, GOOD_WEIGHT};
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
@@ -67,7 +68,7 @@ pub fn validate_haul(
     let o = &order.fields;
     let realm = realm_of(world, sender.user_id);
     let id = o.get("residentId").and_then(Value::as_str);
-    let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id);
+    let r = id.and_then(|id| resident_by_id(world, id));
     let Some(realm) = realm.filter(|realm| commands(world, &realm.id, r)) else {
         return Some("not one of your residents".into());
     };
@@ -135,7 +136,7 @@ pub fn apply_haul(
     let o = &order.fields;
     let id = o.get("residentId").and_then(Value::as_str);
     let cid = o.get("carriageId").and_then(Value::as_str);
-    let Some(ri) = world.residents.iter().position(|x| Some(x.id.as_str()) == id) else { return };
+    let Some(ri) = id.and_then(|id| resident_index(world, id)) else { return };
     let Some(carriage) = world.carriages.iter().find(|k| Some(k.id.as_str()) == cid) else {
         return;
     };
@@ -260,7 +261,7 @@ pub fn validate_stop(
 /// Gives a stop order (`stop.apply`).
 pub fn apply_stop(world: &mut WorldState, _sender: &OrderSender, order: &OrderRequest) {
     let id = order.fields.get("residentId").and_then(Value::as_str);
-    if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+    if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
         r.order = None;
     }
 }

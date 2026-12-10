@@ -9,8 +9,13 @@
 //! instead of frozen. The world index ([`WorldIndex`]) comes along explicitly too, and carries the
 //! map's size.
 
+mod buildings;
+
 use std::cell::OnceCell;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::hash::Hash;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::queries::walls::sight_range_of;
@@ -46,7 +51,11 @@ use crate::queries::vessels::{
     docked_at, rower_of, vessel_crew, vessel_load_level, vessel_passengers,
 };
 use crate::queries::warehouse::{trade_coin_warehouse, warehouse_prices};
-use crate::world_index::WorldIndex;
+use crate::world_index::{
+    building_by_id, buildings_of_kinds, city_buildings, city_by_id, city_index, horse_by_id,
+    list_stamp, lookup_stamp, resident_by_id, residents_moves, residents_of, ListStamp,
+    LookupStamp, WorldIndex,
+};
 
 /// A spot something can be seen from or at.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -88,17 +97,8 @@ impl Squares {
     }
 }
 
-/// Where each building stands, by square (`buildingsBySquare`): its place in `world.buildings`.
-/// Made once for a tick, it lets every side look only at the buildings near its observers. A
-/// footprint is far smaller than a square, so its corner's square will do.
-pub fn buildings_by_square(world: &WorldState, size: i32) -> HashMap<i32, Vec<usize>> {
-    let squares = Squares::of(size);
-    let mut out: HashMap<i32, Vec<usize>> = HashMap::new();
-    for (i, b) in world.buildings.iter().enumerate() {
-        out.entry(squares.key(b.x, b.y)).or_default().push(i);
-    }
-    out
-}
+pub use buildings::buildings_around;
+use buildings::buildings_by_square;
 
 /// Each observer's tile and how far they see, by square of the map.
 type SeenFrom = HashMap<i32, Vec<((i32, i32), f64)>>;
@@ -254,44 +254,45 @@ fn caravan_seen(
 ) -> bool {
     let crew = crew_ids_of(driver_id, escort_ids);
     world.carriages.iter().any(|k| k.id == carriage_id && eyes.sees(Spot { x: k.x, y: k.y }))
-        || world
-            .residents
+        || crew
             .iter()
-            .any(|r| crew.contains(&r.id) && eyes.sees(Spot { x: r.x, y: r.y }))
+            .filter_map(|id| resident_by_id(world, id))
+            .any(|r| eyes.sees(Spot { x: r.x, y: r.y }))
 }
 
 /// The residents a side sees through (`observersOf`): its own and its alliance's, an NPC city
 /// member's included, those rented out too, and mercenaries it hired.
 pub fn observers_of(world: &WorldState, index: &WorldIndex, side: &str) -> Vec<Spot> {
-    let members: HashSet<String> = sharing_sight(world, side).into_iter().collect();
-    world
-        .residents
-        .iter()
-        .filter(|r| {
-            let org = r.owner.as_deref().or(r.city_id.as_deref());
-            org.is_some_and(|o| members.contains(o))
-                || index
-                    .commander_ref(world, &r.id, r.owner.as_deref())
-                    .is_some_and(|b| members.contains(b))
-        })
-        .map(|r| Spot { x: r.x, y: r.y })
-        .collect()
+    eyes_of(world, index, side).map(|r| Spot { x: r.x, y: r.y }).collect()
+}
+
+/// The residents a side sees through, in the world's order: its own, its allies' and whoever one
+/// of them commands.
+fn eyes_of<'w>(
+    world: &'w WorldState,
+    index: &WorldIndex,
+    side: &str,
+) -> impl Iterator<Item = &'w Resident> + use<'w> {
+    let members = sharing_sight(world, side);
+    let is_one = |id: Option<&str>| id.is_some_and(|id| members.iter().any(|m| m == id));
+    let mut at: Vec<usize> = index.commanded_by(world, &members);
+    for member in &members {
+        at.extend(residents_of(world, member).iter().map(|&i| i as usize));
+    }
+    at.sort_unstable();
+    at.dedup();
+    at.retain(|&i| {
+        let r = &world.residents[i];
+        is_one(r.owner.as_deref().or(r.city_id.as_deref()))
+            || is_one(index.commander_ref(world, &r.id, r.owner.as_deref()))
+    });
+    at.into_iter().map(|i| &world.residents[i])
 }
 
 /// The residents a side sees through and how far each sees (`CONTEXT.md`: Sight, Tower): one up
 /// on a tower `TOWER_SIGHT_RANGE`, anyone else `SIGHT_RANGE`.
 pub fn ranged_observers_of(world: &WorldState, index: &WorldIndex, side: &str) -> Vec<(Spot, f64)> {
-    let members: HashSet<String> = sharing_sight(world, side).into_iter().collect();
-    world
-        .residents
-        .iter()
-        .filter(|r| {
-            let org = r.owner.as_deref().or(r.city_id.as_deref());
-            org.is_some_and(|o| members.contains(o))
-                || index
-                    .commander_ref(world, &r.id, r.owner.as_deref())
-                    .is_some_and(|b| members.contains(b))
-        })
+    eyes_of(world, index, side)
         .map(|r| (Spot { x: r.x, y: r.y }, sight_range_of(world, r)))
         .collect()
 }
@@ -302,7 +303,6 @@ pub fn ranged_observers_of(world: &WorldState, index: &WorldIndex, side: &str) -
 pub struct Insight {
     size: i32,
     orgs: HashSet<String>,
-    cities: HashMap<String, usize>,
     standing: HashSet<(i32, i32)>,
     coins_seen: OnceCell<HashSet<String>>,
     /// An admin's reveal (`CONTEXT.md`: Creative mode): everything is seen as its own side sees
@@ -313,27 +313,18 @@ pub struct Insight {
 impl Insight {
     /// A side's insight, from the residents it sees through.
     pub fn of(world: &WorldState, size: i32, side: &str, observers: &[Spot]) -> Self {
-        let mut cities = HashMap::new();
-        for (i, c) in world.cities.iter().enumerate() {
-            cities.insert(c.id.clone(), i);
-        }
         let mut orgs: HashSet<String> = sharing_sight(world, side).into_iter().collect();
         // A Trade Org city sees for its Organization, as all of the Trade Org's cities are one.
-        if let Some(&i) = cities.get(side) {
+        if let Some(i) = city_index(world, side) {
             orgs.insert(city_organization(&world.cities[i]).to_string());
         }
         Insight {
             size,
             orgs,
-            cities,
             standing: observers.iter().map(|o| o.tile()).collect(),
             coins_seen: OnceCell::new(),
             revealed: false,
         }
-    }
-
-    fn city<'w>(&self, world: &'w WorldState, id: &str) -> Option<&'w City> {
-        self.cities.get(id).and_then(|&i| world.cities.get(i)).filter(|c| c.id == id)
     }
 
     /// Whether a thing of this realm, or else of this city, is the side's own or its allies'.
@@ -345,7 +336,7 @@ impl Insight {
             return self.orgs.contains(realm);
         }
         city_id
-            .and_then(|id| self.city(world, id))
+            .and_then(|id| city_by_id(world, id))
             .is_some_and(|c| self.orgs.contains(&c.id) || self.orgs.contains(city_organization(c)))
     }
 
@@ -359,10 +350,9 @@ impl Insight {
     fn coin_warehouse_seen(&self, world: &WorldState, b: &Building) -> bool {
         self.coins_seen
             .get_or_init(|| {
-                world
-                    .buildings
-                    .iter()
-                    .filter(|w| w.kind == BuildingKind::Warehouse && self.at(w))
+                buildings_of_kinds(world, &[BuildingKind::Warehouse])
+                    .map(|(_, w)| w)
+                    .filter(|w| self.at(w))
                     .filter_map(|w| trade_coin_warehouse(world, w).map(|c| c.id.clone()))
                     .collect()
             })
@@ -379,11 +369,7 @@ impl Insight {
     /// Whether it sees what a city's storages hold together.
     pub fn inside_city(&self, world: &WorldState, city_id: &str) -> bool {
         self.ours(world, None, Some(city_id))
-            || world.buildings.iter().any(|b| {
-                b.city_id.as_deref() == Some(city_id)
-                    && b.kind == BuildingKind::Storage
-                    && self.at(b)
-            })
+            || city_buildings(world, city_id).any(|b| b.kind == BuildingKind::Storage && self.at(b))
     }
 
     /// Whether it sees a carriage's load.
@@ -499,8 +485,7 @@ pub fn seen_script(world: &WorldState, script: &RunningScript, own: bool) -> See
         Some(v) => v.as_str(),
         None => line.as_ref().map(|l| kind_name(l.building)),
     };
-    let target =
-        id.and_then(Value::as_str).and_then(|id| world.buildings.iter().find(|b| b.id == id));
+    let target = id.and_then(Value::as_str).and_then(|id| building_by_id(world, id));
     seen.task = script.task;
     seen.building = match kind.and_then(kind_of) {
         Some(k) => Some(k),
@@ -745,36 +730,27 @@ fn everything_seen(
 }
 
 /// The buildings and cities in a side's sight, as `entities_in_sight` shows them (`places`).
-fn places(
-    world: &WorldState,
-    side: &str,
-    eyes: &Eyes,
-    insight: &Insight,
-    by_square: Option<&HashMap<i32, Vec<usize>>>,
-) -> Vec<SeenEntity> {
+fn places(world: &WorldState, side: &str, eyes: &Eyes, insight: &Insight) -> Vec<SeenEntity> {
     let mut out = Vec::new();
     let mut seen_cities: HashSet<&str> = HashSet::new();
     let mut seen_storages: HashSet<&str> = HashSet::new();
     let mut seen_halls: HashSet<&str> = HashSet::new();
     let mut seen_stables: Vec<&Building> = Vec::new();
-    // Only the buildings near the observers, in the world's order, when they are sorted by
-    // square.
-    let near: Vec<&Building> = match by_square {
-        Some(by_square) => {
-            let mut at: Vec<usize> = eyes
-                .watched
-                .iter()
-                .flat_map(|k| by_square.get(k).into_iter().flatten().copied())
-                .collect();
-            at.sort_unstable();
-            at.into_iter().map(|i| &world.buildings[i]).collect()
-        }
-        None => world.buildings.iter().collect(),
-    };
-    for b in near {
-        if !eyes.building_seen(placed(b)) {
-            continue;
-        }
+    // Only the buildings near the observers, in the world's order.
+    let by_square = buildings_by_square(world, eyes.size);
+    let mut near: Vec<usize> = eyes
+        .watched
+        .iter()
+        .flat_map(|k| by_square.get(k).into_iter().flatten().copied())
+        .filter(|&i| eyes.building_seen(placed(&world.buildings[i])))
+        .collect();
+    near.sort_unstable();
+    debug_assert!(
+        near.len() == world.buildings.iter().filter(|b| eyes.building_seen(placed(b))).count(),
+        "a building moved in place since the buildings were sorted by square: \
+         call world_index::forget_building_lookups() after moving it"
+    );
+    for b in near.into_iter().map(|i| &world.buildings[i]) {
         out.push(SeenEntity::Building(Box::new(seen_building(world, insight, b))));
         if let Some(city) = b.city_id.as_deref() {
             seen_cities.insert(city);
@@ -793,10 +769,10 @@ fn places(
     // says it won't sell to them or refuses them at all (`CONTEXT.md`: NPC city reaction). One
     // that doesn't refuse them names what it would lend and its asking price, and, with a
     // storage of it in sight, its prices (`CONTEXT.md`: Hiring from / Trading with an NPC city).
-    for c in &world.cities {
-        if !seen_cities.contains(c.id.as_str()) {
-            continue;
-        }
+    let mut cities: Vec<usize> =
+        seen_cities.iter().filter_map(|id| city_index(world, id)).collect();
+    cities.sort_unstable();
+    for c in cities.into_iter().map(|i| &world.cities[i]) {
         let selling = for_sale(c);
         let (price, wont_sell) = if !selling {
             (None, None)
@@ -831,7 +807,7 @@ fn places(
                 .filter(|b| b.city_id.as_deref() == Some(c.id.as_str()))
                 .flat_map(|b| list(world, c, b, side))
                 .filter(|o| {
-                    let h = world.horses.iter().find(|x| x.id == o.horse_id).expect("a horse");
+                    let h = horse_by_id(world, &o.horse_id[..]).expect("a horse");
                     eyes.sees(Spot { x: h.x, y: h.y })
                 })
                 .collect()
@@ -951,21 +927,15 @@ impl SideSight {
         })
     }
 
-    /// The buildings and cities in its sight; `by_square` (`buildings_by_square` this tick)
-    /// saves looking at every building.
-    pub fn places(
-        &self,
-        world: &WorldState,
-        index: &WorldIndex,
-        by_square: Option<&HashMap<i32, Vec<usize>>>,
-    ) -> Arc<Vec<SeenEntity>> {
+    /// The buildings and cities in its sight.
+    pub fn places(&self, world: &WorldState, index: &WorldIndex) -> Arc<Vec<SeenEntity>> {
         if !self.looking() {
             return Arc::new(Vec::new());
         }
         self.seen_places
             .get_or_init(|| {
                 let insight = self.insight(world, index);
-                Arc::new(places(world, &self.side, &self.eyes, insight, by_square))
+                Arc::new(places(world, &self.side, &self.eyes, insight))
             })
             .clone()
     }
@@ -993,7 +963,7 @@ impl SideSight {
         if let Some(all) = self.everything.get() {
             return all.clone();
         }
-        let seen_places = self.places(world, index, None);
+        let seen_places = self.places(world, index);
         let insight = self.insight(world, index);
         self.everything
             .get_or_init(|| {
@@ -1144,17 +1114,15 @@ impl PlacesInSight {
 }
 
 /// The buildings and cities a realm's Player sees, as `entities_in_sight` shows them
-/// (`placesInSight`). `by_square`, from `buildings_by_square` this tick, saves looking at every
-/// building. Without a cache it is worked out afresh, as an invariant should.
+/// (`placesInSight`). Without a cache it is worked out afresh, as an invariant should.
 pub fn places_in_sight(
     world: &WorldState,
     index: &WorldIndex,
     realm_id: &str,
-    by_square: Option<&HashMap<i32, Vec<usize>>>,
     cache: Option<&mut SightCache>,
 ) -> PlacesInSight {
     with_side(world, index, realm_id, cache, |s| PlacesInSight {
-        seen: s.places(world, index, by_square),
+        seen: s.places(world, index),
         eyes: s.eyes(),
         looking: s.looking(),
     })
@@ -1226,9 +1194,9 @@ pub fn sent_out_of_sight(
     let eyes = Eyes::of_ranged(index.size(), &ranged_observers_of(world, index, realm_id));
     sent.iter()
         .filter(|e| match e {
-            SeenEntity::City(c) => !world.buildings.iter().any(|b| {
-                b.city_id.as_deref() == Some(c.city.id.as_str()) && eyes.building_seen(placed(b))
-            }),
+            SeenEntity::City(c) => {
+                !city_buildings(world, &c.city.id).any(|b| eyes.building_seen(placed(b)))
+            }
             SeenEntity::Army(a) => !army_seen(world, &a.member_ids, &eyes),
             SeenEntity::Caravan(c) => {
                 !caravan_seen(world, &c.carriage_id, c.driver_id.as_deref(), &c.escort_ids, &eyes)
@@ -1273,7 +1241,7 @@ pub fn sent_inside_unseen(
             SeenEntity::Building(b) => {
                 let told = b.building.stock.is_some()
                     || b.prices.iter().flatten().any(|l| l.stock.is_some());
-                let it = world.buildings.iter().find(|x| x.id == b.building.id);
+                let it = building_by_id(world, &b.building.id);
                 told && !it.is_some_and(|it| insight.inside_building(world, it))
             }
             SeenEntity::Carriage(k) => {
@@ -1293,14 +1261,14 @@ pub fn sent_inside_unseen(
                     || r.health.is_some()
                     || r.struck.is_some()
                     || r.down_until.is_some();
-                let it = world.residents.iter().find(|x| x.id == r.id);
+                let it = resident_by_id(world, &r.id);
                 let carried = r.carried.values().any(|n| *n > 0.0);
                 (told && !it.is_some_and(|it| insight.fares(world, index, it)))
                     || (carried && !it.is_some_and(|it| insight.carried(world, index, it)))
             }
             SeenEntity::Horse(h) => {
                 let told = h.hunger.is_some() || h.health.is_some() || h.down_until.is_some();
-                let it = world.horses.iter().find(|x| x.id == h.id);
+                let it = horse_by_id(world, &h.id[..]);
                 told && !it.is_some_and(|it| {
                     insight.ours(world, it.realm_id.as_deref(), it.city_id.as_deref())
                 })
@@ -1354,7 +1322,12 @@ impl Explore for ExploredTerrain {
 pub struct SightTracker {
     /// Per Player and resident, the tile they last looked around from.
     last_seen_from: HashMap<(u64, String), (i32, i32)>,
+    /// What says whom everyone sees through, at the last update.
+    whom: Option<Whom>,
 }
+
+/// The residents there are and whose they are, what rests, and who sees through whom.
+type Whom = (ListStamp, u64, u64, HashMap<String, Vec<u64>>);
 
 impl SightTracker {
     pub fn new() -> Self {
@@ -1390,7 +1363,20 @@ impl SightTracker {
         let mut grown: BTreeMap<u64, BTreeSet<usize>> = BTreeMap::new();
         let mut looking: HashSet<(u64, String)> = HashSet::new();
 
-        for r in &world.residents {
+        // While nobody came, went or changed sides, whoever rests stands where they looked around
+        // from (`CONTEXT.md`: Sight of a resting city): only the awake can see more.
+        let whom = (
+            list_stamp(&world.residents, |r, h| r.id.hash(h)),
+            residents_moves(),
+            world.rest_changes,
+            viewers_of,
+        );
+        let same = self.whom.as_ref() == Some(&whom);
+        let viewers_of = &whom.3;
+        // all: where whoever rests stands, once.
+        let all = (!same).then(|| world.residents.iter());
+        let awake = same.then(|| crate::awake::residents(world));
+        for r in all.into_iter().flatten().chain(awake.into_iter().flatten()) {
             let by = index.commander_of(world, &r.id, r.owner.as_deref());
             let org = r.owner.as_deref().or(r.city_id.as_deref());
             let other = by.as_deref().filter(|b| Some(*b) != r.owner.as_deref());
@@ -1419,7 +1405,10 @@ impl SightTracker {
                 grown.entry(user).or_default().extend(chunks);
             }
         }
-        self.last_seen_from.retain(|k, _| looking.contains(k));
+        if !same {
+            self.last_seen_from.retain(|k, _| looking.contains(k));
+            self.whom = Some(whom);
+        }
         grown
     }
 }

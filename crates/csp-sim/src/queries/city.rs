@@ -12,7 +12,7 @@ use super::js_round;
 use super::names::{kind_name, placed};
 use super::residents::hunger_factor;
 use super::standing::standing_of;
-use crate::world_index::buildings_of_city;
+use crate::world_index::{buildings_of_city, city_buildings, city_by_id};
 
 /// A city's town hall, if it stands (`townHallOf`).
 pub fn town_hall_of<'w>(world: &'w WorldState, city: &City) -> Option<&'w Building> {
@@ -21,7 +21,16 @@ pub fn town_hall_of<'w>(world: &'w WorldState, city: &City) -> Option<&'w Buildi
 
 /// The residents who live in a city, wherever they stand (`cityResidents`).
 pub fn city_residents<'w>(world: &'w WorldState, city_id: &str) -> Vec<&'w Resident> {
-    world.residents.iter().filter(|r| r.city_id.as_deref() == Some(city_id)).collect()
+    let at = crate::world_index::residents_of(world, city_id);
+    let all = at.iter().map(|&i| &world.residents[i as usize]);
+    all.filter(|r| r.city_id.as_deref() == Some(city_id)).collect()
+}
+
+/// Where the residents who live in a city stand in `world.residents`, in its order.
+pub fn living_in(world: &WorldState, city_id: &str) -> Vec<usize> {
+    let at = crate::world_index::residents_of(world, city_id);
+    let all = at.iter().map(|&i| i as usize);
+    all.filter(|&i| world.residents[i].city_id.as_deref() == Some(city_id)).collect()
 }
 
 /// Food all of a city's residents eat in `days` game days, by their Endurance (`cityFoodUse`).
@@ -53,10 +62,8 @@ pub fn sells_to(world: &WorldState, city: &City, realm_id: &str) -> bool {
 /// moved by its standing toward the buyer, if one is named.
 pub fn city_price(world: &WorldState, city: &City, buyer_id: Option<&str>) -> f64 {
     let residents = city_residents(world, &city.id).len() as f64;
-    let buildings = world
-        .buildings
-        .iter()
-        .filter(|b| b.city_id.as_deref() == Some(city.id.as_str()) && b.site.is_none())
+    let buildings = city_buildings(world, &city.id)
+        .filter(|b| b.site.is_none())
         .fold(0.0, |sum, b| sum + CITY_PRICE_BY_BUILDING.get(kind_name(b.kind)).unwrap_or(0.0));
     let worth = js_round(residents * CITY_PRICE_PER_RESIDENT + buildings);
     let Some(buyer) = buyer_id else {
@@ -99,7 +106,7 @@ pub fn building_realm<'w>(world: &'w WorldState, b: &'w Building) -> Option<&'w 
         return b.realm_id.as_deref();
     }
     if let Some(city_id) = &b.city_id {
-        return world.cities.iter().find(|c| &c.id == city_id).and_then(|c| c.realm_id.as_deref());
+        return city_by_id(world, city_id).and_then(|c| c.realm_id.as_deref());
     }
     b.realm_id.as_deref()
 }

@@ -1,6 +1,7 @@
 //! Cities that rest (`CONTEXT.md`: Resting city, Waking, Back to rest): what wakes them in time,
 //! what they cost and what they come back as.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use csp_shared::balance::{ticks_for_age, ADULT_AGE, CARRYING_TICKS, REST_DAYS_MAX};
@@ -8,6 +9,7 @@ use csp_shared::world::{
     BuildingKind, Carrying, ConstructionSite, Good, KeptBreeding, Pile, SkillName, StatRecord,
     Stock, VeinStock, WallMaterial, WorldState,
 };
+use serde_json::Value as Json;
 
 use indexmap::IndexMap;
 
@@ -555,4 +557,147 @@ fn every_invariant_holds_while_a_village_rests_and_wakes() {
         }
     }
     assert!(runner.scratch.rest.wakes.day_over > 0);
+}
+
+/// A Player's city just gone to rest, its Player's realm and its id.
+fn resting_players_city() -> (crate::game_test_world::Game, String, String) {
+    let (world, terrain) = crate::test_support::world_with_city();
+    let mut game =
+        crate::game_test_world::Game::new(world, terrain).checking(&["city-rests-sound"]);
+    game.fed = false;
+    let city = game.world.cities[0].id.clone();
+    let realm = game.world.cities[0].realm_id.clone().expect("a Player's");
+    while days::rest_of(&game.world, &city).is_none() {
+        game.tick();
+        assert!(game.world.tick < 10 * DAY, "the city never rests");
+    }
+    (game, realm, city)
+}
+
+/// What the realm's Player has in sight now, by id, as it is sent to them.
+fn in_sight(game: &crate::game_test_world::Game, realm: &str) -> BTreeMap<String, Json> {
+    let index = crate::world_index::WorldIndex::new(&game.world, game.terrain.size);
+    crate::sight::entities_in_sight(&game.world, &index, Some(realm), None)
+        .iter()
+        .map(|e| serde_json::to_value(e).expect("it is sent"))
+        .map(|e| (format!("{}{}", e["is"], e["id"]), e))
+        .collect()
+}
+
+/// Its residents see from where they stood when it went to rest (`CONTEXT.md`: Sight of a resting
+/// city), and it wakes before anyone can see into it: whoever comes for its goods is in sight
+/// before they reach it.
+#[test]
+fn a_thief_walking_up_to_a_resting_city_is_seen_before_they_reach_it() {
+    let (mut game, realm, _) = resting_players_city();
+    let hall = building_by_id(&game.world, &game.world.cities[0].town_hall_id).expect("its hall");
+    let (hall_x, hall_y) = (hall.x as i32, hall.y as i32);
+    let size = game.terrain.size;
+    let reaches = Reaches::of(&game.world, size);
+    let open = |x: i32, y: i32| {
+        let ground = csp_shared::terrain::terrain_at(&game.terrain, x, y);
+        ground == csp_shared::terrain::Terrain::Plains as u8
+            && crate::world_index::building_indices_covering(&game.world, x, y, size).is_empty()
+    };
+    // Open land out of its reach and its Player's sight, the nearest on a line from the hall.
+    let eyes = in_sight(&game, &realm);
+    let seen_from: Vec<(f64, f64)> = eyes
+        .values()
+        .filter(|e| e["is"] == "resident")
+        .map(|e| (e["x"].as_f64().expect("x"), e["y"].as_f64().expect("y")))
+        .collect();
+    let far = |x: i32, y: i32| {
+        seen_from.iter().all(|&(a, b)| {
+            csp_shared::terrain::wrap_distance(size, (x, y), (a as i32, b as i32))
+                > csp_shared::balance::SIGHT_RANGE + 5.0
+        })
+    };
+    let at = (20..200)
+        .flat_map(|d| [(d, 0), (-d, 0), (0, d), (0, -d)])
+        .map(|(dx, dy)| {
+            let wrap = csp_shared::terrain::wrap;
+            (wrap(hall_x + dx, size), wrap(hall_y + dy, size))
+        })
+        .find(|&(x, y)| open(x, y) && far(x, y) && reaches.cities_near(x, y).is_empty())
+        .expect("open land near the city");
+    let tick = game.world.tick as f64;
+    let mut thief = crate::residents::new_resident(
+        &mut || 0.5,
+        &crate::residents::NewResident {
+            id: "thief",
+            owner: None,
+            city_id: None,
+            x: f64::from(at.0),
+            y: f64::from(at.1),
+            tick,
+        },
+        None,
+    );
+    thief.order = Some(csp_shared::world::ResidentOrder::WalkTo(csp_shared::world::WalkOrder {
+        target: csp_shared::world::Tile { x: f64::from(hall_x), y: f64::from(hall_y) },
+        path: None,
+        progress: 0.0,
+        army: None,
+    }));
+    game.world.residents.push(thief);
+    let sees = |game: &crate::game_test_world::Game| {
+        in_sight(game, &realm).values().any(|e| e["is"] == "resident" && e["id"] == "thief")
+    };
+    let inside = |game: &crate::game_test_world::Game| {
+        let r = game.world.residents.iter().find(|r| r.id == "thief").expect("the thief");
+        reaches.city_at(r.x as i32, r.y as i32).is_some()
+    };
+    let mut seen_before = 0;
+    while !inside(&game) {
+        assert!(game.world.tick < tick as u64 + DAY, "the thief never comes near");
+        game.tick();
+        seen_before += usize::from(sees(&game));
+    }
+    assert!(seen_before > 5, "in sight for {seen_before} ticks before they reached it");
+    assert!(sees(&game), "and still as they are there");
+    assert_eq!(game.scratch.rest.wakes, Wakes { traveller: 1, ..Wakes::default() });
+}
+
+/// What a Player is sent of their resting city changes only as its day is added (`CONTEXT.md`:
+/// Resting city), and then in nothing that moves.
+#[test]
+fn a_resting_city_sends_nothing_but_its_day() {
+    let (mut game, realm, city) = resting_players_city();
+    // What is the city's: a stranger may pass by.
+    let of_city = |game: &crate::game_test_world::Game| {
+        let mut seen = in_sight(game, &realm);
+        seen.retain(|_, e| e["cityId"] == city.as_str() || (e["is"] == "city" && e["id"] == city));
+        seen
+    };
+    let mut before = of_city(&game);
+    assert!(before.values().any(|e| e["is"] == "resident"));
+    assert!(before.values().any(|e| e["is"] == "building" && !e["stock"].is_null()));
+    let mut days_added = 0;
+    while days_added < 2 {
+        assert!(game.world.tick < 20 * DAY, "{days_added} days were added");
+        let added = days::rest_of(&game.world, &city).map(|r| r.days);
+        game.tick();
+        // Somebody came by: on with it once it rests again.
+        let Some(rest) = days::rest_of(&game.world, &city) else { continue };
+        let Some(added) = added else {
+            before = of_city(&game);
+            continue;
+        };
+        let now = of_city(&game);
+        if rest.days == added {
+            assert_eq!(now, before, "with no day added");
+            continue;
+        }
+        days_added += 1;
+        assert!(now.keys().eq(before.keys()));
+        for (id, e) in &now {
+            for (field, value) in e.as_object().expect("an entity") {
+                // Who lives there and where they are stays; a day wears, feeds and teaches.
+                let adds = ["stock", "carried", "decay", "skills", "stats", "health", "prices"]
+                    .contains(&field.as_str());
+                assert!(adds || before[id].get(field) == Some(value), "{id}: {field} {value}");
+            }
+        }
+        before = now;
+    }
 }

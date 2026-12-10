@@ -9,6 +9,7 @@
 //! inputs that can come, when it knows of a node of it (`knows_node`), or when a Trade Org
 //! warehouse within `NPC_TRADER_REACH` prices it, where its trader could buy it (`NPC trader`).
 
+use crate::world_index::{buildings_of_kinds, city_buildings};
 use std::collections::HashSet;
 
 use csp_shared::balance::NPC_TRADER_REACH;
@@ -16,8 +17,8 @@ use csp_shared::terrain::wrap_distance;
 use csp_shared::world::{Building, BuildingKind, City, Good, Stock, WallMaterial, WorldState};
 
 use crate::npc_chain::{chain_good, chain_input, own_workplaces};
-use crate::npc_scouts::knows_node;
-use crate::queries::building::{build_materials_of, materials_needed, node_good};
+use crate::npc_scouts::knows_node_of;
+use crate::queries::building::{build_materials_of, materials_needed};
 use crate::queries::names::held;
 use crate::queries::warehouse::stock_floor;
 
@@ -26,24 +27,21 @@ use crate::queries::warehouse::stock_floor;
 /// which its builders fetch from there (`CONTEXT.md`: Founding; Daniel, 2026-11-19, #1379:
 /// Oakhurst went for a lumber camp 122 tiles out instead, and starved).
 pub fn materials_at_hand(world: &WorldState, city: &City) -> Stock {
-    let storage = world.buildings.iter().find(|b| {
-        b.city_id.as_ref() == Some(&city.id) && b.kind == BuildingKind::Storage && b.site.is_none()
-    });
+    let storage = city_buildings(world, &city.id)
+        .find(|b| b.kind == BuildingKind::Storage && b.site.is_none());
     if storage.is_some() || city.trade_org.is_some() {
         return storage.and_then(|s| s.stock.clone()).unwrap_or_default();
     }
     let mut out = Stock::new();
-    for r in world.residents.iter().filter(|r| r.city_id.as_ref() == Some(&city.id)) {
+    for r in crate::queries::city::city_residents(world, &city.id) {
         for (good, n) in &r.carried {
             *out.entry(*good).or_insert(0.0) += n;
         }
     }
     if let Some(mother) = crate::npc_founding::supplying_mother(world, &city.id) {
-        for b in world.buildings.iter().filter(|b| {
-            b.city_id.as_ref() == Some(&mother.id)
-                && b.kind == BuildingKind::Storage
-                && b.site.is_none()
-        }) {
+        for b in city_buildings(world, &mother.id)
+            .filter(|b| b.kind == BuildingKind::Storage && b.site.is_none())
+        {
             for (good, n) in b.stock.iter().flatten() {
                 *out.entry(*good).or_insert(0.0) += n;
             }
@@ -82,16 +80,13 @@ fn can_come_seen(
     let made = own_workplaces(world, city)
         .into_iter()
         .any(|b| b.site.is_none() && chain_good(world, b) == Some(good));
-    made || world.nodes.iter().any(|n| {
-        node_good(n.kind) == good && knows_node(city, home, (n.x as i32, n.y as i32), size)
-    })
+    made || knows_node_of(world, city, home, good, size)
 }
 
 /// Whether a finished Trade Org warehouse within `NPC_TRADER_REACH` of `home` prices `good`.
 fn warehouse_in_reach_prices(world: &WorldState, home: (i32, i32), good: Good, size: i32) -> bool {
-    world.buildings.iter().any(|b| {
-        b.kind == BuildingKind::Warehouse
-            && b.site.is_none()
+    buildings_of_kinds(world, &[BuildingKind::Warehouse]).any(|(_, b)| {
+        b.site.is_none()
             && wrap_distance(size, home, (b.x as i32, b.y as i32)) <= NPC_TRADER_REACH
             && stock_floor(world, b).contains_key(&good)
     })

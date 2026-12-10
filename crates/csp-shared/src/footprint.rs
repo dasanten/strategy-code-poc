@@ -106,9 +106,13 @@ pub fn near_footprint(b: Placed, p: (i32, i32), reach: i32, size: i32) -> bool {
 /// edge of one to the edge of the other (0: they overlap or are in line, 1: they touch), the short
 /// way round.
 pub fn footprints_near(a: Placed, b: Placed, reach: i32, size: i32) -> bool {
-    let sa = side_of(a.kind);
-    let sb = side_of(b.kind);
-    footprint_gap(a.x, b.x, sa, sb, size) <= reach && footprint_gap(a.y, b.y, sa, sb, size) <= reach
+    squares_near((a.x, a.y, side_of(a.kind)), (b.x, b.y, side_of(b.kind)), reach, size)
+}
+
+/// `footprints_near` of two footprints given by their north-west corner and their side.
+pub fn squares_near(a: (i32, i32, i32), b: (i32, i32, i32), reach: i32, size: i32) -> bool {
+    footprint_gap(a.0, b.0, a.2, b.2, size) <= reach
+        && footprint_gap(a.1, b.1, a.2, b.2, size) <= reach
 }
 
 /// The steps between footprints of sides `sa` (from `from`) and `sb` (from `to`) along one

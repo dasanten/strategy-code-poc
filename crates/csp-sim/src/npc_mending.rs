@@ -157,7 +157,8 @@ fn set_makes(world: &mut WorldState, i: usize, makes: serde_json::Value) {
 /// workplaces, a farm's last. Unarmed adults only.
 fn spare_hand(world: &WorldState, city: &City, smithy_id: &str) -> Option<usize> {
     let tick = world.tick as f64;
-    let ours: Vec<usize> = (0..world.residents.len())
+    let ours: Vec<usize> = crate::queries::city::living_in(world, &city.id)
+        .into_iter()
         .filter(|&i| {
             let r = &world.residents[i];
             r.owner.is_none()

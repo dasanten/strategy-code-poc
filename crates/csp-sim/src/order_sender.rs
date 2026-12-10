@@ -1,6 +1,7 @@
 //! Who sent an order and who may order whom. Kept apart from `orders.rs` so the order kinds can use
 //! it.
 
+use crate::world_index::{city_by_id, resident_index};
 use csp_shared::world::{City, Realm, Resident, WorldState};
 
 use crate::queries::alliance::{commander_of, contract_of};
@@ -63,7 +64,7 @@ pub fn ordered_resident(
     sender: &OrderSender,
     resident_id: Option<&str>,
 ) -> Option<usize> {
-    let i = world.residents.iter().position(|x| Some(x.id.as_str()) == resident_id);
+    let i = resident_id.and_then(|id| resident_index(world, id));
     let r = i.map(|i| &world.residents[i]);
     if let Some(city_id) = &sender.npc_city_id {
         let runs = r.is_some_and(|r| {
@@ -90,7 +91,7 @@ pub fn npc_training_problem(
     r: &Resident,
 ) -> Option<&'static str> {
     let city_id = sender.npc_city_id.as_deref()?;
-    let city = world.cities.iter().find(|c| c.id == city_id);
+    let city = city_by_id(world, city_id);
     match city {
         Some(city) if city.trade_org.is_none() && is_big_npc_city(world, city) => {
             if is_armed(r) {

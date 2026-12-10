@@ -13,6 +13,7 @@ use ts_rs::TS;
 use super::city::town_hall_of;
 use super::js_round;
 use super::names::{good_name, held_in, ALL_GOODS, PRICED_GOODS};
+use crate::world_index::{buildings_of_kinds, city_by_id, city_index};
 
 /// Where the HQ's coin warehouse stands from its town hall, north-west tile from north-west tile
 /// (`HQ_COIN_WAREHOUSE`).
@@ -27,7 +28,7 @@ pub fn warehouse_keeps(world: &WorldState, b: &Building) -> Vec<Good> {
     let Some(city_id) = b.city_id.as_deref() else {
         return Vec::new();
     };
-    let city = world.cities.iter().find(|c| c.id == city_id);
+    let city = city_by_id(world, city_id);
     match city.and_then(|c| c.trade_org) {
         Some(TradeOrgCity::Post) => ALL_GOODS.to_vec(),
         Some(TradeOrgCity::Hq) => {
@@ -49,11 +50,8 @@ pub fn warehouse_keeps(world: &WorldState, b: &Building) -> Vec<Good> {
 /// the HQ; empty for any building that is not a Trade Org warehouse.
 pub fn stock_floor(world: &WorldState, b: &Building) -> Stock {
     let keeps = warehouse_keeps(world, b);
-    let hq = world
-        .cities
-        .iter()
-        .find(|c| b.city_id.as_deref() == Some(c.id.as_str()))
-        .is_some_and(|c| c.trade_org == Some(TradeOrgCity::Hq));
+    let city = b.city_id.as_deref().and_then(|id| city_index(world, id));
+    let hq = city.is_some_and(|i| world.cities[i].trade_org == Some(TradeOrgCity::Hq));
     let factor = |g: Good| {
         if !hq {
             1.0
@@ -147,7 +145,7 @@ pub fn trade_coin_warehouse<'w>(
     if keeps.contains(&Good::Coins) {
         return Some(warehouse);
     }
-    world.buildings.iter().find(|b| {
+    buildings_of_kinds(world, &[BuildingKind::Warehouse]).map(|(_, b)| b).find(|b| {
         b.city_id == warehouse.city_id && warehouse_keeps(world, b).contains(&Good::Coins)
     })
 }
@@ -161,18 +159,14 @@ pub fn nearest_pricing(
     size: i32,
 ) -> Option<usize> {
     let mut best: Option<(usize, f64)> = None;
-    for (i, b) in world.buildings.iter().enumerate() {
-        if b.kind != BuildingKind::Warehouse
-            || b.site.is_some()
-            || !stock_floor(world, b).contains_key(&good)
-        {
-            continue;
-        }
-        if trade_coin_warehouse(world, b).is_none() {
-            continue;
-        }
+    for (i, b) in buildings_of_kinds(world, &[BuildingKind::Warehouse]) {
         let d = wrap_distance(size, home, (b.x as i32, b.y as i32));
-        if d <= NPC_TRADER_REACH && best.is_none_or(|bb| d < bb.1) {
+        if d <= NPC_TRADER_REACH
+            && best.is_none_or(|bb| d < bb.1)
+            && b.site.is_none()
+            && stock_floor(world, b).contains_key(&good)
+            && trade_coin_warehouse(world, b).is_some()
+        {
             best = Some((i, d));
         }
     }

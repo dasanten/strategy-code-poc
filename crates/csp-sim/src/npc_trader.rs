@@ -5,6 +5,7 @@
 //! A trader goes to a Player's offer in reach when one suits the city, and only the planning pass
 //! looks for one (ADR 0016).
 
+use crate::world_index::{building_by_id, city_by_id, resident_by_id};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -25,9 +26,9 @@ use crate::npc_behaviour::{npc_home, walk_to, Jobs};
 use crate::npc_chain::{chain_input, makes, project_needs, reserve_lacks, short_goods};
 use crate::npc_escort::escort_run;
 use crate::npc_plan::farmers_wanted;
-use crate::npc_scouts::knows_node;
+use crate::npc_scouts::knows_node_of;
 use crate::queries::alliance::allied;
-use crate::queries::building::node_good;
+
 use crate::queries::city::{city_residents, in_city_area, npc_city_refuses};
 use crate::queries::names::{good_name, held, held_in, placed, PRICED_GOODS};
 use crate::queries::npc_trade::{npc_city_stock, npc_reserve, npc_storages};
@@ -550,9 +551,7 @@ pub fn has_node_for(
     if let Some(input) = chain_input(world, city, good) {
         return input.keys().all(|g| has_node_for(world, city, home, *g, size, seen));
     }
-    world.nodes.iter().any(|n| {
-        node_good(n.kind) == good && knows_node(city, home, (n.x as i32, n.y as i32), size)
-    })
+    knows_node_of(world, city, home, good, size)
 }
 
 /// Whether an armed outsider stands in the city's area (`armedOutsiders`): then it sends no trader.
@@ -562,7 +561,8 @@ fn armed_outsiders(
     size: i32,
     except: Option<&HashSet<String>>,
 ) -> bool {
-    world.residents.iter().any(|r| {
+    crate::crowd::in_area(world, &city.id, 0, size).into_iter().any(|i| {
+        let r = &world.residents[i];
         r.health > 0.0
             && is_armed(r)
             && !except.is_some_and(|e| e.contains(&r.id))
@@ -615,8 +615,7 @@ pub fn run_trader(
     if t.offer.is_some() && run_to_offer(world, city, i, storage, size) {
         return;
     }
-    let warehouse =
-        world.buildings.iter().find(|b| Some(&b.id) == t.warehouse_id.as_ref()).cloned();
+    let warehouse = t.warehouse_id.as_deref().and_then(|id| building_by_id(world, id)).cloned();
     let sell = t.sells.iter().next().map(|(g, n)| (*g, *n));
     let buy = t.buys.iter().next().map(|(g, n)| (*g, *n));
     let at = (world.residents[i].x as i32, world.residents[i].y as i32);
@@ -809,8 +808,7 @@ fn run_to_offer(
         return false;
     };
     let offer = world.offers.iter().find(|o| o.id == run.offer_id).cloned();
-    let target =
-        offer.as_ref().and_then(|o| world.buildings.iter().find(|b| b.id == o.storage_id)).cloned();
+    let target = offer.as_ref().and_then(|o| building_by_id(world, &o.storage_id)).cloned();
     let at = (world.residents[i].x as i32, world.residents[i].y as i32);
     if let (Some(offer), Some(target)) = (&offer, &target) {
         if run.leg == TraderLeg::Load {
@@ -904,7 +902,7 @@ pub fn npc_traders_sound(world: &WorldState) -> Vec<InvariantViolation> {
             .collect();
         let runs = plan.traders.as_deref().unwrap_or(&[]);
         let on_run: HashSet<&String> = runs.iter().map(|t| &t.resident_id).collect();
-        let city = world.cities.iter().find(|c| &c.id == city_id);
+        let city = city_by_id(world, city_id);
         let mut push = |message: String, ids: Vec<String>| {
             out.push(InvariantViolation {
                 invariant: "npc-traders-sound".into(),
@@ -962,9 +960,7 @@ pub fn npc_traders_sound(world: &WorldState) -> Vec<InvariantViolation> {
                     vec![city_id.clone(), t.resident_id.clone()],
                 );
             }
-            let Some(r) =
-                world.residents.iter().find(|r| r.id == t.resident_id).filter(|r| r.health > 0.0)
-            else {
+            let Some(r) = resident_by_id(world, &t.resident_id).filter(|r| r.health > 0.0) else {
                 continue;
             };
             if r.city_id.as_ref() != Some(city_id) || r.owner.is_some() || is_armed(r) {

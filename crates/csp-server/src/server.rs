@@ -564,11 +564,9 @@ impl<L: LogSink + 'static> GameThread<L> {
         let thread = std::thread::Builder::new().name("game".into()).spawn(move || {
             let (conn, mut game) = match open() {
                 Ok(opened) => opened,
-                Err(e) => {
-                    let _ = ready_tx.send(Err(e));
-                    return;
-                }
+                Err(e) => return drop(ready_tx.send(Err(e))),
             };
+            csp_sim::cities::settle_ahead(&game.world, game.terrain.size);
             let _ = ready_tx.send(Ok((
                 game.tick_health(),
                 (game.world.tick, game.world.seed),

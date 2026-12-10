@@ -2,6 +2,7 @@
 //! under attack): the attack order, the blows it requests (ADR 0002) and their resolution one
 //! after another at the end of the tick.
 
+use crate::world_index::{building_by_id, building_index, resident_by_id, resident_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::{MAP_SIZE, SIGHT_RANGE, STRIKE_TICKS, WALL_DEFENCE};
@@ -78,13 +79,13 @@ pub enum Target {
 /// The target `target_id` names (`attackTarget`): the resident of that id, or else the finished
 /// wall or gate, or the siege machine; None once it is gone.
 pub fn attack_target(world: &WorldState, target_id: &str) -> Option<Target> {
-    if let Some(i) = world.residents.iter().position(|x| x.id == target_id) {
+    if let Some(i) = resident_index(world, target_id) {
         return Some(Target::Resident(i));
     }
     if let Some(i) = crate::siege::machine_index(world, target_id) {
         return Some(Target::Machine(i));
     }
-    let i = world.buildings.iter().position(|x| x.id == target_id)?;
+    let i = building_index(world, target_id)?;
     is_wall_or_gate(&world.buildings[i]).then_some(Target::Building(i))
 }
 
@@ -229,14 +230,11 @@ fn is_aggression(world: &WorldState, a: &Resident, t: &Resident, size: i32) -> b
         None => t.order.as_ref(),
     };
     let ours = |building_id: &str| {
-        world
-            .buildings
-            .iter()
-            .find(|x| x.id == building_id)
+        building_by_id(world, building_id)
             .is_some_and(|b| sides.contains(&building_organization(world, b)))
     };
     let Some(target) = o.and_then(|o| o.ties().strikes) else { return true };
-    match world.residents.iter().find(|x| x.id == target) {
+    match resident_by_id(world, target) {
         None => !ours(target),
         Some(their_target) => !sides.contains(&organization_of(their_target).map(str::to_string)),
     }
@@ -279,7 +277,7 @@ pub fn validate_attack(
             return Some(no);
         }
     }
-    let resident = world.residents.iter().find(|x| Some(x.id.as_str()) == target_id);
+    let resident = target_id.and_then(|id| resident_by_id(world, id));
     if resident.is_some_and(|r| organization_of(r) == Some(side)) {
         return Some("that is one of your own residents");
     }
@@ -300,7 +298,7 @@ pub fn validate_attack(
             match foreign_wall(world, Some(side), target_id.unwrap_or("")) {
                 Ok(b) => (b.x, b.y),
                 Err(reason) => {
-                    let exists = world.buildings.iter().any(|b| Some(b.id.as_str()) == target_id);
+                    let exists = target_id.and_then(|id| building_index(world, id)).is_some();
                     return Some(if exists { reason } else { "no such resident" });
                 }
             }
@@ -384,7 +382,7 @@ pub fn apply_attack(world: &mut WorldState, order: &AttackRequest, size: Option<
     else {
         return;
     };
-    let Some(i) = world.residents.iter().position(|x| x.id == resident_id) else { return };
+    let Some(i) = resident_index(world, resident_id) else { return };
     let r = &world.residents[i];
     let defending = fights_back(r, target_id);
     let no_crime = answers_attack(r, target_id)
@@ -474,7 +472,7 @@ pub fn request_strikes(world: &mut WorldState, size: i32, fine: usize) -> Vec<St
     let mut strikes = Vec::new();
     for ri in crate::awake::resident_indices(world) {
         let Some(ResidentOrder::Attack(o)) = &world.residents[ri].order else { continue };
-        let target = crate::world_index::resident_index(world, &o.target_id)
+        let target = resident_index(world, &o.target_id)
             .map(Target::Resident)
             .or_else(|| attack_target(world, &o.target_id));
         let me = (world.residents[ri].x, world.residents[ri].y);
@@ -567,7 +565,7 @@ pub fn resolve_strikes(
     let mut machines_broken: Vec<String> = Vec::new();
     let mut blows = 0;
     for StrikeAction { attacker_id, target_id, fine } in strikes {
-        let Some(ai) = world.residents.iter().position(|x| x.id == *attacker_id) else { continue };
+        let Some(ai) = resident_index(world, attacker_id) else { continue };
         let Some(target) = attack_target(world, target_id) else { continue };
         if world.residents[ai].health <= 0.0 {
             continue;
@@ -744,7 +742,7 @@ fn break_wall(
     *world.residents[ai].skills.entry(csp_shared::world::SkillName::Combat).or_insert(0.0) +=
         learned;
     let power = attack_power(&world.residents[ai], tick);
-    let bi = world.buildings.iter().position(|b| b.id == wall_id)?;
+    let bi = building_index(world, wall_id)?;
     let b = &mut world.buildings[bi];
     b.damage = Some(wall_strength(b).min(b.damage.unwrap_or(0.0) + power));
     if wall_strength_left(b) > 0.0 {

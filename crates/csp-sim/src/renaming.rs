@@ -2,6 +2,9 @@
 //! a city, Renaming a horse): the Player's choice of a name, free, at once and from anywhere (ADR
 //! 0002). The orders are plain `validate`/`apply` functions for the order queue (T86.2) to wire.
 
+use crate::world_index::{
+    city_by_id, city_mut, horse_by_id, horse_mut, resident_by_id, resident_mut,
+};
 use csp_shared::balance::{CITY_NAME_MAX_LENGTH, HORSE_NAME_MAX_LENGTH, RESIDENT_NAME_MAX_LENGTH};
 use csp_shared::world::{OrderRequest, Realm, WorldState};
 
@@ -50,7 +53,7 @@ pub fn validate_rename(world: &WorldState, user_id: u64, o: &RenameRequest) -> O
         Ok(r) => r,
         Err(e) => return Some(e),
     };
-    let target = world.residents.iter().find(|r| Some(r.id.as_str()) == o.target_id);
+    let target = o.target_id.and_then(|id| resident_by_id(world, id));
     rename_problem(realm, target, o.name, o.realm_name)
 }
 
@@ -63,7 +66,9 @@ pub fn apply_rename(world: &mut WorldState, user_id: u64, o: &RenameRequest) {
     let (Given::Text(name), Some(target_id)) = (o.name, o.target_id) else { return };
     let name = js_trim(name).to_string();
     let Some(ri) = world.realms.iter().position(|r| r.user_id == user_id) else { return };
-    let Some(target) = world.residents.iter_mut().find(|r| r.id == target_id) else { return };
+    let Some(target) = resident_mut(world, target_id) else {
+        return;
+    };
     if target.name != name {
         target.game_name = None;
     }
@@ -110,11 +115,7 @@ pub fn validate_rename_city(world: &WorldState, user_id: u64, o: &RenameRequest)
         Ok(r) => r,
         Err(e) => return Some(e),
     };
-    city_rename_problem(
-        realm,
-        world.cities.iter().find(|c| Some(c.id.as_str()) == o.city_id),
-        o.name,
-    )
+    city_rename_problem(realm, o.city_id.and_then(|id| city_by_id(world, id)), o.name)
 }
 
 /// `renameCity.apply`: the city takes the new name, trimmed, no longer the game's.
@@ -124,7 +125,7 @@ pub fn apply_rename_city(world: &mut WorldState, user_id: u64, o: &RenameRequest
     }
     let Given::Text(name) = o.name else { return };
     let name = js_trim(name).to_string();
-    let Some(city) = world.cities.iter_mut().find(|c| Some(c.id.as_str()) == o.city_id) else {
+    let Some(city) = o.city_id.and_then(|id| city_mut(world, id)) else {
         return;
     };
     if city.name != name {
@@ -160,11 +161,7 @@ pub fn validate_rename_horse(
         Ok(r) => r,
         Err(e) => return Some(e),
     };
-    horse_rename_problem(
-        realm,
-        world.horses.iter().find(|h| Some(h.id.as_str()) == o.horse_id),
-        o.name,
-    )
+    horse_rename_problem(realm, o.horse_id.and_then(|id| horse_by_id(world, id)), o.name)
 }
 
 /// `renameHorse.apply`: the horse takes the new name, trimmed.
@@ -173,7 +170,7 @@ pub fn apply_rename_horse(world: &mut WorldState, user_id: u64, o: &RenameReques
         return;
     }
     let Given::Text(name) = o.name else { return };
-    if let Some(h) = world.horses.iter_mut().find(|h| Some(h.id.as_str()) == o.horse_id) {
+    if let Some(h) = o.horse_id.and_then(|id| horse_mut(world, id)) {
         h.name = js_trim(name).to_string();
     }
 }

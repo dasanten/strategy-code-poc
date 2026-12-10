@@ -90,7 +90,7 @@ pub fn apply_work_at(world: &mut WorldState, order: &OrderRequest) {
     let mends = str_field(order, "makes") == Some(MEND);
     let makes = str_field(order, "makes").and_then(good_of);
     let id = str_field(order, "residentId");
-    let Some(ri) = world.residents.iter().position(|x| Some(x.id.as_str()) == id) else { return };
+    let Some(ri) = id.and_then(|id| resident_index(world, id)) else { return };
     let (x, y) = (world.residents[ri].x as i32, world.residents[ri].y as i32);
     if let Some(here) = building_at(world, x, y, MAP_SIZE).cloned() {
         start_work(&mut world.residents[ri], &here, makes);

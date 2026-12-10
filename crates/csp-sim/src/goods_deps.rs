@@ -3,6 +3,7 @@
 //! terms: indices into the world's lists, owned strings); where it hasn't, a stand-in marked with
 //! the ticket that owns it. When it lands its function replaces the stand-in here, nothing else.
 
+use crate::world_index::resident_by_id;
 use std::collections::HashSet;
 
 use csp_shared::terrain::TerrainMap;
@@ -161,6 +162,6 @@ pub fn realm_name(world: &WorldState, realm_id: &str) -> String {
         return name;
     }
     realm
-        .and_then(|r| world.residents.iter().find(|x| x.id == r.leader_id))
+        .and_then(|r| resident_by_id(world, &r.leader_id))
         .map_or_else(|| "a fallen realm".into(), |l| l.name.clone())
 }

@@ -25,7 +25,7 @@ use crate::queries::standing::TRADE_ORG;
 use crate::queries::trade_org::trade_org_hq;
 use crate::queries::vessels::{docked_at, vessel_by_id};
 use crate::tick::Scratch;
-use crate::world_index::{building_by_id, resident_by_id};
+use crate::world_index::{building_by_id, city_index, horse_by_id, resident_by_id};
 
 /// What an order of a kind changes the moment it is applied.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -239,13 +239,13 @@ fn cities_of_realm(world: &WorldState, realm_id: &str) -> Vec<String> {
 /// one a vessel is docked at, those of an army's members, or the ones an offer, demand or contract
 /// is about. A realm names none.
 fn cities_of(world: &WorldState, id: &str, out: &mut BTreeSet<String>) {
-    if world.cities.iter().any(|c| c.id == id) {
+    if city_index(world, id).is_some() {
         out.insert(id.to_string());
     } else if let Some(r) = resident_by_id(world, id) {
         out.extend(r.city_id.clone());
     } else if let Some(b) = building_by_id(world, id) {
         out.extend(b.city_id.clone());
-    } else if let Some(h) = world.horses.iter().find(|h| h.id == id) {
+    } else if let Some(h) = horse_by_id(world, id) {
         out.extend(h.city_id.clone());
     } else if let Some(k) = world.carriages.iter().find(|k| k.id == id) {
         out.extend(k.city_id.clone());
@@ -261,7 +261,7 @@ fn cities_of(world: &WorldState, id: &str, out: &mut BTreeSet<String>) {
         }
     } else if let Some(d) = world.demands.iter().find(|d| d.id == id) {
         for side in [&d.from_id, &d.to_id] {
-            if world.cities.iter().any(|c| c.id == *side) {
+            if city_index(world, side).is_some() {
                 out.insert(side.clone());
             }
         }

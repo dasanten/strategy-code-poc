@@ -2,6 +2,7 @@
 //! their realm, plain data. Checked when it arrives and again when it applies. The order is a
 //! plain `validate`/`apply` pair for the order queue (T86.2) to wire.
 
+use crate::world_index::resident_by_id;
 use csp_shared::balance::MAP_SIZE;
 use csp_shared::world::{OrderRequest, RealmEventWhat, WorldState};
 
@@ -26,8 +27,8 @@ fn problem(world: &WorldState, user_id: u64, o: &HandOverRequest, size: i32) -> 
     let Some(realm) = world.realms.iter().find(|r| r.user_id == user_id) else {
         return Some("you have no realm".into());
     };
-    let leader = world.residents.iter().find(|r| Some(r.id.as_str()) == o.resident_id);
-    let target = world.residents.iter().find(|r| Some(r.id.as_str()) == o.new_leader_id);
+    let leader = o.resident_id.and_then(|id| resident_by_id(world, id));
+    let target = o.new_leader_id.and_then(|id| resident_by_id(world, id));
     hand_over_problem(world, (&realm.id, &realm.leader_id), leader, target, size)
 }
 
@@ -56,8 +57,8 @@ pub fn apply_hand_over(
     let (Some(from_id), Some(to_id)) = (o.resident_id, o.new_leader_id) else { return };
     let ri = world.realms.iter().position(|r| r.user_id == user_id).expect("checked");
     let realm_id = world.realms[ri].id.clone();
-    let from = world.residents.iter().find(|r| r.id == from_id).expect("checked");
-    let to = world.residents.iter().find(|r| r.id == to_id).expect("checked");
+    let from = resident_by_id(world, from_id).expect("checked");
+    let to = resident_by_id(world, to_id).expect("checked");
     let city = world
         .cities
         .iter()
@@ -112,7 +113,7 @@ const HAND_OVER_ACTION: ScriptAction = ScriptAction {
 pub fn leaders_serve_no_one(world: &WorldState) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     for realm in &world.realms {
-        let Some(leader) = world.residents.iter().find(|r| r.id == realm.leader_id) else {
+        let Some(leader) = resident_by_id(world, &realm.leader_id) else {
             continue;
         };
         if leader.owner.as_deref() != Some(realm.id.as_str()) {

@@ -45,7 +45,7 @@ use crate::queries::warehouse::warehouse_keeps;
 use crate::random::hash_str;
 use crate::survival::refill_source;
 use crate::walk_time::walk_time;
-use crate::world_index::{building_by_id, building_index};
+use crate::world_index::{building_by_id, building_index, city_buildings, city_by_id};
 
 /// One tick of NPC city behaviour (`stepNpcCities`, `CONTEXT.md`: NPC city): each city run by the
 /// game keeps itself alive. Plans of cities the game no longer runs are dropped. Returns the
@@ -130,7 +130,9 @@ fn run_city(
         guard_party(world, &members, size);
         step_founders(world, city_id, &members, storage, size);
     }
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id).cloned() else { return plan_ms };
+    let Some(city) = city_by_id(world, city_id).cloned() else {
+        return plan_ms;
+    };
     // Materials and a smith's input: a Trade Org city's from its warehouse.
     let store = chain_store_index(world, &city);
     let adults: Vec<usize> = people
@@ -155,7 +157,7 @@ fn run_city(
                         return None;
                     }
                     let id = s.memory.get("workplaceId")?.as_str()?;
-                    world.buildings.iter().find(|b| b.id == id).cloned()
+                    building_by_id(world, id).cloned()
                 },
             );
         if let Some(place) = far_out {
@@ -615,14 +617,8 @@ fn houses_to_stand_at(world: &WorldState, city: &City) -> Vec<Building> {
     if city.trade_org.is_some() {
         return Vec::new();
     }
-    world
-        .buildings
-        .iter()
-        .filter(|b| {
-            b.kind == BuildingKind::House
-                && b.site.is_none()
-                && b.city_id.as_ref() == Some(&city.id)
-        })
+    city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::House && b.site.is_none())
         .cloned()
         .collect()
 }
@@ -749,8 +745,7 @@ fn work_by_default(world: &mut WorldState, i: usize) {
         return;
     }
     let mut memory = json!({ "workplaceId": o.building_id });
-    let chain =
-        world.buildings.iter().find(|b| b.id == o.building_id).and_then(|b| chain_makes(world, b));
+    let chain = building_by_id(world, &o.building_id).and_then(|b| chain_makes(world, b));
     let makes = o.makes.or(chain);
     if let Some(makes) = makes {
         memory["makes"] = json!(good_name(makes));
@@ -788,13 +783,11 @@ fn breed_horses(world: &mut WorldState, city: &City, i: usize) -> bool {
     if (horses + foals) as f64 >= npc_horses_wanted(world, city) {
         return false;
     }
-    for stable in &world.buildings {
-        if stable.kind != BuildingKind::Stable
-            || stable.site.is_some()
-            || stable.city_id.as_ref() != Some(&city.id)
-        {
-            continue;
-        }
+    let stables: Vec<Building> = city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::Stable && b.site.is_none())
+        .cloned()
+        .collect();
+    for stable in &stables {
         let tending = world.residents.iter().any(|x| {
             x.script.as_ref().is_some_and(|s| {
                 s.task == Some(Task::Breed)

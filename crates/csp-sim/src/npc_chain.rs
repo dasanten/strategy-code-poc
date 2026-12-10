@@ -19,7 +19,7 @@ use crate::queries::npc_trade::{
     npc_smithy_good, NPC_SMITHY_WEAPON,
 };
 use crate::queries::warehouse::{stock_floor, warehouse_keeps};
-use crate::world_index::{building_index, buildings_of_city};
+use crate::world_index::{building_index, buildings_of_city, city_buildings, city_by_id};
 
 /// The workplace that processes goods into one the chain wants, by that good (`PROCESSED_BY`):
 /// for a city that goes for Steel (`npc_makes_steel`) also Steel at a smelter and the steel kit
@@ -72,7 +72,7 @@ pub fn chain_input(world: &WorldState, city: &City, good: Good) -> Option<Stock>
 /// its `workplaceIds`.
 fn workplace_city<'w>(world: &'w WorldState, b: &Building) -> Option<&'w City> {
     match &b.city_id {
-        Some(id) => world.cities.iter().find(|c| &c.id == id),
+        Some(id) => city_by_id(world, id),
         None => world.cities.iter().find(|c| c.workplace_ids.iter().flatten().any(|w| *w == b.id)),
     }
 }
@@ -297,7 +297,7 @@ impl SurplusWork {
     pub fn full(&self, world: &WorldState, place: &Building) -> Option<f64> {
         let good = chain_good(world, place)?;
         let cap = NPC_SURPLUS_CAP.get(good_name(good)).filter(|c| *c != 0.0)?;
-        let city = world.cities.iter().find(|c| c.id == self.city_id)?;
+        let city = city_by_id(world, &self.city_id[..])?;
         if let Some(input) = chain_input(world, city, good) {
             if !holds_batch(Some(&self.spare), &input) {
                 return None;
@@ -315,7 +315,7 @@ impl SurplusWork {
         }
         let good = chain_good(world, place)?;
         let cap = NPC_SURPLUS_CAP.get(good_name(good)).filter(|c| *c != 0.0)?;
-        let city = world.cities.iter().find(|c| c.id == self.city_id)?;
+        let city = city_by_id(world, &self.city_id[..])?;
         if let Some(input) = chain_input(world, city, good) {
             if !holds_batch(Some(&self.spare), &input) {
                 return None;
@@ -351,14 +351,8 @@ pub fn trade_org_warehouses<'w>(world: &'w WorldState, city: &City) -> Vec<&'w B
     if city.trade_org.is_none() {
         return Vec::new();
     }
-    world
-        .buildings
-        .iter()
-        .filter(|b| {
-            b.kind == BuildingKind::Warehouse
-                && b.site.is_none()
-                && b.city_id.as_ref() == Some(&city.id)
-        })
+    city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::Warehouse && b.site.is_none())
         .collect()
 }
 
@@ -395,15 +389,13 @@ pub fn chain_store<'w>(world: &'w WorldState, city: &City) -> Option<&'w Buildin
             .into_iter()
             .find(|b| warehouse_keeps(world, b).iter().any(|g| *g != Good::Coins));
     }
-    world.buildings.iter().find(|b| {
-        b.city_id.as_ref() == Some(&city.id) && b.kind == BuildingKind::Storage && b.site.is_none()
-    })
+    city_buildings(world, &city.id).find(|b| b.kind == BuildingKind::Storage && b.site.is_none())
 }
 
 /// Where in `world.buildings` the city's chain store stands (`chainStore`).
 pub fn chain_store_index(world: &WorldState, city: &City) -> Option<usize> {
     let store = chain_store(world, city)?;
-    crate::world_index::building_index(world, &store.id)
+    building_index(world, &store.id)
 }
 
 /// The warehouse a Trade Org city's worker stores a load of `goods` in (`warehouseFor`): the

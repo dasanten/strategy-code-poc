@@ -2,6 +2,7 @@
 //! holder, as the server sends it. It travels per chunk as runs of one holder along the rows, and
 //! after the first copy only the chunks where it changed (ADR 0034).
 
+use crate::world_index::city_by_id;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -64,11 +65,7 @@ pub fn organization_name(world: &WorldState, org_id: &str) -> String {
     if world.realms.iter().any(|r| r.id == org_id) {
         return realm_name(world, org_id);
     }
-    world
-        .cities
-        .iter()
-        .find(|c| c.id == org_id)
-        .map_or_else(|| "a lost city".to_string(), |c| c.name.clone())
+    city_by_id(world, org_id).map_or_else(|| "a lost city".to_string(), |c| c.name.clone())
 }
 
 /// A holder as the Region map shows it: its name and its alliance.
@@ -100,17 +97,39 @@ pub struct RegionIndex {
     signatures: HashMap<i32, u64>,
 }
 
+/// The slot of a holder, given one the first time they are met.
+fn slot_of(
+    world: &WorldState,
+    owner: &str,
+    holders: &mut Vec<RegionHolder>,
+    slots: &mut HashMap<String, u32>,
+) -> u32 {
+    if let Some(&slot) = slots.get(owner) {
+        return slot;
+    }
+    holders.push(holder_of(world, owner));
+    let slot = (holders.len() - 1) as u32;
+    slots.insert(owner.to_string(), slot);
+    slot
+}
+
+/// A signature of one chunk's held tiles, holders by id.
+fn signature(tiles: &[(u16, u32)], holders: &[RegionHolder]) -> u64 {
+    let mut h = DefaultHasher::new();
+    for &(at, slot) in tiles {
+        (at, &holders[slot as usize].id).hash(&mut h);
+    }
+    h.finish()
+}
+
 impl RegionIndex {
     pub fn new(world: &WorldState, territory: &Territory, size: i32) -> Self {
         let mut holders: Vec<RegionHolder> = Vec::new();
         let mut slots: HashMap<String, u32> = HashMap::new();
         let mut chunks: HashMap<i32, Vec<(u16, u32)>> = HashMap::new();
         let across = chunks_across(size);
-        for (&tile, owner) in &territory.owners {
-            let slot = *slots.entry(owner.clone()).or_insert_with(|| {
-                holders.push(holder_of(world, owner));
-                (holders.len() - 1) as u32
-            });
+        for (tile, owner) in territory.held() {
+            let slot = slot_of(world, owner, &mut holders, &mut slots);
             let (x, y) = ((tile as i32) % size, (tile as i32) / size);
             let chunk = (y / CHUNK_SIZE) * across + x / CHUNK_SIZE;
             let (x0, y0, w, _) = chunk_box(chunk, size);
@@ -119,13 +138,49 @@ impl RegionIndex {
         let mut signatures = HashMap::with_capacity(chunks.len());
         for (&chunk, tiles) in &mut chunks {
             tiles.sort_unstable();
-            let mut h = DefaultHasher::new();
-            for &(at, slot) in tiles.iter() {
-                (at, &holders[slot as usize].id).hash(&mut h);
-            }
-            signatures.insert(chunk, h.finish());
+            signatures.insert(chunk, signature(tiles, &holders));
         }
         RegionIndex { tick: territory.tick, size, holders, slots, chunks, signatures }
+    }
+
+    /// Brings it to `territory`, reading again only the chunks where a tile changed hands since the
+    /// working-out it is at; returns those that changed. None when it can't: the territory was
+    /// worked out whole, or from another working-out.
+    pub fn bring_to(&mut self, world: &WorldState, territory: &Territory) -> Option<BTreeSet<i32>> {
+        let (_, changed) = territory.changed().filter(|(since, _)| *since == self.tick)?;
+        let size = self.size;
+        let across = chunks_across(size);
+        let chunk_of = |tile: &usize| {
+            let (x, y) = ((*tile as i32) % size, (*tile as i32) / size);
+            (y / CHUNK_SIZE) * across + x / CHUNK_SIZE
+        };
+        let chunks: BTreeSet<i32> = changed.iter().map(chunk_of).collect();
+        for &chunk in &chunks {
+            let (x0, y0, w, h) = chunk_box(chunk, size);
+            let mut tiles = Vec::new();
+            for at in 0..w * h {
+                let tile = (y0 + at / w) * size + x0 + at % w;
+                let Some(owner) = territory.owner_at(tile as usize) else { continue };
+                let slot = slot_of(world, owner, &mut self.holders, &mut self.slots);
+                tiles.push((at as u16, slot));
+            }
+            if tiles.is_empty() {
+                self.chunks.remove(&chunk);
+                self.signatures.remove(&chunk);
+            } else {
+                self.signatures.insert(chunk, signature(&tiles, &self.holders));
+                self.chunks.insert(chunk, tiles);
+            }
+        }
+        // A holder may have another name or alliance now, though no tile changed hands.
+        for holder in &mut self.holders {
+            let now = holder_of(world, &holder.id);
+            if now != *holder {
+                *holder = now;
+            }
+        }
+        self.tick = territory.tick;
+        Some(chunks)
     }
 
     /// The chunks whose territory differs from `before`'s: changed, new or gone.

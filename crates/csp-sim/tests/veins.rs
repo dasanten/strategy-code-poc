@@ -215,6 +215,7 @@ fn a_poor_node_a_forest_and_a_stone_node_never_run_dry() {
             terrain.tiles[16 + 7] = Terrain::Forest as u8;
         }
         world.buildings[0].kind = kind;
+        csp_sim::world_index::forget_building_lookups();
         world.residents[0].order = Some(
             serde_json::from_value(json!({
                 "kind": "workAt", "buildingId": "mine", "at": { "x": 7, "y": 1 }, "progress": 0

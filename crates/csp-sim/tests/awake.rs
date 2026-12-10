@@ -101,9 +101,12 @@ const QUESTIONS: &[(&[&str], &str)] = &[
     (&["player_start.rs"], "a new Player’s place among all that stands"),
     (&["running.rs"], "an order looks at whoever shares its carriage"),
     (&["script_params.rs"], "a script’s parameter names one thing of the world"),
-    (&["siege.rs"], "who and what is at the machine, and whoever had an order on what went"),
     (
-        &["sight.rs"],
+        &["siege.rs", "siege/hits.rs"],
+        "who and what is at the machine, and whoever had an order on what went",
+    ),
+    (
+        &["sight.rs", "sight/buildings.rs"],
         "who rests still sees and is seen (resting-cities.md: Sight of a resting city)",
     ),
     (
@@ -113,7 +116,7 @@ const QUESTIONS: &[(&[&str], &str)] = &[
     (&["starting_city.rs"], "a new city’s place among all that stands"),
     (&["supply_wagons.rs"], "a wagon looks for where to load and whose horse it has"),
     (
-        &["survival.rs"],
+        &["survival.rs", "survival/self_managed.rs"],
         "whoever is hungry looks for a storage of theirs, and all that was someone’s who died",
     ),
     (&["trade_org_army.rs"], "the HQ asks who is near and whom it has hired"),
@@ -129,8 +132,11 @@ const QUESTIONS: &[(&[&str], &str)] = &[
     (&["trading_posts.rs"], "a post comes to be, or asks after its own storages"),
     (&["transfers.rs"], "a transfer looks for where to go home to"),
     (&["vein_stands.rs", "veins.rs"], "whoever works a vein, whether their city rests or not"),
-    (&["walls.rs"], "a wall stands for whoever walks by, whether its city rests or not"),
-    (&["world_index.rs"], "the lookups everyone asks, over what rests too"),
+    (
+        &["walls.rs", "walls/key.rs"],
+        "a wall stands for whoever walks by, whether its city rests or not",
+    ),
+    (&["world_index.rs", "world_index/kept.rs"], "the lookups everyone asks, over what rests too"),
     (&["zeal.rs"], "a realm’s Leader, whether their city rests or not"),
     (&["combat.rs"], "whoever is struck: the city they are of, and who of theirs sees it"),
     (&["offers.rs"], "a side sees whoever is in its Sight"),

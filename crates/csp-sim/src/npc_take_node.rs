@@ -15,6 +15,7 @@
 //!
 //! Only orders a Player could give (ADR 0002); both are plain data on the city's plan.
 
+use crate::world_index::{building_by_id, city_mut, resident_index, resident_mut};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -118,7 +119,8 @@ pub fn holder_of(world: &WorldState, b: &Building, size: i32) -> Option<(String,
 fn adults(world: &WorldState, city: &City) -> Vec<usize> {
     let tick = world.tick as f64;
     let out = out_on_node(world, &city.id);
-    (0..world.residents.len())
+    crate::queries::city::living_in(world, &city.id)
+        .into_iter()
         .filter(|&i| {
             let r = &world.residents[i];
             r.owner.is_none()
@@ -229,17 +231,17 @@ fn keep_taking(world: &mut WorldState, city: &City, size: i32) {
     };
     t.soldier_ids
         .retain(|id| world.residents.iter().any(|r| &r.id == id && still_fights(r, &city.id)));
-    let b = world.buildings.iter().find(|b| b.id == t.building_id).cloned();
+    let b = building_by_id(world, &t.building_id).cloned();
     let targets = b.as_ref().map(|b| holders_at(world, b, &t.holder, size)).unwrap_or_default();
     let done = b.is_none() || targets.is_empty() || t.soldier_ids.is_empty();
     if done {
         for id in &t.soldier_ids {
-            if let Some(r) = world.residents.iter_mut().find(|r| &r.id == id) {
+            if let Some(r) = resident_mut(world, id) {
                 r.order = None;
             }
         }
         if let (Some(b), true) = (&b, targets.is_empty() && !t.soldier_ids.is_empty()) {
-            let c = world.cities.iter_mut().find(|c| c.id == city.id).expect("the city");
+            let c = city_mut(world, &city.id[..]).expect("the city");
             let ids = c.workplace_ids.get_or_insert_with(Vec::new);
             if !ids.contains(&b.id) {
                 ids.push(b.id.clone());
@@ -252,7 +254,7 @@ fn keep_taking(world: &mut WorldState, city: &City, size: i32) {
         return;
     }
     for id in &t.soldier_ids {
-        let Some(i) = world.residents.iter().position(|r| &r.id == id) else { continue };
+        let Some(i) = resident_index(world, id) else { continue };
         if world.residents[i].script.is_some() {
             continue;
         }
@@ -324,7 +326,7 @@ fn keep_escort(world: &mut WorldState, city: &City, size: i32) {
     let site = far_node_site(world, city, size);
     if site.is_none() || ids.is_empty() {
         for id in &ids {
-            if let Some(r) = world.residents.iter_mut().find(|r| &r.id == id) {
+            if let Some(r) = resident_mut(world, id) {
                 r.order = None;
             }
         }
@@ -337,7 +339,7 @@ fn keep_escort(world: &mut WorldState, city: &City, size: i32) {
     let home = npc_home(world, &city.id).map(|h| (h.x as i32, h.y as i32));
     let mut fed_out: Vec<String> = Vec::new();
     for id in &ids {
-        let Some(i) = world.residents.iter().position(|r| &r.id == id) else { continue };
+        let Some(i) = resident_index(world, id) else { continue };
         let r = &world.residents[i];
         let away = wrap_distance(size, tile_of(r), site) > 2.0;
         let fighting = matches!(r.order, Some(ResidentOrder::Attack(_)));

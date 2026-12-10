@@ -4,7 +4,7 @@
 mod common;
 
 use common::{assert_same_json, load_world, read_json};
-use csp_sim::sight::{buildings_by_square, entities_in_sight, places_in_sight, SightCache};
+use csp_sim::sight::{entities_in_sight, places_in_sight, SightCache};
 use csp_sim::world_index::WorldIndex;
 use serde_json::Value;
 
@@ -33,7 +33,6 @@ fn every_side_sees_what_it_sees_in_typescript() {
         let sides = sight.as_object().expect("sight by side");
         assert!(!sides.is_empty(), "{world_file}: no sides");
         let index = WorldIndex::new(&world, size);
-        let by_square = buildings_by_square(&world, size);
         let mut cache = SightCache::open(size);
         for (side, want) in sides {
             let what = format!("{world_file} as seen by {side}");
@@ -52,7 +51,7 @@ fn every_side_sees_what_it_sees_in_typescript() {
             // Through a cache, and the buildings looked up by square, the same.
             let cached = entities_in_sight(&world, &index, Some(side), Some(&mut cache));
             assert_eq!(cached, seen, "{what}, cached");
-            let places = places_in_sight(&world, &index, side, Some(&by_square), None);
+            let places = places_in_sight(&world, &index, side, None);
             let want_places: Vec<Value> = want
                 .as_array()
                 .unwrap()

@@ -36,7 +36,7 @@ use crate::relocating::nearest_area_tile;
 use crate::residents::{new_resident, NewResident, RESIDENT_NAMES};
 use crate::sight::{sight_of, Eyes, InvariantViolation, Spot};
 use crate::tick::Scratch;
-use crate::world_index::{resident_index, world_index, WorldIndex};
+use crate::world_index::{city_index, resident_by_id, resident_index, world_index, WorldIndex};
 
 /// Ticks a realm waits for each drifter.
 pub const DRIFTER_WAIT_TICKS: f64 = DRIFTER_WAIT_DAYS * TICKS_PER_GAME_DAY;
@@ -72,9 +72,8 @@ pub fn drifter_on_the_way<'w>(world: &'w WorldState, realm_id: &str) -> Option<&
 /// A city's free housing less everyone on their way to live there: children carried by its
 /// residents, residents relocating to it and drifters walking to it. Can be below 0.
 pub fn drifter_room(world: &WorldState, city_id: &str) -> f64 {
-    let carried = world
-        .residents
-        .iter()
+    let carried = crate::queries::city::city_residents(world, city_id)
+        .into_iter()
         .filter(|r| r.carrying.is_some() && r.city_id.as_deref() == Some(city_id))
         .count();
     let relocating = relocating_to(world, city_id).len();
@@ -186,7 +185,7 @@ fn walk_on(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut Scratch) 
             }
             continue;
         }
-        let city = world.cities.iter().position(|c| c.id == d.city_id);
+        let city = city_index(world, &d.city_id[..]);
         let realm = world.realms.iter().any(|r| r.id == d.realm_id);
         let Some(ci) = city.filter(|_| realm) else {
             turn_away(world, di, ri);
@@ -243,6 +242,7 @@ fn join(world: &mut WorldState, d: &Drifter, ri: usize, ci: usize) {
     }
     r.owner = Some(d.realm_id.clone());
     r.city_id = Some(city_id);
+    crate::world_index::residents_moved();
     r.order = None;
     let what = RealmEventWhat::DrifterJoined {
         resident_id: r.id.clone(),
@@ -428,7 +428,7 @@ pub fn drifters_sound(world: &WorldState, terrain: &TerrainMap) -> Vec<Invariant
             let m = format!("two drifters are on their way to realm {}", d.realm_id);
             out.push(violation(name, m, &[id]));
         }
-        match world.residents.iter().find(|r| r.id == id) {
+        match resident_by_id(world, id) {
             None => out.push(violation(name, format!("drifter {id} is no resident"), &[id])),
             Some(r) if r.owner.is_some() || r.city_id.is_some() => {
                 let m = format!("drifter {id} belongs to an Organization");
@@ -459,7 +459,7 @@ pub fn drifters_join_with_room(world: &WorldState, _: &TerrainMap) -> Vec<Invari
     let mut out = Vec::new();
     for e in world.events.iter().rev().take_while(|e| e.tick == world.tick) {
         let RealmEventWhat::DrifterJoined { resident_id, .. } = &e.what else { continue };
-        let Some(r) = world.residents.iter().find(|r| &r.id == resident_id) else { continue };
+        let Some(r) = resident_by_id(world, resident_id) else { continue };
         let (Some(owner), Some(city)) = (r.owner.as_deref(), r.city_id.as_deref()) else {
             continue;
         };

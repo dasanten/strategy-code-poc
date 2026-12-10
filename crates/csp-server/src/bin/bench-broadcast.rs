@@ -2,12 +2,13 @@
 //! building (T99.7):
 //!
 //! ```text
-//! cargo run --release -p csp-server --bin bench-broadcast -- <village|villages|hq|save|large-<cities>> [clients] [ticks] [warm-up]
+//! cargo run --release -p csp-server --bin bench-broadcast -- <village|villages|hq|save|large-<cities>|resting-<cities>> [clients] [ticks] [warm-up] [rest]
 //! ```
 //!
 //! `save` reads the newest save of the database at `DB_PATH`, from a copy. `large-300`, `large-1000`
 //! and so on are full-size worlds with that many cities (T134.1). `warm-up` ticks (a game hour for
-//! those, else none) are stepped first and not counted. With `BENCH_DUMP` set to a
+//! those, else none) are stepped first and not counted. With `rest`, the first Player's cities rest
+//! too in a `resting-` scene. With `BENCH_DUMP` set to a
 //! folder, the first Player's messages are written there, one file each.
 use std::process::ExitCode;
 
@@ -22,6 +23,7 @@ fn main() -> ExitCode {
     let (Ok(clients), Ok(ticks), Ok(warm_up)) = (number(1), number(2), number(3)) else {
         return usage();
     };
+    let at_rest = args.get(4).is_some_and(|a| a == "rest");
     let mut scene = match scene(name) {
         Ok(scene) => scene,
         Err(e) => {
@@ -31,11 +33,11 @@ fn main() -> ExitCode {
     };
     scene.warm_up = warm_up.unwrap_or(scene.warm_up);
     let (clients, ticks) = (clients.unwrap_or(1), ticks.unwrap_or(100));
-    bench_broadcast(name, scene, clients, ticks, &mut |line| println!("{line}"));
+    bench_broadcast(name, scene, clients, ticks, at_rest, &mut |line| println!("{line}"));
     ExitCode::SUCCESS
 }
 
 fn usage() -> ExitCode {
-    eprintln!("usage: bench-broadcast <{}> [clients] [ticks] [warm-up]", SceneName::USAGE);
+    eprintln!("usage: bench-broadcast <{}> [clients] [ticks] [warm-up] [rest]", SceneName::USAGE);
     ExitCode::from(2)
 }

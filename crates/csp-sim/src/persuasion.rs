@@ -6,6 +6,7 @@
 //! The two orders (`acceptJoin`, `declineJoin`) are plain `validate`/`apply` functions here; the
 //! order queue (T86.2) wires them under their kinds.
 
+use crate::world_index::{city_buildings, city_by_id};
 use std::collections::HashSet;
 
 use csp_shared::balance::{PERSUADE_ASK_AGAIN_DAYS, PERSUADE_CHECK_TICKS, RESPECT_PER_WALL};
@@ -30,7 +31,7 @@ use crate::sight::InvariantViolation;
 
 /// The city a realm can still be asked by (`askable`): an NPC city that isn't gone.
 fn askable<'w>(world: &'w WorldState, city_id: &str) -> Option<&'w City> {
-    world.cities.iter().find(|c| c.id == city_id).filter(|c| for_sale(c))
+    city_by_id(world, city_id).filter(|c| for_sale(c))
 }
 
 /// One tick of persuasion (`stepPersuasion`). An ask is withdrawn, with a line in the realm log,
@@ -60,7 +61,7 @@ pub fn step_persuasion(world: &mut WorldState, size: i32) {
         }
         let name = city
             .map(|c| c.name.clone())
-            .or_else(|| world.cities.iter().find(|c| c.id == q.city_id).map(|c| c.name.clone()));
+            .or_else(|| city_by_id(world, &q.city_id[..]).map(|c| c.name.clone()));
         if let (true, Some(city)) = (realms.contains(&q.realm_id), name) {
             let what = RealmEventWhat::JoinWithdrawn { city_id: q.city_id.clone(), city };
             record_event(world, Some(&q.realm_id), what);
@@ -171,7 +172,9 @@ pub fn apply_accept_join(
     let city_id = world.join_requests[ask].city_id.clone();
     world.join_requests.retain(|q| q.city_id != city_id);
     let residents = join_realm(world, &city_id, &realm_id, size);
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id) else { return };
+    let Some(city) = city_by_id(world, &city_id) else {
+        return;
+    };
     let hall = town_hall_of(world, city);
     let what = RealmEventWhat::CityPersuaded {
         city_id: city.id.clone(),
@@ -277,11 +280,7 @@ pub fn respect_sound(world: &WorldState, size: i32) -> Vec<InvariantViolation> {
         let Some(city) = askable(world, city_id) else { continue };
         let seen = respect_seen_by(world, city, realm_id, size);
         let own = city_strength(world, city);
-        let walls = world
-            .buildings
-            .iter()
-            .filter(|b| is_wall_or_gate(b) && b.city_id.as_deref() == Some(city_id))
-            .count() as f64;
+        let walls = city_buildings(world, city_id).filter(|b| is_wall_or_gate(b)).count() as f64;
         let all: f64 = world
             .residents
             .iter()

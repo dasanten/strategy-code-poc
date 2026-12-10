@@ -2,6 +2,7 @@
 //! a resident rides, whose horse it is to ride, why a resident can't mount one, and where a horse
 //! finds Food.
 
+use crate::world_index::{horse_by_id, horse_index};
 use csp_shared::balance::{HORSE_REACH, MAP_SIZE, OWN_FOOD};
 use csp_shared::footprint::covers;
 use csp_shared::terrain::{wrap, TerrainMap};
@@ -17,13 +18,13 @@ use super::residents::is_down;
 /// The horse a resident rides, if they ride one (`horseRidden`).
 pub fn horse_ridden<'w>(world: &'w WorldState, r: &Resident) -> Option<&'w Horse> {
     let id = r.riding.as_deref()?;
-    world.horses.iter().find(|h| h.id == id)
+    horse_by_id(world, id)
 }
 
 /// Where in `world.horses` the horse a resident rides stands, if they ride one.
 pub fn horse_ridden_index(world: &WorldState, r: &Resident) -> Option<usize> {
     let id = r.riding.as_deref()?;
-    world.horses.iter().position(|h| h.id == id)
+    horse_index(world, id)
 }
 
 /// Whether a horse is the resident's to ride (`horseOfResident`): one of their realm, or for a

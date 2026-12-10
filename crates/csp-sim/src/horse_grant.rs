@@ -1,6 +1,9 @@
 //! The Horse grant and the Horse offer (`CONTEXT.md`: Horse grant, Horse offer): new horses for a
 //! Player realm, in its stable or by its storage or Leader.
 
+use crate::world_index::{
+    building_by_id, city_buildings, city_by_id, resident_by_id, resident_index,
+};
 use std::collections::HashSet;
 
 use csp_shared::balance::{HORSE_GRANT_FOOD, HORSE_GRANT_HORSES};
@@ -72,7 +75,7 @@ fn place_new_horses(
     seed: f64,
 ) -> Option<Granted> {
     let size = terrain.size;
-    let leader = world.residents.iter().find(|r| r.id == realm.leader_id)?;
+    let leader = resident_by_id(world, &realm.leader_id)?;
     let (leader_at, leader_city) = ((leader.x, leader.y), leader.city_id.clone());
     // `world.cities` keeps the order cities were founded or taken in: the first is the oldest.
     let cities: Vec<_> =
@@ -82,7 +85,7 @@ fn place_new_horses(
         .find(|c| Some(&c.id) == leader_city.as_ref())
         .or(cities.first())
         .map(|c| (*c).clone());
-    let hall = city.as_ref().and_then(|c| world.buildings.iter().find(|b| b.id == c.town_hall_id));
+    let hall = city.as_ref().and_then(|c| building_by_id(world, &c.town_hall_id));
     let from =
         hall.map_or((leader_at.0 as i32, leader_at.1 as i32), |h| middle_of(placed(h), size));
     let ids: HashSet<&str> = cities.iter().map(|c| c.id.as_str()).collect();
@@ -117,11 +120,8 @@ fn place_new_horses(
     if let Some(stable) = stable {
         let horse_ids =
             (0..HORSE_GRANT_HORSES as usize).map(|_| add(world, stable.x, stable.y)).collect();
-        let name = world
-            .cities
-            .iter()
-            .find(|c| Some(&c.id) == stable.city_id.as_ref())
-            .map(|c| c.name.clone());
+        let name =
+            stable.city_id.as_deref().and_then(|id| city_by_id(world, id)).map(|c| c.name.clone());
         return Some(Granted {
             horse_ids,
             r#where: HorsesWhere::Stable,
@@ -131,9 +131,7 @@ fn place_new_horses(
         });
     }
     let storage = city.as_ref().and_then(|c| {
-        world.buildings.iter().find(|b| {
-            b.kind == BuildingKind::Storage && b.site.is_none() && b.city_id.as_ref() == Some(&c.id)
-        })
+        city_buildings(world, &c.id).find(|b| b.kind == BuildingKind::Storage && b.site.is_none())
     });
     let at = match storage {
         Some(s) => (s.x as i32, s.y as i32, FOOTPRINT.get("storage").expect("a footprint")),
@@ -165,7 +163,7 @@ pub fn horse_offer_problem(world: &WorldState, user_id: u64) -> Option<String> {
         return Some("you have claimed your horses already".into());
     }
     let alive = realm_of(world, user_id)
-        .is_some_and(|realm| world.residents.iter().any(|r| r.id == realm.leader_id));
+        .is_some_and(|realm| resident_index(world, &realm.leader_id[..]).is_some());
     (!alive).then(|| "you have no living Leader".into())
 }
 

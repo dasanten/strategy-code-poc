@@ -2,6 +2,7 @@
 //! a tick at a time, until a foal is born. The breed order is a plain `validate`/`apply` pair for
 //! the order queue (T86.2).
 
+use crate::world_index::{building_by_id, building_index, horse_by_id, resident_index};
 use csp_shared::balance::{
     FOAL_STAT_SPREAD, MAP_SIZE, MAX_HEALTH, MAX_HUNGER, STABLE_BREED_DAYS, STABLE_CAPACITY,
 };
@@ -76,7 +77,7 @@ pub fn validate_breed(
     if r.carrying.is_some() {
         return Some(CARRYING_A_CHILD);
     }
-    let Some(stable) = world.buildings.iter().find(|b| Some(&b.id) == o.stable_id.as_ref()) else {
+    let Some(stable) = o.stable_id.as_deref().and_then(|id| building_by_id(world, id)) else {
         return Some("not standing at that stable");
     };
     if !at((r.x, r.y), stable, MAP_SIZE) {
@@ -87,16 +88,12 @@ pub fn validate_breed(
 
 /// `breed.apply`: a pair the stable kept breeding progress for carries on where it stopped.
 pub fn apply_breed(world: &mut WorldState, o: &BreedRequest) {
-    let Some(ri) = world.residents.iter().position(|x| Some(&x.id) == o.resident_id.as_ref())
-    else {
+    let Some(ri) = o.resident_id.as_deref().and_then(|id| resident_index(world, id)) else {
         return;
     };
     let (Some(stable_id), Some(ids)) = (o.stable_id.clone(), o.horse_ids.as_ref()) else { return };
     let ids = [ids.first().cloned().unwrap_or_default(), ids.get(1).cloned().unwrap_or_default()];
-    let progress = world
-        .buildings
-        .iter()
-        .find(|b| b.id == stable_id)
+    let progress = building_by_id(world, &stable_id)
         .and_then(|s| kept_breeding(s, &ids))
         .map_or(0.0, |k| k.progress);
     let r = &mut world.residents[ri];
@@ -172,26 +169,29 @@ pub fn breeding_goes_on(world: &WorldState, ri: usize, size: i32) -> bool {
     if r.x != o.at.x || r.y != o.at.y {
         return false;
     }
-    let Some(stable) = world.buildings.iter().find(|b| b.id == o.stable_id) else { return false };
+    let Some(stable) = building_by_id(world, &o.stable_id) else { return false };
     if stable.site.is_some() || !at((r.x, r.y), stable, size) {
         return false;
     }
-    o.horse_ids.iter().all(|id| {
-        world.horses.iter().find(|h| h.id == *id).is_some_and(|h| at((h.x, h.y), stable, size))
-    })
+    o.horse_ids
+        .iter()
+        .all(|id| horse_by_id(world, id).is_some_and(|h| at((h.x, h.y), stable, size)))
 }
 
 /// Drops the breeding progress stables keep for pairs that broke up (`dropLostBreedings`).
 pub fn drop_lost_breedings(world: &mut WorldState, size: i32) {
     // all: the horses of the stables gone through.
     let horses = &world.horses;
+    let mut by_id: Option<rustc_hash::FxHashMap<&str, &Horse>> = None;
     for i in awake::building_indices(world) {
         let stable = &mut world.buildings[i];
         let Some(breedings) = stable.breedings.take() else { continue };
+        let by_id =
+            by_id.get_or_insert_with(|| horses.iter().rev().map(|h| (h.id.as_str(), h)).collect());
         let kept: Vec<KeptBreeding> = breedings
             .into_iter()
             .filter(|k| {
-                let find = |id: &String| horses.iter().find(|h| h.id == *id);
+                let find = |id: &String| by_id.get(id.as_str()).copied();
                 let (Some(a), Some(b)) = (find(&k.horse_ids[0]), find(&k.horse_ids[1])) else {
                     return false;
                 };
@@ -246,15 +246,14 @@ pub fn resolve_breeding(world: &mut WorldState, actions: &[BreedAction], size: i
     drop_lost_breedings(world, size);
     let mut foals = Vec::new();
     for a in actions {
-        let Some(ri) = world.residents.iter().position(|x| x.id == a.resident_id) else { continue };
+        let Some(ri) = resident_index(world, &a.resident_id) else { continue };
         let Some(ResidentOrder::Breed(o)) = &world.residents[ri].order else { continue };
         let o = o.clone();
         if !breeding_goes_on(world, ri, size) {
             world.residents[ri].order = None;
             continue;
         }
-        let si =
-            world.buildings.iter().position(|b| b.id == o.stable_id).expect("breeding goes on");
+        let si = building_index(world, &o.stable_id).expect("breeding goes on");
         let kept = kept_breeding(&world.buildings[si], &o.horse_ids).map(|k| k.progress);
         set_progress(world, ri, kept.unwrap_or(0.0));
         // all: what stands in this stable.
@@ -286,9 +285,7 @@ pub fn resolve_breeding(world: &mut WorldState, actions: &[BreedAction], size: i
                 stable.breedings = None;
             }
         }
-        let find = |id: &String| {
-            world.horses.iter().find(|h| h.id == *id).expect("breeding goes on").clone()
-        };
+        let find = |id: &String| horse_by_id(world, id).expect("breeding goes on").clone();
         let (mother, father) = (find(&o.horse_ids[0]), find(&o.horse_ids[1]));
         let foal = new_foal(world, si, &mother, &father);
         let what = RealmEventWhat::Foaled {

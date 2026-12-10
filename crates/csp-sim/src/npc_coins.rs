@@ -8,8 +8,9 @@ use csp_shared::world::{BuildingKind, City, Good, WorldState};
 
 use crate::npc_behaviour::npc_home;
 use crate::npc_chain::{makes, short_goods};
-use crate::npc_scouts::knows_node;
-use crate::queries::building::node_good;
+use crate::npc_scouts::knows_node_of;
+use crate::world_index::buildings_of_kinds;
+
 use crate::queries::names::held;
 use crate::queries::npc_trade::{npc_city_stock, npc_reserve};
 use crate::queries::warehouse::trade_coin_warehouse;
@@ -30,16 +31,11 @@ pub fn earns_coins(world: &WorldState, city: &City, size: i32) -> bool {
     }
     let Some(home) = npc_home(world, &city.id) else { return false };
     let home_at = (home.x as i32, home.y as i32);
-    for node in &world.nodes {
-        if node_good(node.kind) == Good::GoldOre
-            && knows_node(city, home_at, (node.x as i32, node.y as i32), size)
-        {
-            return true;
-        }
+    if knows_node_of(world, city, home_at, Good::GoldOre, size) {
+        return true;
     }
-    let warehouse = world.buildings.iter().any(|b| {
-        b.kind == BuildingKind::Warehouse
-            && b.site.is_none()
+    let warehouse = buildings_of_kinds(world, &[BuildingKind::Warehouse]).any(|(_, b)| {
+        b.site.is_none()
             && trade_coin_warehouse(world, b).is_some()
             && wrap_distance(size, home_at, (b.x as i32, b.y as i32)) <= NPC_TRADER_REACH
     });

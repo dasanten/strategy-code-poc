@@ -359,6 +359,92 @@ long, saving 7 and memory 7. The steps behind it, timed with throwaway timers th
 A tick is one real second, so today's code keeps up at 300 cities and falls behind well before 1,000.
 Planning and defence alone are nine tenths of the tick at 3,000.
 
+### T134.8: a large world with most cities at rest (2026-12-10)
+
+**The budget.** A tick is one real second. On this machine, with nothing else running, a tick of the
+largest world has to take **under 500 ms on average and never over 1,000 ms**, over a whole day of
+400 ticks that begins with the cities at rest. The live checks of invariants and the snapshot come on
+top and must still fit.
+
+`resting-300`, `resting-1000` and `resting-3000` are the worlds of T134.1 with every city left alone
+sent to rest at once; from there cities wake and go back to rest by the rules, those of T134.5 to
+T134.7 included. Same machine, release build.
+
+| ms a tick, mean (p95), slowest |             300 |              1,000 |              3,000 |
+| ------------------------------ | --------------: | -----------------: | -----------------: |
+| npc (planning and scripts)     |    7.9 (11), 13 |       47 (68), 140 |     178 (270), 293 |
+| walking                        |     29 (52), 56 |        56 (67), 70 |       66 (69), 181 |
+| rest                           |   2.7 (4.2), 12 |        17 (45), 71 |      96 (199), 285 |
+| **the whole tick**             | **42 (67), 75** | **132 (174), 227** | **412 (628), 757** |
+| before (T134.1), all awake     |       500 (577) |     6,999 (12,408) |    88,796 (98,370) |
+| Cities not at rest after a day |              35 |                261 |              1,519 |
+| Woken in the day               |              33 |                261 |              1,505 |
+
+The day at 3,000 cities was run many times while this was written. With the machine to itself the
+slowest tick took 757 to 810 ms. **Beside other work the budget does not hold at 3,000 cities**: with
+the processor about 60% busy a tick took 570 to 650 ms on average and 1,095 to 1,143 at most, other
+runs had single ticks of 1,250 to 1,367, and one run took 817 on average with a tick of 4,455. So 3,000 cities
+leave little to spare; 1,000 take a third of it.
+
+**Half of the 3,000 cities are awake after a day, all for a traveller.** Nobody passes out of reach of
+every city where they stand this close: one wakes a city from 48 tiles beyond its reach. That is the
+rule at work (T134.6), not a city that fails to go back to rest. So what counts is what a city
+**awake** costs.
+
+With **every city awake** (`large-*`, as in T134.1, 30 ticks) the whole tick now takes 133 (147), 263
+(299) and 612 (684) ms: even 3,000 cities awake at once keep up, where T134.1 took 89 s.
+
+**One Player holding 20 cities** and remembering every building, 60 ticks (`bench-broadcast`), with
+their cities all awake and with them at rest too:
+
+| ms a tick, mean (p95) |         300 |      1,000 |     3,000 | at rest: 300 |      1,000 |     3,000 |
+| --------------------- | ----------: | ---------: | --------: | -----------: | ---------: | --------: |
+| lastSeen              |   1.8 (8.8) |   3.6 (18) |  8.3 (47) |    2.1 (9.8) |   3.6 (18) |  8.4 (48) |
+| territory             | 0.09 (0.60) | 0.37 (2.0) | 1.8 (8.3) |  0.10 (0.42) | 0.35 (2.0) | 1.9 (8.5) |
+| sight                 | 0.06 (0.06) | 0.15 (0.5) | 1.1 (2.1) |  0.01 (0.02) | 0.11 (0.5) | 1.2 (2.2) |
+| broadcast             |   5.5 (6.2) |   9.9 (11) |   22 (31) |     6.7 (11) |    10 (11) |   23 (32) |
+| **the whole tick**    |     65 (71) |   98 (110) | 258 (331) |      67 (81) |   98 (111) | 265 (330) |
+| sent a tick           |       96 KB |      87 KB |     84 KB |       0.1 KB |     3.4 KB |    7.6 KB |
+
+**The steps T134.1 names**, over the same day (throwaway timers):
+
+| ms a tick (mean)                      |  300 | 1,000 | 3,000 | T134.1 at 3,000 |
+| ------------------------------------- | ---: | ----: | ----: | --------------: |
+| `step_npc_cities` (the planning)      |  1.5 |    12 |    69 |          61,849 |
+| `step_npc_defence`                    |  0.4 |   2.8 |    18 |          17,256 |
+| `run_npc_scripts`                     |  4.2 |    23 |   123 |           4,569 |
+| `step_outweighed`                     |  0.1 |   1.4 |    12 |           2,271 |
+| `step_threat`                         | 0.02 |   0.1 |   1.0 |             642 |
+| `step_caravans`                       |  0.1 |   0.4 |   2.1 |             255 |
+| `step_captures`                       | 0.06 |   0.2 |   1.2 |             210 |
+| `step_wall_walk`                      |  0.1 |   0.5 |   2.7 |              45 |
+| `step_outsiders`                      |  0.2 |   2.6 |    27 |              45 |
+| `step_resting`                        |  1.1 |   8.8 |    75 |               – |
+| `step_moves_and_fights` (the walking) |   28 |    55 |    77 |             315 |
+
+None of them looks at the whole world for one city any more. What is left goes by the cities and
+residents awake, which are 43 times as many at 3,000 as at 300. The scripts are now mostly the
+interpreter itself, about 25 µs a run.
+
+**How.** Whatever asked the whole world for a few things now asks a lookup that is kept between
+ticks and follows what came and went (`docs/architecture/sim.md`: What is kept between ticks): by id,
+by city, by tile and by kind, which cities are awake, the City areas, the reaches, the walls,
+territory and the Region map. Who stands near a city is noted once by square for the steps in which
+nobody moves (`crowd`). One building finished changes the reaches only around it. A debug build
+compares every answer with the scan it stands for.
+
+**Saving.** The JSON takes 114 ms of one tick in 30 at 3,000 cities (57 MiB), 53 at 1,000 and 22 at
+300; gzip takes 553, 252 and 92 ms off the tick. It stalls nothing, so what is saved and how often stay as
+they are (ADR 0006). A resting city is written as it is kept.
+
+**Memory.** The world is 30, 97 and 235 MiB, so about 80 to 100 KiB a city with its buildings and
+people, resting or not; the whole server process stays near 1 GiB at 3,000. Nothing is cut.
+
+**Invariants.** The live game checks a tenth of them each tick. Before this ticket the slowest tenth
+took 2.2 s already at 1,000 cities. Now it is 92, 145 and 232 ms. In a large world `territory-sound`
+goes through 20 sources of control and `cities-from-buildings` through a part of the cities (300 at
+most) each time, the next part ten ticks later, so all of it is still checked, in turn.
+
 ## Alternatives
 
 - **Rates are the rules** (Travian, OGame): production as a number per building and worker,

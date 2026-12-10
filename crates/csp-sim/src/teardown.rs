@@ -26,7 +26,7 @@ use crate::script_actions::{arg, ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
 use crate::survival::drop_goods;
 use crate::tick::Scratch;
-use crate::world_index::{building_index, resident_index};
+use crate::world_index::{building_index, resident_by_id, resident_index, resident_mut};
 
 /// Taking down another Organization's building is a crime (`buildingOrganization`, `commitCrime`
 /// of `teardown.ts`), noted before the building goes.
@@ -208,7 +208,7 @@ pub fn validate_tear_down(
     terrain: Option<&TerrainMap>,
 ) -> Option<String> {
     let id = str_field(order, "residentId");
-    let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id);
+    let r = id.and_then(|id| resident_by_id(world, id));
     let realm = realm_of(world, sender.user_id);
     let (Some(realm), Some(r)) = (realm, r) else {
         return Some("not one of your residents".into());
@@ -247,7 +247,7 @@ pub fn validate_tear_down(
 pub fn apply_tear_down(world: &mut WorldState, order: &OrderRequest) {
     let Some(building_id) = str_field(order, "buildingId") else { return };
     let id = str_field(order, "residentId");
-    if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+    if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
         r.order = Some(ResidentOrder::TearDown(TearDownOrder {
             building_id: building_id.to_string(),
             at: Tile { x: r.x, y: r.y },
