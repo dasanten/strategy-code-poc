@@ -434,7 +434,6 @@ pub fn bench_sim(name: SceneName, scene: Scene, ticks: usize, out: &mut Out<'_>)
     csp_sim::cities::update_city_membership(&mut world, terrain.size);
     let mut scratch = Scratch::default();
     to_rest(name, &mut world, &terrain, &mut scratch, out);
-    let changes = world.rest_changes;
     let mut reporter = Quiet;
     let mut phases: Vec<(TickPhase, Vec<f64>)> =
         TICK_PHASES.iter().map(|&p| (p, Vec::with_capacity(ticks))).collect();
@@ -488,7 +487,7 @@ pub fn bench_sim(name: SceneName, scene: Scene, ticks: usize, out: &mut Out<'_>)
     ));
     out("(npc, walking, rest and lastSeen are parts of world; phases the server loop owns print 0.)");
     not_counted(warm_up, out);
-    stirred(name, &world, changes, warm_up + ticks, out);
+    stirred(name, &world, &scratch, warm_up + ticks, out);
     out("");
     weigh(&world, out);
     out("");
@@ -510,17 +509,30 @@ fn to_rest(
     }
 }
 
-/// In a resting scene, says how many cities rest by now and how often one woke or went back to
-/// rest over the `ticks` stepped since `changes`.
-fn stirred(name: SceneName, world: &WorldState, changes: u64, ticks: usize, out: &mut Out<'_>) {
-    if matches!(name, SceneName::Resting(_)) {
-        out(&format!(
-            "{} of {} cities rest after {ticks} ticks, in which one woke or went to rest {} times",
-            csp_sim::resting::CityRestCounts::of(world).resting,
-            world.cities.len(),
-            world.rest_changes - changes
-        ));
+/// In a resting scene, says what the cities do by now, and how often one woke over the `ticks`
+/// stepped and why.
+fn stirred(
+    name: SceneName,
+    world: &WorldState,
+    scratch: &Scratch,
+    ticks: usize,
+    out: &mut Out<'_>,
+) {
+    if !matches!(name, SceneName::Resting(_)) {
+        return;
     }
+    let now = csp_sim::resting::CityRestCounts::of(world);
+    let woke = &scratch.rest.wakes;
+    out(&format!(
+        "{} of {} cities rest after {ticks} ticks, {} have a day measured, {} are awake;          one woke {} times for a traveller, {} for a change, {} as its day held no longer",
+        now.resting,
+        world.cities.len(),
+        now.measuring,
+        now.awake,
+        woke.traveller,
+        woke.changed,
+        woke.day_over,
+    ));
 }
 
 /// Says how many ticks the scene stepped before the counted ones, if any.
@@ -758,7 +770,6 @@ pub fn bench_broadcast(
         scratch.watched = held.map(|c| c.id.clone()).collect();
     }
     to_rest(name, &mut world, &terrain, &mut scratch, out);
-    let changes = world.rest_changes;
     let mut explored = ExploredTerrain::new(terrain.clone(), &world.nodes);
     let mut orders = OrderQueue::new(Default::default(), None);
     let mut sight = SightTracker::new();
@@ -841,7 +852,7 @@ pub fn bench_broadcast(
     rows.push(row("tick (total)", &totals));
     table(&["phase", "mean ms", "p95 ms", "max ms"], &rows, out);
     not_counted(warm_up, out);
-    stirred(name, &world, changes, warm_up + ticks, out);
+    stirred(name, &world, &scratch, warm_up + ticks, out);
     out("");
     out(&format!("{:.1} KB sent a tick on average", bytes as f64 / ticks.max(1) as f64 / 1024.0));
     let [.., (_, broadcast)] = phases;
