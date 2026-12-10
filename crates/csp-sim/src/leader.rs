@@ -27,14 +27,8 @@ fn problem(world: &WorldState, user_id: u64, o: &HandOverRequest, size: i32) -> 
     let Some(realm) = world.realms.iter().find(|r| r.user_id == user_id) else {
         return Some("you have no realm".into());
     };
-    let leader = o
-        .resident_id
-        .and_then(|id| crate::world_index::resident_index(world, id))
-        .map(|i| &world.residents[i]);
-    let target = o
-        .new_leader_id
-        .and_then(|id| crate::world_index::resident_index(world, id))
-        .map(|i| &world.residents[i]);
+    let leader = o.resident_id.and_then(|id| resident_by_id(world, id));
+    let target = o.new_leader_id.and_then(|id| resident_by_id(world, id));
     hand_over_problem(world, (&realm.id, &realm.leader_id), leader, target, size)
 }
 

@@ -1,5 +1,6 @@
 //! Fighting: attacks, shots, armies, demands, defence and alarms.
 
+use crate::world_index::resident_by_id;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{ResidentOrder, WorldState};
 
@@ -67,9 +68,7 @@ pub fn shots_within_reach(world: &WorldState, terrain: &TerrainMap) -> Out {
     let mut out = Vec::new();
     for t in &world.residents {
         let Some(s) = t.struck.as_ref().filter(|s| s.tick == last) else { continue };
-        let Some(a) =
-            crate::world_index::resident_index(world, &s.by[..]).map(|i| &world.residents[i])
-        else {
+        let Some(a) = resident_by_id(world, &s.by[..]) else {
             continue;
         };
         if a.aboard.is_some() || t.aboard.is_some() {

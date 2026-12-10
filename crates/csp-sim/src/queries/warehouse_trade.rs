@@ -3,7 +3,7 @@
 //! pay-debt orders. Pure: nothing moves; `trading.rs` moves what they quote.
 
 use crate::mending::{share_of, worn_price};
-use crate::world_index::city_buildings;
+use crate::world_index::{city_buildings, city_by_id};
 use csp_shared::balance::{DELIVERY_FEE_BASE, DELIVERY_FEE_PER_KG_TILE, DELIVERY_LOAD, MAP_SIZE};
 use csp_shared::footprint::{covers, is_at};
 use csp_shared::world::{
@@ -265,9 +265,7 @@ pub fn trade_problem(
         if trade_org_hq(world).is_none() {
             return Some(NO_CARAVANS.into());
         }
-        let city = city_id
-            .and_then(Value::as_str)
-            .and_then(|id| crate::world_index::city_index(world, id).map(|i| &world.cities[i]));
+        let city = city_id.and_then(Value::as_str).and_then(|id| city_by_id(world, id));
         let Some(city) = city.filter(|c| c.realm_id.as_deref() == Some(realm_id)) else {
             return Some("not one of your cities".into());
         };

@@ -1,6 +1,6 @@
 //! The scripts of NPC cities: each resident runs its task's default script (ADR 0046).
 
-use crate::world_index::{city_index, resident_by_id, resident_index};
+use crate::world_index::{city_by_id, city_mut, resident_by_id, resident_index, resident_mut};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -84,8 +84,7 @@ pub(super) fn scout_edge(
 }
 
 pub(super) fn scout_ended(world: &mut WorldState, city_id: &str, reason: Option<&str>) {
-    if let Some(city) = crate::world_index::city_index(world, city_id).map(|i| &mut world.cities[i])
-    {
+    if let Some(city) = city_mut(world, city_id) {
         crate::npc_scouts::scout_ended(city, reason);
     }
 }
@@ -111,7 +110,7 @@ pub fn run_npc_scripts(
             by_city.entry(city).or_default().push(r.id.clone());
         }
     }
-    let city = |id: &str| city_index(world, id).map(|i| &world.cities[i]);
+    let city = |id: &str| city_by_id(world, id);
     let by_city: Vec<(City, Vec<String>)> = by_city
         .into_iter()
         .filter_map(|(id, people)| Some((city(id)?.clone(), people)))
@@ -237,10 +236,7 @@ pub(super) fn run_city_scripts(
             // An Alarm script going back to an outsider alarm hasn't ended: it keeps what it remembered.
             if end_script(world, id, Some(terrain.size)) {
                 if let Ok(kept) = keep_memory(&memory) {
-                    if let Some(s) = crate::world_index::resident_index(world, &id[..])
-                        .map(|i| &mut world.residents[i])
-                        .and_then(|r| r.script.as_mut())
-                    {
+                    if let Some(s) = resident_mut(world, &id).and_then(|r| r.script.as_mut()) {
                         s.memory = kept;
                     }
                 }
@@ -254,10 +250,7 @@ pub(super) fn run_city_scripts(
             waiting.start(world, id, 0);
         }
         if let (Ok(kept), true) = (keep_memory(&memory), still) {
-            if let Some(s) = crate::world_index::resident_index(world, &id[..])
-                .map(|i| &mut world.residents[i])
-                .and_then(|r| r.script.as_mut())
-            {
+            if let Some(s) = resident_mut(world, &id).and_then(|r| r.script.as_mut()) {
                 s.memory = kept;
             }
         }

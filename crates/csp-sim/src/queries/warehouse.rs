@@ -13,7 +13,7 @@ use ts_rs::TS;
 use super::city::town_hall_of;
 use super::js_round;
 use super::names::{good_name, held_in, ALL_GOODS, PRICED_GOODS};
-use crate::world_index::{buildings_of_kinds, city_index};
+use crate::world_index::{buildings_of_kinds, city_by_id, city_index};
 
 /// Where the HQ's coin warehouse stands from its town hall, north-west tile from north-west tile
 /// (`HQ_COIN_WAREHOUSE`).
@@ -28,7 +28,7 @@ pub fn warehouse_keeps(world: &WorldState, b: &Building) -> Vec<Good> {
     let Some(city_id) = b.city_id.as_deref() else {
         return Vec::new();
     };
-    let city = crate::world_index::city_index(world, city_id).map(|i| &world.cities[i]);
+    let city = city_by_id(world, city_id);
     match city.and_then(|c| c.trade_org) {
         Some(TradeOrgCity::Post) => ALL_GOODS.to_vec(),
         Some(TradeOrgCity::Hq) => {

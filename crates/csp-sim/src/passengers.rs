@@ -3,7 +3,7 @@
 //! passenger stands on its tile; aboard a vessel, on its water tile, stepping on from a land tile
 //! beside it and off onto a free one.
 
-use crate::world_index::resident_by_id;
+use crate::world_index::{resident_by_id, resident_index};
 use csp_shared::terrain::{is_passable_terrain, terrain_at, TerrainMap};
 use csp_shared::world::{OrderRequest, Resident, Vessel, VesselKind, WorldState};
 
@@ -75,8 +75,7 @@ impl OrderKind for Board {
         order: &OrderRequest,
         _terrain: Option<&TerrainMap>,
     ) {
-        let Some(i) = str_field(order, "residentId")
-            .and_then(|id| crate::world_index::resident_index(world, id))
+        let Some(i) = str_field(order, "residentId").and_then(|id| resident_index(world, id))
         else {
             return;
         };
@@ -194,8 +193,7 @@ impl OrderKind for GetOff {
         order: &OrderRequest,
         terrain: Option<&TerrainMap>,
     ) {
-        let Some(i) = str_field(order, "residentId")
-            .and_then(|id| crate::world_index::resident_index(world, id))
+        let Some(i) = str_field(order, "residentId").and_then(|id| resident_index(world, id))
         else {
             return;
         };
@@ -255,9 +253,7 @@ impl<K: OrderKind> OrderKind for GetsOffFirst<K> {
         }
         // Off a boat only onto a shore beside it (`CONTEXT.md`: Beside a vessel).
         let id = str_field(order, "residentId");
-        let r = id
-            .and_then(|id| crate::world_index::resident_index(world, id))
-            .map(|i| &world.residents[i])?;
+        let r = id.and_then(|id| resident_by_id(world, id))?;
         let v = vessel_aboard(world, r)?;
         let map = terrain?;
         if fights_from_aboard(world, r, order, map.size) {
@@ -276,7 +272,7 @@ impl<K: OrderKind> OrderKind for GetsOffFirst<K> {
         terrain: Option<&TerrainMap>,
     ) {
         let id = str_field(order, "residentId");
-        if let Some(i) = id.and_then(|id| crate::world_index::resident_index(world, id)) {
+        if let Some(i) = id.and_then(|id| resident_index(world, id)) {
             if vessel_aboard(world, &world.residents[i]).is_some() {
                 let toward = order_tile(order).or_else(|| attack_tile(world, order));
                 let stays = terrain.is_some_and(|map| {

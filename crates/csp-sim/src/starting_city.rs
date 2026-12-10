@@ -2,7 +2,7 @@
 //! realm's walled city goes and what it starts with. The same world and Player always get the
 //! same city.
 
-use crate::world_index::{building_by_id, resident_index};
+use crate::world_index::{building_by_id, city_by_id, resident_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -539,9 +539,7 @@ fn found_at(
         .and_then(|r| r.region_at(hall_x as i32, hall_y as i32))
         .filter(|r| r.kind == RegionKind::Heartland)
         .map(|r| r.name.clone());
-    let city = crate::world_index::city_index(world, &city_id[..])
-        .map(|i| &world.cities[i])
-        .expect("just founded");
+    let city = city_by_id(world, &city_id).expect("just founded");
     let what = RealmEventWhat::Founded {
         resident_id: leader_id,
         name: leader,

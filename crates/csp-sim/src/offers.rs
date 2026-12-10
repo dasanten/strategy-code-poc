@@ -40,7 +40,7 @@ use crate::script_actions::{arg, arg_as, ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
 use crate::sight::{sight_of, Spot};
 use crate::standing::raise_standing_by_trade;
-use crate::world_index::{building_index, resident_by_id, WorldIndex};
+use crate::world_index::{building_index, city_by_id, resident_by_id, resident_mut, WorldIndex};
 
 fn text<'o>(f: &'o Map<String, Value>, k: &str) -> Option<&'o str> {
     f.get(k).and_then(Value::as_str)
@@ -357,9 +357,7 @@ fn direct_offer_event(
 
 /// A city's name for the realm log (`cityName`).
 fn city_name(world: &WorldState, city_id: &str) -> String {
-    crate::world_index::city_index(world, city_id)
-        .map(|i| &world.cities[i])
-        .map_or_else(|| "a lost city".into(), |c| c.name.clone())
+    city_by_id(world, city_id).map_or_else(|| "a lost city".into(), |c| c.name.clone())
 }
 
 /// A carried offer's cities and what `fee` a side pays, as its log line tells them
@@ -701,10 +699,7 @@ impl OrderKind for AcceptOffer {
     ) {
         let f = &order.fields;
         let id = text(f, "residentId");
-        let Some(r) = id
-            .and_then(|id| crate::world_index::resident_index(world, id))
-            .map(|i| &mut world.residents[i])
-        else {
+        let Some(r) = id.and_then(|id| resident_mut(world, id)) else {
             return;
         };
         r.order = Some(ResidentOrder::AcceptOffer(AcceptOfferOrder {
@@ -991,10 +986,7 @@ fn lapsed(world: &WorldState, direct: &DirectOfferTerms) -> bool {
 /// (`carriedCitiesHold`).
 fn carried_cities_hold(world: &WorldState, offer: &Offer, c: &CarriedOfferTerms) -> bool {
     let holds = |city_id: &str, realm_id: Option<&str>| {
-        crate::world_index::city_index(world, city_id)
-            .map(|i| &world.cities[i])
-            .and_then(|x| x.realm_id.as_deref())
-            == realm_id
+        city_by_id(world, city_id).and_then(|x| x.realm_id.as_deref()) == realm_id
             && delivery_storage(world, city_id).is_some()
     };
     holds(&c.from_city_id, Some(&offer.realm_id))
@@ -1201,12 +1193,9 @@ pub fn trade_org_only_buys_food(
     let mut out = Vec::new();
     for t in &ledger.records {
         let r = resident_by_id(world, &t.resident_id);
-        let city = r.filter(|r| r.owner.is_none()).and_then(|r| {
-            r.city_id
-                .as_deref()
-                .and_then(|id| crate::world_index::city_index(world, id))
-                .map(|i| &world.cities[i])
-        });
+        let city = r
+            .filter(|r| r.owner.is_none())
+            .and_then(|r| r.city_id.as_deref().and_then(|id| city_by_id(world, id)));
         let Some(city) = city.filter(|c| c.trade_org.is_some()) else { continue };
         let soldier = world
             .punishments

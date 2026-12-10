@@ -95,7 +95,7 @@ pub fn validate_rally(
 /// Sets the Leader to rally the crew where they stand (`rally.apply`).
 pub fn apply_rally(world: &mut WorldState, order: &OrderRequest) {
     let id = str_field(order, "residentId");
-    let Some(ri) = id.and_then(|id| crate::world_index::resident_index(world, id)) else { return };
+    let Some(ri) = id.and_then(|id| resident_index(world, id)) else { return };
     let Some(place) = rally_place(world, &world.residents[ri]) else { return };
     let building_id = place.id.clone();
     world.residents[ri].order =

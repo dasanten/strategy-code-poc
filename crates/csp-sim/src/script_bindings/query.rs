@@ -23,7 +23,7 @@ use crate::script_deps::last_seen_out_of_sight;
 use crate::script_deps::{building_realm, demands_for, pile_at};
 use crate::sight::buildings_around;
 use crate::waypoints::waypoints_of;
-use crate::world_index::{buildings_of_city, residents_of};
+use crate::world_index::{buildings_of_city, city_by_id, residents_of};
 
 use super::args::{field, js_stringify, plain, spot, tile};
 use super::values::{as_view, host_error, merge, script_error, terrain_name, to_json, untagged};
@@ -177,9 +177,7 @@ impl<'a> ScriptBindings<'a> {
             }
             "inCityArea" => {
                 let at = tile(arg(1), arg(2), "inCityArea")?;
-                let city = arg(0).and_then(Value::as_str).and_then(|id| {
-                    crate::world_index::city_index(world, id).map(|i| &world.cities[i])
-                });
+                let city = arg(0).and_then(Value::as_str).and_then(|id| city_by_id(world, id));
                 let Some(city) = city else { return Ok(Json::Bool(false)) };
                 let ours = self.side.is_some()
                     && (if self.npc() { Some(&city.id) } else { city.realm_id.as_ref() })
@@ -206,9 +204,7 @@ impl<'a> ScriptBindings<'a> {
                 }
             }
             "outsidersIn" => {
-                let city = arg(0).and_then(Value::as_str).and_then(|id| {
-                    crate::world_index::city_index(world, id).map(|i| &world.cities[i])
-                });
+                let city = arg(0).and_then(Value::as_str).and_then(|id| city_by_id(world, id));
                 let Some(ids) = city.and_then(|c| c.outsiders.as_ref()) else {
                     return Ok(Json::Array(vec![]));
                 };
@@ -265,9 +261,7 @@ impl<'a> ScriptBindings<'a> {
                 Json::Array(goods)
             }
             "wornBuildings" => {
-                let city = arg(0).and_then(Value::as_str).and_then(|id| {
-                    crate::world_index::city_index(world, id).map(|i| &world.cities[i])
-                });
+                let city = arg(0).and_then(Value::as_str).and_then(|id| city_by_id(world, id));
                 let ours = city.is_some_and(|c| {
                     self.side.is_some()
                         && (if self.npc() { Some(&c.id) } else { c.realm_id.as_ref() })

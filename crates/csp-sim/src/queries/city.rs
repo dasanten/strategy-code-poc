@@ -12,7 +12,7 @@ use super::js_round;
 use super::names::{kind_name, placed};
 use super::residents::hunger_factor;
 use super::standing::standing_of;
-use crate::world_index::{buildings_of_city, city_buildings};
+use crate::world_index::{buildings_of_city, city_buildings, city_by_id};
 
 /// A city's town hall, if it stands (`townHallOf`).
 pub fn town_hall_of<'w>(world: &'w WorldState, city: &City) -> Option<&'w Building> {
@@ -106,9 +106,7 @@ pub fn building_realm<'w>(world: &'w WorldState, b: &'w Building) -> Option<&'w 
         return b.realm_id.as_deref();
     }
     if let Some(city_id) = &b.city_id {
-        return crate::world_index::city_index(world, &city_id[..])
-            .map(|i| &world.cities[i])
-            .and_then(|c| c.realm_id.as_deref());
+        return city_by_id(world, &city_id).and_then(|c| c.realm_id.as_deref());
     }
     b.realm_id.as_deref()
 }

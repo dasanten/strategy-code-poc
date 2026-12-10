@@ -1,7 +1,7 @@
 //! Occupying a town hall and capturing a city (`CONTEXT.md`: Occupying a town hall, Capturing a
 //! city, Integrating, What joins with a city).
 
-use crate::world_index::{building_by_id, city_buildings};
+use crate::world_index::{building_by_id, city_buildings, horse_mut};
 use std::collections::HashSet;
 
 use csp_shared::balance::{OCCUPATION_GAME_DAYS, TRADE_ORG_DEBT_TRIPS};
@@ -338,11 +338,7 @@ fn change_hands(world: &mut WorldState, ci: usize, to: Option<&str>, size: i32) 
         carriage.city_id = horse_city.clone();
         carriages.insert(carriage.id.clone());
         let horse = carriage.horse_id.clone();
-        if let Some(h) = horse
-            .as_deref()
-            .and_then(|id| crate::world_index::horse_index(world, id))
-            .map(|i| &mut world.horses[i])
-        {
+        if let Some(h) = horse.as_deref().and_then(|id| horse_mut(world, id)) {
             h.realm_id = realm_id.clone();
             h.city_id = horse_city.clone();
         }

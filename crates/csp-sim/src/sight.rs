@@ -50,8 +50,9 @@ use crate::queries::vessels::{
 };
 use crate::queries::warehouse::{trade_coin_warehouse, warehouse_prices};
 use crate::world_index::{
-    building_by_id, buildings_of_kinds, city_buildings, city_index, list_stamp, lookup_stamp,
-    resident_by_id, residents_moves, residents_of, ListStamp, LookupStamp, WorldIndex,
+    building_by_id, buildings_of_kinds, city_buildings, city_by_id, city_index, horse_by_id,
+    list_stamp, lookup_stamp, resident_by_id, residents_moves, residents_of, ListStamp,
+    LookupStamp, WorldIndex,
 };
 
 /// A spot something can be seen from or at.
@@ -386,7 +387,7 @@ impl Insight {
             return self.orgs.contains(realm);
         }
         city_id
-            .and_then(|id| city_index(world, id).map(|i| &world.cities[i]))
+            .and_then(|id| city_by_id(world, id))
             .is_some_and(|c| self.orgs.contains(&c.id) || self.orgs.contains(city_organization(c)))
     }
 
@@ -857,9 +858,7 @@ fn places(world: &WorldState, side: &str, eyes: &Eyes, insight: &Insight) -> Vec
                 .filter(|b| b.city_id.as_deref() == Some(c.id.as_str()))
                 .flat_map(|b| list(world, c, b, side))
                 .filter(|o| {
-                    let h = crate::world_index::horse_index(world, &o.horse_id[..])
-                        .map(|i| &world.horses[i])
-                        .expect("a horse");
+                    let h = horse_by_id(world, &o.horse_id[..]).expect("a horse");
                     eyes.sees(Spot { x: h.x, y: h.y })
                 })
                 .collect()
@@ -1320,8 +1319,7 @@ pub fn sent_inside_unseen(
             }
             SeenEntity::Horse(h) => {
                 let told = h.hunger.is_some() || h.health.is_some() || h.down_until.is_some();
-                let it =
-                    crate::world_index::horse_index(world, &h.id[..]).map(|i| &world.horses[i]);
+                let it = horse_by_id(world, &h.id[..]);
                 told && !it.is_some_and(|it| {
                     insight.ours(world, it.realm_id.as_deref(), it.city_id.as_deref())
                 })

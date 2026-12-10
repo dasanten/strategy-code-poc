@@ -12,7 +12,7 @@
 //!   on a tile; heal a Resident, grow a child up, or kill one by a normal death.
 //! - **Move:** a Resident or a group stands on a tile at once, their way and work dropped.
 
-use crate::world_index::{building_index, resident_index};
+use crate::world_index::{building_index, city_by_id, horse_mut, resident_index};
 use csp_shared::balance::{
     ticks_for_age, ADULT_AGE, CREATIVE_HORSE_AGE_MAX, CREATIVE_STAT_MAX, LIFESPAN_MIN, MAP_SIZE,
     MAX_HEALTH, PASSENGER_WEIGHT, SKILL_MAX,
@@ -333,9 +333,7 @@ pub const CREATIVE_ACTIONS: [&str; 9] = [
 /// realm; an NPC city, trading post or the Trade Organization's HQ keeps them as its own (no
 /// realm, that city), as its residents and horses are.
 fn joining(world: &WorldState, city_id: &str) -> Result<(Option<String>, String), String> {
-    let city = crate::world_index::city_index(world, city_id)
-        .map(|i| &world.cities[i])
-        .ok_or("No such city.")?;
+    let city = city_by_id(world, city_id).ok_or("No such city.")?;
     Ok((city.realm_id.clone(), city.id.clone()))
 }
 
@@ -610,9 +608,7 @@ pub fn move_residents(
         r.x = tx;
         r.y = ty;
         let ridden = if horses_go { r.riding.clone() } else { r.riding.take() };
-        if let Some(h) = ridden.and_then(|h| {
-            crate::world_index::horse_index(world, &h[..]).map(|i| &mut world.horses[i])
-        }) {
+        if let Some(h) = ridden.and_then(|h| horse_mut(world, &h)) {
             h.x = tx;
             h.y = ty;
         }

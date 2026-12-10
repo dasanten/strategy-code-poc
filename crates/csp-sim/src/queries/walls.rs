@@ -1,7 +1,7 @@
 //! The wall queries that combat and respect need (`CONTEXT.md`: Walls in combat). Movement's wall
 //! map (`wallMap`, `mayStep`, `climbLanding`) is T86.6's to add here.
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, city_by_id};
 use csp_shared::balance::{
     BROKEN_MATERIALS_RETURNED, MAP_SIZE, SIGHT_RANGE, STONE_WALL_STRENGTH, TOWER_SIGHT_RANGE,
     WALL_STRENGTH,
@@ -97,12 +97,7 @@ pub fn sight_range_of(world: &WorldState, r: &Resident) -> f64 {
 /// there they take the wall's cover (`CONTEXT.md`: High ground, Tower).
 pub fn on_own_wall(world: &WorldState, r: &Resident) -> bool {
     let wall = wall_or_tower_at(world, r.x, r.y);
-    let city = wall.and_then(|w| {
-        w.city_id
-            .as_deref()
-            .and_then(|id| crate::world_index::city_index(world, id))
-            .map(|i| &world.cities[i])
-    });
+    let city = wall.and_then(|w| w.city_id.as_deref().and_then(|id| city_by_id(world, id)));
     let (Some(city), Some(side)) = (city, wall_side(r)) else { return false };
     allied(world, city.realm_id.as_deref().unwrap_or(&city.id), side)
 }
@@ -168,11 +163,7 @@ pub fn foreign_wall<'w>(
     if b.site.is_some() {
         return Err("that wall is not finished yet");
     }
-    let city = b
-        .city_id
-        .as_deref()
-        .and_then(|id| crate::world_index::city_index(world, id))
-        .map(|i| &world.cities[i]);
+    let city = b.city_id.as_deref().and_then(|id| city_by_id(world, id));
     if let Some(own) = city.and_then(|c| c.realm_id.as_deref()) {
         if Some(own) == realm_id {
             return Err("that is one of your own walls");

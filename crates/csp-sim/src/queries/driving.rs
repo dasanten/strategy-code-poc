@@ -2,6 +2,7 @@
 //! Carriage, Hitched horse, Passenger, Stealing a carriage or horse). Each `*_problem` says why
 //! something can't be done now, or `None` when it can, in the game's words.
 
+use crate::world_index::horse_by_id;
 use csp_shared::balance::{CARAVAN_GUARD_RANGE, PASSENGER_WEIGHT};
 use csp_shared::terrain::wrap_distance;
 use csp_shared::world::{Carriage, Horse, Resident, WorldState};
@@ -303,10 +304,7 @@ pub fn hitch_problem(
     if let Some(p) = handler_problem(r, carriage, world.tick as f64, "hitch") {
         return Some(p);
     }
-    let Some(horse) = horse_id
-        .and_then(|id| crate::world_index::horse_index(world, id))
-        .map(|i| &world.horses[i])
-    else {
+    let Some(horse) = horse_id.and_then(|id| horse_by_id(world, id)) else {
         return Some("no such horse".to_string());
     };
     hitch_horse_problem(world, carriage, horse).map(str::to_string)

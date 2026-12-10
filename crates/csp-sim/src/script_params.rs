@@ -2,7 +2,7 @@
 //! `params.name`, and the values the Player picks for them on a resident's card, kept per resident
 //! per script (`Resident.scriptParams`) as plain ids.
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, building_index, resident_mut};
 use std::sync::Arc;
 
 use csp_lang::{script_params, ParamDefault, ParamType};
@@ -123,8 +123,7 @@ fn still_fits(
         },
         ParamType::Building | ParamType::Storage => match value {
             ScriptParamValue::Id(id) => {
-                crate::world_index::building_index(world, &id[..]).is_some()
-                    || world.carriages.iter().any(|k| &k.id == id)
+                building_index(world, &id).is_some() || world.carriages.iter().any(|k| &k.id == id)
             }
             ScriptParamValue::Number(_) => false,
         },
@@ -402,10 +401,7 @@ impl OrderKind for SetScriptParamOrder {
     ) {
         let f = &order.fields;
         let id = field_str(order, "residentId");
-        let Some(r) = id
-            .and_then(|id| crate::world_index::resident_index(world, id))
-            .map(|i| &mut world.residents[i])
-        else {
+        let Some(r) = id.and_then(|id| resident_mut(world, id)) else {
             return;
         };
         let script_id = f.get("scriptId").and_then(Value::as_f64).unwrap_or(0.0) as u64;

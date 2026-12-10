@@ -1,6 +1,7 @@
 //! Carriage queries, read only: its horse, its driver and passengers, what it holds and how loaded
 //! it looks, a caravan's crew.
 
+use crate::world_index::horse_by_id;
 use csp_shared::balance::{
     CARAVAN_ESCORTS, CARAVAN_FOOD, CARAVAN_FOOD_PER_ESCORT, CARRIAGE_HALF_LOAD, CARRIAGE_LIGHT_LOAD,
 };
@@ -49,7 +50,7 @@ pub fn hitch_horse_problem(
 /// Down.
 pub fn horse_for<'w>(world: &'w WorldState, carriage: &Carriage) -> Option<&'w Horse> {
     if let Some(id) = carriage.horse_id.as_deref() {
-        return crate::world_index::horse_index(world, id).map(|i| &world.horses[i]);
+        return horse_by_id(world, id);
     }
     world.horses.iter().find(|h| hitch_horse_problem(world, carriage, h).is_none())
 }

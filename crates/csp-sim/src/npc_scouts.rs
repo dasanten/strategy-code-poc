@@ -4,6 +4,7 @@
 //! scouts brought home, and `CityPlan.scouts`, what each scout out has seen and not brought home
 //! yet.
 
+use crate::world_index::city_mut;
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
 use csp_shared::balance::{
@@ -121,8 +122,7 @@ pub fn give_up_site(world: &mut WorldState, city_id: &str, site: (i32, i32), siz
     if wrap_distance(size, (home.x as i32, home.y as i32), site) <= NPC_NODE_REACH {
         return false;
     }
-    let Some(city) = crate::world_index::city_index(world, city_id).map(|i| &mut world.cities[i])
-    else {
+    let Some(city) = city_mut(world, city_id) else {
         return false;
     };
     let no_way = scouted(city).no_way.get_or_insert_with(Vec::new);
@@ -237,9 +237,7 @@ pub fn step_scouts(world: &mut WorldState, city_id: &str, people: &[usize], size
         } else {
             scouts.shift_remove(&id);
         }
-        if let Some(city) =
-            crate::world_index::city_index(world, city_id).map(|i| &mut world.cities[i])
-        {
+        if let Some(city) = city_mut(world, city_id) {
             bring_home(city, &trip);
         }
     }

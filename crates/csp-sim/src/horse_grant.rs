@@ -1,7 +1,9 @@
 //! The Horse grant and the Horse offer (`CONTEXT.md`: Horse grant, Horse offer): new horses for a
 //! Player realm, in its stable or by its storage or Leader.
 
-use crate::world_index::{building_by_id, city_buildings, resident_by_id};
+use crate::world_index::{
+    building_by_id, city_buildings, city_by_id, resident_by_id, resident_index,
+};
 use std::collections::HashSet;
 
 use csp_shared::balance::{HORSE_GRANT_FOOD, HORSE_GRANT_HORSES};
@@ -118,12 +120,8 @@ fn place_new_horses(
     if let Some(stable) = stable {
         let horse_ids =
             (0..HORSE_GRANT_HORSES as usize).map(|_| add(world, stable.x, stable.y)).collect();
-        let name = stable
-            .city_id
-            .as_deref()
-            .and_then(|id| crate::world_index::city_index(world, id))
-            .map(|i| &world.cities[i])
-            .map(|c| c.name.clone());
+        let name =
+            stable.city_id.as_deref().and_then(|id| city_by_id(world, id)).map(|c| c.name.clone());
         return Some(Granted {
             horse_ids,
             r#where: HorsesWhere::Stable,
@@ -164,9 +162,8 @@ pub fn horse_offer_problem(world: &WorldState, user_id: u64) -> Option<String> {
     if world.horse_offers_claimed.contains(&user_id) {
         return Some("you have claimed your horses already".into());
     }
-    let alive = realm_of(world, user_id).is_some_and(|realm| {
-        crate::world_index::resident_index(world, &realm.leader_id[..]).is_some()
-    });
+    let alive = realm_of(world, user_id)
+        .is_some_and(|realm| resident_index(world, &realm.leader_id[..]).is_some());
     (!alive).then(|| "you have no living Leader".into())
 }
 

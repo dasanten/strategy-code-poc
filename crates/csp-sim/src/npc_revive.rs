@@ -4,7 +4,7 @@
 //! walk there, Feed. A reviver lost on the way is replaced at the next pass, which sees the Down
 //! resident still has nobody.
 
-use crate::world_index::{resident_by_id, resident_index};
+use crate::world_index::{city_by_id, resident_by_id, resident_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::{FEED_UNITS, NPC_REVIVE_REACH, OWN_FOOD};
@@ -133,8 +133,7 @@ fn nearest(world: &WorldState, people: &[usize], to: usize, size: i32) -> Option
 /// `None` once they are awake or dead.
 pub fn revive_target(world: &WorldState, job: Option<&CityJob>) -> Option<usize> {
     let job = job.filter(|j| j.kind == CityJobKind::Revive)?;
-    let i =
-        job.target_id.as_deref().and_then(|id| crate::world_index::resident_index(world, id))?;
+    let i = job.target_id.as_deref().and_then(|id| resident_index(world, id))?;
     world.residents[i].down_until.is_some().then_some(i)
 }
 
@@ -199,9 +198,7 @@ pub fn npc_revivers(world: &WorldState, size: i32) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     let tick = world.tick as f64;
     for (city_id, plan) in &world.city_plans {
-        let Some(city) =
-            crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i])
-        else {
+        let Some(city) = city_by_id(world, &city_id) else {
             continue;
         };
         if plan.planned_at != tick {

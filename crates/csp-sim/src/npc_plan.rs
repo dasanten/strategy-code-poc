@@ -4,7 +4,7 @@
 //! a job for every adult. Between passes the city only hands idle residents their planned job, and
 //! a worker stays where the plan put them until the next pass moves them.
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, building_index, city_by_id};
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
@@ -223,9 +223,7 @@ pub fn plan_city(
         march: None,
     });
     plan.planned_at = tick;
-    let Some(city) =
-        crate::world_index::city_index(world, city_id).map(|i| &world.cities[i]).cloned()
-    else {
+    let Some(city) = city_by_id(world, city_id).cloned() else {
         return;
     };
     // A founding party out is the founding's business, not shared out.
@@ -362,10 +360,7 @@ pub fn plan_city(
                     .is_some_and(|j| j.kind == CityJobKind::Trade || j.kind == CityJobKind::Feed)
             })
             .collect();
-        let city_now = crate::world_index::city_index(world, city_id)
-            .map(|i| &world.cities[i])
-            .cloned()
-            .unwrap_or(city.clone());
+        let city_now = city_by_id(world, city_id).cloned().unwrap_or(city.clone());
         plan_founding(
             world,
             &city_now,
@@ -960,7 +955,7 @@ fn short_place(
 fn can_take_part(world: &WorldState, city: &City, i: usize, project: &CityProject) -> bool {
     let x = match project {
         CityProject::TearDown { building_id } => {
-            return crate::world_index::building_index(world, &building_id[..]).is_some()
+            return building_index(world, &building_id).is_some()
         }
         CityProject::Build { building, x, y, material } => (*building, *x, *y, *material),
     };
@@ -981,9 +976,7 @@ fn can_take_part(world: &WorldState, city: &City, i: usize, project: &CityProjec
 /// Whether a city's project is finished, or can't go on (`projectDone`).
 pub fn project_done(world: &WorldState, project: &CityProject) -> bool {
     match project {
-        CityProject::TearDown { building_id } => {
-            !crate::world_index::building_index(world, &building_id[..]).is_some()
-        }
+        CityProject::TearDown { building_id } => !building_index(world, &building_id).is_some(),
         CityProject::Build { building, x, y, material } if is_stone(*building, *material) => {
             // Done once a finished stone one of its kind stands there, or something else does
             // (`CONTEXT.md`: Wood or stone); the wooden one it upgrades and its site go on.

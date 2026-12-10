@@ -4,6 +4,7 @@
 //! from its id, so it never changes. On its own it changes nothing; stances and job scores weigh
 //! it.
 
+use crate::world_index::{city_by_id, city_mut};
 use csp_shared::balance::NPC_DAUGHTER_TAKES_MOTHERS_TEMPERAMENT;
 use csp_shared::world::{City, Temperament, WorldState};
 
@@ -43,15 +44,10 @@ pub fn temperament_of(seed: i64, city: &City) -> Option<Temperament> {
 /// A daughter just founded takes its temperament from its mother (`found_daughter`).
 pub fn inherit_temperament(world: &mut WorldState, mother_id: &str, daughter_id: &str) {
     let seed = world.seed;
-    let Some(mother) = crate::world_index::city_index(world, mother_id)
-        .map(|i| &world.cities[i])
-        .and_then(|c| temperament_of(seed, c))
-    else {
+    let Some(mother) = city_by_id(world, mother_id).and_then(|c| temperament_of(seed, c)) else {
         return;
     };
-    if let Some(d) =
-        crate::world_index::city_index(world, daughter_id).map(|i| &mut world.cities[i])
-    {
+    if let Some(d) = city_mut(world, daughter_id) {
         d.temperament = Some(daughter_temperament(seed, daughter_id, mother));
     }
 }

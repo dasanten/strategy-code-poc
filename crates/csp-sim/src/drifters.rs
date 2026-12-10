@@ -36,7 +36,7 @@ use crate::relocating::nearest_area_tile;
 use crate::residents::{new_resident, NewResident, RESIDENT_NAMES};
 use crate::sight::{sight_of, Eyes, InvariantViolation, Spot};
 use crate::tick::Scratch;
-use crate::world_index::{resident_by_id, resident_index, world_index, WorldIndex};
+use crate::world_index::{city_index, resident_by_id, resident_index, world_index, WorldIndex};
 
 /// Ticks a realm waits for each drifter.
 pub const DRIFTER_WAIT_TICKS: f64 = DRIFTER_WAIT_DAYS * TICKS_PER_GAME_DAY;
@@ -185,7 +185,7 @@ fn walk_on(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut Scratch) 
             }
             continue;
         }
-        let city = crate::world_index::city_index(world, &d.city_id[..]);
+        let city = city_index(world, &d.city_id[..]);
         let realm = world.realms.iter().any(|r| r.id == d.realm_id);
         let Some(ci) = city.filter(|_| realm) else {
             turn_away(world, di, ri);

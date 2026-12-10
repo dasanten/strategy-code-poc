@@ -1,5 +1,6 @@
 //! Horses: their stats, names, breeding and riders.
 
+use crate::world_index::{building_by_id, horse_by_id};
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::STABLE_BREED_DAYS;
@@ -77,8 +78,7 @@ pub fn breed_orders_sound(world: &WorldState, _: &TerrainMap) -> Out {
             all.extend_from_slice(ids);
             out.push(violation(name, format!("resident {} {m}", r.id), &all));
         };
-        let stable = crate::world_index::building_index(world, &o.stable_id[..])
-            .map(|i| &world.buildings[i]);
+        let stable = building_by_id(world, &o.stable_id[..]);
         let fine = stable.is_some_and(|s| {
             s.kind == BuildingKind::Stable && s.site.is_none() && at_building(r.x, r.y, s)
         });
@@ -125,7 +125,7 @@ pub fn breed_orders_sound(world: &WorldState, _: &TerrainMap) -> Out {
             fail(format!("breeds horse {} with itself", o.horse_ids[0]), &[]);
         }
         for id in &o.horse_ids {
-            let h = crate::world_index::horse_index(world, &id[..]).map(|i| &world.horses[i]);
+            let h = horse_by_id(world, &id);
             let inside = match (h, stable) {
                 (Some(h), Some(s)) => at_building(h.x, h.y, s),
                 _ => false,
@@ -171,11 +171,7 @@ pub fn kept_breedings_sound(world: &WorldState, _: &TerrainMap) -> Out {
                 fail(format!("keeps breeding progress for {a} and {c} twice"), &[a, c]);
             }
             pairs.insert(pair);
-            let horses: Vec<_> = k
-                .horse_ids
-                .iter()
-                .map(|id| crate::world_index::horse_index(world, &id[..]).map(|i| &world.horses[i]))
-                .collect();
+            let horses: Vec<_> = k.horse_ids.iter().map(|id| horse_by_id(world, &id)).collect();
             if horses.iter().any(|h| h.is_none_or(|h| !at_building(h.x, h.y, b))) {
                 fail(
                     format!("keeps breeding progress for {a} and {c}, not both alive in it"),
@@ -215,8 +211,7 @@ pub fn riders_on_horses(world: &WorldState, terrain: &TerrainMap) -> Out {
     let mut riders: HashMap<&str, &str> = HashMap::new();
     for r in &world.residents {
         let Some(riding) = &r.riding else { continue };
-        let Some(h) = crate::world_index::horse_index(world, &riding[..]).map(|i| &world.horses[i])
-        else {
+        let Some(h) = horse_by_id(world, &riding) else {
             fail(&[&r.id], format!("resident {} rides {riding}, which doesn't exist", r.id));
             continue;
         };

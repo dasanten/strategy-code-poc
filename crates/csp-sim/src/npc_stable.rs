@@ -2,7 +2,7 @@
 //! residents runs the game's Feed the stable default, as a Player's would. The city only says who,
 //! and how much Food they may take (`memory.spareFood`): its people come first.
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, city_by_id};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -148,11 +148,7 @@ pub fn steer_feeder(
     let Some(job) = job.filter(|j| j.kind == CityJobKind::Feed) else {
         return planned.then_some(Steer::Stop);
     };
-    let stable = job
-        .stable_id
-        .as_deref()
-        .and_then(|id| crate::world_index::building_index(world, id))
-        .map(|i| &world.buildings[i]);
+    let stable = job.stable_id.as_deref().and_then(|id| building_by_id(world, id));
     let food = stable.and_then(|s| stable_need(world, city, s)).map_or(0.0, |n| n.food);
     if let Some(script) = &mut world.residents[i].script {
         // As a script keeps it: a whole number reads back as one (`running-scripts-sound`, #1402).
@@ -164,12 +160,7 @@ pub fn steer_feeder(
 /// Puts a resident with a `feed` job to feeding (`startFeeding`): they run the game's Feed the
 /// stable default. Whether they were given it: not once the stable is gone.
 pub fn start_feeding(world: &mut WorldState, city: &City, i: usize, job: &CityJob) -> bool {
-    let Some(stable) = job
-        .stable_id
-        .as_deref()
-        .and_then(|id| crate::world_index::building_index(world, id))
-        .map(|i| &world.buildings[i])
-    else {
+    let Some(stable) = job.stable_id.as_deref().and_then(|id| building_by_id(world, id)) else {
         return false;
     };
     if stable.site.is_some() {
@@ -217,9 +208,7 @@ pub fn npc_one_feeder(world: &WorldState) -> Vec<InvariantViolation> {
     }
     let mut out = Vec::new();
     for (city_id, ids) in by_city {
-        let trade_org = crate::world_index::city_index(world, &city_id[..])
-            .map(|i| &world.cities[i])
-            .and_then(|c| c.trade_org);
+        let trade_org = city_by_id(world, &city_id).and_then(|c| c.trade_org);
         if ids.len() > 1 || trade_org.is_some() {
             let of = if trade_org.is_some() { ", of the Trade Organization," } else { "" };
             let names: Vec<&str> = ids.iter().map(|s| s.as_str()).collect();

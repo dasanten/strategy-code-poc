@@ -277,9 +277,7 @@ pub fn validate_attack(
             return Some(no);
         }
     }
-    let resident = target_id
-        .and_then(|id| crate::world_index::resident_index(world, id))
-        .map(|i| &world.residents[i]);
+    let resident = target_id.and_then(|id| resident_by_id(world, id));
     if resident.is_some_and(|r| organization_of(r) == Some(side)) {
         return Some("that is one of your own residents");
     }
@@ -300,9 +298,7 @@ pub fn validate_attack(
             match foreign_wall(world, Some(side), target_id.unwrap_or("")) {
                 Ok(b) => (b.x, b.y),
                 Err(reason) => {
-                    let exists = target_id
-                        .and_then(|id| crate::world_index::building_index(world, id))
-                        .is_some();
+                    let exists = target_id.and_then(|id| building_index(world, id)).is_some();
                     return Some(if exists { reason } else { "no such resident" });
                 }
             }
@@ -476,7 +472,7 @@ pub fn request_strikes(world: &mut WorldState, size: i32, fine: usize) -> Vec<St
     let mut strikes = Vec::new();
     for ri in crate::awake::resident_indices(world) {
         let Some(ResidentOrder::Attack(o)) = &world.residents[ri].order else { continue };
-        let target = crate::world_index::resident_index(world, &o.target_id)
+        let target = resident_index(world, &o.target_id)
             .map(Target::Resident)
             .or_else(|| attack_target(world, &o.target_id));
         let me = (world.residents[ri].x, world.residents[ri].y);

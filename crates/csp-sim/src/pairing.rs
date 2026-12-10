@@ -22,7 +22,7 @@ use crate::random::{hash_str, Mulberry32};
 use crate::residents::{base_stats, new_child, NewResident};
 use crate::script_actions::{arg, ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
-use crate::world_index::{resident_by_id, resident_index};
+use crate::world_index::{resident_by_id, resident_index, resident_mut};
 
 /// An action a pair requests (`BirthAction`): one of them starts carrying, or a child is born.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,9 +53,7 @@ pub fn validate_pair(
 ) -> Option<&'static str> {
     let realm = world.realms.iter().find(|r| r.user_id == sender.user_id);
     let mine = |id: Option<&str>| {
-        let x = id
-            .and_then(|id| crate::world_index::resident_index(world, id))
-            .map(|i| &world.residents[i]);
+        let x = id.and_then(|id| resident_by_id(world, id));
         realm.filter(|realm| commands(world, &realm.id, x)).and(x)
     };
     let (Some(r), Some(partner)) = (mine(o.resident_id), mine(o.partner_id)) else {
@@ -83,7 +81,7 @@ fn paired_with(r: &Resident, partner: &Resident) -> bool {
 
 /// `pair.apply`: both get a pair naming the other; a pair ordered again keeps its time.
 pub fn apply_pair(world: &mut WorldState, o: &PairRequest) {
-    let find = |id: Option<&str>| id.and_then(|id| crate::world_index::resident_index(world, id));
+    let find = |id: Option<&str>| id.and_then(|id| resident_index(world, id));
     let (Some(a), Some(b)) = (find(o.resident_id), find(o.partner_id)) else { return };
     let (r, partner) = (&world.residents[a], &world.residents[b]);
     if r.carrying.is_some() || partner.carrying.is_some() {
@@ -265,9 +263,7 @@ fn give_birth(world: &mut WorldState, parent_id: &str) -> Option<String> {
     world.residents.push(child.clone());
     world.residents[pi].carrying = None;
     if let Some(partner_id) = partner_id {
-        if let Some(partner) = crate::world_index::resident_index(world, &partner_id[..])
-            .map(|i| &mut world.residents[i])
-        {
+        if let Some(partner) = resident_mut(world, &partner_id) {
             if partner.pair.as_ref().is_some_and(|p| p.partner_id == parent_id) {
                 partner.pair = None;
             }

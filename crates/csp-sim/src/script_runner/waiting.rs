@@ -1,6 +1,6 @@
 //! The order a waiting script waits on (`waitingOn`).
 
-use crate::world_index::resident_by_id;
+use crate::world_index::{resident_by_id, resident_mut};
 use std::collections::HashMap;
 
 use csp_shared::world::{Resident, ResidentOrder, WorldState};
@@ -55,9 +55,7 @@ impl Waiting {
     /// (`startWaiting`); with none, or with its script ended, it does nothing.
     pub(super) fn start(&mut self, world: &mut WorldState, id: &str, script_id: u64) {
         let tick = world.tick as f64;
-        let Some(r) =
-            crate::world_index::resident_index(world, id).map(|i| &mut world.residents[i])
-        else {
+        let Some(r) = resident_mut(world, id) else {
             return;
         };
         let (Some(order), Some(s)) = (&r.order, r.script.as_mut()) else { return };

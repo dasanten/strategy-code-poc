@@ -1,7 +1,7 @@
 //! Riding (`CONTEXT.md`: Riding): the mount and dismount orders, and riding ending at the end of
 //! a tick when it can't go on.
 
-use crate::world_index::resident_index;
+use crate::world_index::{horse_by_id, horse_index, resident_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::MAP_SIZE;
@@ -48,9 +48,7 @@ impl OrderKind for Mount {
         else {
             return Some("not one of your residents".into());
         };
-        let horse = str_field(order, "horseId")
-            .and_then(|id| crate::world_index::horse_index(world, id))
-            .map(|i| &world.horses[i]);
+        let horse = str_field(order, "horseId").and_then(|id| horse_by_id(world, id));
         let commander = commander_of(world, &r.id, r.owner.as_deref());
         mount_problem(world, r, horse, terrain, commander.as_deref())
     }
@@ -67,7 +65,7 @@ impl OrderKind for Mount {
             return;
         };
         let Some(i) = resident_index(world, rid) else { return };
-        let Some(h) = crate::world_index::horse_index(world, hid) else { return };
+        let Some(h) = horse_index(world, hid) else { return };
         // Two riders ordered onto one horse in the same tick: the first one rides it.
         let r = &world.residents[i];
         let commander = commander_of(world, &r.id, r.owner.as_deref());

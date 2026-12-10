@@ -6,7 +6,7 @@
 //! removes anyone, so the places hold through it. A city's plan stays in `world.city_plans`, where
 //! the TypeScript keeps it, and is looked up by the city's id.
 
-use crate::world_index::city_buildings;
+use crate::world_index::{city_buildings, city_by_id};
 use csp_shared::balance::{OWN_FOOD, WORK_OUTPUT_PER_DAY};
 use csp_shared::goods::put_away_units;
 use csp_shared::world::{
@@ -45,9 +45,7 @@ pub fn npc_home<'w>(world: &'w WorldState, city_id: &str) -> Option<&'w Building
     city_buildings(world, city_id)
         .find(|b| b.kind == BuildingKind::Storage && b.site.is_none())
         .or_else(|| {
-            let hall = &crate::world_index::city_index(world, city_id)
-                .map(|i| &world.cities[i])?
-                .town_hall_id;
+            let hall = &city_by_id(world, city_id)?.town_hall_id;
             crate::world_index::building_by_id(world, hall)
         })
 }

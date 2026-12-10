@@ -5,7 +5,7 @@
 //! its nearest neighbour's area. A way is worked out once and kept in the plan as plain data
 //! (`CityPlan.roads`); its streets are worked out each pass.
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, city_by_id};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -202,12 +202,7 @@ fn is_post(world: &WorldState, b: &Building, size: i32) -> bool {
     if b.kind != BuildingKind::Warehouse || b.site.is_some() {
         return false;
     }
-    let Some(owner) = b
-        .city_id
-        .as_deref()
-        .and_then(|id| crate::world_index::city_index(world, id))
-        .map(|i| &world.cities[i])
-    else {
+    let Some(owner) = b.city_id.as_deref().and_then(|id| city_by_id(world, id)) else {
         return false;
     };
     let Some(trade_org) = owner.trade_org else { return false };

@@ -2,7 +2,7 @@
 //! stop, Swap, Horse market, Delivery): the buy, sell, swap and horse orders, carried out the
 //! tick they are given, and the invariants over this tick's trades.
 
-use crate::world_index::resident_index;
+use crate::world_index::{city_index, horse_index, resident_index};
 use csp_shared::balance::{
     DELIVERY_LOAD, GOOD_WEIGHT, MAP_SIZE, NPC_HORSES_KEPT, STANDING_TRADE_COINS_PER_POINT,
 };
@@ -581,7 +581,7 @@ fn trade_with_city(
     if o.city_id.is_some() {
         return false;
     }
-    let ci = crate::world_index::city_index(world, city_id).expect("a city");
+    let ci = city_index(world, city_id).expect("a city");
     // The city may have come to refuse the realm since the order was given.
     if trader.as_deref().is_some_and(|t| npc_city_refuses(world, &world.cities[ci], t)) {
         return false;
@@ -776,8 +776,7 @@ fn swap_here(
         None => place.clone(),
     };
     let (Some(place), Some(coin_place)) = (place, coin_place) else { return false };
-    let city =
-        npc.as_ref().map(|(c, _)| crate::world_index::city_index(world, &c[..]).expect("a city"));
+    let city = npc.as_ref().map(|(c, _)| city_index(world, &c).expect("a city"));
     // The place may have come to refuse the realm since the order was given.
     let refuses = |world: &WorldState| {
         realm.as_deref().is_some_and(|realm| match city {
@@ -886,11 +885,10 @@ fn buy_horse_here(
 ) -> bool {
     let r = &world.residents[ri];
     let realm = commander_of_resident(world, r);
-    let Some(hi) = crate::world_index::horse_index(world, &o.horse_id[..]) else { return false };
+    let Some(hi) = horse_index(world, &o.horse_id[..]) else { return false };
     let Some(realm) = realm else { return false };
     let Some((city, stable)) = npc_horse_at(world, r, &world.horses[hi]) else { return false };
-    let (ci, sx, sy) =
-        (crate::world_index::city_index(world, &city.id[..]).expect("a city"), stable.x, stable.y);
+    let (ci, sx, sy) = (city_index(world, &city.id[..]).expect("a city"), stable.x, stable.y);
     let horse = &world.horses[hi];
     let (horse_id, horse_name) = (horse.id.clone(), horse.name.clone());
     let (resident_id, name) = (r.id.clone(), r.name.clone());
@@ -953,13 +951,12 @@ fn sell_horse_here(
 ) -> bool {
     let r = &world.residents[ri];
     let realm = commander_of_resident(world, r);
-    let Some(hi) = crate::world_index::horse_index(world, &o.horse_id[..]) else { return false };
+    let Some(hi) = horse_index(world, &o.horse_id[..]) else { return false };
     let Some(realm) = realm else { return false };
     let Some((city, stable)) = npc_horse_buyer_at(world, r, &world.horses[hi], &realm) else {
         return false;
     };
-    let (ci, sx, sy) =
-        (crate::world_index::city_index(world, &city.id[..]).expect("a city"), stable.x, stable.y);
+    let (ci, sx, sy) = (city_index(world, &city.id[..]).expect("a city"), stable.x, stable.y);
     let horse = &world.horses[hi];
     let (horse_id, horse_name) = (horse.id.clone(), horse.name.clone());
     let (resident_id, name) = (r.id.clone(), r.name.clone());
@@ -1048,7 +1045,7 @@ fn order_delivery(
     w: usize,
     payer: Holder,
 ) -> bool {
-    let city = o.city_id.as_deref().and_then(|id| crate::world_index::city_index(world, id));
+    let city = o.city_id.as_deref().and_then(|id| city_index(world, id));
     let storage = city
         .filter(|&ci| world.cities[ci].realm_id.as_deref() == Some(realm))
         .and_then(|ci| delivery_storage(world, &world.cities[ci].id))

@@ -16,7 +16,9 @@ use super::{invariant, js_number, ledgered, violation, Invariant, Ledgers};
 use crate::gathering::patch_left;
 use crate::queries::residents::age_in_years;
 use crate::resting::MeasuredNow;
-use crate::world_index::{building_by_id, resident_by_id};
+use crate::world_index::{
+    building_by_id, city_index, horse_index, node_by_id, pile_by_id, pile_index, resident_by_id,
+};
 
 pub(super) const INVARIANTS: &[Invariant] = &[
     invariant("city-rests-sound", city_rests_sound),
@@ -34,7 +36,7 @@ pub fn city_rests_sound(world: &WorldState, _: &TerrainMap) -> Out {
     for (id, rest) in &world.city_rests {
         let mut fail =
             |m: String| out.push(violation("city-rests-sound", format!("{id} {m}"), &[id]));
-        if !crate::world_index::city_index(world, &id[..]).is_some() {
+        if !city_index(world, &id).is_some() {
             fail("is no city, but has a day measured".into());
         }
         match rest {
@@ -103,8 +105,8 @@ fn rests_whole(world: &WorldState, r: &Resting, fail: &mut impl FnMut(String)) {
         }
     }
     let there = |ids: &[String], is: &dyn Fn(&str) -> bool| ids.iter().all(|id| is(id));
-    if !there(&r.piles, &|id| crate::world_index::pile_index(world, id).is_some())
-        || !there(&r.horses, &|id| crate::world_index::horse_index(world, id).is_some())
+    if !there(&r.piles, &|id| pile_index(world, id).is_some())
+        || !there(&r.horses, &|id| horse_index(world, id).is_some())
         || !there(&r.carriages, &|id| world.carriages.iter().any(|k| k.id == id))
     {
         fail("rests with something that is no more".into());
@@ -253,9 +255,7 @@ fn compare(world: &WorldState, start: &CityCount, change: &CityCount, off: &mut 
         off.goods(id, [a.map(|x| &x.delivered), c.map(|x| &x.delivered), delivered]);
     }
     for id in ids(&start.piles, &change.piles) {
-        let is = crate::world_index::pile_index(world, &id[..])
-            .map(|i| &world.piles[i])
-            .map(|p| &p.goods);
+        let is = pile_by_id(world, &id).map(|p| &p.goods);
         off.goods(id, [start.piles.get(id), change.piles.get(id), is]);
     }
     for id in ids(&start.carriages, &change.carriages) {
@@ -282,9 +282,7 @@ fn compare(world: &WorldState, start: &CityCount, change: &CityCount, off: &mut 
     }
     let of = |m: &IndexMap<String, f64>, id: &str| m.get(id).copied().unwrap_or(0.0);
     for id in ids(&start.nodes, &change.nodes) {
-        let n = crate::world_index::node_index(world, &id[..])
-            .map(|i| &world.nodes[i])
-            .and_then(|n| n.stock.as_ref());
+        let n = node_by_id(world, &id).and_then(|n| n.stock.as_ref());
         let left = n.map_or(0.0, |s| s.left);
         off.same(|| format!("node {id}"), of(&start.nodes, id), of(&change.nodes, id), left);
     }

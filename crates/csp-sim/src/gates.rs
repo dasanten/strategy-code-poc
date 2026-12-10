@@ -1,6 +1,7 @@
 //! The gate order (`CONTEXT.md`: Walls in combat): a city's realm opens or closes one of its
 //! gates, at the start of the next tick like an alliance's decision.
 
+use crate::world_index::{building_index, city_by_id};
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{BuildingKind, OrderRequest, WorldState};
 
@@ -17,18 +18,14 @@ fn own_gate(
 ) -> Result<usize, &'static str> {
     let realm = realm_of(world, sender.user_id);
     let i = gate_id
-        .and_then(|id| crate::world_index::building_index(world, id))
+        .and_then(|id| building_index(world, id))
         .filter(|&i| world.buildings[i].kind == BuildingKind::Gate)
         .ok_or("no such gate")?;
     let gate = &world.buildings[i];
     if gate.site.is_some() {
         return Err("that gate is not finished yet");
     }
-    let city = gate
-        .city_id
-        .as_deref()
-        .and_then(|id| crate::world_index::city_index(world, id))
-        .map(|i| &world.cities[i]);
+    let city = gate.city_id.as_deref().and_then(|id| city_by_id(world, id));
     match (realm, city) {
         (Some(realm), Some(city)) if city.realm_id.as_deref() == Some(realm.id.as_str()) => Ok(i),
         _ => Err("not a gate of your cities"),

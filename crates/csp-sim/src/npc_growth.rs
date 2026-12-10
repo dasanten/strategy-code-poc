@@ -806,12 +806,7 @@ fn wanted(
         }
     }
     if let Some(t) = wall_site {
-        let site = t
-            .site
-            .as_deref()
-            .and_then(|id| crate::world_index::building_index(world, id))
-            .map(|i| &world.buildings[i])
-            .expect("a site");
+        let site = t.site.as_deref().and_then(|id| building_by_id(world, id)).expect("a site");
         let p = with_material(build(site.kind, (site.x as i32, site.y as i32)), site.material);
         if ok(&p) {
             return Some(p);

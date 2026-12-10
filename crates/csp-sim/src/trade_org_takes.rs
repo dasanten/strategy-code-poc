@@ -3,7 +3,7 @@
 //! (`occupier_of`), and the city joins it as a new trading post (`take_city`). This is what its
 //! soldiers fight there and what holds true after.
 
-use crate::world_index::city_buildings;
+use crate::world_index::{city_buildings, city_by_id};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
@@ -111,9 +111,7 @@ pub fn cities_taken_sound(world: &WorldState) -> Vec<InvariantViolation> {
         if world.debts.iter().any(|d| d.org == t.org) {
             fail(format!("{} still owes after it was taken", t.org));
         }
-        let Some(city) =
-            crate::world_index::city_index(world, &t.city_id[..]).map(|i| &world.cities[i])
-        else {
+        let Some(city) = city_by_id(world, &t.city_id[..]) else {
             continue;
         };
         if city.trade_org != Some(TradeOrgCity::Post) {

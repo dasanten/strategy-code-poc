@@ -28,7 +28,7 @@ use crate::equipment::{equipped, settle_equipment, Slot, SLOTS};
 use crate::invariants::InvariantViolation;
 use crate::queries::goods::take_out;
 use crate::queries::names::{good_name, held};
-use crate::world_index::{building_by_id, resident_by_id};
+use crate::world_index::{building_by_id, pile_by_id, resident_by_id};
 
 /// The condition of a piece with `worn` of its life worn away.
 pub fn condition_of(worn: f64) -> PieceCondition {
@@ -218,9 +218,7 @@ pub fn settle_holder(world: &mut WorldState, id: &str) {
         .and_then(|b| b.stock.as_ref())
         .or_else(|| resident_by_id(world, id).map(|r| &r.carried))
         // all: one pile, looked up.
-        .or_else(|| {
-            crate::world_index::pile_index(world, id).map(|i| &world.piles[i]).map(|p| &p.goods)
-        });
+        .or_else(|| pile_by_id(world, id).map(|p| &p.goods));
     within(&mut worn, stock.unwrap_or(&Stock::new()));
     if !worn.is_empty() {
         world.wear.insert(id.to_string(), worn);

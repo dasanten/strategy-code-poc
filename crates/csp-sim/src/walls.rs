@@ -3,6 +3,7 @@
 //! (T86.6) the rest of it: building the `WallMap` from the world (`wallMap`, `wallsKey`) and the
 //! world queries about walls and gates.
 
+use crate::world_index::{building_by_id, city_by_id};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 
@@ -237,8 +238,7 @@ pub fn is_closed(b: &Building) -> bool {
 pub fn shut_out(world: &WorldState) -> Vec<(String, Vec<String>)> {
     let mut out: Vec<(String, Vec<String>)> = Vec::new();
     for s in &world.standings {
-        let Some(city) = crate::world_index::city_index(world, &s.of[..]).map(|i| &world.cities[i])
-        else {
+        let Some(city) = city_by_id(world, &s.of[..]) else {
             continue;
         };
         if !npc_city_refuses(world, city, &s.toward) {
@@ -541,11 +541,7 @@ pub fn on_own_wall(world: &WorldState, r: &Resident) -> bool {
 /// Whether a resident is of the side of a wall or gate (`wallSide`): its city's realm or that
 /// realm's allies; an NPC city's walls are its own residents' and its allies'.
 pub fn of_wall_side(world: &WorldState, wall: &Building, r: &Resident) -> bool {
-    let city = wall
-        .city_id
-        .as_deref()
-        .and_then(|id| crate::world_index::city_index(world, id))
-        .map(|i| &world.cities[i]);
+    let city = wall.city_id.as_deref().and_then(|id| city_by_id(world, id));
     let (Some(city), Some(side)) = (city, wall_side(r)) else { return false };
     let of = city.realm_id.as_deref().unwrap_or(&city.id);
     of == side || allied_realms(world, of).iter().any(|m| m == side)
@@ -606,9 +602,7 @@ pub fn foreign_wall<'w>(
     realm_id: Option<&str>,
     wall_id: Option<&str>,
 ) -> Result<&'w Building, String> {
-    let b = wall_id
-        .and_then(|id| crate::world_index::building_index(world, id))
-        .map(|i| &world.buildings[i]);
+    let b = wall_id.and_then(|id| building_by_id(world, id));
     let Some(b) = b.filter(|b| {
         matches!(b.kind, BuildingKind::Wall | BuildingKind::Gate | BuildingKind::Tower)
     }) else {
@@ -617,11 +611,7 @@ pub fn foreign_wall<'w>(
     if b.site.is_some() {
         return Err("that wall is not finished yet".into());
     }
-    let city = b
-        .city_id
-        .as_deref()
-        .and_then(|id| crate::world_index::city_index(world, id))
-        .map(|i| &world.cities[i]);
+    let city = b.city_id.as_deref().and_then(|id| city_by_id(world, id));
     if let Some(own) = city.and_then(|c| c.realm_id.as_deref()) {
         if Some(own) == realm_id {
             return Err("that is one of your own walls".into());

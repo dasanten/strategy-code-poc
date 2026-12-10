@@ -18,7 +18,7 @@ use crate::queries::walls::is_up;
 use crate::running::RunningOrder;
 use crate::survival::die_all;
 use crate::walls::{is_wall_or_gate, neighbours, of_wall_side, plain_ground, side_of, wall_map_at};
-use crate::world_index::{building_indices_covering, resident_by_id};
+use crate::world_index::{building_indices_covering, city_by_id, resident_by_id};
 
 /// The finished wall, gate or tower whose footprint covers the tile, if one does.
 fn wall_on(world: &WorldState, x: i32, y: i32) -> Option<&Building> {
@@ -98,7 +98,7 @@ pub fn fall_from_broken(
         let city = wall
             .city_id
             .as_deref()
-            .and_then(|id| crate::world_index::city_index(world, id).map(|i| &world.cities[i]))
+            .and_then(|id| city_by_id(world, id))
             .and_then(|c| town_hall_of(world, c))
             .map(|h| (h.x as i32, h.y as i32));
         let xy = |n: usize| ((n as i32) % size, (n as i32) / size);

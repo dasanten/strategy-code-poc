@@ -1,5 +1,6 @@
 //! Cities: their area, residents, workplaces, occupation and territory.
 
+use crate::world_index::building_by_id;
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::OCCUPATION_GAME_DAYS;
@@ -53,8 +54,7 @@ pub fn cities_from_buildings(world: &WorldState, terrain: &TerrainMap) -> Out {
     let mut fail = |id: &str, m: String| out.push(violation(name, format!("{id} {m}"), &[id]));
     let mut halls: HashMap<&str, &str> = HashMap::new();
     for c in &world.cities {
-        let hall = crate::world_index::building_index(world, &c.town_hall_id[..])
-            .map(|i| &world.buildings[i]);
+        let hall = building_by_id(world, &c.town_hall_id[..]);
         match hall {
             Some(h) if h.kind == BuildingKind::TownHall && h.site.is_none() => {
                 if halls.contains_key(h.id.as_str()) {
@@ -359,8 +359,7 @@ pub fn occupations_sound(world: &WorldState, terrain: &TerrainMap) -> Out {
                 js_number(ran)
             ));
         }
-        let hall = crate::world_index::building_index(world, &c.town_hall_id[..])
-            .map(|i| &world.buildings[i]);
+        let hall = building_by_id(world, &c.town_hall_id[..]);
         let takers = city_takers(world, c);
         let holds = world.residents.iter().any(|r| {
             let theirs = if o.realm_id == TRADE_ORG {

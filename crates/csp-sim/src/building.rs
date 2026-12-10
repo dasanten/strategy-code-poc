@@ -2,7 +2,9 @@
 //! construction site, putting work into it, and what a finished one becomes. Road and wall lines
 //! build their tiles through here too (`road_line`).
 
-use crate::world_index::{building_index, resident_index};
+use crate::world_index::{
+    building_index, building_mut, city_index, city_mut, resident_index, resident_mut,
+};
 use csp_shared::balance::MAP_SIZE;
 use csp_shared::terrain::{terrain_at, TerrainMap};
 use csp_shared::world::{
@@ -159,7 +161,7 @@ fn laid_out_for(world: &WorldState, r: &Resident, kind: BuildingKind) -> Option<
         return None;
     }
     let city_id = r.city_id.as_ref()?;
-    crate::world_index::city_index(world, &city_id[..]).is_some().then(|| city_id.clone())
+    city_index(world, &city_id).is_some().then(|| city_id.clone())
 }
 
 /// A workplace other than a farm that a resident of an NPC city lays out is one of that city's
@@ -168,12 +170,7 @@ fn own_workplace(world: &mut WorldState, r: &Resident, kind: BuildingKind, id: &
     if max_workers(kind).is_none() || ON_PLAINS.contains(&kind) {
         return;
     }
-    let Some(city) = r
-        .city_id
-        .as_deref()
-        .and_then(|id| crate::world_index::city_index(world, id))
-        .map(|i| &mut world.cities[i])
-    else {
+    let Some(city) = r.city_id.as_deref().and_then(|id| city_mut(world, id)) else {
         return;
     };
     if city.realm_id.is_some() || r.owner.is_some() {
@@ -312,9 +309,7 @@ pub fn finish_site_by(
     }
     // A storage no city takes in is the builder's realm's (`CONTEXT.md`: Outpost storage).
     if kind == BuildingKind::Storage && owner.is_some() {
-        if let Some(b) =
-            crate::world_index::building_index(world, &id[..]).map(|i| &mut world.buildings[i])
-        {
+        if let Some(b) = building_mut(world, &id) {
             b.realm_id = owner.map(str::to_string);
         }
     }
@@ -535,10 +530,7 @@ pub fn material_problem(order: &OrderRequest, building: Option<BuildingKind>) ->
 pub fn apply_build(world: &mut WorldState, order: &OrderRequest) {
     let Some(building) = str_field(order, "building").and_then(kind_of) else { return };
     let id = str_field(order, "residentId");
-    if let Some(r) = id
-        .and_then(|id| crate::world_index::resident_index(world, id))
-        .map(|i| &mut world.residents[i])
-    {
+    if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
         r.order = Some(ResidentOrder::Build(BuildOrder {
             building,
             at: Tile { x: r.x, y: r.y },

@@ -1,6 +1,7 @@
 //! World queries about Direct offers (`CONTEXT.md`: Direct offer). The views a Player's client gets
 //! (`directOffersFor`, `carriedWaysFor`) come with the server.
 
+use crate::world_index::city_by_id;
 use csp_shared::balance::DIRECT_OFFERS_TO_ONE_REALM;
 use csp_shared::world::{CarriedFeeBy, City, Good, WorldState};
 use serde_json::{Map, Value};
@@ -174,7 +175,7 @@ fn carried_problem(
     }
     let city = |v: Option<&Value>| -> Option<&City> {
         let id = v.and_then(Value::as_str)?;
-        crate::world_index::city_index(world, id).map(|i| &world.cities[i])
+        city_by_id(world, id)
     };
     let realm = |c: Option<&City>| c.and_then(|c| c.realm_id.clone());
     if realm(city(carried.from_city_id)).as_deref() != Some(sender_id) {

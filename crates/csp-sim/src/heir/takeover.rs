@@ -3,7 +3,7 @@
 //! heir as its Leader and only the city the heir lives in. Every other city becomes self-managed
 //! as at a Leader death without an heir (`end_realm`), holding the Player in good standing.
 
-use crate::world_index::resident_by_id;
+use crate::world_index::{city_by_id, resident_by_id};
 use std::collections::HashSet;
 
 use csp_shared::balance::FORMER_PLAYER_STANDING;
@@ -163,8 +163,7 @@ pub fn heir_takes_over(world: &mut WorldState, realm_id: &str, heir_id: &str, si
     realm.leader_id = heir_id.to_string();
     realm.heir_id = None;
     let became = self_managed_cities(world, &others);
-    let Some(city) = crate::world_index::city_index(world, &home[..]).map(|i| &world.cities[i])
-    else {
+    let Some(city) = city_by_id(world, &home) else {
         return;
     };
     let hall = town_hall_of(world, city).map_or((0.0, 0.0), |h| (h.x, h.y));

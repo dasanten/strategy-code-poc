@@ -17,7 +17,7 @@ use crate::queries::residents::is_down;
 use crate::queries::trade_org::punishers;
 use crate::queries::vessels::vessel_aboard;
 use crate::running::{By, RunningOrder, To};
-use crate::world_index::{building_index, resident_by_id};
+use crate::world_index::{building_index, city_index, resident_by_id};
 
 /// The city whose reach a resident is in; on the land between their own city and its workplaces,
 /// their own (`CONTEXT.md`: Reach).
@@ -319,8 +319,7 @@ pub fn stirred(world: &WorldState, reaches: &Reaches) -> Vec<(String, Why)> {
             return visited.contains(id).then_some(Why::Traveller);
         }
         let others = at_home.get(id).copied().unwrap_or(0) != routine_len(rest)
-            || crate::world_index::city_index(world, id)
-                .is_none_or(|i| under_attack(world, &world.cities[i]));
+            || city_index(world, id).is_none_or(|i| under_attack(world, &world.cities[i]));
         others.then_some(Why::Changed)
     };
     let rests = world.city_rests.iter();

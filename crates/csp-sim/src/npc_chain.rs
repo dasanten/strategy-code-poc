@@ -19,7 +19,7 @@ use crate::queries::npc_trade::{
     npc_smithy_good, NPC_SMITHY_WEAPON,
 };
 use crate::queries::warehouse::{stock_floor, warehouse_keeps};
-use crate::world_index::{building_index, buildings_of_city, city_buildings};
+use crate::world_index::{building_index, buildings_of_city, city_buildings, city_by_id};
 
 /// The workplace that processes goods into one the chain wants, by that good (`PROCESSED_BY`):
 /// for a city that goes for Steel (`npc_makes_steel`) also Steel at a smelter and the steel kit
@@ -72,7 +72,7 @@ pub fn chain_input(world: &WorldState, city: &City, good: Good) -> Option<Stock>
 /// its `workplaceIds`.
 fn workplace_city<'w>(world: &'w WorldState, b: &Building) -> Option<&'w City> {
     match &b.city_id {
-        Some(id) => crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i]),
+        Some(id) => city_by_id(world, &id),
         None => world.cities.iter().find(|c| c.workplace_ids.iter().flatten().any(|w| *w == b.id)),
     }
 }
@@ -297,8 +297,7 @@ impl SurplusWork {
     pub fn full(&self, world: &WorldState, place: &Building) -> Option<f64> {
         let good = chain_good(world, place)?;
         let cap = NPC_SURPLUS_CAP.get(good_name(good)).filter(|c| *c != 0.0)?;
-        let city =
-            crate::world_index::city_index(world, &self.city_id[..]).map(|i| &world.cities[i])?;
+        let city = city_by_id(world, &self.city_id[..])?;
         if let Some(input) = chain_input(world, city, good) {
             if !holds_batch(Some(&self.spare), &input) {
                 return None;
@@ -316,8 +315,7 @@ impl SurplusWork {
         }
         let good = chain_good(world, place)?;
         let cap = NPC_SURPLUS_CAP.get(good_name(good)).filter(|c| *c != 0.0)?;
-        let city =
-            crate::world_index::city_index(world, &self.city_id[..]).map(|i| &world.cities[i])?;
+        let city = city_by_id(world, &self.city_id[..])?;
         if let Some(input) = chain_input(world, city, good) {
             if !holds_batch(Some(&self.spare), &input) {
                 return None;
@@ -397,7 +395,7 @@ pub fn chain_store<'w>(world: &'w WorldState, city: &City) -> Option<&'w Buildin
 /// Where in `world.buildings` the city's chain store stands (`chainStore`).
 pub fn chain_store_index(world: &WorldState, city: &City) -> Option<usize> {
     let store = chain_store(world, city)?;
-    crate::world_index::building_index(world, &store.id)
+    building_index(world, &store.id)
 }
 
 /// The warehouse a Trade Org city's worker stores a load of `goods` in (`warehouseFor`): the

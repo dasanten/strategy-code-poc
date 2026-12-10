@@ -1,5 +1,6 @@
 //! Realms, their leaders and heirs, alliances, crimes, standing and persuasion.
 
+use crate::world_index::resident_by_id;
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
@@ -39,8 +40,7 @@ pub fn realms_have_leaders(world: &WorldState, _: &TerrainMap) -> Out {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for realm in &world.realms {
-        let leader = crate::world_index::resident_index(world, &realm.leader_id[..])
-            .map(|i| &world.residents[i]);
+        let leader = resident_by_id(world, &realm.leader_id[..]);
         let mut problems = Vec::new();
         if leader.is_none_or(|l| l.owner.as_deref() != Some(realm.id.as_str())) {
             problems.push(format!("has no Leader {}", realm.leader_id));
@@ -217,9 +217,7 @@ pub fn alliances_sound(world: &WorldState, _: &TerrainMap) -> Out {
             let is = is.as_ref().and_then(|v| v.as_str()).unwrap_or_default();
             // `?.owner` / `?.realmId`: gone is `undefined`, of nobody `null`.
             let owner: Option<Option<&str>> = if is == "resident" {
-                crate::world_index::resident_index(world, &p.id[..])
-                    .map(|i| &world.residents[i])
-                    .map(|r| r.owner.as_deref())
+                resident_by_id(world, &p.id[..]).map(|r| r.owner.as_deref())
             } else {
                 world.carriages.iter().find(|k| k.id == p.id).map(|k| k.realm_id.as_deref())
             };

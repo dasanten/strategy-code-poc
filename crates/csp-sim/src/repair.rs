@@ -25,7 +25,10 @@ use crate::queue::field_str as str_field;
 use crate::running::{in_place, no_ties_mut, On, RunningOrder, Ties};
 use crate::script_actions::{arg, ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
-use crate::world_index::{building_by_id, building_index, city_buildings, resident_index};
+use crate::world_index::{
+    building_by_id, building_index, city_buildings, city_by_id, resident_by_id, resident_index,
+    resident_mut,
+};
 
 /// How a building's condition reads (`CONTEXT.md`: Decay): good, worn, nearly a ruin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,8 +134,7 @@ pub fn trade_org_repairs(world: &mut WorldState) -> usize {
         // What its stores hold above their stock floor, so a repair never sends it after goods.
         let floor = city
             .as_deref()
-            .and_then(|id| crate::world_index::city_index(world, id))
-            .map(|i| &world.cities[i])
+            .and_then(|id| city_by_id(world, id))
             .map(|c| crate::npc_chain::trade_org_reserve(world, c))
             .unwrap_or_default();
         let mut lacks = Stock::new();
@@ -386,9 +388,7 @@ pub fn validate_repair(
     order: &OrderRequest,
 ) -> Option<String> {
     let id = str_field(order, "residentId");
-    let r = id
-        .and_then(|id| crate::world_index::resident_index(world, id))
-        .map(|i| &world.residents[i]);
+    let r = id.and_then(|id| resident_by_id(world, id));
     let realm = realm_of(world, sender.user_id);
     let (Some(realm), Some(r)) = (realm, r) else {
         return Some("not one of your residents".into());
@@ -412,10 +412,7 @@ pub fn validate_repair(
 pub fn apply_repair(world: &mut WorldState, order: &OrderRequest) {
     let Some(building_id) = str_field(order, "buildingId") else { return };
     let id = str_field(order, "residentId");
-    if let Some(r) = id
-        .and_then(|id| crate::world_index::resident_index(world, id))
-        .map(|i| &mut world.residents[i])
-    {
+    if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
         r.order = Some(ResidentOrder::Repair(RepairOrder {
             building_id: building_id.to_string(),
             at: Tile { x: r.x, y: r.y },

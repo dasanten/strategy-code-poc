@@ -45,10 +45,7 @@ pub fn validate_name_heir(world: &WorldState, user_id: u64, o: &HeirRequest) -> 
         Err(e) => return Some(e),
     };
     let realm = &world.realms[ri];
-    let target = o
-        .heir_id
-        .and_then(|id| crate::world_index::resident_index(world, id))
-        .map(|i| &world.residents[i]);
+    let target = o.heir_id.and_then(|id| resident_by_id(world, id));
     heir_problem(world, (&realm.id, &realm.leader_id), target)
 }
 

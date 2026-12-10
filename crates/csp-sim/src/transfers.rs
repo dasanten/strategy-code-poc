@@ -4,7 +4,9 @@
 //! deliveries ordered there, and carries it out instead of going on along its route
 //! (`TransferJob`), then goes back to its route.
 
-use crate::world_index::{building_by_id, building_index};
+use crate::world_index::{
+    building_by_id, building_index, city_by_id, horse_by_id, resident_by_id, resident_mut,
+};
 use csp_shared::balance::{DELIVERY_DRIVE_TRIES, DELIVERY_LOAD, MAP_SIZE};
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::wrap_distance;
@@ -59,9 +61,8 @@ pub fn order_pick_up(
     good: Good,
     units: f64,
 ) {
-    let from =
-        crate::world_index::city_index(world, from_city_id).map(|i| &world.cities[i]).cloned();
-    let to = crate::world_index::city_index(world, to_city_id).map(|i| &world.cities[i]).cloned();
+    let from = city_by_id(world, from_city_id).cloned();
+    let to = city_by_id(world, to_city_id).cloned();
     let storage = delivery_storage(world, from_city_id).map(xy);
     let (Some(from), Some(to), Some(storage)) = (from, to, storage) else { return };
     let Some(to_realm) = receiving_org(&to) else { return };
@@ -198,9 +199,7 @@ pub fn validate_hand_in(
     let o = &order.fields;
     let realm = realm_of(world, sender.user_id);
     let id = o.get("residentId").and_then(Value::as_str);
-    let r = id
-        .and_then(|id| crate::world_index::resident_index(world, id))
-        .map(|i| &world.residents[i]);
+    let r = id.and_then(|id| resident_by_id(world, id));
     let Some(realm) = realm.filter(|realm| commands(world, &realm.id, r)) else {
         return Some("not one of your residents".into());
     };
@@ -221,10 +220,7 @@ pub fn apply_hand_in(world: &mut WorldState, _sender: &OrderSender, order: &Orde
     let o = &order.fields;
     let id = o.get("residentId").and_then(Value::as_str);
     let Some(good) = o.get("good").and_then(Value::as_str).and_then(good_of) else { return };
-    if let Some(r) = id
-        .and_then(|id| crate::world_index::resident_index(world, id))
-        .map(|i| &mut world.residents[i])
-    {
+    if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
         r.order = Some(ResidentOrder::HandIn(HandInOrder {
             good,
             units: o.get("units").and_then(Value::as_f64).unwrap_or(0.0),
@@ -272,8 +268,7 @@ pub fn hand_in(
     w: usize,
     payer: Holder,
 ) -> bool {
-    let to =
-        crate::world_index::city_index(world, &o.to_city_id[..]).map(|i| &world.cities[i]).cloned();
+    let to = city_by_id(world, &o.to_city_id[..]).cloned();
     let storage = delivery_storage(world, &o.to_city_id).map(xy);
     let coin_warehouse = trade_coin_warehouse(world, &world.buildings[w]).map(|b| b.id.clone());
     let (Some(to), Some(storage), Some(cw)) = (to, storage, coin_warehouse) else { return false };
@@ -399,9 +394,7 @@ fn drop_transfer(world: &mut WorldState, id: &str) {
 
 /// The city's name, for the realm log (`cityName`).
 fn city_name(world: &WorldState, city_id: &str) -> String {
-    crate::world_index::city_index(world, city_id)
-        .map(|i| &world.cities[i])
-        .map_or_else(|| "a lost city".into(), |c| c.name.clone())
+    city_by_id(world, city_id).map_or_else(|| "a lost city".into(), |c| c.name.clone())
 }
 
 /// The realm a transfer goes to: the recipient's, or the sender's once it goes back (`receiver`).
@@ -440,13 +433,9 @@ fn pick_up_at(
 /// Whether the city is still the realm's, with a storage (`holds`). An NPC city paid a demand by
 /// Transfer is its own Organization (`CONTEXT.md`: NPC demand).
 fn holds(world: &WorldState, realm_id: &str, city_id: Option<&str>) -> bool {
-    city_id
-        .and_then(|id| crate::world_index::city_index(world, id))
-        .map(|i| &world.cities[i])
-        .is_some_and(|c| {
-            receiving_org(c).as_deref() == Some(realm_id)
-                && delivery_storage(world, &c.id).is_some()
-        })
+    city_id.and_then(|id| city_by_id(world, id)).is_some_and(|c| {
+        receiving_org(c).as_deref() == Some(realm_id) && delivery_storage(world, &c.id).is_some()
+    })
 }
 
 /// Whom goods sent to a city go to: its realm, or an NPC city itself, which is paid its demands by
@@ -675,10 +664,7 @@ fn step_transfer(
     if !is_at((driver.x as i32, driver.y as i32), placed(&world.buildings[bi]), MAP_SIZE) {
         // Its horse Down, the carriage stands until it wakes or dies (`CONTEXT.md`: Down).
         let k = &world.carriages[ki];
-        let horse = k
-            .horse_id
-            .as_deref()
-            .and_then(|h| crate::world_index::horse_index(world, h).map(|i| &world.horses[i]));
+        let horse = k.horse_id.as_deref().and_then(|h| horse_by_id(world, h));
         if horse.is_some_and(|h| is_down(h.down_until)) {
             return Next::Goes;
         }

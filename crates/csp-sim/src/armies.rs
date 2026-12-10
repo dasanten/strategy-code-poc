@@ -82,12 +82,7 @@ fn bad_target(
     order: &ArmyRequest,
     size: Option<i32>,
 ) -> Option<String> {
-    let Some(target) = order
-        .target_id
-        .as_deref()
-        .and_then(|id| crate::world_index::resident_index(world, id))
-        .map(|i| &world.residents[i])
-    else {
+    let Some(target) = order.target_id.as_deref().and_then(|id| resident_by_id(world, id)) else {
         return Some("no such resident".into());
     };
     if size.is_some_and(|size| !in_sight_of(world, realm_id, target, size)) {
@@ -175,11 +170,7 @@ fn check(
             if let Some(bad) = bad_target(world, realm_id, order, size) {
                 return Some(bad);
             }
-            let target = order
-                .target_id
-                .as_deref()
-                .and_then(|id| crate::world_index::resident_index(world, id))
-                .map(|i| &world.residents[i]);
+            let target = order.target_id.as_deref().and_then(|id| resident_by_id(world, id));
             match target {
                 Some(t)
                     if t.owner.as_deref() == Some(realm_id)

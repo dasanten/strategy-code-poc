@@ -1,7 +1,7 @@
 //! Reviving and Feeding a horse (`CONTEXT.md`: Reviving, Feeding a horse): the feed order, and
 //! feeding as the world steps.
 
-use crate::world_index::resident_index;
+use crate::world_index::{horse_by_id, horse_index, resident_by_id, resident_index, resident_mut};
 use csp_shared::balance::MAP_SIZE;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
@@ -125,15 +125,10 @@ impl OrderKind for Feed {
         let r = &world.residents[i];
         let target_id = f.get("targetId").and_then(Value::as_str);
         let tick = world.tick as f64;
-        if let Some(horse) = target_id
-            .and_then(|id| crate::world_index::horse_index(world, id))
-            .map(|i| &world.horses[i])
-        {
+        if let Some(horse) = target_id.and_then(|id| horse_by_id(world, id)) {
             return feed_horse_problem(r, horse, tick, size);
         }
-        let target = target_id
-            .and_then(|id| crate::world_index::resident_index(world, id))
-            .map(|i| &world.residents[i]);
+        let target = target_id.and_then(|id| resident_by_id(world, id));
         feed_problem(r, target, tick, size)
     }
 
@@ -146,10 +141,7 @@ impl OrderKind for Feed {
     ) {
         let f = &order.fields;
         let id = f.get("residentId").and_then(Value::as_str);
-        let Some(r) = id
-            .and_then(|id| crate::world_index::resident_index(world, id))
-            .map(|i| &mut world.residents[i])
-        else {
+        let Some(r) = id.and_then(|id| resident_mut(world, id)) else {
             return;
         };
         r.order = Some(ResidentOrder::Feed(FeedOrder {
@@ -199,7 +191,7 @@ pub fn step_feeding(world: &mut WorldState, size: i32, _scratch: &mut Scratch) {
     for i in awake::resident_indices(world) {
         let Some(ResidentOrder::Feed(o)) = world.residents[i].order.clone() else { continue };
         world.residents[i].order = None;
-        if let Some(h) = crate::world_index::horse_index(world, &o.target_id[..]) {
+        if let Some(h) = horse_index(world, &o.target_id[..]) {
             if feed_horse_problem(&world.residents[i], &world.horses[h], tick, size).is_some() {
                 continue;
             }

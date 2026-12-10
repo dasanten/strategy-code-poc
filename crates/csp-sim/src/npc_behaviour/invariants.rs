@@ -1,5 +1,6 @@
 //! The invariants of what NPC residents do between passes (ADR 0004).
 
+use crate::world_index::{building_by_id, city_by_id};
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::footprint::is_at;
@@ -114,11 +115,7 @@ pub fn npc_idle_off_the_storage(
             crowds.entry(city_id).or_default().push(r.id.clone());
         }
     }
-    let stands_at_houses = |id: &str| {
-        !crate::world_index::city_index(world, id)
-            .map(|i| &world.cities[i])
-            .is_some_and(|c| c.trade_org.is_some())
-    };
+    let stands_at_houses = |id: &str| !city_by_id(world, id).is_some_and(|c| c.trade_org.is_some());
     crowds
         .into_iter()
         .filter(|(id, crowd)| crowd.len() > IDLE_CROWD && stands_at_houses(id))
@@ -250,10 +247,11 @@ pub fn npc_far_workers_go_home_fed(
         if !run_by_npc_city(world, r) {
             continue;
         }
-        let Some(place) =
-            script.memory.get("workplaceId").and_then(|v| v.as_str()).and_then(|id| {
-                crate::world_index::building_index(world, id).map(|i| &world.buildings[i])
-            })
+        let Some(place) = script
+            .memory
+            .get("workplaceId")
+            .and_then(|v| v.as_str())
+            .and_then(|id| building_by_id(world, id))
         else {
             continue;
         };

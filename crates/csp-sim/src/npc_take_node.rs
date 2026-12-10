@@ -15,7 +15,7 @@
 //!
 //! Only orders a Player could give (ADR 0002); both are plain data on the city's plan.
 
-use crate::world_index::{building_by_id, resident_index};
+use crate::world_index::{building_by_id, city_mut, resident_index, resident_mut};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -236,16 +236,12 @@ fn keep_taking(world: &mut WorldState, city: &City, size: i32) {
     let done = b.is_none() || targets.is_empty() || t.soldier_ids.is_empty();
     if done {
         for id in &t.soldier_ids {
-            if let Some(r) =
-                crate::world_index::resident_index(world, &id[..]).map(|i| &mut world.residents[i])
-            {
+            if let Some(r) = resident_mut(world, &id) {
                 r.order = None;
             }
         }
         if let (Some(b), true) = (&b, targets.is_empty() && !t.soldier_ids.is_empty()) {
-            let c = crate::world_index::city_index(world, &city.id[..])
-                .map(|i| &mut world.cities[i])
-                .expect("the city");
+            let c = city_mut(world, &city.id[..]).expect("the city");
             let ids = c.workplace_ids.get_or_insert_with(Vec::new);
             if !ids.contains(&b.id) {
                 ids.push(b.id.clone());
@@ -330,9 +326,7 @@ fn keep_escort(world: &mut WorldState, city: &City, size: i32) {
     let site = far_node_site(world, city, size);
     if site.is_none() || ids.is_empty() {
         for id in &ids {
-            if let Some(r) =
-                crate::world_index::resident_index(world, &id[..]).map(|i| &mut world.residents[i])
-            {
+            if let Some(r) = resident_mut(world, &id) {
                 r.order = None;
             }
         }

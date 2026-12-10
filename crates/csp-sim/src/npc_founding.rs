@@ -3,7 +3,9 @@
 //! party's town hall becomes a city of its own.
 
 use crate::queries::territory::{control_sources, territory_from, Spread};
-use crate::world_index::{building_by_id, city_buildings, resident_by_id};
+use crate::world_index::{
+    building_by_id, city_buildings, city_by_id, resident_by_id, resident_mut,
+};
 use std::collections::HashSet;
 use std::f64::consts::PI;
 
@@ -905,9 +907,7 @@ fn send_with_party(world: &mut WorldState, jobs: &mut Jobs, chosen: Vec<usize>) 
 fn end_pair(world: &mut WorldState, i: usize) {
     let id = world.residents[i].id.clone();
     if let Some(pair) = world.residents[i].pair.take() {
-        if let Some(p) = crate::world_index::resident_index(world, &pair.partner_id[..])
-            .map(|i| &mut world.residents[i])
-        {
+        if let Some(p) = resident_mut(world, &pair.partner_id[..]) {
             if p.pair.as_ref().is_some_and(|pp| pp.partner_id == id) {
                 p.pair = None;
             }
@@ -1214,8 +1214,7 @@ pub fn step_founders(
 /// 2026-11-19, #1438): theirs from now, like the party's members, they walk to its town hall, and
 /// it puts what they carry to use.
 fn join_daughter(world: &mut WorldState, i: usize, daughter: &str) {
-    let hall = crate::world_index::city_index(world, daughter)
-        .map(|i| &world.cities[i])
+    let hall = city_by_id(world, daughter)
         .and_then(|c| crate::queries::city::town_hall_of(world, c))
         .map(|h| Tile { x: h.x, y: h.y });
     let r = &mut world.residents[i];
@@ -1306,11 +1305,7 @@ pub fn found_daughter(world: &mut WorldState, city_id: &str) -> Option<String> {
         return None;
     }
     let hall = building_at(world, site.x as i32, site.y as i32, MAP_SIZE).expect("the hall stands");
-    let daughter = hall
-        .city_id
-        .as_deref()
-        .and_then(|id| crate::world_index::city_index(world, id))
-        .map(|i| &world.cities[i])?;
+    let daughter = hall.city_id.as_deref().and_then(|id| city_by_id(world, id))?;
     if daughter.id == city_id || daughter.realm_id.is_some() {
         return None;
     }

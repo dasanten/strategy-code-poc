@@ -8,7 +8,9 @@
 //! the rules of other tickets do on a Leader's death is called through the hooks at the bottom of
 //! the file, each marked with the ticket that ports it.
 
-use crate::world_index::{building_by_id, resident_by_id, resident_index};
+use crate::world_index::{
+    building_by_id, city_by_id, city_index, resident_by_id, resident_index, resident_mut,
+};
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
@@ -366,9 +368,7 @@ pub fn die(world: &mut WorldState, id: &str) -> Option<Resident> {
         crate::wear::hand_over_wear(world, &r.id, &into);
     }
     if let Some(pair) = &r.pair {
-        if let Some(partner) = crate::world_index::resident_index(world, &pair.partner_id[..])
-            .map(|i| &mut world.residents[i])
-        {
+        if let Some(partner) = resident_mut(world, &pair.partner_id[..]) {
             if partner.pair.as_ref().is_some_and(|p| p.partner_id == r.id) {
                 partner.pair = None;
             }
@@ -529,7 +529,7 @@ pub fn self_managed_cities(world: &WorldState, cities: &[String]) -> Vec<SelfMan
     cities
         .iter()
         .filter_map(|id| {
-            let c = crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i])?;
+            let c = city_by_id(world, &id)?;
             let hall = town_hall_of(world, c)?;
             let residents =
                 world.residents.iter().filter(|r| r.city_id.as_deref() == Some(id)).count();
@@ -554,8 +554,7 @@ pub fn nearest_city(
 ) -> Option<String> {
     let mut best: Option<(&str, f64)> = None;
     for id in cities {
-        let Some(city) = crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i])
-        else {
+        let Some(city) = city_by_id(world, &id) else {
             continue;
         };
         let Some(hall) = town_hall_of(world, city) else { continue };
@@ -576,9 +575,7 @@ pub use crate::npc_behaviour::{is_npc_order, npc_home};
 /// workplaces. Returns whether they were sent.
 pub fn walk_home_if_away(world: &mut WorldState, city_id: &str, i: usize, size: i32) -> bool {
     let r = &world.residents[i];
-    let workplaces = crate::world_index::city_index(world, city_id)
-        .map(|i| &world.cities[i])
-        .and_then(|c| c.workplace_ids.as_ref());
+    let workplaces = city_by_id(world, city_id).and_then(|c| c.workplace_ids.as_ref());
     let at_work = match &r.order {
         Some(ResidentOrder::WorkAt(o)) => world.buildings.iter().any(|b| {
             b.id == o.building_id
@@ -822,7 +819,7 @@ fn npc_hirers_home(world: &WorldState, r: &Resident, size: i32) -> Option<(i32, 
     if !in_city_area(world, &hirer.id, x, y, size) {
         return None;
     }
-    let own = &world.cities[crate::world_index::city_index(world, r.city_id.as_deref()?)?];
+    let own = &world.cities[city_index(world, r.city_id.as_deref()?)?];
     let hall = building_by_id(world, &own.town_hall_id)?;
     Some((hall.x as i32, hall.y as i32))
 }

@@ -45,7 +45,7 @@ use crate::script_views::ScriptType;
 use crate::sight::{sight_of, Spot};
 use crate::standing::change_standing;
 use crate::transfers::{order_debt_collection, order_pick_up};
-use crate::world_index::{city_buildings, WorldIndex};
+use crate::world_index::{city_buildings, city_by_id, WorldIndex};
 
 fn text<'o>(order: &'o OrderRequest, k: &str) -> Option<&'o str> {
     order.fields.get(k).and_then(Value::as_str)
@@ -85,8 +85,7 @@ fn known_city(
     size: Option<i32>,
 ) -> Option<KnownCity> {
     let realm = &world.realms[realm];
-    let city =
-        city_id.and_then(|id| crate::world_index::city_index(world, id)).map(|i| &world.cities[i]);
+    let city = city_id.and_then(|id| city_by_id(world, id));
     if let (Some(city), Some(size)) = (city, size) {
         let index = WorldIndex::new(world, size);
         let eyes = sight_of(world, &index, &realm.id, None);
@@ -552,10 +551,7 @@ fn goods_problem(
 }
 
 fn city_name(world: &WorldState, id: &str) -> String {
-    crate::world_index::city_index(world, id)
-        .map(|i| &world.cities[i])
-        .map(|c| c.name.clone())
-        .unwrap_or_default()
+    city_by_id(world, id).map(|c| c.name.clone()).unwrap_or_default()
 }
 
 /// The goods of an accepted demand change hands the way its receiver named, as far as the storage
@@ -750,8 +746,7 @@ fn city_gives_in(world: &mut WorldState, city_id: &str, d: &Demand, size: i32) {
         DemandTerms::Goods { goods } => goods,
     };
     let units = |s: &Stock| s.values().sum::<f64>();
-    let city =
-        crate::world_index::city_index(world, city_id).map(|i| &world.cities[i]).expect("checked");
+    let city = city_by_id(world, city_id).expect("checked");
     let mut from: Option<(Building, Stock)> = None;
     for storage in npc_storages(world, city) {
         let going =
@@ -776,7 +771,7 @@ fn city_gives_in(world: &mut WorldState, city_id: &str, d: &Demand, size: i32) {
 /// otherwise waits, wavering, and declines when the deadline comes first. A city that is no NPC
 /// city any more lapses it.
 fn answer_as_game(world: &mut WorldState, d: &Demand, size: i32) {
-    let city = crate::world_index::city_index(world, &d.to_id[..]).map(|i| &world.cities[i]);
+    let city = city_by_id(world, &d.to_id[..]);
     if d.to_id != TRADE_ORG && !city.is_some_and(for_sale) {
         answered(world, d, Answer::Lapsed, None);
         return;

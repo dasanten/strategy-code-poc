@@ -19,7 +19,7 @@ use crate::queries::city_area::{free_housing, has_food_surplus};
 use crate::queries::names::held;
 use crate::queries::residents::{can_work, is_down};
 use crate::repair::{repair_materials_needed, worn_of_city};
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, city_by_id};
 
 /// The answers.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -107,7 +107,7 @@ fn set(goods: impl Iterator<Item = Good>) -> Vec<Good> {
 /// What the city's decisions hang on, in the world as it is.
 pub fn asks(world: &WorldState, terrain: &TerrainMap, city: &str, rest: &Resting) -> Asks {
     // all: one city, looked up as it goes to rest.
-    let Some(city) = crate::world_index::city_index(world, city).map(|i| &world.cities[i]) else {
+    let Some(city) = city_by_id(world, city) else {
         return Asks::default();
     };
     Asks {
@@ -155,7 +155,7 @@ pub fn waits_on_a_pile(
 ) -> bool {
     let plan = world.city_plans.get(city);
     // all: one city, looked up as it goes to rest.
-    let of = crate::world_index::city_index(world, city).map(|i| &world.cities[i]);
+    let of = city_by_id(world, city);
     let (Some(plan), Some(of)) = (plan, of) else { return false };
     let piles: Vec<&Pile> = world.piles.iter().filter(|p| rest.piles.contains(&p.id)).collect();
     let stored = |good: Good| {

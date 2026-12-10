@@ -1,6 +1,7 @@
 //! Trade Organization queries, and `tradeOrgRefuses` (`CONTEXT.md`: Trade Organization, Trade Org
 //! HQ, Trade Org reaction).
 
+use crate::world_index::city_index;
 use csp_shared::balance::TRADE_ORG_REFUSES_TRADE_BELOW;
 use std::collections::{HashMap, HashSet};
 
@@ -45,7 +46,7 @@ pub fn contract_side(world: &WorldState, r: &Resident) -> Option<String> {
     if r.owner.is_some() {
         return r.owner.clone();
     }
-    let city = &world.cities[crate::world_index::city_index(world, r.city_id.as_deref()?)?];
+    let city = &world.cities[city_index(world, r.city_id.as_deref()?)?];
     if city.trade_org.is_some() {
         return Some(TRADE_ORG.to_string());
     }

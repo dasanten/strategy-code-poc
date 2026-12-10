@@ -1,7 +1,7 @@
 //! Climbing over walls (`CONTEXT.md`: Walls in combat, climbed): the climb order, and climbing a
 //! tick further each tick until over.
 
-use crate::world_index::{building_by_id, resident_index};
+use crate::world_index::{building_by_id, resident_by_id, resident_index, resident_mut};
 use csp_shared::balance::{CLIMB_TICKS, FINE_STEPS, MAP_SIZE};
 use csp_shared::terrain::{wrap_delta, TerrainMap};
 use csp_shared::world::{BuildingKind, ClimbOrder, OrderRequest, ResidentOrder, Tile, WorldState};
@@ -42,9 +42,7 @@ impl OrderKind for Climb {
         terrain: Option<&TerrainMap>,
     ) -> Option<String> {
         let realm = realm_of(world, sender.user_id);
-        let r = str_field(order, "residentId")
-            .and_then(|id| crate::world_index::resident_index(world, id))
-            .map(|i| &world.residents[i]);
+        let r = str_field(order, "residentId").and_then(|id| resident_by_id(world, id));
         let (Some(realm), Some(r)) = (realm, r) else {
             return Some("not one of your residents".into());
         };
@@ -81,9 +79,7 @@ impl OrderKind for Climb {
         else {
             return;
         };
-        if let Some(r) =
-            crate::world_index::resident_index(world, id).map(|i| &mut world.residents[i])
-        {
+        if let Some(r) = resident_mut(world, id) {
             let at = Tile { x: r.x, y: r.y };
             r.order = Some(ResidentOrder::Climb(ClimbOrder {
                 wall_id: wall_id.to_string(),

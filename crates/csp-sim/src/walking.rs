@@ -52,7 +52,7 @@ use crate::trade_org_punishment::waiting_on_the_road;
 use crate::walls::{
     may_move, may_step, stranded_on_wall, up_after, wall_map, wall_side, walls_fingerprint, WallMap,
 };
-use crate::world_index::{resident_by_id, resident_index};
+use crate::world_index::{horse_index, resident_by_id, resident_index, resident_mut};
 
 /// Time the pathfinder may use per tick (`PATH_BUDGET_MS`, ADR 0004).
 pub const PATH_BUDGET_MS: f64 = 50.0;
@@ -125,10 +125,7 @@ impl OrderKind for WalkTo {
     ) {
         let id = str_field(order, "residentId");
         let (Some(x), Some(y)) = (num_field(order, "x"), num_field(order, "y")) else { return };
-        if let Some(r) = id
-            .and_then(|id| crate::world_index::resident_index(world, id))
-            .map(|i| &mut world.residents[i])
-        {
+        if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
             r.order = Some(ResidentOrder::WalkTo(WalkOrder {
                 target: Tile { x, y },
                 path: None,
@@ -1054,8 +1051,7 @@ impl Walking {
                     continue;
                 }
                 let (k, hid) = (k.expect("checked"), horse.expect("checked").id.clone());
-                let h =
-                    crate::world_index::horse_index(world, &hid[..]).expect("a horse of the world");
+                let h = horse_index(world, &hid).expect("a horse of the world");
                 let (old_x, old_y) = (r.x, r.y);
                 let carriage = &mut world.carriages[k];
                 carriage.horse_id = Some(hid);
@@ -1090,8 +1086,7 @@ impl Walking {
                     reset_path(world, i);
                     continue;
                 }
-                let h =
-                    crate::world_index::horse_index(world, &hid[..]).expect("a horse of the world");
+                let h = horse_index(world, &hid).expect("a horse of the world");
                 (world.horses[h].x, world.horses[h].y) = step.to;
             }
             let r = &mut world.residents[i];

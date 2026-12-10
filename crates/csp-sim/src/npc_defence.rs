@@ -40,7 +40,7 @@ use crate::queries::warehouse::{stock_floor, warehouse_keeps};
 use crate::running::RunningOrder;
 use crate::sight::InvariantViolation;
 use crate::work::start_work;
-use crate::world_index::{building_of_city, city_buildings, resident_by_id};
+use crate::world_index::{building_of_city, city_buildings, city_by_id, resident_by_id};
 
 /// A resident's tile.
 fn tile(world: &WorldState, i: usize) -> (i32, i32) {
@@ -66,9 +66,7 @@ use crate::queries::trade_org::trade_org_army_wanted;
 pub fn step_npc_defence(world: &mut WorldState, size: i32) {
     let away = away_on_trade_org_business(world);
     for id in crate::awake::npc_city_ids(world) {
-        let Some(city) =
-            crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i]).cloned()
-        else {
+        let Some(city) = city_by_id(world, &id).cloned() else {
             continue;
         };
         let people: Vec<usize> = crate::queries::city::living_in(world, &id)

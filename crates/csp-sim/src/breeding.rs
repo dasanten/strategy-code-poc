@@ -2,7 +2,7 @@
 //! a tick at a time, until a foal is born. The breed order is a plain `validate`/`apply` pair for
 //! the order queue (T86.2).
 
-use crate::world_index::{building_by_id, building_index, resident_index};
+use crate::world_index::{building_by_id, building_index, horse_by_id, resident_index};
 use csp_shared::balance::{
     FOAL_STAT_SPREAD, MAP_SIZE, MAX_HEALTH, MAX_HUNGER, STABLE_BREED_DAYS, STABLE_CAPACITY,
 };
@@ -77,12 +77,7 @@ pub fn validate_breed(
     if r.carrying.is_some() {
         return Some(CARRYING_A_CHILD);
     }
-    let Some(stable) = o
-        .stable_id
-        .as_deref()
-        .and_then(|id| crate::world_index::building_index(world, id))
-        .map(|i| &world.buildings[i])
-    else {
+    let Some(stable) = o.stable_id.as_deref().and_then(|id| building_by_id(world, id)) else {
         return Some("not standing at that stable");
     };
     if !at((r.x, r.y), stable, MAP_SIZE) {
@@ -93,9 +88,7 @@ pub fn validate_breed(
 
 /// `breed.apply`: a pair the stable kept breeding progress for carries on where it stopped.
 pub fn apply_breed(world: &mut WorldState, o: &BreedRequest) {
-    let Some(ri) =
-        o.resident_id.as_deref().and_then(|id| crate::world_index::resident_index(world, id))
-    else {
+    let Some(ri) = o.resident_id.as_deref().and_then(|id| resident_index(world, id)) else {
         return;
     };
     let (Some(stable_id), Some(ids)) = (o.stable_id.clone(), o.horse_ids.as_ref()) else { return };
@@ -180,11 +173,9 @@ pub fn breeding_goes_on(world: &WorldState, ri: usize, size: i32) -> bool {
     if stable.site.is_some() || !at((r.x, r.y), stable, size) {
         return false;
     }
-    o.horse_ids.iter().all(|id| {
-        crate::world_index::horse_index(world, &id[..])
-            .map(|i| &world.horses[i])
-            .is_some_and(|h| at((h.x, h.y), stable, size))
-    })
+    o.horse_ids
+        .iter()
+        .all(|id| horse_by_id(world, &id).is_some_and(|h| at((h.x, h.y), stable, size)))
 }
 
 /// Drops the breeding progress stables keep for pairs that broke up (`dropLostBreedings`).
@@ -294,12 +285,7 @@ pub fn resolve_breeding(world: &mut WorldState, actions: &[BreedAction], size: i
                 stable.breedings = None;
             }
         }
-        let find = |id: &String| {
-            crate::world_index::horse_index(world, &id[..])
-                .map(|i| &world.horses[i])
-                .expect("breeding goes on")
-                .clone()
-        };
+        let find = |id: &String| horse_by_id(world, &id).expect("breeding goes on").clone();
         let (mother, father) = (find(&o.horse_ids[0]), find(&o.horse_ids[1]));
         let foal = new_foal(world, si, &mother, &father);
         let what = RealmEventWhat::Foaled {

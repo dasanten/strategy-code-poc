@@ -35,7 +35,7 @@ use crate::running::{in_place, no_ties, RunningOrder};
 use crate::script_actions::{arg, ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
 use crate::sight::InvariantViolation;
-use crate::world_index::resident_index;
+use crate::world_index::{resident_index, resident_mut};
 use csp_shared::footprint::covers;
 
 /// Why a gather order ended with full hands (`me.orderEnded.reason`).
@@ -297,10 +297,7 @@ pub fn validate_gather(
 pub fn apply_gather(world: &mut WorldState, order: &OrderRequest) {
     let Some(good) = str_field(order, "good").and_then(good_of) else { return };
     let id = str_field(order, "residentId");
-    let Some(r) = id
-        .and_then(|id| crate::world_index::resident_index(world, id))
-        .map(|i| &mut world.residents[i])
-    else {
+    let Some(r) = id.and_then(|id| resident_mut(world, id)) else {
         return;
     };
     r.order = Some(ResidentOrder::Gather(GatherOrder {

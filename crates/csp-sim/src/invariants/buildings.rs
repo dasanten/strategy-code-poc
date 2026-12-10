@@ -1,5 +1,6 @@
 //! Finished buildings: where they stand, their condition and the work in them.
 
+use crate::world_index::building_by_id;
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::carriage_can_enter;
@@ -295,8 +296,7 @@ pub fn repair_orders_on_buildings(world: &WorldState, _: &TerrainMap) -> Out {
     let mut out = Vec::new();
     for r in &world.residents {
         let Some(ResidentOrder::Repair(o)) = &r.order else { continue };
-        let b = crate::world_index::building_index(world, &o.building_id[..])
-            .map(|i| &world.buildings[i]);
+        let b = building_by_id(world, &o.building_id[..]);
         if b.is_some_and(|b| at_building(r.x, r.y, b)) {
             continue;
         }
@@ -335,8 +335,7 @@ pub fn work_orders_on_workplaces(world: &WorldState, _: &TerrainMap) -> Out {
             let msg = format!("resident {} works {}, {m}", r.id, o.building_id);
             out.push(violation(name, msg, &[&r.id, &o.building_id]));
         };
-        let place = crate::world_index::building_index(world, &o.building_id[..])
-            .map(|i| &world.buildings[i]);
+        let place = building_by_id(world, &o.building_id[..]);
         let makes = o.makes.map(good_name);
         match place {
             Some(p) if p.site.is_none() && max_workers(p.kind).is_some() => {
@@ -375,7 +374,7 @@ pub fn work_orders_on_workplaces(world: &WorldState, _: &TerrainMap) -> Out {
         }
     }
     for (id, n) in workers {
-        let place = crate::world_index::building_index(world, id).map(|i| &world.buildings[i]);
+        let place = building_by_id(world, id);
         if let Some(max) = place.and_then(|p| max_workers(p.kind)) {
             if n as f64 > max {
                 let msg = format!("{id} has {n} workers, over {}", js_number(max));

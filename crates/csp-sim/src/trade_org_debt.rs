@@ -3,7 +3,7 @@
 //! rises by what later crimes cost. A resident pays it in Coins at any Trade Org warehouse. While
 //! it is owed the Trade Organization goes up its steps, the first a demand for it with a deadline.
 
-use crate::world_index::building_index;
+use crate::world_index::{building_index, resident_by_id, resident_mut};
 use csp_shared::balance::TRADE_ORG_LOSS;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
@@ -190,9 +190,7 @@ impl OrderKind for PayDebt {
         let f = &order.fields;
         let realm = world.realms.iter().find(|r| r.user_id == sender.user_id);
         let id = f.get("residentId").and_then(Value::as_str);
-        let r = id
-            .and_then(|id| crate::world_index::resident_index(world, id))
-            .map(|i| &world.residents[i]);
+        let r = id.and_then(|id| resident_by_id(world, id));
         let Some(realm) = realm.filter(|realm| commands(world, &realm.id, r)) else {
             return Some("not one of your residents".into());
         };
@@ -214,10 +212,7 @@ impl OrderKind for PayDebt {
     ) {
         let f = &order.fields;
         let id = f.get("residentId").and_then(Value::as_str);
-        let Some(r) = id
-            .and_then(|id| crate::world_index::resident_index(world, id))
-            .map(|i| &mut world.residents[i])
-        else {
+        let Some(r) = id.and_then(|id| resident_mut(world, id)) else {
             return;
         };
         r.order = Some(ResidentOrder::PayDebt(PayDebtOrder {

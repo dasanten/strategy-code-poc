@@ -45,7 +45,7 @@ use crate::queries::warehouse::warehouse_keeps;
 use crate::random::hash_str;
 use crate::survival::refill_source;
 use crate::walk_time::walk_time;
-use crate::world_index::{building_by_id, building_index, city_buildings};
+use crate::world_index::{building_by_id, building_index, city_buildings, city_by_id};
 
 /// One tick of NPC city behaviour (`stepNpcCities`, `CONTEXT.md`: NPC city): each city run by the
 /// game keeps itself alive. Plans of cities the game no longer runs are dropped. Returns the
@@ -130,9 +130,7 @@ fn run_city(
         guard_party(world, &members, size);
         step_founders(world, city_id, &members, storage, size);
     }
-    let Some(city) =
-        crate::world_index::city_index(world, city_id).map(|i| &world.cities[i]).cloned()
-    else {
+    let Some(city) = city_by_id(world, city_id).cloned() else {
         return plan_ms;
     };
     // Materials and a smith's input: a Trade Org city's from its warehouse.

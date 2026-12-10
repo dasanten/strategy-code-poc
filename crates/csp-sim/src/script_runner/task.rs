@@ -355,10 +355,7 @@ impl TaskOrder {
                 return Some("children can’t repair buildings".into());
             }
             let id = field_str(o, "buildingId");
-            let Some(b) = id
-                .and_then(|id| crate::world_index::building_index(world, id))
-                .map(|i| &world.buildings[i])
-            else {
+            let Some(b) = id.and_then(|id| building_by_id(world, id)) else {
                 return Some("which building?".into());
             };
             return crate::repair::repair_problem(world, b.x as i32, b.y as i32, &b.id);

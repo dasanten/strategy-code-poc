@@ -11,6 +11,7 @@
 //! building breaks its ties the same way). A workplace on a city's books (a farm laid out for it,
 //! an NPC city's `workplaceIds`) gives grounds to that city only.
 
+use crate::world_index::city_by_id;
 use std::hash::{Hash, Hasher};
 
 use csp_shared::balance::{CITY_AREA_MARGIN, CITY_REACH_WALK, REST_WAKE_MARGIN};
@@ -598,7 +599,7 @@ pub fn watch_problem(
     in_sight: impl FnOnce() -> bool,
 ) -> Option<&'static str> {
     let theirs = || {
-        let city = crate::world_index::city_index(world, city_id).map(|i| &world.cities[i]);
+        let city = city_by_id(world, city_id);
         city.is_some_and(|c| allied(world, realm_id, city_organization(c)))
     };
     if theirs() || in_sight() {

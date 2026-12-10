@@ -39,7 +39,7 @@ use crate::scripts::RunnableScript;
 use crate::sight::entities_in_sight;
 use crate::tick::ScriptErrorWhere;
 use crate::workplace_settings::WorkSettingsHost;
-use crate::world_index::{resident_by_id, resident_index, WorldIndex};
+use crate::world_index::{resident_by_id, resident_index, resident_mut, WorldIndex};
 
 pub use self::invariants::{
     defaults_have_a_target, line_builders_apart, line_builders_on_their_line,
@@ -172,10 +172,7 @@ impl Runner {
         if self.army {
             world.armies.iter_mut().find(|a| a.id == self.id)?.script.as_mut()
         } else {
-            crate::world_index::resident_index(world, &self.id[..])
-                .map(|i| &mut world.residents[i])?
-                .script
-                .as_mut()
+            resident_mut(world, &self.id[..])?.script.as_mut()
         }
     }
 
@@ -184,9 +181,7 @@ impl Runner {
             if let Some(a) = world.armies.iter_mut().find(|a| a.id == self.id) {
                 a.script = None;
             }
-        } else if let Some(r) =
-            crate::world_index::resident_index(world, &self.id[..]).map(|i| &mut world.residents[i])
-        {
+        } else if let Some(r) = resident_mut(world, &self.id[..]) {
             r.script = None;
         }
     }

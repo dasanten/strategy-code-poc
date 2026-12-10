@@ -2,7 +2,7 @@
 //! training ground they stand on, gaining in what its teacher teaches, up to
 //! `TRAINING_GROUND_MAX_TRAINEES` at a ground.
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, resident_index};
 use std::collections::HashMap;
 
 use csp_shared::balance::{trained_cap, MAP_SIZE, SKILL_MAX, TRAINING_GROUND_MAX_TRAINEES};
@@ -53,7 +53,7 @@ pub fn validate_train(
 pub fn apply_train(world: &mut WorldState, order: &OrderRequest) {
     let Some(building_id) = str_field(order, "buildingId") else { return };
     let id = str_field(order, "residentId");
-    let Some(ri) = id.and_then(|id| crate::world_index::resident_index(world, id)) else { return };
+    let Some(ri) = id.and_then(|id| resident_index(world, id)) else { return };
     let Some(ground) = building_by_id(world, building_id) else { return };
     let r = &world.residents[ri];
     if !is_at((r.x as i32, r.y as i32), placed(ground), MAP_SIZE) {

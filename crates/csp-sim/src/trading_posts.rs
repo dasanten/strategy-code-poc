@@ -4,6 +4,7 @@
 //! Laying a post out is `found_npc_city` with a warehouse beside its storage, and finding its site
 //! is `npc_site_fits`.
 
+use crate::world_index::{city_by_id, city_mut};
 use csp_shared::balance::{NpcCitySize, NPC_CITY_MIN_DISTANCE, TRADING_POST, TRADING_POST_REGION};
 use csp_shared::footprint::{covers, footprint_tiles, Placed, FOOTPRINT};
 use csp_shared::terrain::TerrainMap;
@@ -101,8 +102,7 @@ fn storages_of(world: &WorldState, city_id: &str) -> Vec<usize> {
 /// with all it holds, on the spot `foundTradingPost` gave it, or another storage than the one its
 /// people eat from; with none, a new empty one on that spot, unless something else stands there.
 pub fn restore_warehouse(world: &mut WorldState, post_id: &str, size: i32) {
-    let Some(post) = crate::world_index::city_index(world, post_id).map(|i| &world.cities[i])
-    else {
+    let Some(post) = city_by_id(world, post_id) else {
         return;
     };
     let side = csp_shared::footprint::FOOTPRINT.get("storage").expect("a footprint");
@@ -154,7 +154,7 @@ fn house_tile(
     terrain: Option<&TerrainMap>,
 ) -> Option<(f64, f64)> {
     let terrain = terrain?;
-    let city = crate::world_index::city_index(world, city_id).map(|i| &world.cities[i])?;
+    let city = city_by_id(world, city_id)?;
     let hall = town_hall_of(world, city)?;
     crate::npc_growth::house_tile(world, city, hall, terrain, None, kind)
         .map(|(x, y)| (f64::from(x), f64::from(y)))
@@ -171,8 +171,7 @@ pub fn storages_become_warehouses(
     size: i32,
     terrain: Option<&TerrainMap>,
 ) {
-    let Some(city) = crate::world_index::city_index(world, city_id).map(|i| &world.cities[i])
-    else {
+    let Some(city) = city_by_id(world, city_id) else {
         return;
     };
     if town_hall_of(world, city).is_none() {
@@ -359,8 +358,7 @@ pub fn found_trading_post(
         repair: None,
         material: None,
     });
-    let hall = crate::world_index::city_index(world, &city_id[..])
-        .map(|i| &world.cities[i])
+    let hall = city_by_id(world, &city_id)
         .and_then(|c| town_hall_of(world, c))
         .map(|h| (h.x as i32, h.y as i32))
         .expect("a founded post has its town hall");
@@ -388,9 +386,7 @@ pub fn found_trading_post(
         });
         workplaces.push(id);
     }
-    if let Some(city) =
-        crate::world_index::city_index(world, &city_id[..]).map(|i| &mut world.cities[i])
-    {
+    if let Some(city) = city_mut(world, &city_id) {
         city.workplace_ids = Some(workplaces);
     }
     update_city_membership(world, terrain.size);

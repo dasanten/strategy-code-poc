@@ -14,7 +14,7 @@ use csp_shared::world::{
 use crate::events::record_event;
 use crate::queries::city_area::in_city_area;
 use crate::standing::change_standing;
-use crate::world_index::resident_by_id;
+use crate::world_index::{city_by_id, resident_by_id};
 
 /// The Organization a resident belongs to (`organizationOf`): their realm, or for one of no realm
 /// their city; None for one of neither.
@@ -63,9 +63,7 @@ pub fn organization_name(world: &WorldState, org: &str) -> String {
             None => "a realm".to_string(),
         };
     }
-    crate::world_index::city_index(world, org)
-        .map(|i| &world.cities[i])
-        .map_or_else(|| "nobody".to_string(), |c| c.name.clone())
+    city_by_id(world, org).map_or_else(|| "nobody".to_string(), |c| c.name.clone())
 }
 
 /// What a crime was against, besides its Organization (`CrimeAgainst`). `victim` is a resident id.

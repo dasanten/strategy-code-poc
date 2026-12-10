@@ -2,6 +2,7 @@
 //! its cities and moves in on stepping into its area. The order is a plain `validate`/`apply` pair
 //! for the order queue (T86.2) to wire.
 
+use crate::world_index::{city_index, resident_index, resident_mut};
 use csp_shared::balance::MAP_SIZE;
 use csp_shared::terrain::{is_passable_terrain, terrain_at, wrap_distance, TerrainMap};
 use csp_shared::world::{
@@ -72,13 +73,10 @@ pub fn validate_relocate(
 /// `relocate.apply`: only sets the resident's order, heading for the nearest tile of the city's
 /// area. A resident carrying a child gets none.
 pub fn apply_relocate(world: &mut WorldState, o: &RelocateRequest, terrain: Option<&TerrainMap>) {
-    let Some(ri) =
-        o.resident_id.as_deref().and_then(|id| crate::world_index::resident_index(world, id))
-    else {
+    let Some(ri) = o.resident_id.as_deref().and_then(|id| resident_index(world, id)) else {
         return;
     };
-    let Some(city) = o.city_id.as_deref().and_then(|id| crate::world_index::city_index(world, id))
-    else {
+    let Some(city) = o.city_id.as_deref().and_then(|id| city_index(world, id)) else {
         return;
     };
     if world.residents[ri].carrying.is_some() {
@@ -199,7 +197,7 @@ pub fn step_relocating(world: &mut WorldState, terrain: &TerrainMap) {
     for ri in awake::resident_indices(world) {
         let Some(ResidentOrder::Relocate(o)) = &world.residents[ri].order else { continue };
         let (city_id, target) = (o.city_id.clone(), o.target);
-        let Some(ci) = crate::world_index::city_index(world, &city_id[..]) else {
+        let Some(ci) = city_index(world, &city_id) else {
             fail_relocating(world, ri, &city_id, None, "the city is gone");
             continue;
         };
@@ -241,9 +239,7 @@ fn move_in(world: &mut WorldState, ri: usize, ci: usize) {
     }
     let me = world.residents[ri].id.clone();
     if let Some(partner_id) = world.residents[ri].pair.as_ref().map(|p| p.partner_id.clone()) {
-        if let Some(partner) = crate::world_index::resident_index(world, &partner_id[..])
-            .map(|i| &mut world.residents[i])
-        {
+        if let Some(partner) = resident_mut(world, &partner_id) {
             if partner.pair.as_ref().is_some_and(|p| p.partner_id == me) {
                 partner.pair = None;
             }

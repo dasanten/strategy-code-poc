@@ -34,7 +34,9 @@ use crate::queries::trade_org::{in_inner_ring_around, punishers, trade_org_hq, t
 use crate::queries::warehouse::warehouse_keeps;
 use crate::sight::InvariantViolation;
 use crate::trade_org::hq_layout;
-use crate::world_index::{building_by_id, buildings_of_city, resident_by_id, resident_index};
+use crate::world_index::{
+    building_by_id, building_index, buildings_of_city, resident_by_id, resident_index,
+};
 
 /// Whether the resident is one of the HQ's own (`ofHq`).
 fn of_hq(hq: &City, r: &Resident) -> bool {
@@ -171,9 +173,7 @@ fn pay_mercenaries(world: &mut WorldState, hq: &City) {
     let bank = coin_warehouse(world, hq);
     for ci in 0..world.contracts.len() {
         let c = &world.contracts[ci];
-        if c.hirer_id != TRADE_ORG
-            || crate::world_index::building_index(world, &c.storage_id).is_none()
-        {
+        if c.hirer_id != TRADE_ORG || building_index(world, &c.storage_id).is_none() {
             continue;
         }
         loop {

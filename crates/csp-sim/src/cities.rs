@@ -1,5 +1,6 @@
 //! Cities as places (`CONTEXT.md`: City building, Outpost storage, Town hall).
 
+use crate::world_index::city_index;
 use std::collections::HashSet;
 
 use csp_shared::world::{BuildingKind, City, WorldState};
@@ -151,7 +152,7 @@ pub fn found_city(world: &mut WorldState, hall: usize, realm_id: Option<&str>) -
 /// (its storages as outpost storages of its realm), its residents are homeless and their pairs
 /// end; horses and carriages of an NPC city belong to nobody.
 pub fn dissolve_city(world: &mut WorldState, city_id: &str) {
-    let Some(ci) = crate::world_index::city_index(world, city_id) else { return };
+    let Some(ci) = city_index(world, city_id) else { return };
     let city = world.cities.remove(ci);
     // Its plan goes with it: nobody runs it any more (`city-plans-sound`).
     world.city_plans.shift_remove(city_id);

@@ -2,6 +2,7 @@
 //! holder, as the server sends it. It travels per chunk as runs of one holder along the rows, and
 //! after the first copy only the chunks where it changed (ADR 0034).
 
+use crate::world_index::city_by_id;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -64,9 +65,7 @@ pub fn organization_name(world: &WorldState, org_id: &str) -> String {
     if world.realms.iter().any(|r| r.id == org_id) {
         return realm_name(world, org_id);
     }
-    crate::world_index::city_index(world, org_id)
-        .map(|i| &world.cities[i])
-        .map_or_else(|| "a lost city".to_string(), |c| c.name.clone())
+    city_by_id(world, org_id).map_or_else(|| "a lost city".to_string(), |c| c.name.clone())
 }
 
 /// A holder as the Region map shows it: its name and its alliance.

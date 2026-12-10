@@ -2,7 +2,7 @@
 //! pick-up and drop orders, and the take and put actions every goods order requests, resolved one
 //! after another at the end of the tick (ADR 0002).
 
-use crate::world_index::{building_by_id, resident_by_id, resident_index};
+use crate::world_index::{building_by_id, resident_by_id, resident_index, resident_mut};
 use std::collections::HashSet;
 
 use csp_shared::balance::MAP_SIZE;
@@ -178,10 +178,7 @@ pub fn apply_pick_up(world: &mut WorldState, _sender: &OrderSender, order: &Orde
     let (Some(from), Some(goods)) = (read_spot(o.get("spot")), read_goods(o.get("goods"))) else {
         return;
     };
-    if let Some(r) = id
-        .and_then(|id| crate::world_index::resident_index(world, id))
-        .map(|i| &mut world.residents[i])
-    {
+    if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
         r.order = Some(ResidentOrder::PickUp(PickUpOrder { from, goods }));
     }
 }
@@ -248,10 +245,7 @@ pub fn apply_drop(world: &mut WorldState, _sender: &OrderSender, order: &OrderRe
     let (Some(to), Some(goods)) = (read_spot(o.get("spot")), read_goods(o.get("goods"))) else {
         return;
     };
-    if let Some(r) = id
-        .and_then(|id| crate::world_index::resident_index(world, id))
-        .map(|i| &mut world.residents[i])
-    {
+    if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
         r.order = Some(ResidentOrder::Drop(DropOrder { to, goods }));
     }
 }

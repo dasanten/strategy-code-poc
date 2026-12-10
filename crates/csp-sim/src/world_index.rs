@@ -332,6 +332,77 @@ pub fn resident_by_id<'w>(world: &'w WorldState, id: &str) -> Option<&'w Residen
     resident_index(world, id).map(|i| &world.residents[i])
 }
 
+/// The city with this id.
+pub fn city_by_id<'w>(world: &'w WorldState, id: &str) -> Option<&'w csp_shared::world::City> {
+    city_index(world, id).map(|i| &world.cities[i])
+}
+
+/// The pile with this id.
+pub fn pile_by_id<'w>(world: &'w WorldState, id: &str) -> Option<&'w csp_shared::world::Pile> {
+    pile_index(world, id).map(|i| &world.piles[i])
+}
+
+/// The node with this id.
+pub fn node_by_id<'w>(
+    world: &'w WorldState,
+    id: &str,
+) -> Option<&'w csp_shared::world::ResourceNode> {
+    node_index(world, id).map(|i| &world.nodes[i])
+}
+
+/// The horse with this id.
+pub fn horse_by_id<'w>(world: &'w WorldState, id: &str) -> Option<&'w csp_shared::world::Horse> {
+    horse_index(world, id).map(|i| &world.horses[i])
+}
+
+/// The city with this id, to change.
+pub fn city_mut<'w>(
+    world: &'w mut WorldState,
+    id: &str,
+) -> Option<&'w mut csp_shared::world::City> {
+    city_index(world, id).map(|i| &mut world.cities[i])
+}
+
+/// The pile with this id, to change.
+pub fn pile_mut<'w>(
+    world: &'w mut WorldState,
+    id: &str,
+) -> Option<&'w mut csp_shared::world::Pile> {
+    pile_index(world, id).map(|i| &mut world.piles[i])
+}
+
+/// The node with this id, to change.
+pub fn node_mut<'w>(
+    world: &'w mut WorldState,
+    id: &str,
+) -> Option<&'w mut csp_shared::world::ResourceNode> {
+    node_index(world, id).map(|i| &mut world.nodes[i])
+}
+
+/// The horse with this id, to change.
+pub fn horse_mut<'w>(
+    world: &'w mut WorldState,
+    id: &str,
+) -> Option<&'w mut csp_shared::world::Horse> {
+    horse_index(world, id).map(|i| &mut world.horses[i])
+}
+
+/// The building with this id, to change.
+pub fn building_mut<'w>(
+    world: &'w mut WorldState,
+    id: &str,
+) -> Option<&'w mut csp_shared::world::Building> {
+    building_index(world, id).map(|i| &mut world.buildings[i])
+}
+
+/// The resident with this id, to change.
+pub fn resident_mut<'w>(
+    world: &'w mut WorldState,
+    id: &str,
+) -> Option<&'w mut csp_shared::world::Resident> {
+    resident_index(world, id).map(|i| &mut world.residents[i])
+}
+
 /// The world's index, built again only when its revision has changed since it was last built
 /// (`worldIndex`), so nobody has to remember to throw it away. `slot` is the tick's scratch.
 pub fn world_index<'s>(

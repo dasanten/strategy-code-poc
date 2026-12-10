@@ -4,7 +4,7 @@
 //! soldiers only hold tear-down orders like any Player's (ADR 0002); the crime and what falls to the
 //! ground go as anyone's.
 
-use crate::world_index::{building_index, resident_by_id};
+use crate::world_index::{building_index, city_by_id, resident_by_id};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
@@ -249,9 +249,8 @@ pub fn count_wrecked(world: &mut WorldState, felled: &[Felled]) {
                 world.debts.remove(d);
             }
         }
-        let city = crate::world_index::city_index(world, &city_id[..])
-            .map(|i| &world.cities[i])
-            .map_or_else(|| "a city".to_string(), |c| c.name.clone());
+        let city =
+            city_by_id(world, &city_id).map_or_else(|| "a city".to_string(), |c| c.name.clone());
         let what = RealmEventWhat::Wrecked {
             building: b.kind,
             x: b.x,

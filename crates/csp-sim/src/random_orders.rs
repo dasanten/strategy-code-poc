@@ -12,6 +12,7 @@
 pub mod generators;
 pub mod world;
 
+use crate::world_index::resident_index;
 use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -309,9 +310,7 @@ fn first_requests(world: &WorldState) -> Vec<(u64, Value)> {
         // its trader, at the trading post, buys it off.
         let trader = format!("{}trader-{}", world::PLACED, realm.id);
         let against = world.directives.iter().find(|d| d.target == realm.id);
-        if let Some(d) =
-            against.filter(|_| crate::world_index::resident_index(world, &trader[..]).is_some())
-        {
+        if let Some(d) = against.filter(|_| resident_index(world, &trader).is_some()) {
             let o = json!({ "kind": "buyOff", "residentId": trader, "directiveId": d.id });
             out.push((realm.user_id, o));
         }

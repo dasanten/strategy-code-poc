@@ -2,6 +2,7 @@
 //! card. `CONTEXT.md`: Relocate, Leader handover, Renaming a resident, Renaming a city, Renaming a
 //! horse, Realm name, First day.
 
+use crate::world_index::city_by_id;
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -40,9 +41,7 @@ pub fn relocate_problem(
     residents: &[&Resident],
     city_id: Option<&str>,
 ) -> Option<String> {
-    let Some(city) =
-        city_id.and_then(|id| crate::world_index::city_index(world, id)).map(|i| &world.cities[i])
-    else {
+    let Some(city) = city_id.and_then(|id| city_by_id(world, id)) else {
         return Some("not a city of your realm".into());
     };
     if city.realm_id.as_deref() != Some(realm_id) {
