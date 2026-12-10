@@ -3,11 +3,13 @@
 
 use csp_shared::balance::{DRIFTER_FOOD, DRIFTER_REALM_CAP, MAX_HEALTH};
 use csp_shared::protocol::{DrifterLine, NoDrifterWhy};
-use csp_shared::world::{BuildingKind, Good, RealmEventWhat, WorldState};
+use csp_shared::world::{BuildingKind, Good, RealmEventWhat, Stock, WorldState};
 use serde_json::json;
 
 use super::*;
 use crate::game_test_world::Game;
+use crate::goods_made::tally_goods;
+use crate::invariants::goods_only_from_nothing_at_the_floor;
 use crate::realm_test_world::plains;
 use crate::starting_city::found_starting_city;
 use crate::world::create_world;
@@ -99,10 +101,7 @@ fn a_drifter_appears_out_of_sight_after_the_wait_walks_in_and_joins() {
     let id = drifter_sets_out(&mut game);
     let r = game.r(&id).clone();
     assert_eq!((r.owner.as_deref(), r.city_id.as_deref()), (None, None));
-    assert_eq!(
-        r.carried,
-        [(Good::Food, DRIFTER_FOOD)].into_iter().collect::<csp_shared::world::Stock>()
-    );
+    assert_eq!(r.carried, [(Good::Food, DRIFTER_FOOD)].into_iter().collect::<Stock>());
     assert_eq!(r.game_name, Some(true));
     assert!(r.equipped.is_empty());
     assert!(!in_sight(&game.world, size, r.x, r.y), "came into being in sight");
@@ -132,6 +131,21 @@ fn a_drifter_appears_out_of_sight_after_the_wait_walks_in_and_joins() {
     assert!(named, "the realm log names them");
     // The next wait began on the tick they joined.
     assert_eq!(game.world.drifter_waits.get(&realm), Some(&1.0));
+}
+
+/// What a drifter sets out with comes into the world with them: no unit from nothing (ADR 0004;
+/// bug #1817).
+#[test]
+fn the_food_a_drifter_brings_is_noted_as_made() {
+    let mut game = game();
+    wait_almost_over(&mut game);
+    let mut scratch = Scratch::default();
+    let before = tally_goods(&game.world);
+    step_drifters(&mut game.world, &game.terrain, &mut scratch);
+    assert_eq!(game.world.drifters.len(), 1, "a drifter set out");
+    let made = scratch.made.take();
+    assert_eq!(goods_only_from_nothing_at_the_floor(&before, &game.world, &made), []);
+    assert_eq!(made, Stock::from([(Good::Food, DRIFTER_FOOD)]));
 }
 
 #[test]

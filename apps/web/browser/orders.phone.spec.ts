@@ -69,7 +69,7 @@ test('a house placed from the realm bar', async ({ page }) => {
 
 test('a queue of two steps planned in the sheet', async ({ page }) => {
   await logIn(page)
-  await pickResident(page, { doing: 'Working the farm', nth: 2 })
+  await pickResident(page, { doing: 'Working the farm' })
   await press(page, card(page).getByRole('tab', { name: 'Queue' }))
   const addStep = card(page).getByRole('region', { name: 'Add step' })
   const addWalk = async (from: number) => {
