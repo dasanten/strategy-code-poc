@@ -6,7 +6,10 @@
 //! this in its planning pass and keeps the project in its plan; each tick it only gives its
 //! builders their part in it (`take_part`).
 
-use crate::world_index::{building_by_id, buildings_of_kinds, city_buildings, resident_by_id};
+use crate::awake;
+use crate::world_index::{
+    building_by_id, buildings_of_kinds, city_buildings, resident_by_id, sites,
+};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::f64::consts::PI;
@@ -151,7 +154,7 @@ fn trade_org_chain_project(
     terrain: &TerrainMap,
 ) -> Option<CityProject> {
     let own: HashSet<&String> = city.workplace_ids.iter().flatten().collect();
-    if let Some(begun) = world.buildings.iter().find(|b| b.site.is_some() && own.contains(&b.id)) {
+    if let Some(begun) = sites(world).find(|b| own.contains(&b.id)) {
         return Some(build(begun.kind, (begun.x as i32, begun.y as i32)));
     }
     let rings = if city.trade_org == Some(TradeOrgCity::Hq) {
@@ -781,9 +784,7 @@ fn wanted(
     // on a material the town has no way to get no longer comes first (#1487): it waits, begun,
     // until the material can come.
     let home_at = (home.x as i32, home.y as i32);
-    let begun = world
-        .buildings
-        .iter()
+    let begun = sites(world)
         .filter(|b| is_begun(b) && !site_stuck(world, city, home_at, b, size))
         .min_by_key(|b| b.kind != BuildingKind::Farm);
     let wall_site = ring.iter().find(|t| t.site.is_some());
@@ -1143,9 +1144,8 @@ pub fn on_node(kind: BuildingKind) -> bool {
 
 /// Whether a workplace has no room for another worker, coming or there (`crewFull`).
 fn crew_full(world: &WorldState, place: &Building) -> bool {
-    let there = world
-        .residents
-        .iter()
+    // Whoever works at a place of a city that plans is awake with it.
+    let there = awake::residents(world)
         .filter(|r| {
             let by_script = r
                 .script

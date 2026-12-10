@@ -601,6 +601,9 @@ fn hit_wall(
 
 /// Orders at walls and gates that fell this tick end: ramming, throwing at or attacking them.
 fn end_orders_on(world: &mut WorldState, broken: &[Building]) {
+    if broken.is_empty() {
+        return;
+    }
     let gone: Vec<&str> = broken.iter().map(|b| b.id.as_str()).collect();
     for r in &mut world.residents {
         let on_gone =

@@ -486,6 +486,39 @@ pub fn buildings_of_kinds<'w>(
     })
 }
 
+/// What [`sites`] was read from, and what it found.
+type KeptSites = ((LookupStamp, u64), Rc<[u32]>);
+
+thread_local! {
+    static SITES: RefCell<Option<KeptSites>> = const { RefCell::new(None) };
+}
+
+/// The construction sites, in the world's order. One finished or begun in place (a ruin rebuilt)
+/// tells so by `resting::reaches::places_changed`.
+pub fn sites(world: &WorldState) -> impl Iterator<Item = &Building> + use<'_> {
+    let stamp = (lookup_stamp(world, 0), crate::resting::reaches::places_changes());
+    let read = || {
+        let all = world.buildings.iter().enumerate();
+        all.filter(|(_, b)| b.site.is_some()).map(|(i, _)| i as u32).collect::<Rc<[u32]>>()
+    };
+    let found = SITES.with(|kept| {
+        let mut kept = kept.borrow_mut();
+        match &*kept {
+            Some((s, found)) if *s == stamp => found.clone(),
+            Some(_) | None => {
+                let found = read();
+                *kept = Some((stamp, found.clone()));
+                found
+            }
+        }
+    });
+    debug_assert!(
+        found == read(),
+        "a site was finished or begun in place:          call resting::reaches::places_changed() after changing it"
+    );
+    (0..found.len()).map(move |n| &world.buildings[found[n] as usize])
+}
+
 // ---------------------------------------------------------------------------------------------
 // Residents by their city and by their realm, kept as the buildings' lookups are: read again when
 // the list changes, or when a resident changes city or realm in place and whoever does it calls

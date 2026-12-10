@@ -4,6 +4,7 @@
 //! each tick the game gives its crew drive, pick-up, drop and walk orders, which request actions
 //! like a Player's do.
 
+use crate::awake;
 use crate::world_index::{building_of_city, resident_by_id, resident_index};
 use std::collections::HashSet;
 
@@ -558,7 +559,8 @@ pub fn crew_threats(
     size: i32,
 ) -> Vec<usize> {
     let k = &world.carriages[ki];
-    (0..world.residents.len())
+    // Whoever attacks or robs is awake.
+    awake::resident_indices(world)
         .filter(|&i| {
             let r = &world.residents[i];
             // The order first: next to nobody is after somebody.

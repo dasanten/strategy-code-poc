@@ -531,7 +531,14 @@ fn occupation_of(world: &WorldState, city: &City, size: i32) -> Option<(String, 
     let takers = city_takers(world, city);
     let mut occupier: Option<String> = None;
     let mut residents = Vec::new();
-    for (i, r) in world.residents.iter().enumerate() {
+    // Whoever stands at the hall of a city that is awake is awake with it.
+    let here: Box<dyn Iterator<Item = usize>> = if crate::awake::rests(world, &city.id) {
+        Box::new(0..world.residents.len())
+    } else {
+        Box::new(crate::awake::resident_indices(world))
+    };
+    for i in here {
+        let r = &world.residents[i];
         // Where they stand first: few are at the hall, and whether one is armed takes longer.
         if !is_at((r.x as i32, r.y as i32), placed(hall), size) || !is_armed(r) {
             continue;

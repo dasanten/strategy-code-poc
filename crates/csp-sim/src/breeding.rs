@@ -183,13 +183,14 @@ pub fn breeding_goes_on(world: &WorldState, ri: usize, size: i32) -> bool {
 pub fn drop_lost_breedings(world: &mut WorldState, size: i32) {
     // all: the horses of the stables gone through.
     let horses = &world.horses;
+    let mut by_id: Option<rustc_hash::FxHashMap<&str, &Horse>> = None;
     for i in awake::building_indices(world) {
         let stable = &mut world.buildings[i];
         let Some(breedings) = stable.breedings.take() else { continue };
         let kept: Vec<KeptBreeding> = breedings
             .into_iter()
             .filter(|k| {
-                let find = |id: &String| horses.iter().find(|h| h.id == *id);
+                let find = |id: &String| by_id.get(id.as_str()).copied();
                 let (Some(a), Some(b)) = (find(&k.horse_ids[0]), find(&k.horse_ids[1])) else {
                     return false;
                 };
