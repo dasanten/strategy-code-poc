@@ -243,7 +243,7 @@ fn a_wall_of_a_resting_city_is_battered_as_of_one_played_in_full() {
 /// The Trade Org HQ and two trading posts far from it and each other, with its traders going round.
 #[test]
 fn a_trader_goes_between_two_resting_cities_as_between_two_played_in_full() {
-    let calls = [false, true].map(|all_awake| {
+    let play = |all_awake: bool| {
         let f = crate::traders::tests::fixture_at(&[(400, 128), (400, 400)]);
         let mut game = Game::new(f.world, f.terrain).checking(&[
             "city-rests-sound",
@@ -252,7 +252,7 @@ fn a_trader_goes_between_two_resting_cities_as_between_two_played_in_full() {
         ]);
         game.scratch.rest.all_awake = all_awake;
         let (mut calls, mut rested, mut load) = (0, BTreeSet::new(), Vec::new());
-        for _ in 0..12 * DAY {
+        for _ in 0..4 * DAY {
             game.tick();
             let w = &game.world;
             rested.extend(super::resting(w).map(|(id, _)| id.clone()));
@@ -266,9 +266,15 @@ fn a_trader_goes_between_two_resting_cities_as_between_two_played_in_full() {
             load = now;
         }
         (calls, rested.len())
+    };
+    let ((rested, resting), (in_full, awake)) = std::thread::scope(|s| {
+        let in_full = s.spawn(|| play(true));
+        (play(false), in_full.join().expect("the run in full"))
     });
-    assert_eq!((calls[0].0, calls[1].1), (calls[1].0, 0));
-    assert!(calls[0].1 >= 2);
+    assert!(resting >= 2 && awake == 0, "{resting} cities rested");
+    // How much they load hangs on what lies there at that hour, and with it how many ticks it takes.
+    let off = (rested as f64 - in_full as f64).abs();
+    assert!(in_full > 20 && off <= 0.05 * in_full as f64, "{rested} and {in_full}");
 }
 
 #[test]

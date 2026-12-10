@@ -127,9 +127,9 @@ async fn a_resting_city_shows_its_days_and_is_awake_while_its_player_watches_it(
     with_cities(&s).await;
     s.world(|w| {
         for r in &mut w.residents {
-            (r.x, r.y) = (100.0, 5.0);
+            (r.x, r.y) = (84.0, 84.0);
         }
-        // The Player's one at home there sees it.
+        // The Player's one at home there sees it; the others are too far off to wake it.
         let at_home = w.residents.iter_mut().find(|r| r.owner.as_deref() == Some("r1")).unwrap();
         (at_home.x, at_home.y, at_home.city_id) = (20.0, 20.0, Some("home".into()));
         let stood = [(at_home.id.clone(), Tile { x: 20.0, y: 20.0 })].into_iter().collect();
@@ -137,6 +137,8 @@ async fn a_resting_city_shows_its_days_and_is_awake_while_its_player_watches_it(
         let since = w.tick;
         w.tick += TICKS_PER_GAME_DAY as u64;
         let mut day = MeasuredDay {
+            jobs: Default::default(),
+            until: 0,
             from: 0,
             to: 0,
             adds: CityCount::default(),
