@@ -24,6 +24,10 @@ adds: CityCount,
  */
 least: { [key in string]: { [key in Good]?: number } }, 
 /**
+ * How much more Food its storages held together at most during the day than at its end.
+ */
+foodPeak?: number, 
+/**
  * The finished buildings and the sites and repairs it had.
  */
 standing: number, sites: number, 
