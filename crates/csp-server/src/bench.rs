@@ -524,7 +524,7 @@ fn stirred(
     let now = csp_sim::resting::CityRestCounts::of(world);
     let woke = &scratch.rest.wakes;
     out(&format!(
-        "{} of {} cities rest after {ticks} ticks, {} have a day measured, {} are awake; \n         one woke {} times for a traveller, {} for a change, {} as its day held no longer",
+        "{} of {} cities rest after {ticks} ticks, {} have a day measured, {} are awake; one woke {} times for a traveller, {} for a change, {} as its day held no longer",
         now.resting,
         world.cities.len(),
         now.measuring,
