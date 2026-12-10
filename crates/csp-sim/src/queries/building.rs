@@ -228,7 +228,10 @@ pub fn building_pile<'w>(world: &'w WorldState, b: &Building) -> Option<&'w Pile
 }
 
 fn first_of_kind_at(world: &WorldState, x: i32, y: i32, kind: BuildingKind) -> Option<usize> {
-    world.buildings.iter().position(|b| b.x as i32 == x && b.y as i32 == y && b.kind == kind)
+    building_indices_on(world, x, y, MAP_SIZE).into_iter().find(|&i| {
+        let b = &world.buildings[i];
+        b.x as i32 == x && b.y as i32 == y && b.kind == kind
+    })
 }
 
 /// Where in `world.buildings` the road or road site on a tile is (`roadAt`).

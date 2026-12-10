@@ -71,7 +71,8 @@ pub fn step_npc_defence(world: &mut WorldState, size: i32) {
         else {
             continue;
         };
-        let people: Vec<usize> = crate::awake::resident_indices(world)
+        let people: Vec<usize> = crate::queries::city::living_in(world, &id)
+            .into_iter()
             .filter(|&i| {
                 let r = &world.residents[i];
                 r.owner.is_none()

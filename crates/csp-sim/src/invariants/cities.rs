@@ -132,7 +132,7 @@ const TERRITORY_CHECK_STRIDE: usize = 37;
 /// How many sources' land `territorySound` goes through at once. With more than that in the world a
 /// check takes a part of them, the next part `PART_TICKS` later: the whole of a large
 /// world would stall the tick.
-const TERRITORY_CHECK_SOURCES: usize = 60;
+const TERRITORY_CHECK_SOURCES: usize = 20;
 
 /// Territory is derived soundly (`territorySound`, `CONTEXT.md`: Territory): every tile in it
 /// belongs to an Organization that exists (a realm, or a city of no realm) and lies within reach
@@ -396,8 +396,7 @@ pub fn city_workplaces_sound(world: &WorldState, _: &TerrainMap) -> Out {
     let mut out = Vec::new();
     for c in &world.cities {
         for id in c.workplace_ids.iter().flatten() {
-            // `new Map(...)`: the last building with the id.
-            let Some(b) = world.buildings.iter().rev().find(|b| &b.id == id) else { continue };
+            let Some(b) = crate::world_index::building_by_id(world, id) else { continue };
             if max_workers(b.kind).is_none() || b.kind == BuildingKind::Farm || b.city_id.is_some()
             {
                 let msg = format!(

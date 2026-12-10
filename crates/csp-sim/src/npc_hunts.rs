@@ -303,7 +303,8 @@ fn send_hunters(world: &mut WorldState, city: &City, size: i32) {
     }
     let tick = world.tick as f64;
     let out = hunters(world, &city.id);
-    let adults: Vec<usize> = (0..world.residents.len())
+    let adults: Vec<usize> = crate::queries::city::living_in(world, &city.id)
+        .into_iter()
         .filter(|&i| {
             let r = &world.residents[i];
             r.owner.is_none()

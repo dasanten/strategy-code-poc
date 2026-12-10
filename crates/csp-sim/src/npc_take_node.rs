@@ -119,7 +119,8 @@ pub fn holder_of(world: &WorldState, b: &Building, size: i32) -> Option<(String,
 fn adults(world: &WorldState, city: &City) -> Vec<usize> {
     let tick = world.tick as f64;
     let out = out_on_node(world, &city.id);
-    (0..world.residents.len())
+    crate::queries::city::living_in(world, &city.id)
+        .into_iter()
         .filter(|&i| {
             let r = &world.residents[i];
             r.owner.is_none()

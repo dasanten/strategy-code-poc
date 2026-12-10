@@ -30,6 +30,16 @@ pub(super) const INVARIANTS: &[Invariant] = &[
     invariant("ruins-ruined", ruins_ruined),
 ];
 
+/// What on a tile overlaps only its like: see `buildings_in_place`.
+#[derive(PartialEq, Eq, Hash)]
+enum Layer {
+    Ground,
+    /// A stone wall or gate site over the finished wooden one it upgrades.
+    Upgrade,
+    /// A kind that shares its tile with others (`SHARES_A_TILE`).
+    OfKind(BuildingKind),
+}
+
 /// Buildings and construction sites keep to where they may go (`buildingsInPlace`).
 pub fn buildings_in_place(world: &WorldState, terrain: &TerrainMap) -> Out {
     let name = "buildings-in-place";
@@ -37,7 +47,8 @@ pub fn buildings_in_place(world: &WorldState, terrain: &TerrainMap) -> Out {
     let mut fail = |id: &str, m: String| out.push(violation(name, format!("{id} {m}"), &[id]));
     let cities: HashSet<&str> = world.cities.iter().map(|c| c.id.as_str()).collect();
     let size = terrain.size;
-    let mut tiles: HashMap<String, String> = HashMap::new();
+    // Who is on each tile, layer by layer.
+    let mut tiles: rustc_hash::FxHashMap<(i32, i32, Layer), &str> = Default::default();
     let mut nodes_at: HashMap<(i32, i32), &csp_shared::world::ResourceNode> = HashMap::new();
     for n in &world.nodes {
         // `new Map(...)`: the last node on a tile wins.
@@ -49,23 +60,21 @@ pub fn buildings_in_place(world: &WorldState, terrain: &TerrainMap) -> Out {
         let nodes: Vec<_> = footprint.iter().filter_map(|t| nodes_at.get(t)).collect();
         let kind = kind_name(b.kind);
         for &(x, y) in &footprint {
-            let key = format!("{x},{y}");
             // A stone wall or gate site over the finished wooden one of its kind it upgrades has a
             // layer of its own (`CONTEXT.md`: Wood or stone); anywhere else it overlaps as any.
             let upgrades = b.site.is_some()
                 && is_stone(b.kind, b.material)
                 && wooden_wall_index_at(world, x, y, b.kind).is_some();
             let layer = if SHARES_A_TILE.contains(&b.kind) {
-                format!("{kind} {key}")
+                Layer::OfKind(b.kind)
             } else if upgrades {
-                format!("upgrade {key}")
+                Layer::Upgrade
             } else {
-                key.clone()
+                Layer::Ground
             };
-            if let Some(other) = tiles.get(&layer) {
-                fail(&b.id, format!("overlaps {other} on tile ({key})"));
+            if let Some(other) = tiles.insert((x, y, layer), &b.id) {
+                fail(&b.id, format!("overlaps {other} on tile ({x},{y})"));
             }
-            tiles.insert(layer, b.id.clone());
         }
         if !terrains.iter().all(|&t| is_passable_terrain(t)) {
             fail(&b.id, format!("is a {kind} on impassable land"));
@@ -302,12 +311,9 @@ pub fn repair_orders_on_buildings(world: &WorldState, _: &TerrainMap) -> Out {
 pub fn trade_org_kept_up(world: &WorldState, _: &TerrainMap) -> Out {
     use crate::repair::{condition_of, Condition};
     let name = "trade-org-kept-up";
-    let theirs: Vec<&str> =
-        world.cities.iter().filter(|c| c.trade_org.is_some()).map(|c| c.id.as_str()).collect();
-    world
-        .buildings
-        .iter()
-        .filter(|b| b.city_id.as_deref().is_some_and(|c| theirs.contains(&c)))
+    let theirs = world.cities.iter().filter(|c| c.trade_org.is_some());
+    theirs
+        .flat_map(|c| crate::world_index::city_buildings(world, &c.id))
         .filter(|b| matches!(condition_of(b), Some(Condition::NearlyRuin | Condition::Ruin)))
         .map(|b| {
             violation(name, format!("the Trade Org’s {} is nearly a ruin or worse", b.id), &[&b.id])
