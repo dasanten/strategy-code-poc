@@ -426,7 +426,8 @@ pub struct SimBench {
 /// phase, the residents, and ms per tick per resident (`benchSim`). As in the TypeScript, only
 /// walking is wired: no Player's orders, queues or scripts, so the NPC cities' residents' scripts
 /// are what runs; the phases that belong to the server loop (`finish`) are not run and print 0.
-/// Last, what the world weighs: what is in it, its memory and a save of it.
+/// Last, what the world weighs (what is in it, its memory and a save of it) and what its
+/// invariants take.
 pub fn bench_sim(name: SceneName, scene: Scene, ticks: usize, out: &mut Out<'_>) -> SimBench {
     let Scene { mut world, terrain, warm_up } = scene;
     // A world the server loads has every building in its city.
@@ -490,6 +491,8 @@ pub fn bench_sim(name: SceneName, scene: Scene, ticks: usize, out: &mut Out<'_>)
     stirred(name, &world, changes, warm_up + ticks, out);
     out("");
     weigh(&world, out);
+    out("");
+    checks(&world, &terrain, out);
     SimBench { phases, totals, residents }
 }
 
@@ -568,6 +571,39 @@ fn weigh(world: &WorldState, out: &mut Out<'_>) {
         fmt(to_gzip),
         mib(gzipped.len() as f64),
     ));
+}
+
+/// How many of the slowest invariants `checks` names.
+const SLOWEST: usize = 12;
+
+/// What each invariant takes on the world as it is, and the slowest tick's share of them at the
+/// rate the live game checks at.
+fn checks(world: &WorldState, terrain: &TerrainMap, out: &mut Out<'_>) {
+    use csp_sim::invariants::{invariants_for_tick, world_invariants};
+    let all = world_invariants();
+    let mut took: Vec<(&str, f64)> = Vec::with_capacity(all.len());
+    for inv in &all {
+        // Once before, for the lookups a game under way has ready. The scene is put together, not
+        // played, so what they find is not told.
+        inv.check(world, terrain);
+        let from = Instant::now();
+        inv.check(world, terrain);
+        took.push((inv.name, ms(from.elapsed())));
+    }
+    let of = |name: &str| took.iter().find(|(n, _)| *n == name).map_or(0.0, |(_, t)| *t);
+    let rate = crate::config::LIVE_INVARIANT_SAMPLE_RATE;
+    let shares = (0..(1.0 / rate).round() as u64)
+        .map(|tick| invariants_for_tick(tick, rate, &all).iter().map(|i| of(i.name)).sum::<f64>());
+    out(&format!(
+        "invariants: all {} {} ms; of the live game's ticks, each checking a share, the slowest {} ms",
+        all.len(),
+        fmt(took.iter().map(|(_, t)| t).sum()),
+        fmt(shares.fold(0.0, f64::max)),
+    ));
+    took.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let slowest: Vec<String> =
+        took.iter().take(SLOWEST).map(|(name, t)| format!("{name} {}", fmt(*t))).collect();
+    out(&format!("the slowest, in ms: {}", slowest.join(", ")));
 }
 
 // ----------------------------------------------------------------------------------- broadcast

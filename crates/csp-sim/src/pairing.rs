@@ -204,9 +204,8 @@ fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2]) {
     if rb.city_id.as_ref() != Some(&city.id) {
         return;
     }
-    let on_the_way = world
-        .residents
-        .iter()
+    let on_the_way = crate::queries::city::city_residents(world, &city.id)
+        .into_iter()
         .filter(|r| r.carrying.is_some() && r.city_id.as_ref() == Some(&city.id))
         .count() as f64;
     if free_housing(world, &city.id) - on_the_way <= 0.0 || !has_food_surplus(world, city) {

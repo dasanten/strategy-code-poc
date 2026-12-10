@@ -70,9 +70,8 @@ pub fn seen_armed<'w>(world: &'w WorldState, city: &City, size: i32) -> HashMap<
     let mut out = HashMap::new();
     let area: HashSet<(i32, i32)> = city_area_tiles(world, &city.id, size).into_iter().collect();
     let tile = |r: &Resident| (r.x as i32, r.y as i32);
-    let eyes: Vec<(i32, i32)> = world
-        .residents
-        .iter()
+    let eyes: Vec<(i32, i32)> = crate::queries::city::city_residents(world, &city.id)
+        .into_iter()
         .filter(|r| {
             r.owner.is_none() && r.city_id.as_deref() == Some(city.id.as_str()) && r.health > 0.0
         })

@@ -210,7 +210,8 @@ pub fn teachers_sound(world: &WorldState, terrain: &TerrainMap) -> Out {
     let mut teachers: HashMap<&str, &str> = HashMap::new();
     for r in &world.residents {
         let Some(ResidentOrder::Teach(o)) = &r.order else { continue };
-        let ground = world.buildings.iter().find(|b| b.id == o.building_id);
+        let ground = crate::world_index::building_index(world, &o.building_id[..])
+            .map(|i| &world.buildings[i]);
         let other = teachers.get(o.building_id.as_str()).copied();
         let problem = match ground {
             Some(g) if g.kind == BuildingKind::TrainingGround && g.site.is_none() => {
@@ -251,7 +252,8 @@ pub fn trainees_sound(world: &WorldState, terrain: &TerrainMap) -> Out {
     let mut trainees: Vec<(&str, Vec<&str>)> = Vec::new();
     for r in &world.residents {
         let Some(ResidentOrder::Train(o)) = &r.order else { continue };
-        let ground = world.buildings.iter().find(|b| b.id == o.building_id);
+        let ground = crate::world_index::building_index(world, &o.building_id[..])
+            .map(|i| &world.buildings[i]);
         let problem = match ground {
             Some(g) if g.kind == BuildingKind::TrainingGround && g.site.is_none() => {
                 (!is_at((r.x as i32, r.y as i32), placed(g), terrain.size)).then(|| {

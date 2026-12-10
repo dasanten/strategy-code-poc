@@ -147,7 +147,9 @@ pub fn ship_crew(world: &WorldState, _terrain: &TerrainMap) -> Out {
             if let Some(other) = crewing.insert(id, &v.id) {
                 fail(&[id, &v.id], format!("resident {id} crews both {other} and {}", v.id));
             }
-            let Some(r) = world.residents.iter().find(|r| &r.id == id) else {
+            let Some(r) =
+                crate::world_index::resident_index(world, &id[..]).map(|i| &world.residents[i])
+            else {
                 fail(&[&v.id], format!("ship {} has crew {id}, who is gone", v.id));
                 continue;
             };

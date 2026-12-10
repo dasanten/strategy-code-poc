@@ -39,16 +39,16 @@ pub fn down_to_revive(world: &WorldState, city: &City, size: i32) -> Vec<String>
     if held(&free_stock(world, &storage.id, storage.stock.as_ref()), Good::Food) < 1.0 {
         return Vec::new();
     }
-    let mut down: Vec<&csp_shared::world::Resident> = world
-        .residents
-        .iter()
-        .filter(|r| {
-            r.city_id.as_ref() == Some(&city.id)
-                && r.owner.is_none()
-                && r.down_until.is_some()
-                && near_city_area(world, &city.id, r.x, r.y, NPC_REVIVE_REACH, size)
-        })
-        .collect();
+    let mut down: Vec<&csp_shared::world::Resident> =
+        crate::queries::city::city_residents(world, &city.id)
+            .into_iter()
+            .filter(|r| {
+                r.city_id.as_ref() == Some(&city.id)
+                    && r.owner.is_none()
+                    && r.down_until.is_some()
+                    && near_city_area(world, &city.id, r.x, r.y, NPC_REVIVE_REACH, size)
+            })
+            .collect();
     down.sort_by(|a, b| a.down_until.unwrap().total_cmp(&b.down_until.unwrap()));
     down.into_iter().map(|r| r.id.clone()).collect()
 }

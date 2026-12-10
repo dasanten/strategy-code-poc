@@ -72,9 +72,8 @@ pub fn drifter_on_the_way<'w>(world: &'w WorldState, realm_id: &str) -> Option<&
 /// A city's free housing less everyone on their way to live there: children carried by its
 /// residents, residents relocating to it and drifters walking to it. Can be below 0.
 pub fn drifter_room(world: &WorldState, city_id: &str) -> f64 {
-    let carried = world
-        .residents
-        .iter()
+    let carried = crate::queries::city::city_residents(world, city_id)
+        .into_iter()
         .filter(|r| r.carrying.is_some() && r.city_id.as_deref() == Some(city_id))
         .count();
     let relocating = relocating_to(world, city_id).len();

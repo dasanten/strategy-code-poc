@@ -432,7 +432,8 @@ pub fn npc_soldiers_stand_down(world: &WorldState, size: i32) -> Vec<InvariantVi
         else {
             continue;
         };
-        let people: Vec<usize> = (0..world.residents.len())
+        let people: Vec<usize> = crate::queries::city::living_in(world, &city.id)
+            .into_iter()
             .filter(|&i| {
                 let r = &world.residents[i];
                 r.owner.is_none()

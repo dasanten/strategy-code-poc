@@ -45,7 +45,7 @@ pub fn contract_side(world: &WorldState, r: &Resident) -> Option<String> {
     if r.owner.is_some() {
         return r.owner.clone();
     }
-    let city = world.cities.iter().find(|c| r.city_id.as_deref() == Some(c.id.as_str()))?;
+    let city = &world.cities[crate::world_index::city_index(world, r.city_id.as_deref()?)?];
     if city.trade_org.is_some() {
         return Some(TRADE_ORG.to_string());
     }

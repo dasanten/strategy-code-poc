@@ -84,6 +84,20 @@ pub fn city_membership(world: &WorldState, size: i32) -> HashMap<String, String>
         .collect()
 }
 
+/// The city of each city building `which` picks and of everything chained to one, worked out anew:
+/// the building's place in `world.buildings` with the city's in `world.cities`.
+pub fn membership_around(
+    world: &WorldState,
+    size: i32,
+    which: impl Fn(&Building) -> bool,
+) -> Vec<(u32, Option<usize>)> {
+    let ground = Standing::of(world, size, |_| true);
+    let from = (0..ground.at.len() as u32)
+        .filter(|&n| which(&world.buildings[ground.at[n as usize] as usize]))
+        .collect();
+    ground.settle(&ground.chained(from))
+}
+
 /// Whether any of the city's buildings would leave it without the buildings `gone`. Only the land
 /// built up around the city is gone through.
 pub fn cuts_city(world: &WorldState, city_id: &str, gone: &HashSet<&String>, size: i32) -> bool {

@@ -143,8 +143,8 @@ fn plan_asks(world: &WorldState, terrain: &TerrainMap, city: &City) -> Option<Pl
     let home = npc_home(world, &city.id)?;
     let size = terrain.size;
     let tick = world.tick as f64;
-    // all: one city's adults, looked up as it goes to rest.
-    let adults: Vec<usize> = (0..world.residents.len())
+    let adults: Vec<usize> = crate::queries::city::living_in(world, &city.id)
+        .into_iter()
         .filter(|&i| {
             let r = &world.residents[i];
             r.city_id.as_ref() == Some(&city.id)

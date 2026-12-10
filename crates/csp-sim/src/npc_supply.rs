@@ -33,7 +33,7 @@ pub fn materials_at_hand(world: &WorldState, city: &City) -> Stock {
         return storage.and_then(|s| s.stock.clone()).unwrap_or_default();
     }
     let mut out = Stock::new();
-    for r in world.residents.iter().filter(|r| r.city_id.as_ref() == Some(&city.id)) {
+    for r in crate::queries::city::city_residents(world, &city.id) {
         for (good, n) in &r.carried {
             *out.entry(*good).or_insert(0.0) += n;
         }

@@ -26,6 +26,13 @@ pub fn city_residents<'w>(world: &'w WorldState, city_id: &str) -> Vec<&'w Resid
     all.filter(|r| r.city_id.as_deref() == Some(city_id)).collect()
 }
 
+/// Where the residents who live in a city stand in `world.residents`, in its order.
+pub fn living_in(world: &WorldState, city_id: &str) -> Vec<usize> {
+    let at = crate::world_index::residents_of(world, city_id);
+    let all = at.iter().map(|&i| i as usize);
+    all.filter(|&i| world.residents[i].city_id.as_deref() == Some(city_id)).collect()
+}
+
 /// Food all of a city's residents eat in `days` game days, by their Endurance (`cityFoodUse`).
 pub fn city_food_use(world: &WorldState, city: &City, days: f64) -> f64 {
     city_residents(world, &city.id)

@@ -530,9 +530,8 @@ pub fn spare_residents<'w>(
             .is_some_and(|g| short.contains(&g))
     };
     let tick = world.tick as f64;
-    let adults: Vec<&Resident> = world
-        .residents
-        .iter()
+    let adults: Vec<&Resident> = crate::queries::city::city_residents(world, &city.id)
+        .into_iter()
         .filter(|r| {
             r.city_id.as_deref() == Some(city.id.as_str())
                 && r.owner.is_none()

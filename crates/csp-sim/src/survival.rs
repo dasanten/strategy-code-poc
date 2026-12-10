@@ -822,7 +822,7 @@ fn npc_hirers_home(world: &WorldState, r: &Resident, size: i32) -> Option<(i32, 
     if !in_city_area(world, &hirer.id, x, y, size) {
         return None;
     }
-    let own = world.cities.iter().find(|c| r.city_id.as_ref() == Some(&c.id))?;
+    let own = &world.cities[crate::world_index::city_index(world, r.city_id.as_deref()?)?];
     let hall = building_by_id(world, &own.town_hall_id)?;
     Some((hall.x as i32, hall.y as i32))
 }

@@ -48,7 +48,7 @@ pub fn carriages_in_place(world: &WorldState, terrain: &TerrainMap) -> Out {
             fail(&k.id, m, &[]);
         }
         let Some(horse_id) = &k.horse_id else { continue };
-        let horse = world.horses.iter().find(|h| &h.id == horse_id);
+        let horse = crate::world_index::horse_index(world, &horse_id[..]).map(|i| &world.horses[i]);
         match horse {
             None => fail(&k.id, format!("is hitched to {horse_id}, which doesn't exist"), &[]),
             Some(h) if h.x != k.x || h.y != k.y => {
@@ -97,11 +97,13 @@ pub fn siege_machines_in_place(world: &WorldState, terrain: &TerrainMap) -> Out 
                 out.push(violation(name, msg, &[&m.id, id]));
             }
             // A crew member is within reach of their machine: on its tile, of its realm.
-            let with_it = world.residents.iter().find(|r| r.id == *id).is_some_and(|r| {
-                (r.x as i32, r.y as i32) == (m.x as i32, m.y as i32)
-                    && r.owner.is_some()
-                    && r.owner == m.realm_id
-            });
+            let with_it = crate::world_index::resident_index(world, &id[..])
+                .map(|i| &world.residents[i])
+                .is_some_and(|r| {
+                    (r.x as i32, r.y as i32) == (m.x as i32, m.y as i32)
+                        && r.owner.is_some()
+                        && r.owner == m.realm_id
+                });
             if !with_it {
                 let msg = format!("{id} of siege machine {}’s crew is not with it at {at}", m.id);
                 out.push(violation(name, msg, &[&m.id, id]));
@@ -164,7 +166,7 @@ pub fn siege_machines_in_place(world: &WorldState, terrain: &TerrainMap) -> Out 
         let Some(s) = r.struck.as_ref().filter(|s| s.tick + 1.0 == world.tick as f64) else {
             continue;
         };
-        let by = world.residents.iter().find(|a| a.id == s.by);
+        let by = crate::world_index::resident_index(world, &s.by[..]).map(|i| &world.residents[i]);
         if by.is_some_and(|a| crate::queries::walls::is_up(world, a)) {
             let msg = format!("{} under a ram's roof was struck from above by {}", r.id, s.by);
             out.push(violation(name, msg, &[&r.id, &s.by]));

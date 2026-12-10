@@ -63,7 +63,8 @@ pub fn build_orders_on_sites(world: &WorldState, _: &TerrainMap) -> Out {
     for r in &world.residents {
         let Some(ResidentOrder::Build(o)) = &r.order else { continue };
         let Some(site_id) = &o.site_id else { continue };
-        let site = world.buildings.iter().find(|b| &b.id == site_id);
+        let site =
+            crate::world_index::building_index(world, &site_id[..]).map(|i| &world.buildings[i]);
         if site.is_some_and(|s| s.site.is_some() && at_building(r.x, r.y, s)) {
             continue;
         }
@@ -99,7 +100,8 @@ pub fn tear_down_orders_on_buildings(world: &WorldState, _: &TerrainMap) -> Out 
     let mut out = Vec::new();
     for r in &world.residents {
         let Some(ResidentOrder::TearDown(o)) = &r.order else { continue };
-        let b = world.buildings.iter().find(|x| x.id == o.building_id);
+        let b = crate::world_index::building_index(world, &o.building_id[..])
+            .map(|i| &world.buildings[i]);
         if b.is_some_and(|b| at_building(r.x, r.y, b)) {
             continue;
         }
@@ -155,7 +157,8 @@ pub fn line_orders_sound(world: &WorldState, terrain: &TerrainMap) -> Out {
             continue;
         }
         let Some(site_id) = &o.site_id else { continue };
-        let site = world.buildings.iter().find(|b| &b.id == site_id);
+        let site =
+            crate::world_index::building_index(world, &site_id[..]).map(|i| &world.buildings[i]);
         // A stone wall line builds a gate where it upgrades a wooden one (`CONTEXT.md`: Wood or
         // stone).
         let fits = |s: &csp_shared::world::Building| {

@@ -144,7 +144,8 @@ pub fn would_march(world: &WorldState, city: &City, org: &str, size: i32) -> Opt
         .map(fighter_strength)
         .sum();
     let tick = world.tick as f64;
-    let adults: Vec<usize> = (0..world.residents.len())
+    let adults: Vec<usize> = crate::queries::city::living_in(world, &city.id)
+        .into_iter()
         .filter(|&i| {
             let r = &world.residents[i];
             r.owner.is_none()

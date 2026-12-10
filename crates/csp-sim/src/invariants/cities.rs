@@ -13,13 +13,13 @@ use super::{invariant, js_number, violation, Invariant, InvariantViolation};
 use crate::caravans::caravan_crew;
 use crate::queries::alliance::allied_realms;
 use crate::queries::building::max_workers;
-use crate::queries::city_area::{city_membership, is_city_building};
+use crate::queries::city_area::{is_city_building, membership_around};
 use crate::queries::command::commander_of_resident;
 use crate::queries::names::{kind_name, placed};
 use crate::queries::residents::is_armed;
 use crate::queries::standing::TRADE_ORG;
 use crate::queries::territory::{
-    city_organization, compute_territory, control_at, control_sources,
+    city_organization, control_at, control_sources, territory_from, Spread,
 };
 
 pub(super) const INVARIANTS: &[Invariant] = &[
@@ -37,6 +37,15 @@ pub(super) const INVARIANTS: &[Invariant] = &[
     invariant("outsiders-sound", outsiders_sound),
 ];
 
+/// How many cities' buildings `cities_from_buildings` settles anew at once. In a world with more,
+/// each check takes a part of them, the next one `PART_TICKS` later, as settling them all would
+/// stall the tick.
+const CITIES_CHECKED: usize = 300;
+
+/// The ticks from one part of a large world to the next: the live game comes back to an invariant
+/// after as many.
+const PART_TICKS: u64 = 10;
+
 /// Every city has exactly one town hall, a finished one that belongs to it; every town hall makes
 /// a city; and every finished city building belongs to the city its chain gives it
 /// (`citiesFromBuildings`).
@@ -46,7 +55,8 @@ pub fn cities_from_buildings(world: &WorldState, terrain: &TerrainMap) -> Out {
     let mut fail = |id: &str, m: String| out.push(violation(name, format!("{id} {m}"), &[id]));
     let mut halls: HashMap<&str, &str> = HashMap::new();
     for c in &world.cities {
-        let hall = world.buildings.iter().find(|b| b.id == c.town_hall_id);
+        let hall = crate::world_index::building_index(world, &c.town_hall_id[..])
+            .map(|i| &world.buildings[i]);
         match hall {
             Some(h) if h.kind == BuildingKind::TownHall && h.site.is_none() => {
                 if halls.contains_key(h.id.as_str()) {
@@ -58,7 +68,6 @@ pub fn cities_from_buildings(world: &WorldState, terrain: &TerrainMap) -> Out {
             _ => fail(&c.id, "has no town hall".into()),
         }
     }
-    let members = city_membership(world, terrain.size);
     for b in &world.buildings {
         if b.kind == BuildingKind::TownHall
             && b.site.is_none()
@@ -66,10 +75,21 @@ pub fn cities_from_buildings(world: &WorldState, terrain: &TerrainMap) -> Out {
         {
             fail(&b.id, "makes no city".into());
         }
-        if !is_city_building(b) {
-            continue;
-        }
-        let city = members.get(&b.id);
+    }
+    // The buildings of the cities whose turn it is, and those of none.
+    let parts = world.cities.len().div_ceil(CITIES_CHECKED).max(1);
+    let part = (world.tick / PART_TICKS) as usize % parts;
+    let turn: HashSet<&str> =
+        world.cities.iter().skip(part).step_by(parts).map(|c| c.id.as_str()).collect();
+    let others: HashSet<&str> =
+        world.cities.iter().map(|c| c.id.as_str()).filter(|c| !turn.contains(c)).collect();
+    let mut members = membership_around(world, terrain.size, |b| {
+        b.city_id.as_deref().is_none_or(|c| !others.contains(c))
+    });
+    members.sort_unstable();
+    for (i, city) in members {
+        let b = &world.buildings[i as usize];
+        let city = city.map(|c| &world.cities[c].id);
         if b.city_id.as_ref() != city {
             let say = |c: Option<&String>| c.map_or("null".to_string(), |c| c.clone());
             fail(
@@ -109,6 +129,11 @@ pub fn outpost_storage_realms(world: &WorldState, _: &TerrainMap) -> Out {
 /// (`TERRITORY_CHECK_STRIDE`).
 const TERRITORY_CHECK_STRIDE: usize = 37;
 
+/// How many sources' land `territorySound` goes through at once. With more than that in the world a
+/// check takes a part of them, the next part `PART_TICKS` later: the whole of a large
+/// world would stall the tick.
+const TERRITORY_CHECK_SOURCES: usize = 60;
+
 /// Territory is derived soundly (`territorySound`, `CONTEXT.md`: Territory): every tile in it
 /// belongs to an Organization that exists (a realm, or a city of no realm) and lies within reach
 /// of one of that Organization's cities or guarded workplaces, and no other Organization projects
@@ -123,7 +148,19 @@ pub fn territory_sound(world: &WorldState, terrain: &TerrainMap) -> Out {
         .map(|r| r.id.as_str())
         .chain(world.cities.iter().filter(|c| c.realm_id.is_none()).map(city_organization))
         .collect();
-    let sources = control_sources(world, size);
+    let mut sources = control_sources(world, size);
+    let parts = sources.len().div_ceil(TERRITORY_CHECK_SOURCES).max(1);
+    let part = (world.tick / PART_TICKS) as usize % parts;
+    let spreads: Vec<Spread> = sources.iter().map(|s| Spread::of(s, size)).collect();
+    let looked_at = &spreads[(part * TERRITORY_CHECK_SOURCES).min(spreads.len())..];
+    let looked_at = &looked_at[..looked_at.len().min(TERRITORY_CHECK_SOURCES)];
+    if parts > 1 {
+        // Whoever can contest the land looked at.
+        let near: Vec<bool> =
+            spreads.iter().map(|s| looked_at.iter().any(|l| l.meets(s, size))).collect();
+        let mut near = near.into_iter();
+        sources.retain(|_| near.next() == Some(true));
+    }
     // Each source's tiles as a box round its first one, to pass over the sources out of reach.
     struct Box {
         o: (i32, i32),
@@ -180,8 +217,14 @@ pub fn territory_sound(world: &WorldState, terrain: &TerrainMap) -> Out {
     let mut fail = |key: &str, owner: &str, message: String| {
         out.push(violation(name, format!("tile ({key}) {message}"), &[owner]));
     };
-    for (i, (index, owner)) in compute_territory(world, size).held().enumerate() {
+    for (i, (index, owner)) in territory_from(world.tick, size, &sources).held().enumerate() {
         let (x, y) = ((index % size as usize) as i32, (index / size as usize) as i32);
+        if parts > 1 {
+            let tile = Spread::around((x, y), 0.0);
+            if !looked_at.iter().any(|l| l.meets(&tile, size)) {
+                continue;
+            }
+        }
         let key = format!("{x},{y}");
         if !organizations.contains(owner) {
             fail(&key, owner, format!("belongs to {owner}, which is no Organization"));
@@ -318,7 +361,8 @@ pub fn occupations_sound(world: &WorldState, terrain: &TerrainMap) -> Out {
                 js_number(ran)
             ));
         }
-        let hall = world.buildings.iter().find(|b| b.id == c.town_hall_id);
+        let hall = crate::world_index::building_index(world, &c.town_hall_id[..])
+            .map(|i| &world.buildings[i]);
         let takers = city_takers(world, c);
         let holds = world.residents.iter().any(|r| {
             let theirs = if o.realm_id == TRADE_ORG {
