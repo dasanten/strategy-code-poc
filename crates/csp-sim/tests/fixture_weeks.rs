@@ -44,9 +44,7 @@ struct Unhurried(Walking);
 
 impl Walk for Unhurried {
     fn walk(&mut self, world: &mut WorldState, scratch: &mut Scratch) -> usize {
-        let steps = self.0.request_steps(world, scratch, f64::INFINITY);
-        self.0.resolve(world, scratch, &steps);
-        steps.len()
+        self.0.walk_within(world, scratch, f64::INFINITY)
     }
 }
 

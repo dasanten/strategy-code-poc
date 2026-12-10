@@ -357,7 +357,8 @@ fn square_of(b: Box) -> Square {
 /// Places the NPC cities (`place_npc_cities` on the land): `NPC_TOWNS_PER_FRONTIER` towns in each
 /// frontier region, then `NPC_VILLAGES_PER_FRONTIER` villages in each, then
 /// `NPC_VILLAGES_PER_HEARTLAND` in each heartland, each on a site `find_npc_city_site_in` picks
-/// and with its first horses. Fewer where a region has no room left. Returns their ids.
+/// and with its first horses. Fewer where a region has no room left: once a search found none
+/// there, it is not searched again for that kind. Returns their ids.
 pub fn place_npc_cities_on(
     world: &mut WorldState,
     terrain: &TerrainMap,
@@ -377,9 +378,19 @@ pub fn place_npc_cities_on(
     add(NPC_VILLAGE, NPC_VILLAGES_PER_FRONTIER, &frontier);
     add(NPC_VILLAGE, NPC_VILLAGES_PER_HEARTLAND, &heartlands);
     let mut placed = Vec::new();
+    // The regions with no room left for a city of that side.
+    let mut full: HashSet<(RegionId, i32)> = HashSet::new();
     for (kind, id) in &plan {
-        if let Some((x, y)) = find_npc_city_site_in(world, terrain, land, kind, *id, &mut rand) {
-            placed.push(found_npc_city(world, terrain, kind, x, y, &mut rand, None));
+        if full.contains(&(*id, kind.size as i32)) {
+            continue;
+        }
+        match find_npc_city_site_in(world, terrain, land, kind, *id, &mut rand) {
+            Some((x, y)) => {
+                placed.push(found_npc_city(world, terrain, kind, x, y, &mut rand, None));
+            }
+            None => {
+                full.insert((*id, kind.size as i32));
+            }
         }
     }
     for id in &placed {

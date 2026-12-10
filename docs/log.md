@@ -295,3 +295,4 @@ Every epic below is closed. The State column is what `docs/tasks.md` said when t
 | 129 | [Smaller files](https://github.com/dasanten/strategy-code-poc/issues/1708) | done |
 | 130 | [Epic review](https://github.com/dasanten/strategy-code-poc/issues/1714) | done |
 | 131 | [Split csp-sim](https://github.com/dasanten/strategy-code-poc/issues/1718) | closed: measured, not split (ADR 0040) |
+| 134 | [Resting cities](https://github.com/dasanten/strategy-code-poc/issues/1785) | done |

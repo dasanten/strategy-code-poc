@@ -8,7 +8,7 @@
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
-    NpcCitySize, MAP_SIZE, NPC_PLAN_TICKS, NPC_TOWN, NPC_VILLAGE, TRADING_POST,
+    NpcCitySize, CITY_BUILDING_REACH, MAP_SIZE, NPC_PLAN_TICKS, NPC_TOWN, NPC_VILLAGE, TRADING_POST,
 };
 use csp_shared::footprint::{middle_of, FOOTPRINT};
 use csp_shared::terrain::{tile_index, wrap, wrap_delta, wrap_distance, Terrain, TerrainMap};
@@ -22,6 +22,7 @@ use csp_sim::npc_cities::{
 use csp_sim::placing::Ground;
 use csp_sim::queries::carriages::caravan_food_for;
 use csp_sim::queries::city::town_hall_of;
+use csp_sim::queries::city_area::side as side_of;
 use csp_sim::queries::names::placed;
 use csp_sim::queries::trade_org::trade_org_hq;
 use csp_sim::random::Mulberry32;
@@ -152,6 +153,8 @@ pub fn fill(scene: Scene, count: usize) -> Scene {
         forget_building_lookups();
         match kind {
             Kind::Post => {
+                // A node with a workplace on it, of a post from before, is not there to take.
+                own.nodes.retain(|n| !world.buildings.iter().any(|b| (b.x, b.y) == (n.x, n.y)));
                 let side = f64::from(2 * NODES_WITHIN);
                 let (x0, y0) = (f64::from(x - NODES_WITHIN), f64::from(y - NODES_WITHIN));
                 let near = Region { x: x0, y: y0, width: side, height: side };
@@ -239,11 +242,23 @@ fn sites(
     for i in (1..middles.len()).rev() {
         middles.swap(i, (rand() * (i + 1) as f64) as usize);
     }
+    // Nearer than `CITY_BUILDING_REACH` to another city's walls, the two would be one.
+    // No added farm comes onto what stands within it either.
+    let built: Vec<(i32, i32, i32)> =
+        world.buildings.iter().map(|b| (b.x as i32, b.y as i32, side_of(b.kind))).collect();
+    let apart_from_the_old = |x: i32, y: i32, side: i32| {
+        let gap = CITY_BUILDING_REACH as i32 + 1;
+        let near = |d: i32, its: i32| d + its > -gap && d < side + gap;
+        !built
+            .iter()
+            .any(|b| near(wrap_delta(x, b.0, size), b.2) && near(wrap_delta(y, b.1, size), b.2))
+    };
     let fits = |x: i32, y: i32, kind: Kind| {
         let side = kind.size().size as i32;
         let (x, y) = (x - side / 2, y - side / 2);
         let site = Site { x, y, kind };
         let fits = land.clear(x, y, side, FARM_RING)
+            && apart_from_the_old(x, y, side)
             && npc_site_fits_among(&nobody, level, &kind.size(), x, y, &ground, false);
         fits.then_some(site)
     };

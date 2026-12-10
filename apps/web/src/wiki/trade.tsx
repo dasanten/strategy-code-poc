@@ -1,5 +1,7 @@
 import {
   BUY_SHARE,
+  FRONTIER_REGION_COUNT,
+  HEARTLAND_COUNT,
   TRADER_FLOOR_SHARE,
   TRADER_STOP_REACH,
   CITY_GRID_BLOCK,
@@ -81,6 +83,11 @@ import { days, num, pct, priceAt, realTimeOf } from './wiki-view.js'
 import type { PricedGood } from './wiki-view.js'
 import { TradeNpcTemperPart } from './trade-npc-temper.js'
 
+/** The NPC cities a new world has, where every region has room for its own. */
+const NPC_CITIES_AT_START =
+  FRONTIER_REGION_COUNT * (NPC_TOWNS_PER_FRONTIER + NPC_VILLAGES_PER_FRONTIER) +
+  HEARTLAND_COUNT * NPC_VILLAGES_PER_HEARTLAND
+
 export function TradeSection() {
   return (
     <>
@@ -157,11 +164,13 @@ export function TradeSection() {
         When the world is made, NPC cities are placed region by region, wherever there is room: in
         each frontier region {num(NPC_TOWNS_PER_FRONTIER)} town(s) and{' '}
         {num(NPC_VILLAGES_PER_FRONTIER)} village(s), in each heartland{' '}
-        {num(NPC_VILLAGES_PER_HEARTLAND)} village(s). They stand on the mainland only: none on an
-        island, none within {num(NPC_STARTING_SITE_CLEARANCE)} tiles of a starting site, and none
-        within {num(NPC_WAY_CLEARANCE)} tiles of a pass or land bridge, with its farms. A full
-        city's new village stays on land its people can walk to, never across the sea, and as far
-        from the starting sites.
+        {num(NPC_VILLAGES_PER_HEARTLAND)} village(s): up to {num(NPC_CITIES_AT_START)} on the whole
+        land. No two stand closer than {num(NPC_CITY_MIN_DISTANCE)} tiles, and as full cities found
+        new villages on the land left over, there are more as time goes on. They stand on the
+        mainland only: none on an island, none within {num(NPC_STARTING_SITE_CLEARANCE)} tiles of a
+        starting site, and none within {num(NPC_WAY_CLEARANCE)} tiles of a pass or land bridge, with
+        its farms. A full city's new village stays on land its people can walk to, never across the
+        sea, and as far from the starting sites.
       </p>
       <p>
         An NPC city thinks over what its people do once a game hour ({realTimeOf(NPC_PLAN_TICKS)}
