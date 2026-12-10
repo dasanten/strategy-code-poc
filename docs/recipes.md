@@ -217,6 +217,14 @@ their seed. File each way of breaking as a bug, as above. `pnpm test:random <see
 seed again and shrinks it as far as it goes; `pnpm test:random` alone is the ten minutes
 (`RANDOM_ORDERS_MINUTES` sets another length).
 
+The long run plays a world whose cities rest (`resting_world`, ADR 0049), and gives every other
+seed few orders, so that cities get to rest. After each seed one city at rest is played on rested
+and in full (`resting::shortcut::sample`); further apart than the tolerance fails the run. The
+section shows the share of city-days rested by kind of city, what woke them and the worst
+comparison. **Do not widen the tolerance to get a seed to pass: a city that fares otherwise rested
+makes resting a rule of its own.** Find what goes on while it rests that its measured day leaves
+out, or what its plan decides that `resting::asks` does not ask.
+
 ## A script function or table entry
 
 Everything a script reads or asks for goes through the game API (ADR 0002). The tables are in
@@ -307,6 +315,9 @@ NPC cities only give their residents orders, which request actions as a Player's
 "test(/npc_slow::surplus::/)"`. Run the ones for what you changed before the PR, and say which
    in it. The coordinator runs `pnpm test:slow` before an epic goes into `dev`, as epics interact
    through NPC behaviour. The year run (`pnpm test:year`) is a nightly report, not a check.
+   It prints the same `rest:` and `compared:` lines, one comparison every 30 days; play one again
+   from that day's checkpoint with `GAME_YEAR_FROM=<file> GAME_YEAR_COMPARE=<city>` and the test
+   `a_city_of_a_checkpoint_fares_rested_as_in_full`.
 
 ## A panel or map layer on the client
 
