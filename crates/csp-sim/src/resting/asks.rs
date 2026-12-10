@@ -13,6 +13,7 @@ use crate::npc_founding::{founding_lacks, holds_food_first, is_full};
 use crate::npc_growth::{city_grows, city_project, farms_full, no_farm};
 use crate::npc_plan::{farmers_wanted, food_short};
 use crate::npc_repair::repair_due;
+use crate::npc_roads::spares_for_a_road;
 use crate::queries::building::materials_needed;
 use crate::queries::city::city_residents;
 use crate::queries::city_area::{free_housing, has_food_surplus};
@@ -47,6 +48,8 @@ struct PlanAsks {
     surplus: Vec<Good>,
     /// Repairs its builders and its road crew could take on.
     repairs: (bool, bool),
+    /// It has what a road takes to spare.
+    roads: bool,
     /// Buildings of the Trade Organization's that it repairs itself.
     worn: bool,
     sells: Vec<Good>,
@@ -213,6 +216,7 @@ fn plan_asks(world: &WorldState, terrain: &TerrainMap, city: &City) -> Option<Pl
         founds: (holds_food_first(world, city), is_full(world, city, plan)),
         surplus: set(wanted),
         repairs: (repair_due(world, city, store, false), repair_due(world, city, store, true)),
+        roads: spares_for_a_road(world, city, store),
         worn: city.trade_org.is_some()
             && !(worn_of_city(world, &city.id, false).is_empty()
                 && worn_of_city(world, &city.id, true).is_empty()),

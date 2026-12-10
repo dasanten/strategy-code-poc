@@ -386,6 +386,14 @@ fn plan_roads(
     has_next
 }
 
+/// Whether the city has what a road takes to spare in its storage, so that its spare hands go out
+/// to lay or repair one if there is any left to (`road_crew`).
+pub fn spares_for_a_road(world: &WorldState, city: &City, store: Option<usize>) -> bool {
+    let Some(store) = store.filter(|_| city.trade_org.is_none()) else { return false };
+    let above = above_kept(world, city, &world.buildings[store]);
+    above.values().all(|n| *n >= 0.0) && tiles_in(&above) >= 1.0
+}
+
 /// The road crew of this planning pass (`roadCrew`), from `unneeded`, the spare hands nothing short
 /// has a use for: none at a Trade Org city, or while what a road takes is short or neither the
 /// storage nor the crew has any to spare, or with no road to build or repair. Those on the crew stay on it;

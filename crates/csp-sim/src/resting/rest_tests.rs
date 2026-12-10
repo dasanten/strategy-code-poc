@@ -228,6 +228,35 @@ fn a_city_does_not_rest_when_the_next_load_of_food_changes_its_plan() {
     assert!(!on_a_day(&mut v, measured_at(0.0)), "none did on that day");
 }
 
+/// Found by comparing the villages of a game year: at rest one went on quarrying, played in full its
+/// hands left to lay a road.
+#[test]
+fn a_city_wakes_once_it_has_stone_to_spare_for_a_road() {
+    let mut v = resting_village();
+    let storage = v.storage();
+    let city = v.world.cities.iter().find(|c| c.id == v.city).expect("the village").clone();
+    let stone = |w: &mut WorldState, n: f64| {
+        w.buildings[storage].stock.as_mut().unwrap().insert(Good::Stone, n);
+        crate::npc_roads::spares_for_a_road(w, &city, Some(storage))
+    };
+    let enough = (0..400).map(f64::from).find(|n| stone(&mut v.world, *n)).expect("enough");
+    stone(&mut v.world, enough - 1.0);
+    // Nobody is born, grows up or dies in the days ahead.
+    for r in &mut v.world.residents {
+        (r.pair, r.carrying) = (None, None);
+        (r.born_at, r.lifespan) = (v.world.tick as f64 - ticks_for_age(30.0), 90.0);
+    }
+    let mut rests_for = |a_day: f64| {
+        rest_mut(&mut v).day.until = 0;
+        let change = adds(&v, Good::Stone, a_day);
+        assert!(on_a_day(&mut v, change));
+        let rest = days::rest_of(&v.world, &v.city).expect("at rest");
+        (rest.until - rest.since) / DAY
+    };
+    let without = rests_for(0.0);
+    assert!(rests_for(0.4) < without, "{without} days as it is");
+}
+
 #[test]
 fn a_city_wakes_before_a_building_falls_to_ruin_and_before_its_node_runs_dry() {
     let mut v = resting_village();
