@@ -33,8 +33,9 @@ the game works out each tick: it works out only what is awake.
 - **Waking:** a resting city wakes, with every resident where they stood when it went to rest and
   its goods as the days since have left them, when
   - a Player enters its city view (Watching);
-  - a traveller enters its reach, whoever they belong to, friend or thief, and it stays awake
-    while they are there;
+  - a traveller enters its reach, whoever they belong to, friend or thief, or comes near enough to
+    see or shoot into it (a balance number), and it stays awake while they are there; its own
+    people only once they are back in its reach;
   - an order, script, queue, workplace setting, build order or Realm order changes for one of
     its residents or buildings, or one of its residents is sent beyond reach;
   - its measured day stops being true: a stock runs out or a storage fills, a building is

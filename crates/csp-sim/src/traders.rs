@@ -832,4 +832,4 @@ pub fn traders_sound(world: &WorldState, terrain: &TerrainMap) -> Vec<InvariantV
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

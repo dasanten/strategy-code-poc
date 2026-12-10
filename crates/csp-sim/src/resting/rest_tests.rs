@@ -17,7 +17,7 @@ use crate::queries::residents::{age_in_years, can_work};
 use crate::world_index::building_by_id;
 
 /// A generated NPC village at the turn of a day, just gone to rest.
-fn resting_village() -> Village {
+pub(super) fn resting_village() -> Village {
     static WORLD: OnceLock<WorldState> = OnceLock::new();
     let mut v = village(None);
     v.world = WORLD
@@ -53,7 +53,7 @@ fn on_a_day(v: &mut Village, change: impl FnOnce(&mut MeasuredDay)) -> bool {
     let one = BTreeSet::from([city.clone()]);
     let reaches = Reaches::of(&v.world, v.terrain.size);
     let parts = measure::parts_of(&v.world, &reaches, &one).remove(&city).expect("its parts");
-    rest(&mut v.world, &v.terrain, &city, day, parts)
+    rest(&mut v.world, &v.terrain, &city, day, parts, DAY)
 }
 
 /// Steps the village, its invariants checked, until it wakes; returns how many days it rested.
@@ -294,7 +294,9 @@ fn nobody_in_a_resting_players_city_runs_a_script_or_gets_an_order() {
         }
         assert_eq!(lives(&game.world).len(), before.len());
     }
-    assert!(rested > DAY, "only {rested} ticks");
+    // A drifter comes by after a day or so, and wakes it.
+    assert!(rested + 1 >= DAY, "only {rested} ticks");
+    game.run(5);
     assert!(lives(&game.world) != before, "awake, they go on");
 }
 

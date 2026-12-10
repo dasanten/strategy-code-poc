@@ -71,6 +71,12 @@ pub struct MeasuredDay {
     /// The finished buildings and the sites and repairs it had.
     pub standing: i64,
     pub sites: i64,
+    /// How many of an NPC city's residents did each job of its plan at its end.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub jobs: IndexMap<String, i64>,
+    /// The tick it held until when the city last went to rest on it, 0 before it ever did: a city
+    /// back at rest after a visit needs not work out less than a whole day anew.
+    pub until: u64,
     /// Where everyone of its home routine stood at its end.
     pub stood: IndexMap<String, Tile>,
 }

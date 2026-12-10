@@ -68,6 +68,8 @@ pub(crate) fn step_moves_and_fights(
             Some(t) => t.time(TickPhase::Walking, walk),
             None => walk(),
         };
+        // Whoever came near a resting city wakes it before they do anything there.
+        crate::resting::visits::met(world, scratch, terrain.size);
         let mut fight = || fight(world, terrain, scratch, fine, &mut out);
         match timer {
             Some(t) => t.time(TickPhase::Rest, fight),
@@ -128,6 +130,7 @@ fn fight(
     crate::equipment::settle_all(world);
     let strikes = request_strikes(world, size, fine);
     out.actions += strikes.len();
+    crate::resting::visits::struck(world, scratch, &strikes);
     let mut combat = resolve_strikes(world, &strikes, size, &mut GameAlarms, &mut scratch.made);
     // Crewed rams strike the walls and gates next to them (`CONTEXT.md`: Ram).
     let rammed = crate::siege::resolve_ram_strikes(world, size, &mut GameAlarms, &mut scratch.made);
