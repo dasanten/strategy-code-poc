@@ -109,7 +109,11 @@ pub fn give_up_site(world: &mut WorldState, city_id: &str, site: (i32, i32), siz
     if wrap_distance(size, (home.x as i32, home.y as i32), site) <= NPC_NODE_REACH {
         return false;
     }
-    let Some(city) = world.cities.iter_mut().find(|c| c.id == city_id) else { return false };
+    let Some(city) =
+        crate::world_index::city_index(world, &city_id[..]).map(|i| &mut world.cities[i])
+    else {
+        return false;
+    };
     let no_way = scouted(city).no_way.get_or_insert_with(Vec::new);
     add_all(no_way, &[sector_of(size, site.0, site.1)]);
     true
@@ -222,7 +226,9 @@ pub fn step_scouts(world: &mut WorldState, city_id: &str, people: &[usize], size
         } else {
             scouts.shift_remove(&id);
         }
-        if let Some(city) = world.cities.iter_mut().find(|c| c.id == city_id) {
+        if let Some(city) =
+            crate::world_index::city_index(world, &city_id[..]).map(|i| &mut world.cities[i])
+        {
             bring_home(city, &trip);
         }
     }

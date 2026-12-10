@@ -55,7 +55,11 @@ impl Waiting {
     /// (`startWaiting`); with none, or with its script ended, it does nothing.
     pub(super) fn start(&mut self, world: &mut WorldState, id: &str, script_id: u64) {
         let tick = world.tick as f64;
-        let Some(r) = world.residents.iter_mut().find(|r| r.id == id) else { return };
+        let Some(r) =
+            crate::world_index::resident_index(world, &id[..]).map(|i| &mut world.residents[i])
+        else {
+            return;
+        };
         let (Some(order), Some(s)) = (&r.order, r.script.as_mut()) else { return };
         if s.script_id != script_id {
             return;

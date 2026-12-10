@@ -50,7 +50,10 @@ pub fn validate_rename(world: &WorldState, user_id: u64, o: &RenameRequest) -> O
         Ok(r) => r,
         Err(e) => return Some(e),
     };
-    let target = world.residents.iter().find(|r| Some(r.id.as_str()) == o.target_id);
+    let target = o
+        .target_id
+        .and_then(|id| crate::world_index::resident_index(world, id))
+        .map(|i| &world.residents[i]);
     rename_problem(realm, target, o.name, o.realm_name)
 }
 
@@ -63,7 +66,11 @@ pub fn apply_rename(world: &mut WorldState, user_id: u64, o: &RenameRequest) {
     let (Given::Text(name), Some(target_id)) = (o.name, o.target_id) else { return };
     let name = js_trim(name).to_string();
     let Some(ri) = world.realms.iter().position(|r| r.user_id == user_id) else { return };
-    let Some(target) = world.residents.iter_mut().find(|r| r.id == target_id) else { return };
+    let Some(target) =
+        crate::world_index::resident_index(world, &target_id[..]).map(|i| &mut world.residents[i])
+    else {
+        return;
+    };
     if target.name != name {
         target.game_name = None;
     }
@@ -112,7 +119,9 @@ pub fn validate_rename_city(world: &WorldState, user_id: u64, o: &RenameRequest)
     };
     city_rename_problem(
         realm,
-        world.cities.iter().find(|c| Some(c.id.as_str()) == o.city_id),
+        o.city_id
+            .and_then(|id| crate::world_index::city_index(world, id))
+            .map(|i| &world.cities[i]),
         o.name,
     )
 }
@@ -124,7 +133,11 @@ pub fn apply_rename_city(world: &mut WorldState, user_id: u64, o: &RenameRequest
     }
     let Given::Text(name) = o.name else { return };
     let name = js_trim(name).to_string();
-    let Some(city) = world.cities.iter_mut().find(|c| Some(c.id.as_str()) == o.city_id) else {
+    let Some(city) = o
+        .city_id
+        .and_then(|id| crate::world_index::city_index(world, id))
+        .map(|i| &mut world.cities[i])
+    else {
         return;
     };
     if city.name != name {
@@ -162,7 +175,9 @@ pub fn validate_rename_horse(
     };
     horse_rename_problem(
         realm,
-        world.horses.iter().find(|h| Some(h.id.as_str()) == o.horse_id),
+        o.horse_id
+            .and_then(|id| crate::world_index::horse_index(world, id))
+            .map(|i| &world.horses[i]),
         o.name,
     )
 }
@@ -173,7 +188,11 @@ pub fn apply_rename_horse(world: &mut WorldState, user_id: u64, o: &RenameReques
         return;
     }
     let Given::Text(name) = o.name else { return };
-    if let Some(h) = world.horses.iter_mut().find(|h| Some(h.id.as_str()) == o.horse_id) {
+    if let Some(h) = o
+        .horse_id
+        .and_then(|id| crate::world_index::horse_index(world, id))
+        .map(|i| &mut world.horses[i])
+    {
         h.name = js_trim(name).to_string();
     }
 }

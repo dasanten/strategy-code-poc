@@ -123,7 +123,7 @@ fn still_fits(
         },
         ParamType::Building | ParamType::Storage => match value {
             ScriptParamValue::Id(id) => {
-                world.buildings.iter().any(|b| &b.id == id)
+                crate::world_index::building_index(world, &id[..]).is_some()
                     || world.carriages.iter().any(|k| &k.id == id)
             }
             ScriptParamValue::Number(_) => false,
@@ -402,7 +402,10 @@ impl OrderKind for SetScriptParamOrder {
     ) {
         let f = &order.fields;
         let id = field_str(order, "residentId");
-        let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) else {
+        let Some(r) = id
+            .and_then(|id| crate::world_index::resident_index(world, id))
+            .map(|i| &mut world.residents[i])
+        else {
             return;
         };
         let script_id = f.get("scriptId").and_then(Value::as_f64).unwrap_or(0.0) as u64;

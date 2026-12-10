@@ -616,8 +616,12 @@ pub fn run_trader(
     if t.offer.is_some() && run_to_offer(world, city, i, storage, size) {
         return;
     }
-    let warehouse =
-        world.buildings.iter().find(|b| Some(&b.id) == t.warehouse_id.as_ref()).cloned();
+    let warehouse = t
+        .warehouse_id
+        .as_deref()
+        .and_then(|id| crate::world_index::building_index(world, id))
+        .map(|i| &world.buildings[i])
+        .cloned();
     let sell = t.sells.iter().next().map(|(g, n)| (*g, *n));
     let buy = t.buys.iter().next().map(|(g, n)| (*g, *n));
     let at = (world.residents[i].x as i32, world.residents[i].y as i32);
@@ -904,7 +908,7 @@ pub fn npc_traders_sound(world: &WorldState) -> Vec<InvariantViolation> {
             .collect();
         let runs = plan.traders.as_deref().unwrap_or(&[]);
         let on_run: HashSet<&String> = runs.iter().map(|t| &t.resident_id).collect();
-        let city = world.cities.iter().find(|c| &c.id == city_id);
+        let city = crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i]);
         let mut push = |message: String, ids: Vec<String>| {
             out.push(InvariantViolation {
                 invariant: "npc-traders-sound".into(),

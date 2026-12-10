@@ -72,7 +72,7 @@ pub fn chain_input(world: &WorldState, city: &City, good: Good) -> Option<Stock>
 /// its `workplaceIds`.
 fn workplace_city<'w>(world: &'w WorldState, b: &Building) -> Option<&'w City> {
     match &b.city_id {
-        Some(id) => world.cities.iter().find(|c| &c.id == id),
+        Some(id) => crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i]),
         None => world.cities.iter().find(|c| c.workplace_ids.iter().flatten().any(|w| *w == b.id)),
     }
 }
@@ -297,7 +297,8 @@ impl SurplusWork {
     pub fn full(&self, world: &WorldState, place: &Building) -> Option<f64> {
         let good = chain_good(world, place)?;
         let cap = NPC_SURPLUS_CAP.get(good_name(good)).filter(|c| *c != 0.0)?;
-        let city = world.cities.iter().find(|c| c.id == self.city_id)?;
+        let city =
+            crate::world_index::city_index(world, &self.city_id[..]).map(|i| &world.cities[i])?;
         if let Some(input) = chain_input(world, city, good) {
             if !holds_batch(Some(&self.spare), &input) {
                 return None;
@@ -315,7 +316,8 @@ impl SurplusWork {
         }
         let good = chain_good(world, place)?;
         let cap = NPC_SURPLUS_CAP.get(good_name(good)).filter(|c| *c != 0.0)?;
-        let city = world.cities.iter().find(|c| c.id == self.city_id)?;
+        let city =
+            crate::world_index::city_index(world, &self.city_id[..]).map(|i| &world.cities[i])?;
         if let Some(input) = chain_input(world, city, good) {
             if !holds_batch(Some(&self.spare), &input) {
                 return None;

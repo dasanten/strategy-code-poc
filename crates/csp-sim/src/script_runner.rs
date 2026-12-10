@@ -172,7 +172,10 @@ impl Runner {
         if self.army {
             world.armies.iter_mut().find(|a| a.id == self.id)?.script.as_mut()
         } else {
-            world.residents.iter_mut().find(|r| r.id == self.id)?.script.as_mut()
+            crate::world_index::resident_index(world, &self.id[..])
+                .map(|i| &mut world.residents[i])?
+                .script
+                .as_mut()
         }
     }
 
@@ -181,7 +184,9 @@ impl Runner {
             if let Some(a) = world.armies.iter_mut().find(|a| a.id == self.id) {
                 a.script = None;
             }
-        } else if let Some(r) = world.residents.iter_mut().find(|r| r.id == self.id) {
+        } else if let Some(r) =
+            crate::world_index::resident_index(world, &self.id[..]).map(|i| &mut world.residents[i])
+        {
             r.script = None;
         }
     }

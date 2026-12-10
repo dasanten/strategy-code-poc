@@ -297,7 +297,12 @@ pub fn validate_gather(
 pub fn apply_gather(world: &mut WorldState, order: &OrderRequest) {
     let Some(good) = str_field(order, "good").and_then(good_of) else { return };
     let id = str_field(order, "residentId");
-    let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) else { return };
+    let Some(r) = id
+        .and_then(|id| crate::world_index::resident_index(world, id))
+        .map(|i| &mut world.residents[i])
+    else {
+        return;
+    };
     r.order = Some(ResidentOrder::Gather(GatherOrder {
         good,
         at: Tile { x: r.x, y: r.y },

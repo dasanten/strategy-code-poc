@@ -215,14 +215,16 @@ fn keep_march(world: &mut WorldState, city_id: &str, org: &str, size: i32) {
 /// Calls off `city_id`'s march (`callOff`): its soldiers stop and walk home.
 pub fn call_off(world: &mut WorldState, city_id: &str) {
     let Some(m) = world.city_plans.get_mut(city_id).and_then(|p| p.march.take()) else { return };
-    let home = world
-        .cities
-        .iter()
-        .find(|c| c.id == city_id)
+    let home = crate::world_index::city_index(world, &city_id[..])
+        .map(|i| &world.cities[i])
         .and_then(|c| town_hall_of(world, c))
         .map(|h| (h.x, h.y));
     for id in m.resident_ids {
-        let Some(r) = world.residents.iter_mut().find(|r| r.id == id) else { continue };
+        let Some(r) =
+            crate::world_index::resident_index(world, &id[..]).map(|i| &mut world.residents[i])
+        else {
+            continue;
+        };
         r.order = None;
         if let Some(home) = home {
             walk_to(r, home);
@@ -236,7 +238,7 @@ pub fn marches_sound(world: &WorldState) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     for (city_id, plan) in &world.city_plans {
         let Some(m) = &plan.march else { continue };
-        let city = world.cities.iter().find(|c| &c.id == city_id);
+        let city = crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i]);
         let org = city.and_then(|c| c.retaliating.as_deref());
         let mut fail = |message: String| {
             out.push(InvariantViolation {

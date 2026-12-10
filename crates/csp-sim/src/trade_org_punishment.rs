@@ -721,7 +721,7 @@ pub fn waiting_on_the_road(world: &WorldState, size: i32) -> HashSet<String> {
         if p.heading == PunishmentHeading::Out && p.arrived_at.is_some() {
             continue;
         }
-        let city = world.cities.iter().find(|c| c.id == p.city_id);
+        let city = crate::world_index::city_index(world, &p.city_id[..]).map(|i| &world.cities[i]);
         let hall = city.and_then(|c| town_hall_of(world, c));
         let walkers: Vec<(&str, usize)> = living(world, p)
             .into_iter()
@@ -805,7 +805,9 @@ fn leave_debt(world: &mut WorldState, p: &Punishment, took: f64) {
 /// (`takes`); heading home, each brings what they took into the HQ's warehouses and walks home.
 fn run_punishment(world: &mut WorldState, hq: &City, pi: usize, size: i32) {
     let members = living(world, &world.punishments[pi]);
-    let city = world.cities.iter().find(|c| c.id == world.punishments[pi].city_id).cloned();
+    let city = crate::world_index::city_index(world, &world.punishments[pi].city_id[..])
+        .map(|i| &world.cities[i])
+        .cloned();
     if members.is_empty() {
         let p = world.punishments[pi].clone();
         let r#where = match (p.heading, p.arrived_at) {

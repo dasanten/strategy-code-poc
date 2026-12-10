@@ -163,7 +163,10 @@ pub fn heir_takes_over(world: &mut WorldState, realm_id: &str, heir_id: &str, si
     realm.leader_id = heir_id.to_string();
     realm.heir_id = None;
     let became = self_managed_cities(world, &others);
-    let Some(city) = world.cities.iter().find(|c| c.id == home) else { return };
+    let Some(city) = crate::world_index::city_index(world, &home[..]).map(|i| &world.cities[i])
+    else {
+        return;
+    };
     let hall = town_hall_of(world, city).map_or((0.0, 0.0), |h| (h.x, h.y));
     let what = RealmEventWhat::HeirTookOver {
         heir_id: heir_id.to_string(),

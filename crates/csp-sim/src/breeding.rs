@@ -77,7 +77,12 @@ pub fn validate_breed(
     if r.carrying.is_some() {
         return Some(CARRYING_A_CHILD);
     }
-    let Some(stable) = world.buildings.iter().find(|b| Some(&b.id) == o.stable_id.as_ref()) else {
+    let Some(stable) = o
+        .stable_id
+        .as_deref()
+        .and_then(|id| crate::world_index::building_index(world, id))
+        .map(|i| &world.buildings[i])
+    else {
         return Some("not standing at that stable");
     };
     if !at((r.x, r.y), stable, MAP_SIZE) {
@@ -88,7 +93,8 @@ pub fn validate_breed(
 
 /// `breed.apply`: a pair the stable kept breeding progress for carries on where it stopped.
 pub fn apply_breed(world: &mut WorldState, o: &BreedRequest) {
-    let Some(ri) = world.residents.iter().position(|x| Some(&x.id) == o.resident_id.as_ref())
+    let Some(ri) =
+        o.resident_id.as_deref().and_then(|id| crate::world_index::resident_index(world, id))
     else {
         return;
     };
@@ -175,7 +181,9 @@ pub fn breeding_goes_on(world: &WorldState, ri: usize, size: i32) -> bool {
         return false;
     }
     o.horse_ids.iter().all(|id| {
-        world.horses.iter().find(|h| h.id == *id).is_some_and(|h| at((h.x, h.y), stable, size))
+        crate::world_index::horse_index(world, &id[..])
+            .map(|i| &world.horses[i])
+            .is_some_and(|h| at((h.x, h.y), stable, size))
     })
 }
 
@@ -287,7 +295,10 @@ pub fn resolve_breeding(world: &mut WorldState, actions: &[BreedAction], size: i
             }
         }
         let find = |id: &String| {
-            world.horses.iter().find(|h| h.id == *id).expect("breeding goes on").clone()
+            crate::world_index::horse_index(world, &id[..])
+                .map(|i| &world.horses[i])
+                .expect("breeding goes on")
+                .clone()
         };
         let (mother, father) = (find(&o.horse_ids[0]), find(&o.horse_ids[1]));
         let foal = new_foal(world, si, &mother, &father);

@@ -178,7 +178,10 @@ pub fn apply_pick_up(world: &mut WorldState, _sender: &OrderSender, order: &Orde
     let (Some(from), Some(goods)) = (read_spot(o.get("spot")), read_goods(o.get("goods"))) else {
         return;
     };
-    if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+    if let Some(r) = id
+        .and_then(|id| crate::world_index::resident_index(world, id))
+        .map(|i| &mut world.residents[i])
+    {
         r.order = Some(ResidentOrder::PickUp(PickUpOrder { from, goods }));
     }
 }
@@ -245,7 +248,10 @@ pub fn apply_drop(world: &mut WorldState, _sender: &OrderSender, order: &OrderRe
     let (Some(to), Some(goods)) = (read_spot(o.get("spot")), read_goods(o.get("goods"))) else {
         return;
     };
-    if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+    if let Some(r) = id
+        .and_then(|id| crate::world_index::resident_index(world, id))
+        .map(|i| &mut world.residents[i])
+    {
         r.order = Some(ResidentOrder::Drop(DropOrder { to, goods }));
     }
 }

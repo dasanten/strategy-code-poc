@@ -120,13 +120,18 @@ fn days_ahead(world: &WorldState, rest: &Resting) -> u64 {
         }
     }
     for (id, goods) in &day.adds.piles {
-        let Some(p) = world.piles.iter().find(|p| p.id == *id) else { continue };
+        let Some(p) = crate::world_index::pile_index(world, &id[..]).map(|i| &world.piles[i])
+        else {
+            continue;
+        };
         for (good, a_day) in goods.iter().filter(|(_, n)| **n < 0.0) {
             days = days.min((held(&p.goods, *good) / -a_day).floor());
         }
     }
     for (id, a_day) in &day.adds.nodes {
-        let stock = world.nodes.iter().find(|n| n.id == *id).and_then(|n| n.stock.as_ref());
+        let stock = crate::world_index::node_index(world, &id[..])
+            .map(|i| &world.nodes[i])
+            .and_then(|n| n.stock.as_ref());
         days = days.min(stock.map_or(0.0, |s| until(s.left, *a_day, 0.0)));
     }
     for (at, a_day) in &day.adds.patches {

@@ -40,7 +40,9 @@ pub fn relocate_problem(
     residents: &[&Resident],
     city_id: Option<&str>,
 ) -> Option<String> {
-    let Some(city) = world.cities.iter().find(|c| Some(c.id.as_str()) == city_id) else {
+    let Some(city) =
+        city_id.and_then(|id| crate::world_index::city_index(world, id)).map(|i| &world.cities[i])
+    else {
         return Some("not a city of your realm".into());
     };
     if city.realm_id.as_deref() != Some(realm_id) {

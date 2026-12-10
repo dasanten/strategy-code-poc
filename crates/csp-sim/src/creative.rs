@@ -333,7 +333,9 @@ pub const CREATIVE_ACTIONS: [&str; 9] = [
 /// realm; an NPC city, trading post or the Trade Organization's HQ keeps them as its own (no
 /// realm, that city), as its residents and horses are.
 fn joining(world: &WorldState, city_id: &str) -> Result<(Option<String>, String), String> {
-    let city = world.cities.iter().find(|c| c.id == city_id).ok_or("No such city.")?;
+    let city = crate::world_index::city_index(world, &city_id[..])
+        .map(|i| &world.cities[i])
+        .ok_or("No such city.")?;
     Ok((city.realm_id.clone(), city.id.clone()))
 }
 
@@ -608,7 +610,9 @@ pub fn move_residents(
         r.x = tx;
         r.y = ty;
         let ridden = if horses_go { r.riding.clone() } else { r.riding.take() };
-        if let Some(h) = ridden.and_then(|h| world.horses.iter_mut().find(|x| x.id == h)) {
+        if let Some(h) = ridden.and_then(|h| {
+            crate::world_index::horse_index(world, &h[..]).map(|i| &mut world.horses[i])
+        }) {
             h.x = tx;
             h.y = ty;
         }

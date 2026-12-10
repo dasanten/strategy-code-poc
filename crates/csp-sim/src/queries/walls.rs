@@ -97,7 +97,12 @@ pub fn sight_range_of(world: &WorldState, r: &Resident) -> f64 {
 /// there they take the wall's cover (`CONTEXT.md`: High ground, Tower).
 pub fn on_own_wall(world: &WorldState, r: &Resident) -> bool {
     let wall = wall_or_tower_at(world, r.x, r.y);
-    let city = wall.and_then(|w| world.cities.iter().find(|c| Some(&c.id) == w.city_id.as_ref()));
+    let city = wall.and_then(|w| {
+        w.city_id
+            .as_deref()
+            .and_then(|id| crate::world_index::city_index(world, id))
+            .map(|i| &world.cities[i])
+    });
     let (Some(city), Some(side)) = (city, wall_side(r)) else { return false };
     allied(world, city.realm_id.as_deref().unwrap_or(&city.id), side)
 }
@@ -163,7 +168,11 @@ pub fn foreign_wall<'w>(
     if b.site.is_some() {
         return Err("that wall is not finished yet");
     }
-    let city = world.cities.iter().find(|c| Some(&c.id) == b.city_id.as_ref());
+    let city = b
+        .city_id
+        .as_deref()
+        .and_then(|id| crate::world_index::city_index(world, id))
+        .map(|i| &world.cities[i]);
     if let Some(own) = city.and_then(|c| c.realm_id.as_deref()) {
         if Some(own) == realm_id {
             return Err("that is one of your own walls");

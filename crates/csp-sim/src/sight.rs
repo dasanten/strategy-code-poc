@@ -868,7 +868,9 @@ fn places(world: &WorldState, side: &str, eyes: &Eyes, insight: &Insight) -> Vec
                 .filter(|b| b.city_id.as_deref() == Some(c.id.as_str()))
                 .flat_map(|b| list(world, c, b, side))
                 .filter(|o| {
-                    let h = world.horses.iter().find(|x| x.id == o.horse_id).expect("a horse");
+                    let h = crate::world_index::horse_index(world, &o.horse_id[..])
+                        .map(|i| &world.horses[i])
+                        .expect("a horse");
                     eyes.sees(Spot { x: h.x, y: h.y })
                 })
                 .collect()
@@ -1329,7 +1331,8 @@ pub fn sent_inside_unseen(
             }
             SeenEntity::Horse(h) => {
                 let told = h.hunger.is_some() || h.health.is_some() || h.down_until.is_some();
-                let it = world.horses.iter().find(|x| x.id == h.id);
+                let it =
+                    crate::world_index::horse_index(world, &h.id[..]).map(|i| &world.horses[i]);
                 told && !it.is_some_and(|it| {
                     insight.ours(world, it.realm_id.as_deref(), it.city_id.as_deref())
                 })

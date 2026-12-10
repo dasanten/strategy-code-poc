@@ -85,7 +85,8 @@ fn known_city(
     size: Option<i32>,
 ) -> Option<KnownCity> {
     let realm = &world.realms[realm];
-    let city = world.cities.iter().find(|c| Some(c.id.as_str()) == city_id);
+    let city =
+        city_id.and_then(|id| crate::world_index::city_index(world, id)).map(|i| &world.cities[i]);
     if let (Some(city), Some(size)) = (city, size) {
         let index = WorldIndex::new(world, size);
         let eyes = sight_of(world, &index, &realm.id, None);
@@ -551,7 +552,10 @@ fn goods_problem(
 }
 
 fn city_name(world: &WorldState, id: &str) -> String {
-    world.cities.iter().find(|c| c.id == id).map(|c| c.name.clone()).unwrap_or_default()
+    crate::world_index::city_index(world, &id[..])
+        .map(|i| &world.cities[i])
+        .map(|c| c.name.clone())
+        .unwrap_or_default()
 }
 
 /// The goods of an accepted demand change hands the way its receiver named, as far as the storage
@@ -746,7 +750,9 @@ fn city_gives_in(world: &mut WorldState, city_id: &str, d: &Demand, size: i32) {
         DemandTerms::Goods { goods } => goods,
     };
     let units = |s: &Stock| s.values().sum::<f64>();
-    let city = world.cities.iter().find(|c| c.id == city_id).expect("checked");
+    let city = crate::world_index::city_index(world, &city_id[..])
+        .map(|i| &world.cities[i])
+        .expect("checked");
     let mut from: Option<(Building, Stock)> = None;
     for storage in npc_storages(world, city) {
         let going =
@@ -771,7 +777,7 @@ fn city_gives_in(world: &mut WorldState, city_id: &str, d: &Demand, size: i32) {
 /// otherwise waits, wavering, and declines when the deadline comes first. A city that is no NPC
 /// city any more lapses it.
 fn answer_as_game(world: &mut WorldState, d: &Demand, size: i32) {
-    let city = world.cities.iter().find(|c| c.id == d.to_id);
+    let city = crate::world_index::city_index(world, &d.to_id[..]).map(|i| &world.cities[i]);
     if d.to_id != TRADE_ORG && !city.is_some_and(for_sale) {
         answered(world, d, Answer::Lapsed, None);
         return;

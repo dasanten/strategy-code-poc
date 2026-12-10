@@ -52,7 +52,11 @@ pub fn threat_of(world: &WorldState, city: &City, org: &str) -> f64 {
 /// a city that is no NPC city, nor from itself.
 fn raise_threat(world: &mut WorldState, city_id: &str, org: &str, by: f64) {
     let org = standing_organization(world, org).to_string();
-    let Some(city) = world.cities.iter_mut().find(|c| c.id == city_id) else { return };
+    let Some(city) =
+        crate::world_index::city_index(world, &city_id[..]).map(|i| &mut world.cities[i])
+    else {
+        return;
+    };
     if !for_sale(city) || org == city.id || by <= 0.0 {
         return;
     }
@@ -170,7 +174,7 @@ pub fn note_losses(world: &mut WorldState, killed: &[Resident], size: i32) {
             continue;
         }
         let Some(city_id) = r.city_id.as_deref() else { continue };
-        let Some(ci) = world.cities.iter().position(|c| c.id == city_id) else { continue };
+        let Some(ci) = crate::world_index::city_index(world, &city_id[..]) else { continue };
         if !for_sale(&world.cities[ci]) || in_city_area(world, city_id, r.x, r.y, size) {
             continue;
         }

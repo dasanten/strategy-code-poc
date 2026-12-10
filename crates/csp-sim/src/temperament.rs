@@ -43,12 +43,15 @@ pub fn temperament_of(seed: i64, city: &City) -> Option<Temperament> {
 /// A daughter just founded takes its temperament from its mother (`found_daughter`).
 pub fn inherit_temperament(world: &mut WorldState, mother_id: &str, daughter_id: &str) {
     let seed = world.seed;
-    let Some(mother) =
-        world.cities.iter().find(|c| c.id == mother_id).and_then(|c| temperament_of(seed, c))
+    let Some(mother) = crate::world_index::city_index(world, &mother_id[..])
+        .map(|i| &world.cities[i])
+        .and_then(|c| temperament_of(seed, c))
     else {
         return;
     };
-    if let Some(d) = world.cities.iter_mut().find(|c| c.id == daughter_id) {
+    if let Some(d) =
+        crate::world_index::city_index(world, &daughter_id[..]).map(|i| &mut world.cities[i])
+    {
         d.temperament = Some(daughter_temperament(seed, daughter_id, mother));
     }
 }

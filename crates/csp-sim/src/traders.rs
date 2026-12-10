@@ -53,7 +53,7 @@ fn dist(size: i32, a: (f64, f64), b: (f64, f64)) -> f64 {
 /// Where a stop lies, for how far its neighbours on a loop are (`placeOf`): the middle of its town
 /// hall, by the TypeScript's default map size.
 fn place_of(world: &WorldState, stop_id: &str) -> Option<(f64, f64)> {
-    let city = world.cities.iter().find(|c| c.id == stop_id)?;
+    let city = crate::world_index::city_index(world, &stop_id[..]).map(|i| &world.cities[i])?;
     let hall = town_hall_of(world, city)?;
     let (x, y) = middle_of(placed(hall), MAP_SIZE);
     Some((f64::from(x), f64::from(y)))
@@ -564,7 +564,7 @@ fn run_trader(world: &mut WorldState, ti: usize, ri: usize, ki: usize, size: i32
 fn follow_posts(world: &mut WorldState, ti: usize, posts: &[String], size: i32) {
     let stops = world.traders[ti].r#loop.clone();
     for id in stops {
-        if !world.cities.iter().any(|c| c.id == id) {
+        if !crate::world_index::city_index(world, &id[..]).is_some() {
             drop_from_loop(&mut world.traders[ti], &id);
         }
     }
@@ -702,7 +702,7 @@ pub fn traders_sound(world: &WorldState, terrain: &TerrainMap) -> Vec<InvariantV
             })
         };
         for id in &t.r#loop {
-            if !world.cities.iter().any(|c| &c.id == id) {
+            if !crate::world_index::city_index(world, &id[..]).is_some() {
                 fail(format!("has {id} on its loop, which is no city"), vec![id.clone()]);
             }
         }

@@ -81,7 +81,11 @@ pub fn step_npc_hunts(world: &mut WorldState, size: i32) {
         if !world.city_plans.contains_key(&id) {
             continue;
         }
-        let Some(city) = world.cities.iter().find(|c| c.id == id).cloned() else { continue };
+        let Some(city) =
+            crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i]).cloned()
+        else {
+            continue;
+        };
         keep_hunts(world, &city, size);
         send_hunters(world, &city, size);
     }

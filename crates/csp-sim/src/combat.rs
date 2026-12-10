@@ -277,7 +277,9 @@ pub fn validate_attack(
             return Some(no);
         }
     }
-    let resident = world.residents.iter().find(|x| Some(x.id.as_str()) == target_id);
+    let resident = target_id
+        .and_then(|id| crate::world_index::resident_index(world, id))
+        .map(|i| &world.residents[i]);
     if resident.is_some_and(|r| organization_of(r) == Some(side)) {
         return Some("that is one of your own residents");
     }
@@ -298,7 +300,9 @@ pub fn validate_attack(
             match foreign_wall(world, Some(side), target_id.unwrap_or("")) {
                 Ok(b) => (b.x, b.y),
                 Err(reason) => {
-                    let exists = world.buildings.iter().any(|b| Some(b.id.as_str()) == target_id);
+                    let exists = target_id
+                        .and_then(|id| crate::world_index::building_index(world, id))
+                        .is_some();
                     return Some(if exists { reason } else { "no such resident" });
                 }
             }

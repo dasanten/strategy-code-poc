@@ -45,14 +45,18 @@ use crate::world_index::{building_by_id, resident_by_id, resident_index};
 
 /// The NPC city an id names, if it is one (`npcCity`: `forSale`).
 fn npc_city<'w>(world: &'w WorldState, id: Option<&str>) -> Option<&'w csp_shared::world::City> {
-    world.cities.iter().find(|c| Some(c.id.as_str()) == id).filter(|c| for_sale(c))
+    id.and_then(|id| crate::world_index::city_index(world, id))
+        .map(|i| &world.cities[i])
+        .filter(|c| for_sale(c))
 }
 
 /// The side whose storage it is (`storageRealm`): the realm of a finished storage's city or of an
 /// outpost storage, the city itself for an NPC city's, `TRADE_ORG` for a finished warehouse of a
 /// Trade Org city.
 fn storage_realm(world: &WorldState, storage_id: Option<&str>) -> Option<String> {
-    let b = world.buildings.iter().find(|x| Some(x.id.as_str()) == storage_id)?;
+    let b = storage_id
+        .and_then(|id| crate::world_index::building_index(world, id))
+        .map(|i| &world.buildings[i])?;
     if b.site.is_some() {
         return None;
     }
@@ -176,7 +180,11 @@ fn read_offer(
     }
     let residents: Option<Vec<&Resident>> = ids
         .iter()
-        .map(|id| world.residents.iter().find(|r| Some(r.id.as_str()) == id.as_str()))
+        .map(|id| {
+            id.as_str()
+                .and_then(|id| crate::world_index::resident_index(world, id))
+                .map(|i| &world.residents[i])
+        })
         .collect();
     let Some(residents) = residents else { return Err("no such resident".into()) };
     let ids: Vec<String> = residents.iter().map(|r| r.id.clone()).collect();
@@ -487,8 +495,9 @@ impl OrderKind for Pay {
         _terrain: Option<&TerrainMap>,
     ) -> Option<String> {
         let realm = realm_of(world, sender.user_id);
-        let r =
-            world.residents.iter().find(|x| Some(x.id.as_str()) == str_field(order, "residentId"));
+        let r = str_field(order, "residentId")
+            .and_then(|id| crate::world_index::resident_index(world, id))
+            .map(|i| &world.residents[i]);
         let (Some(realm), Some(r)) = (realm, r) else {
             return Some("not one of your residents".into());
         };
@@ -513,7 +522,10 @@ impl OrderKind for Pay {
         let id = str_field(order, "residentId");
         let contract_id = str_field(order, "contractId").unwrap_or_default().to_string();
         let weeks = order.fields.get("weeks").and_then(Value::as_f64).unwrap_or(0.0);
-        if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+        if let Some(r) = id
+            .and_then(|id| crate::world_index::resident_index(world, id))
+            .map(|i| &mut world.residents[i])
+        {
             r.order = Some(ResidentOrder::Pay(PayOrder { contract_id, weeks }));
         }
     }
@@ -540,8 +552,9 @@ impl RunningOrder for PayOrder {
 /// (`payInto`); each week raises standing both ways between its sides.
 pub fn pay_into(world: &mut WorldState, i: usize, weeks: f64) {
     let c = world.contracts[i].clone();
-    let storage =
-        world.buildings.iter_mut().find(|b| b.id == c.storage_id).expect("the contract's storage");
+    let storage = crate::world_index::building_index(world, &c.storage_id[..])
+        .map(|i| &mut world.buildings[i])
+        .expect("the contract's storage");
     let stock = storage.stock.get_or_insert_with(Default::default);
     let coins = held(stock, Good::Coins) + weeks * c.price_per_week;
     stock.insert(Good::Coins, coins);
@@ -781,7 +794,9 @@ pub fn contracts_sound(world: &WorldState) -> Vec<InvariantViolation> {
         if !at_least_one(c.days) || !at_least_one(c.price_per_week) {
             report(format!("contract {id} has no length or price"), vec![id.clone()]);
         }
-        if !world.buildings.iter().any(|b| b.id == c.storage_id) && c.started_at.is_none() {
+        if !crate::world_index::building_index(world, &c.storage_id[..]).is_some()
+            && c.started_at.is_none()
+        {
             report(
                 format!("contract {id} is offered with storage {}, which is gone", c.storage_id),
                 vec![id.clone()],

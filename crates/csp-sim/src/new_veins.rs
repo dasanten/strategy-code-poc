@@ -401,7 +401,7 @@ pub fn veins_counted(world: &WorldState) -> Vec<InvariantViolation> {
         }
     }
     for v in &world.new_veins {
-        if !world.nodes.iter().any(|n| n.id == v.id) {
+        if !crate::world_index::node_index(world, &v.id[..]).is_some() {
             out.push(violation(name, format!("hidden node {} is not there", v.id), &[&v.id]));
         }
     }

@@ -134,7 +134,7 @@ pub fn answered_by_game(world: &WorldState, id: &str) -> Option<AnsweredBy> {
     if id == TRADE_ORG {
         return Some(AnsweredBy::TradeOrg);
     }
-    world.cities.iter().any(|c| c.id == id).then_some(AnsweredBy::City)
+    crate::world_index::city_index(world, &id[..]).is_some().then_some(AnsweredBy::City)
 }
 
 /// Whom else a realm can send a demand, for the game to answer (`npcOrgsKnownTo`): the Trade
@@ -199,7 +199,9 @@ pub fn gives_in_to_demand(world: &WorldState, city: &City, realm_id: &str, size:
 /// while the sender's force far outweighs it, the ticks left before it gives in; `None` while it
 /// doesn't, and for a demand to anyone else.
 pub fn demand_wavering(world: &WorldState, d: &Demand) -> Option<f64> {
-    let city = world.cities.iter().find(|c| c.id == d.to_id).filter(|c| for_sale(c))?;
+    let city = crate::world_index::city_index(world, &d.to_id[..])
+        .map(|i| &world.cities[i])
+        .filter(|c| for_sale(c))?;
     ticks_until_yield(world, city, &d.from_id)
 }
 
@@ -317,7 +319,9 @@ pub fn demand_hand_over(
             Ok(DemandHandOver::SetAside { storage_id: storage.id.clone() })
         }
         Some("transfer") if to_trade_org => {
-            let from = text("fromCityId").and_then(|id| world.cities.iter().find(|c| c.id == id));
+            let from = text("fromCityId").and_then(|id| {
+                crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i])
+            });
             let Some(from) = from.filter(|c| c.realm_id.as_deref() == Some(realm_id)) else {
                 return Err("not one of your cities".into());
             };
@@ -330,7 +334,9 @@ pub fn demand_hand_over(
             })
         }
         Some("transfer") => {
-            let to = text("toCityId").and_then(|id| world.cities.iter().find(|c| c.id == id));
+            let to = text("toCityId").and_then(|id| {
+                crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i])
+            });
             let Some(to) = to.filter(|c| c.realm_id.as_deref() == Some(demand.from_id.as_str()))
             else {
                 return Err("send it to a city of theirs".into());
@@ -383,7 +389,8 @@ fn npc_demand_hand_over(
     if trade_org_refuses(world, realm_id) {
         return Err("the Trade Organization won’t carry for you".into());
     }
-    let from = from_city_id.and_then(|id| world.cities.iter().find(|c| c.id == id));
+    let from = from_city_id
+        .and_then(|id| crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i]));
     let Some(from) = from.filter(|c| c.realm_id.as_deref() == Some(realm_id)) else {
         return Err("not one of your cities".into());
     };

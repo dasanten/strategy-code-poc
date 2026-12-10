@@ -214,7 +214,11 @@ fn end_caravan(world: &mut WorldState, ci: usize) {
 /// robberies are forgotten; deliveries and transfers waiting at its warehouse go over to the HQ's
 /// goods warehouse.
 pub fn leave_trade_org(world: &mut WorldState, post_id: &str) {
-    let Some(post) = world.cities.iter_mut().find(|c| c.id == post_id) else { return };
+    let Some(post) =
+        crate::world_index::city_index(world, &post_id[..]).map(|i| &mut world.cities[i])
+    else {
+        return;
+    };
     if post.trade_org != Some(TradeOrgCity::Post) {
         return;
     }
@@ -266,7 +270,11 @@ pub fn leave_trade_org(world: &mut WorldState, post_id: &str) {
 
 /// A lost post comes back to the Trade Organization (`rejoinTradeOrg`).
 pub fn rejoin_trade_org(world: &mut WorldState, post_id: &str, size: i32) {
-    let Some(post) = world.cities.iter_mut().find(|c| c.id == post_id) else { return };
+    let Some(post) =
+        crate::world_index::city_index(world, &post_id[..]).map(|i| &mut world.cities[i])
+    else {
+        return;
+    };
     post.trade_org = Some(TradeOrgCity::Post);
     // A Trade Org city has no layout (`CONTEXT.md`: City layout) and no temperament.
     post.layout = None;
@@ -282,7 +290,11 @@ pub fn join_trade_org(
     size: i32,
     terrain: Option<&TerrainMap>,
 ) {
-    let Some(city) = world.cities.iter_mut().find(|c| c.id == city_id) else { return };
+    let Some(city) =
+        crate::world_index::city_index(world, &city_id[..]).map(|i| &mut world.cities[i])
+    else {
+        return;
+    };
     city.trade_org = Some(TradeOrgCity::Post);
     city.layout = None;
     city.temperament = None;
@@ -766,7 +778,7 @@ pub fn top_up_food(world: &mut WorldState, c: Convoy, ri: usize, stop: usize, ki
 /// The Food a caravan wants on board to leave the HQ for its post (`caravanWayFood`).
 fn caravan_way_food(world: &WorldState, ci: usize, ki: usize, size: i32) -> f64 {
     let c = &world.caravans[ci];
-    let post = world.cities.iter().find(|x| x.id == c.post_id);
+    let post = crate::world_index::city_index(world, &c.post_id[..]).map(|i| &world.cities[i]);
     let hall = post.and_then(|p| town_hall_of(world, p));
     let k = &world.carriages[ki];
     let tiles = hall.map_or(0.0, |h| {
@@ -825,7 +837,7 @@ pub fn horse_lies_down(world: &WorldState, ki: usize) -> bool {
     let k = &world.carriages[ki];
     k.horse_id
         .as_deref()
-        .and_then(|h| world.horses.iter().find(|x| x.id == h))
+        .and_then(|h| crate::world_index::horse_index(world, &h[..]).map(|i| &world.horses[i]))
         .is_some_and(|h| is_down(h.down_until))
 }
 

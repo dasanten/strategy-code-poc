@@ -396,7 +396,9 @@ fn way_food(
     if !is_at(me, placed(store), size) {
         return None;
     }
-    let to = world.buildings.iter().find(|b| Some(b.id.as_str()) == to)?;
+    let to = to
+        .and_then(|id| crate::world_index::building_index(world, id))
+        .map(|i| &world.buildings[i])?;
     let need =
         set_out_food(wrap_distance(size, me, (to.x as i32, to.y as i32)) * WALK_TICKS_PER_TILE)
             - held(&e.carried, Good::Food);

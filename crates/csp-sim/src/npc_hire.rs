@@ -26,7 +26,9 @@ use crate::sight::InvariantViolation;
 
 /// The NPC city lending in a contract, if its lender is one (`lenderCity`).
 fn lender_city<'w>(world: &'w WorldState, c: &MercenaryContract) -> Option<&'w City> {
-    world.cities.iter().find(|x| x.id == c.lender_id).filter(|c| for_sale(c))
+    crate::world_index::city_index(world, &c.lender_id[..])
+        .map(|i| &world.cities[i])
+        .filter(|c| for_sale(c))
 }
 
 /// One tick of hiring from NPC cities (`stepNpcHire`): each NPC city answers every ask for its
@@ -227,7 +229,9 @@ pub fn npc_hire_sound(world: &WorldState) -> Vec<InvariantViolation> {
     let tick = world.tick as f64;
     for c in &world.contracts {
         // A city hires only from the Trade Organization (`CONTEXT.md`: Acting first).
-        if c.lender_id != TRADE_ORG && world.cities.iter().any(|x| x.id == c.hirer_id) {
+        if c.lender_id != TRADE_ORG
+            && crate::world_index::city_index(world, &c.hirer_id[..]).is_some()
+        {
             fail(format!("contract {} has city {} hiring", c.id, c.hirer_id), vec![c.id.clone()]);
         }
         let Some(city) = lender_city(world, c) else { continue };

@@ -39,7 +39,7 @@ pub struct Capture {
 }
 
 fn city_index(world: &WorldState, city_id: &str) -> Option<usize> {
-    world.cities.iter().position(|c| c.id == city_id)
+    crate::world_index::city_index(world, &city_id[..])
 }
 
 /// Runs the occupations of town halls (`stepCaptures`): one starts the tick a realm occupies a
@@ -338,7 +338,11 @@ fn change_hands(world: &mut WorldState, ci: usize, to: Option<&str>, size: i32) 
         carriage.city_id = horse_city.clone();
         carriages.insert(carriage.id.clone());
         let horse = carriage.horse_id.clone();
-        if let Some(h) = world.horses.iter_mut().find(|h| Some(&h.id) == horse.as_ref()) {
+        if let Some(h) = horse
+            .as_deref()
+            .and_then(|id| crate::world_index::horse_index(world, id))
+            .map(|i| &mut world.horses[i])
+        {
             h.realm_id = realm_id.clone();
             h.city_id = horse_city.clone();
         }

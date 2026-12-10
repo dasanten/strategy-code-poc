@@ -46,7 +46,8 @@ pub fn trader_visits_to(world: &WorldState, realm_id: &str) -> Vec<TraderVisit> 
         .iter()
         .filter_map(|t| {
             let s = trader_standing(world, t)?;
-            let city = world.cities.iter().find(|c| c.id == s.city_id)?;
+            let city =
+                crate::world_index::city_index(world, &s.city_id[..]).map(|i| &world.cities[i])?;
             (city.realm_id.as_deref() == Some(realm_id)).then(|| TraderVisit {
                 city_id: s.city_id,
                 x: s.x,

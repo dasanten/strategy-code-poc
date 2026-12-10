@@ -35,7 +35,11 @@ pub fn founding_parties_sound(world: &WorldState) -> Vec<InvariantViolation> {
                 ));
             }
             seen.insert(id.clone(), city_id.clone());
-            let Some(r) = world.residents.iter().find(|r| r.id == id) else { continue };
+            let Some(r) =
+                crate::world_index::resident_index(world, &id[..]).map(|i| &world.residents[i])
+            else {
+                continue;
+            };
             if r.health > 0.0 && r.owner.is_none() && r.city_id.as_deref() != Some(city_id) {
                 let of = r.city_id.as_deref().unwrap_or("no city");
                 let message = format!("{id} of {city_id}'s founding party belongs to {of}");
@@ -109,7 +113,7 @@ pub fn founding_party_sets_out_loaded(world: &WorldState, size: i32) -> Vec<Inva
             (0..world.residents.len()).filter(|&i| ids.contains(&world.residents[i].id)).collect()
         };
         let (Some(city), Some(home), Some(site)) = (
-            world.cities.iter().find(|c| &c.id == city_id),
+            crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i]),
             crate::npc_behaviour::npc_home(world, city_id),
             plan.founding_site,
         ) else {

@@ -16,7 +16,9 @@ use crate::sight::InvariantViolation;
 /// its demands and its contracts end. Each realm with a delivery or transfer under way reads that
 /// it ended; each that owed reads that its debt ended.
 pub fn hq_falls(world: &mut WorldState, hq_id: &str) {
-    if let Some(hq) = world.cities.iter_mut().find(|c| c.id == hq_id) {
+    if let Some(hq) =
+        crate::world_index::city_index(world, &hq_id[..]).map(|i| &mut world.cities[i])
+    {
         hq.trade_org = None;
     }
     for b in &mut world.buildings {
@@ -29,10 +31,8 @@ pub fn hq_falls(world: &mut WorldState, hq_id: &str) {
     world.traders.clear();
     world.route_robberies.clear();
     let city_name = |world: &WorldState, id: &str| {
-        world
-            .cities
-            .iter()
-            .find(|c| c.id == id)
+        crate::world_index::city_index(world, &id[..])
+            .map(|i| &world.cities[i])
             .map_or_else(|| "a lost city".into(), |c| c.name.clone())
     };
     let deliveries = std::mem::take(&mut world.deliveries);

@@ -45,7 +45,9 @@ pub fn npc_home<'w>(world: &'w WorldState, city_id: &str) -> Option<&'w Building
     city_buildings(world, city_id)
         .find(|b| b.kind == BuildingKind::Storage && b.site.is_none())
         .or_else(|| {
-            let hall = &world.cities.iter().find(|c| c.id == city_id)?.town_hall_id;
+            let hall = &crate::world_index::city_index(world, &city_id[..])
+                .map(|i| &world.cities[i])?
+                .town_hall_id;
             crate::world_index::building_by_id(world, hall)
         })
 }

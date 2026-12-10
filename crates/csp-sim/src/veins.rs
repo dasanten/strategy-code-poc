@@ -152,7 +152,7 @@ pub fn veins_sound(world: &WorldState) -> Vec<InvariantViolation> {
         }
     }
     for d in &world.dry_nodes {
-        if world.nodes.iter().any(|n| n.id == d.id) {
+        if crate::world_index::node_index(world, &d.id[..]).is_some() {
             out.push(violation(
                 name,
                 format!("node {} ran dry but is still there", d.id),

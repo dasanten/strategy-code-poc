@@ -190,7 +190,9 @@ impl OrderKind for PayDebt {
         let f = &order.fields;
         let realm = world.realms.iter().find(|r| r.user_id == sender.user_id);
         let id = f.get("residentId").and_then(Value::as_str);
-        let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id);
+        let r = id
+            .and_then(|id| crate::world_index::resident_index(world, id))
+            .map(|i| &world.residents[i]);
         let Some(realm) = realm.filter(|realm| commands(world, &realm.id, r)) else {
             return Some("not one of your residents".into());
         };
@@ -212,7 +214,10 @@ impl OrderKind for PayDebt {
     ) {
         let f = &order.fields;
         let id = f.get("residentId").and_then(Value::as_str);
-        let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) else {
+        let Some(r) = id
+            .and_then(|id| crate::world_index::resident_index(world, id))
+            .map(|i| &mut world.residents[i])
+        else {
             return;
         };
         r.order = Some(ResidentOrder::PayDebt(PayDebtOrder {

@@ -58,7 +58,7 @@ pub fn on_a_traders_loop(world: &WorldState, city: &City, size: i32) -> bool {
     let hall = town_hall_of(world, city).expect("takes stops");
     let at = middle_of(placed(hall), size);
     let place_of = |id: &String| {
-        let place = world.cities.iter().find(|c| &c.id == id)?;
+        let place = crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i])?;
         town_hall_of(world, place).map(|h| middle_of(placed(h), size))
     };
     for trader in &world.traders {
@@ -201,10 +201,8 @@ pub fn run_stops(
                 world.traders[ti].calls.as_mut().and_then(|c| (!c.is_empty()).then(|| c.remove(0)));
             let Some(next) = next else { return false };
             let k = (world.carriages[ki].x, world.carriages[ki].y);
-            let at = world
-                .cities
-                .iter()
-                .find(|c| c.id == next)
+            let at = crate::world_index::city_index(world, &next[..])
+                .map(|i| &world.cities[i])
                 .filter(|c| takes_stops(world, c))
                 .and_then(|c| stop_tile(world, terrain, c, k));
             let Some((x, y)) = at else { continue };
@@ -219,10 +217,8 @@ pub fn run_stops(
             t.stand = None;
             t.misses = 0.0;
         };
-        let takes = world
-            .cities
-            .iter()
-            .find(|c| c.id == stand.city_id)
+        let takes = crate::world_index::city_index(world, &stand.city_id[..])
+            .map(|i| &world.cities[i])
             .is_some_and(|c| takes_stops(world, c));
         if !takes {
             passed_by(world);

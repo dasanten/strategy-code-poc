@@ -172,7 +172,8 @@ impl<'a> ScriptBindings<'a> {
 
     /// `vein` of the workplace `id` (`vein_word_at`), left out where it is null.
     pub(super) fn vein_at(&self, id: &str) -> Option<Map<String, Json>> {
-        let b = self.world().buildings.iter().find(|b| b.id == id)?;
+        let b = crate::world_index::building_index(self.world(), &id[..])
+            .map(|i| &self.world().buildings[i])?;
         let word = self.vein_word_at(b)?;
         let mut m = Map::new();
         m.insert("vein".into(), Json::String(word.name().into()));
@@ -222,7 +223,9 @@ impl<'a> ScriptBindings<'a> {
         m = merge(m, self.settings_at(id));
         m = merge(m, self.vein_at(id));
         if !self.world().offers.is_empty() {
-            if let Some(b) = self.world().buildings.iter().find(|x| x.id == id) {
+            if let Some(b) = crate::world_index::building_index(self.world(), &id[..])
+                .map(|i| &self.world().buildings[i])
+            {
                 m = merge(m, self.offers_of(b));
             }
         }
@@ -345,7 +348,7 @@ impl<'a> ScriptBindings<'a> {
         });
         let occupation = city.and_then(|c| {
             let o = c.city.occupation.as_ref()?;
-            let world_city = self.world().cities.iter().find(|x| x.id == c.city.id)?;
+            let world_city = crate::world_index::city_index(self.world(), &c.city.id[..]).map(|i| &self.world().cities[i])?;
             Some(json!({ "realmId": o.realm_id, "ticksLeft": occupation_ticks_left(self.world(), world_city) }))
         });
         m.insert("occupation".into(), occupation.unwrap_or(Json::Null));

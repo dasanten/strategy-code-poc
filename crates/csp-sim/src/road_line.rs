@@ -104,7 +104,9 @@ pub fn validate_line(
     }
     let material = material_field(order).filter(|m| *m == WallMaterial::Stone);
     let id = str_field(order, "residentId");
-    let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id);
+    let r = id
+        .and_then(|id| crate::world_index::resident_index(world, id))
+        .map(|i| &world.residents[i]);
     let realm = realm_of(world, sender.user_id);
     let (Some(realm), Some(r)) = (realm, r) else {
         return Some("not one of your residents".into());
@@ -152,7 +154,12 @@ pub fn apply_line(
         return;
     };
     let id = str_field(order, "residentId");
-    let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) else { return };
+    let Some(r) = id
+        .and_then(|id| crate::world_index::resident_index(world, id))
+        .map(|i| &mut world.residents[i])
+    else {
+        return;
+    };
     let tiles = road_line(from, to, terrain.map_or(MAP_SIZE, |t| t.size));
     let line = LineOrder {
         tiles: tiles.into_iter().map(|(x, y)| (x as f64, y as f64)).collect(),

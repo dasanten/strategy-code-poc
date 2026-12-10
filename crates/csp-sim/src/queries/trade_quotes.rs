@@ -619,7 +619,7 @@ pub fn npc_horse_buyer_at<'w>(
 
 fn horse_named<'w>(world: &'w WorldState, id: Option<&Value>) -> Option<&'w Horse> {
     let id = id?.as_str()?;
-    world.horses.iter().find(|h| h.id == id)
+    crate::world_index::horse_index(world, &id[..]).map(|i| &world.horses[i])
 }
 
 /// Why a resident can't buy a horse for the realm now (`buyHorseProblem`), or `None`.
@@ -692,8 +692,9 @@ pub fn buy_problem(
     r: &Resident,
     city_id: Option<&Value>,
 ) -> Option<String> {
-    let city =
-        city_id.and_then(Value::as_str).and_then(|id| world.cities.iter().find(|c| c.id == id));
+    let city = city_id
+        .and_then(Value::as_str)
+        .and_then(|id| crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i]));
     let Some(city) = city else {
         return Some("no such city".into());
     };

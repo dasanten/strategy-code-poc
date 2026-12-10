@@ -63,10 +63,8 @@ pub fn organization_name(world: &WorldState, org: &str) -> String {
             None => "a realm".to_string(),
         };
     }
-    world
-        .cities
-        .iter()
-        .find(|c| c.id == org)
+    crate::world_index::city_index(world, &org[..])
+        .map(|i| &world.cities[i])
         .map_or_else(|| "nobody".to_string(), |c| c.name.clone())
 }
 

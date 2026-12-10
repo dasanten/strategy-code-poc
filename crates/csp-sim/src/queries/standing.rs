@@ -51,7 +51,7 @@ pub fn organization_label(world: &WorldState, org: &str) -> String {
     if org == TRADE_ORG {
         return TRADE_ORG_NAME.to_string();
     }
-    match world.cities.iter().find(|c| c.id == org) {
+    match crate::world_index::city_index(world, &org[..]).map(|i| &world.cities[i]) {
         Some(c) => c.name.clone(),
         None => realm_name(world, org),
     }
@@ -117,7 +117,7 @@ pub fn standings_for(world: &WorldState, realm_id: &str) -> Vec<StandingView> {
         if theirs == 0.0 && yours == 0.0 {
             continue;
         }
-        let city = world.cities.iter().find(|c| c.id == org);
+        let city = crate::world_index::city_index(world, &org[..]).map(|i| &world.cities[i]);
         let is = if org == TRADE_ORG {
             OrganizationIs::TradeOrg
         } else if city.is_some() {

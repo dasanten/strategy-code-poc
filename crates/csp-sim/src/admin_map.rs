@@ -187,10 +187,8 @@ fn admin_organization(world: &WorldState, id: &str, lookups: &dyn AdminLookups) 
         m.insert("alliance".into(), in_alliance);
         return Value::Object(m);
     }
-    let name = world
-        .cities
-        .iter()
-        .find(|c| c.id == id)
+    let name = crate::world_index::city_index(world, &id[..])
+        .map(|i| &world.cities[i])
         .map_or("a lost city".to_string(), |c| c.name.clone());
     json!({ "id": id, "is": "city", "name": name, "alliance": in_alliance })
 }
@@ -198,7 +196,9 @@ fn admin_organization(world: &WorldState, id: &str, lookups: &dyn AdminLookups) 
 /// The Organization of the city `city_id` names, if it stands.
 fn city_org_of(world: &WorldState, city_id: Option<&String>) -> Option<String> {
     let id = city_id?;
-    world.cities.iter().find(|c| c.id == *id).map(|c| city_organization(c).to_string())
+    crate::world_index::city_index(world, &id[..])
+        .map(|i| &world.cities[i])
+        .map(|c| city_organization(c).to_string())
 }
 
 fn org_value(org: Option<String>) -> Value {
@@ -303,10 +303,8 @@ pub fn admin_world_view(
 
 /// What the admin map calls a wandering trader: by the stop it goes to next (`traderName`).
 fn trader_name(world: &WorldState, t: &Trader) -> String {
-    world
-        .cities
-        .iter()
-        .find(|c| c.id == t.post_id)
+    crate::world_index::city_index(world, &t.post_id[..])
+        .map(|i| &world.cities[i])
         .map_or("a lost post".to_string(), |c| c.name.clone())
 }
 
@@ -382,7 +380,7 @@ pub fn admin_places(world: &WorldState, lookups: &dyn AdminLookups) -> Value {
         .iter()
         .filter_map(|c| {
             let (x, y) = at(&c.carriage_id, c.driver_id.as_ref())?;
-            let name = world.cities.iter().find(|p| p.id == c.post_id).map_or("a lost post".to_string(), |p| p.name.clone());
+            let name = crate::world_index::city_index(world, &c.post_id[..]).map(|i| &world.cities[i]).map_or("a lost post".to_string(), |p| p.name.clone());
             Some(json!({ "id": c.id, "name": name, "x": x, "y": y, "postId": c.post_id, "heading": c.heading }))
         })
         .collect();
@@ -491,19 +489,22 @@ pub fn admin_inspection(
     lookups: &dyn AdminLookups,
 ) -> Option<Value> {
     let org = |o: Option<String>| o.map_or(Value::Null, |o| admin_organization(world, &o, lookups));
-    let city_by_id =
-        |cid: Option<&String>| cid.and_then(|cid| world.cities.iter().find(|c| c.id == *cid));
+    let city_by_id = |cid: Option<&String>| {
+        cid.and_then(|cid| {
+            crate::world_index::city_index(world, &cid[..]).map(|i| &world.cities[i])
+        })
+    };
     let named = |x: Option<(&String, &String)>| {
         x.map_or(Value::Null, |(id, name)| json!({ "id": id, "name": name }))
     };
     let resident_named = |rid: &str| {
-        world.residents.iter().find(|r| r.id == rid).map(|r| json!({ "id": r.id, "name": r.name }))
+        crate::world_index::resident_index(world, &rid[..])
+            .map(|i| &world.residents[i])
+            .map(|r| json!({ "id": r.id, "name": r.name }))
     };
     let post_name = |c: &Caravan| {
-        world
-            .cities
-            .iter()
-            .find(|p| p.id == c.post_id)
+        crate::world_index::city_index(world, &c.post_id[..])
+            .map(|i| &world.cities[i])
             .map_or("a lost post".to_string(), |p| p.name.clone())
     };
     let caravan_named = |c: Option<&Caravan>| {
@@ -519,7 +520,8 @@ pub fn admin_inspection(
     };
     let m = match kind {
         "resident" => {
-            let r = world.residents.iter().find(|x| x.id == id)?;
+            let r =
+                crate::world_index::resident_index(world, &id[..]).map(|i| &world.residents[i])?;
             let army = world.armies.iter().find(|a| a.member_ids.iter().any(|m| m == id));
             let caravan = world.caravans.iter().find(|c| {
                 c.driver_id.as_deref() == Some(id) || c.escort_ids.iter().any(|e| e == id)
@@ -551,7 +553,7 @@ pub fn admin_inspection(
             m
         }
         "city" => {
-            let c = world.cities.iter().find(|c| c.id == id)?;
+            let c = crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i])?;
             let hall = town_hall_of(world, c)?;
             let residents: Vec<_> =
                 world.residents.iter().filter(|r| r.city_id.as_deref() == Some(id)).collect();
@@ -614,7 +616,8 @@ pub fn admin_inspection(
             m
         }
         "building" => {
-            let b = world.buildings.iter().find(|x| x.id == id)?;
+            let b =
+                crate::world_index::building_index(world, &id[..]).map(|i| &world.buildings[i])?;
             let mut m = base(org(city_org_of(world, b.city_id.as_ref())), "building");
             m.insert("building".into(), json!(b));
             m.insert(
@@ -624,7 +627,7 @@ pub fn admin_inspection(
             m
         }
         "horse" => {
-            let h = world.horses.iter().find(|x| x.id == id)?;
+            let h = crate::world_index::horse_index(world, &id[..]).map(|i| &world.horses[i])?;
             let mut m = base(
                 org(h.realm_id.clone().or_else(|| city_org_of(world, h.city_id.as_ref()))),
                 "horse",
@@ -660,7 +663,7 @@ pub fn admin_inspection(
             m
         }
         "pile" => {
-            let p = world.piles.iter().find(|x| x.id == id)?;
+            let p = crate::world_index::pile_index(world, &id[..]).map(|i| &world.piles[i])?;
             let mut m = base(Value::Null, "pile");
             m.insert("pile".into(), json!(p));
             m
@@ -670,7 +673,9 @@ pub fn admin_inspection(
             let members: Vec<Value> = a
                 .member_ids
                 .iter()
-                .filter_map(|mid| world.residents.iter().find(|r| r.id == *mid))
+                .filter_map(|mid| {
+                    crate::world_index::resident_index(world, &mid[..]).map(|i| &world.residents[i])
+                })
                 .map(|r| json!({ "id": r.id, "name": r.name, "x": r.x, "y": r.y }))
                 .collect();
             let mut m = base(org(Some(a.realm_id.clone())), "army");

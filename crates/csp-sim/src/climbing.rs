@@ -42,8 +42,9 @@ impl OrderKind for Climb {
         terrain: Option<&TerrainMap>,
     ) -> Option<String> {
         let realm = realm_of(world, sender.user_id);
-        let r =
-            world.residents.iter().find(|x| Some(x.id.as_str()) == str_field(order, "residentId"));
+        let r = str_field(order, "residentId")
+            .and_then(|id| crate::world_index::resident_index(world, id))
+            .map(|i| &world.residents[i]);
         let (Some(realm), Some(r)) = (realm, r) else {
             return Some("not one of your residents".into());
         };
@@ -80,7 +81,9 @@ impl OrderKind for Climb {
         else {
             return;
         };
-        if let Some(r) = world.residents.iter_mut().find(|x| x.id == id) {
+        if let Some(r) =
+            crate::world_index::resident_index(world, &id[..]).map(|i| &mut world.residents[i])
+        {
             let at = Tile { x: r.x, y: r.y };
             r.order = Some(ResidentOrder::Climb(ClimbOrder {
                 wall_id: wall_id.to_string(),

@@ -174,7 +174,7 @@ fn carried_problem(
     }
     let city = |v: Option<&Value>| -> Option<&City> {
         let id = v.and_then(Value::as_str)?;
-        world.cities.iter().find(|c| c.id == id)
+        crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i])
     };
     let realm = |c: Option<&City>| c.and_then(|c| c.realm_id.clone());
     if realm(city(carried.from_city_id)).as_deref() != Some(sender_id) {

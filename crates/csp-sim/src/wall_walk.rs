@@ -98,7 +98,7 @@ pub fn fall_from_broken(
         let city = wall
             .city_id
             .as_deref()
-            .and_then(|id| world.cities.iter().find(|c| c.id == id))
+            .and_then(|id| crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i]))
             .and_then(|c| town_hall_of(world, c))
             .map(|h| (h.x as i32, h.y as i32));
         let xy = |n: usize| ((n as i32) % size, (n as i32) / size);

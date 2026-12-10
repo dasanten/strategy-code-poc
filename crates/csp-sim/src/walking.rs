@@ -126,7 +126,10 @@ impl OrderKind for WalkTo {
     ) {
         let id = str_field(order, "residentId");
         let (Some(x), Some(y)) = (num_field(order, "x"), num_field(order, "y")) else { return };
-        if let Some(r) = world.residents.iter_mut().find(|r| Some(r.id.as_str()) == id) {
+        if let Some(r) = id
+            .and_then(|id| crate::world_index::resident_index(world, id))
+            .map(|i| &mut world.residents[i])
+        {
             r.order = Some(ResidentOrder::WalkTo(WalkOrder {
                 target: Tile { x, y },
                 path: None,
@@ -1053,7 +1056,7 @@ impl Walking {
                 }
                 let (k, hid) = (k.expect("checked"), horse.expect("checked").id.clone());
                 let h =
-                    world.horses.iter().position(|x| x.id == hid).expect("a horse of the world");
+                    crate::world_index::horse_index(world, &hid[..]).expect("a horse of the world");
                 let (old_x, old_y) = (r.x, r.y);
                 let carriage = &mut world.carriages[k];
                 carriage.horse_id = Some(hid);
@@ -1089,7 +1092,7 @@ impl Walking {
                     continue;
                 }
                 let h =
-                    world.horses.iter().position(|x| x.id == *hid).expect("a horse of the world");
+                    crate::world_index::horse_index(world, &hid[..]).expect("a horse of the world");
                 (world.horses[h].x, world.horses[h].y) = step.to;
             }
             let r = &mut world.residents[i];

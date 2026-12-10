@@ -569,7 +569,9 @@ pub fn check_on_the_land(
     }
     for t in &world.traders {
         for stop in &t.r#loop {
-            let stands = world.cities.iter().find(|c| &c.id == stop).and_then(hall);
+            let stands = crate::world_index::city_index(world, &stop[..])
+                .map(|i| &world.cities[i])
+                .and_then(hall);
             if !stands.is_some_and(reaches) {
                 problem(
                     ROUTE_RULE,

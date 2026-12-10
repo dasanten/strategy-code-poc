@@ -177,9 +177,9 @@ impl<'a> ScriptBindings<'a> {
             }
             "inCityArea" => {
                 let at = tile(arg(1), arg(2), "inCityArea")?;
-                let city = arg(0)
-                    .and_then(Value::as_str)
-                    .and_then(|id| world.cities.iter().find(|c| c.id == id));
+                let city = arg(0).and_then(Value::as_str).and_then(|id| {
+                    crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i])
+                });
                 let Some(city) = city else { return Ok(Json::Bool(false)) };
                 let ours = self.side.is_some()
                     && (if self.npc() { Some(&city.id) } else { city.realm_id.as_ref() })
@@ -206,9 +206,9 @@ impl<'a> ScriptBindings<'a> {
                 }
             }
             "outsidersIn" => {
-                let city = arg(0)
-                    .and_then(Value::as_str)
-                    .and_then(|id| world.cities.iter().find(|c| c.id == id));
+                let city = arg(0).and_then(Value::as_str).and_then(|id| {
+                    crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i])
+                });
                 let Some(ids) = city.and_then(|c| c.outsiders.as_ref()) else {
                     return Ok(Json::Array(vec![]));
                 };
@@ -265,9 +265,9 @@ impl<'a> ScriptBindings<'a> {
                 Json::Array(goods)
             }
             "wornBuildings" => {
-                let city = arg(0)
-                    .and_then(Value::as_str)
-                    .and_then(|id| world.cities.iter().find(|c| c.id == id));
+                let city = arg(0).and_then(Value::as_str).and_then(|id| {
+                    crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i])
+                });
                 let ours = city.is_some_and(|c| {
                     self.side.is_some()
                         && (if self.npc() { Some(&c.id) } else { c.realm_id.as_ref() })

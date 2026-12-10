@@ -129,10 +129,10 @@ pub fn trade_org_repairs(world: &mut WorldState) -> usize {
                 && s.city_id == city
         };
         // What its stores hold above their stock floor, so a repair never sends it after goods.
-        let floor = world
-            .cities
-            .iter()
-            .find(|c| Some(&c.id) == city.as_ref())
+        let floor = city
+            .as_deref()
+            .and_then(|id| crate::world_index::city_index(world, id))
+            .map(|i| &world.cities[i])
             .map(|c| crate::npc_chain::trade_org_reserve(world, c))
             .unwrap_or_default();
         let mut lacks = Stock::new();
@@ -386,7 +386,9 @@ pub fn validate_repair(
     order: &OrderRequest,
 ) -> Option<String> {
     let id = str_field(order, "residentId");
-    let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id);
+    let r = id
+        .and_then(|id| crate::world_index::resident_index(world, id))
+        .map(|i| &world.residents[i]);
     let realm = realm_of(world, sender.user_id);
     let (Some(realm), Some(r)) = (realm, r) else {
         return Some("not one of your residents".into());
@@ -410,7 +412,10 @@ pub fn validate_repair(
 pub fn apply_repair(world: &mut WorldState, order: &OrderRequest) {
     let Some(building_id) = str_field(order, "buildingId") else { return };
     let id = str_field(order, "residentId");
-    if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+    if let Some(r) = id
+        .and_then(|id| crate::world_index::resident_index(world, id))
+        .map(|i| &mut world.residents[i])
+    {
         r.order = Some(ResidentOrder::Repair(RepairOrder {
             building_id: building_id.to_string(),
             at: Tile { x: r.x, y: r.y },

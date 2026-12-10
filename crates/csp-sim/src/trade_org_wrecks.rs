@@ -249,10 +249,8 @@ pub fn count_wrecked(world: &mut WorldState, felled: &[Felled]) {
                 world.debts.remove(d);
             }
         }
-        let city = world
-            .cities
-            .iter()
-            .find(|c| c.id == city_id)
+        let city = crate::world_index::city_index(world, &city_id[..])
+            .map(|i| &world.cities[i])
             .map_or_else(|| "a city".to_string(), |c| c.name.clone());
         let what = RealmEventWhat::Wrecked {
             building: b.kind,

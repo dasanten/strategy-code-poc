@@ -226,7 +226,9 @@ fn go_down(world: &mut WorldState, i: usize, rider: Option<usize>) {
         .and_then(|k| driver_of(world, &k.id))
         .map(|d| d.id.clone());
     if let Some(d) = driver {
-        if let Some(r) = world.residents.iter_mut().find(|r| r.id == d) {
+        if let Some(r) =
+            crate::world_index::resident_index(world, &d[..]).map(|i| &mut world.residents[i])
+        {
             r.order = None;
         }
     }

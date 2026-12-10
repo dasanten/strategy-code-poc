@@ -48,8 +48,9 @@ impl OrderKind for Mount {
         else {
             return Some("not one of your residents".into());
         };
-        let horse =
-            world.horses.iter().find(|h| Some(h.id.as_str()) == str_field(order, "horseId"));
+        let horse = str_field(order, "horseId")
+            .and_then(|id| crate::world_index::horse_index(world, id))
+            .map(|i| &world.horses[i]);
         let commander = commander_of(world, &r.id, r.owner.as_deref());
         mount_problem(world, r, horse, terrain, commander.as_deref())
     }
@@ -66,7 +67,7 @@ impl OrderKind for Mount {
             return;
         };
         let Some(i) = resident_index(world, &rid) else { return };
-        let Some(h) = world.horses.iter().position(|x| x.id == hid) else { return };
+        let Some(h) = crate::world_index::horse_index(world, &hid[..]) else { return };
         // Two riders ordered onto one horse in the same tick: the first one rides it.
         let r = &world.residents[i];
         let commander = commander_of(world, &r.id, r.owner.as_deref());

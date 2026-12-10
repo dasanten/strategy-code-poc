@@ -84,7 +84,10 @@ impl OrderKind for Equip {
         let id = f.get("residentId").and_then(Value::as_str);
         let Some(good) = f.get("good").and_then(Value::as_str).and_then(good_of) else { return };
         let Some(slot) = slot_of(good) else { return };
-        let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) else {
+        let Some(r) = id
+            .and_then(|id| crate::world_index::resident_index(world, id))
+            .map(|i| &mut world.residents[i])
+        else {
             return;
         };
         r.order = Some(equip_order(slot, Some(good)));
@@ -146,7 +149,10 @@ impl OrderKind for TakeOff {
         let Some(slot) = f.get("slot").and_then(Value::as_str).and_then(slot_named) else {
             return;
         };
-        let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) else {
+        let Some(r) = id
+            .and_then(|id| crate::world_index::resident_index(world, id))
+            .map(|i| &mut world.residents[i])
+        else {
             return;
         };
         r.order = Some(equip_order(slot, None));

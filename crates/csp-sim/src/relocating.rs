@@ -72,11 +72,13 @@ pub fn validate_relocate(
 /// `relocate.apply`: only sets the resident's order, heading for the nearest tile of the city's
 /// area. A resident carrying a child gets none.
 pub fn apply_relocate(world: &mut WorldState, o: &RelocateRequest, terrain: Option<&TerrainMap>) {
-    let Some(ri) = world.residents.iter().position(|x| Some(&x.id) == o.resident_id.as_ref())
+    let Some(ri) =
+        o.resident_id.as_deref().and_then(|id| crate::world_index::resident_index(world, id))
     else {
         return;
     };
-    let Some(city) = world.cities.iter().position(|c| Some(&c.id) == o.city_id.as_ref()) else {
+    let Some(city) = o.city_id.as_deref().and_then(|id| crate::world_index::city_index(world, id))
+    else {
         return;
     };
     if world.residents[ri].carrying.is_some() {
@@ -197,7 +199,7 @@ pub fn step_relocating(world: &mut WorldState, terrain: &TerrainMap) {
     for ri in awake::resident_indices(world) {
         let Some(ResidentOrder::Relocate(o)) = &world.residents[ri].order else { continue };
         let (city_id, target) = (o.city_id.clone(), o.target);
-        let Some(ci) = world.cities.iter().position(|c| c.id == city_id) else {
+        let Some(ci) = crate::world_index::city_index(world, &city_id[..]) else {
             fail_relocating(world, ri, &city_id, None, "the city is gone");
             continue;
         };
@@ -239,7 +241,9 @@ fn move_in(world: &mut WorldState, ri: usize, ci: usize) {
     }
     let me = world.residents[ri].id.clone();
     if let Some(partner_id) = world.residents[ri].pair.as_ref().map(|p| p.partner_id.clone()) {
-        if let Some(partner) = world.residents.iter_mut().find(|x| x.id == partner_id) {
+        if let Some(partner) = crate::world_index::resident_index(world, &partner_id[..])
+            .map(|i| &mut world.residents[i])
+        {
             if partner.pair.as_ref().is_some_and(|p| p.partner_id == me) {
                 partner.pair = None;
             }

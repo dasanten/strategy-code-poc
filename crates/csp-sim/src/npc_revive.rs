@@ -133,7 +133,8 @@ fn nearest(world: &WorldState, people: &[usize], to: usize, size: i32) -> Option
 /// `None` once they are awake or dead.
 pub fn revive_target(world: &WorldState, job: Option<&CityJob>) -> Option<usize> {
     let job = job.filter(|j| j.kind == CityJobKind::Revive)?;
-    let i = world.residents.iter().position(|x| Some(&x.id) == job.target_id.as_ref())?;
+    let i =
+        job.target_id.as_deref().and_then(|id| crate::world_index::resident_index(world, id))?;
     world.residents[i].down_until.is_some().then_some(i)
 }
 
@@ -198,7 +199,11 @@ pub fn npc_revivers(world: &WorldState, size: i32) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     let tick = world.tick as f64;
     for (city_id, plan) in &world.city_plans {
-        let Some(city) = world.cities.iter().find(|c| &c.id == city_id) else { continue };
+        let Some(city) =
+            crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i])
+        else {
+            continue;
+        };
         if plan.planned_at != tick {
             continue;
         }

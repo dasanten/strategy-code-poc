@@ -186,7 +186,7 @@ fn walk_on(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut Scratch) 
             }
             continue;
         }
-        let city = world.cities.iter().position(|c| c.id == d.city_id);
+        let city = crate::world_index::city_index(world, &d.city_id[..]);
         let realm = world.realms.iter().any(|r| r.id == d.realm_id);
         let Some(ci) = city.filter(|_| realm) else {
             turn_away(world, di, ri);

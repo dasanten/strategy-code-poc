@@ -67,7 +67,9 @@ pub fn validate_haul(
     let o = &order.fields;
     let realm = realm_of(world, sender.user_id);
     let id = o.get("residentId").and_then(Value::as_str);
-    let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id);
+    let r = id
+        .and_then(|id| crate::world_index::resident_index(world, id))
+        .map(|i| &world.residents[i]);
     let Some(realm) = realm.filter(|realm| commands(world, &realm.id, r)) else {
         return Some("not one of your residents".into());
     };
@@ -135,7 +137,7 @@ pub fn apply_haul(
     let o = &order.fields;
     let id = o.get("residentId").and_then(Value::as_str);
     let cid = o.get("carriageId").and_then(Value::as_str);
-    let Some(ri) = world.residents.iter().position(|x| Some(x.id.as_str()) == id) else { return };
+    let Some(ri) = id.and_then(|id| crate::world_index::resident_index(world, id)) else { return };
     let Some(carriage) = world.carriages.iter().find(|k| Some(k.id.as_str()) == cid) else {
         return;
     };
@@ -260,7 +262,10 @@ pub fn validate_stop(
 /// Gives a stop order (`stop.apply`).
 pub fn apply_stop(world: &mut WorldState, _sender: &OrderSender, order: &OrderRequest) {
     let id = order.fields.get("residentId").and_then(Value::as_str);
-    if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+    if let Some(r) = id
+        .and_then(|id| crate::world_index::resident_index(world, id))
+        .map(|i| &mut world.residents[i])
+    {
         r.order = None;
     }
 }

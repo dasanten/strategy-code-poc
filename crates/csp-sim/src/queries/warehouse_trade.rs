@@ -265,8 +265,9 @@ pub fn trade_problem(
         if trade_org_hq(world).is_none() {
             return Some(NO_CARAVANS.into());
         }
-        let city =
-            city_id.and_then(Value::as_str).and_then(|id| world.cities.iter().find(|c| c.id == id));
+        let city = city_id.and_then(Value::as_str).and_then(|id| {
+            crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i])
+        });
         let Some(city) = city.filter(|c| c.realm_id.as_deref() == Some(realm_id)) else {
             return Some("not one of your cities".into());
         };

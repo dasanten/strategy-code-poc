@@ -125,10 +125,15 @@ impl OrderKind for Feed {
         let r = &world.residents[i];
         let target_id = f.get("targetId").and_then(Value::as_str);
         let tick = world.tick as f64;
-        if let Some(horse) = world.horses.iter().find(|h| Some(h.id.as_str()) == target_id) {
+        if let Some(horse) = target_id
+            .and_then(|id| crate::world_index::horse_index(world, id))
+            .map(|i| &world.horses[i])
+        {
             return feed_horse_problem(r, horse, tick, size);
         }
-        let target = world.residents.iter().find(|x| Some(x.id.as_str()) == target_id);
+        let target = target_id
+            .and_then(|id| crate::world_index::resident_index(world, id))
+            .map(|i| &world.residents[i]);
         feed_problem(r, target, tick, size)
     }
 
@@ -141,7 +146,10 @@ impl OrderKind for Feed {
     ) {
         let f = &order.fields;
         let id = f.get("residentId").and_then(Value::as_str);
-        let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) else {
+        let Some(r) = id
+            .and_then(|id| crate::world_index::resident_index(world, id))
+            .map(|i| &mut world.residents[i])
+        else {
             return;
         };
         r.order = Some(ResidentOrder::Feed(FeedOrder {
@@ -191,7 +199,7 @@ pub fn step_feeding(world: &mut WorldState, size: i32, _scratch: &mut Scratch) {
     for i in awake::resident_indices(world) {
         let Some(ResidentOrder::Feed(o)) = world.residents[i].order.clone() else { continue };
         world.residents[i].order = None;
-        if let Some(h) = world.horses.iter().position(|h| h.id == o.target_id) {
+        if let Some(h) = crate::world_index::horse_index(world, &o.target_id[..]) {
             if feed_horse_problem(&world.residents[i], &world.horses[h], tick, size).is_some() {
                 continue;
             }

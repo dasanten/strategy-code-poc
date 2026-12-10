@@ -16,17 +16,19 @@ fn own_gate(
     gate_id: Option<&str>,
 ) -> Result<usize, &'static str> {
     let realm = realm_of(world, sender.user_id);
-    let i = world
-        .buildings
-        .iter()
-        .position(|b| Some(b.id.as_str()) == gate_id)
+    let i = gate_id
+        .and_then(|id| crate::world_index::building_index(world, id))
         .filter(|&i| world.buildings[i].kind == BuildingKind::Gate)
         .ok_or("no such gate")?;
     let gate = &world.buildings[i];
     if gate.site.is_some() {
         return Err("that gate is not finished yet");
     }
-    let city = world.cities.iter().find(|c| Some(&c.id) == gate.city_id.as_ref());
+    let city = gate
+        .city_id
+        .as_deref()
+        .and_then(|id| crate::world_index::city_index(world, id))
+        .map(|i| &world.cities[i]);
     match (realm, city) {
         (Some(realm), Some(city)) if city.realm_id.as_deref() == Some(realm.id.as_str()) => Ok(i),
         _ => Err("not a gate of your cities"),

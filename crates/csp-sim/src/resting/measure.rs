@@ -282,7 +282,9 @@ pub fn day_of(world: &WorldState, m: &Measuring, now: &CityCount) -> MeasuredDay
 /// than a day.
 fn gathers_a_load(world: &WorldState, now: &CityCount, id: &str, goods: &Stock) -> bool {
     // all: one pile, looked up as a day ends.
-    let Some(pile) = world.piles.iter().find(|p| p.id == id) else { return false };
+    let Some(pile) = crate::world_index::pile_index(world, &id[..]).map(|i| &world.piles[i]) else {
+        return false;
+    };
     let tick = world.tick as f64;
     now.residents.keys().filter_map(|r| resident_by_id(world, r)).any(|r| {
         let Some(ResidentOrder::WorkAt(o)) = &r.order else { return false };

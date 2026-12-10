@@ -27,7 +27,7 @@ pub fn warehouse_keeps(world: &WorldState, b: &Building) -> Vec<Good> {
     let Some(city_id) = b.city_id.as_deref() else {
         return Vec::new();
     };
-    let city = world.cities.iter().find(|c| c.id == city_id);
+    let city = crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i]);
     match city.and_then(|c| c.trade_org) {
         Some(TradeOrgCity::Post) => ALL_GOODS.to_vec(),
         Some(TradeOrgCity::Hq) => {

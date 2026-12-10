@@ -244,7 +244,9 @@ pub fn stirred(world: &WorldState, reaches: &Reaches) -> Vec<String> {
             return false;
         }
         at_home.get(id.as_str()).copied().unwrap_or(0) != routine_len(rest)
-            || world.cities.iter().find(|c| c.id == *id).is_none_or(|c| under_attack(world, c))
+            || crate::world_index::city_index(world, &id[..])
+                .map(|i| &world.cities[i])
+                .is_none_or(|c| under_attack(world, c))
     };
     let rests = world.city_rests.iter();
     rests.filter(|(id, rest)| wakes(id, rest)).map(|(id, _)| id.clone()).collect()

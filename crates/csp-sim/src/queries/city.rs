@@ -99,7 +99,9 @@ pub fn building_realm<'w>(world: &'w WorldState, b: &'w Building) -> Option<&'w 
         return b.realm_id.as_deref();
     }
     if let Some(city_id) = &b.city_id {
-        return world.cities.iter().find(|c| &c.id == city_id).and_then(|c| c.realm_id.as_deref());
+        return crate::world_index::city_index(world, &city_id[..])
+            .map(|i| &world.cities[i])
+            .and_then(|c| c.realm_id.as_deref());
     }
     b.realm_id.as_deref()
 }

@@ -202,7 +202,12 @@ fn is_post(world: &WorldState, b: &Building, size: i32) -> bool {
     if b.kind != BuildingKind::Warehouse || b.site.is_some() {
         return false;
     }
-    let Some(owner) = world.cities.iter().find(|c| Some(&c.id) == b.city_id.as_ref()) else {
+    let Some(owner) = b
+        .city_id
+        .as_deref()
+        .and_then(|id| crate::world_index::city_index(world, id))
+        .map(|i| &world.cities[i])
+    else {
         return false;
     };
     let Some(trade_org) = owner.trade_org else { return false };

@@ -64,10 +64,8 @@ pub fn organization_name(world: &WorldState, org_id: &str) -> String {
     if world.realms.iter().any(|r| r.id == org_id) {
         return realm_name(world, org_id);
     }
-    world
-        .cities
-        .iter()
-        .find(|c| c.id == org_id)
+    crate::world_index::city_index(world, &org_id[..])
+        .map(|i| &world.cities[i])
         .map_or_else(|| "a lost city".to_string(), |c| c.name.clone())
 }
 

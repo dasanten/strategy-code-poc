@@ -315,7 +315,10 @@ pub fn hitch_problem(
     if let Some(p) = handler_problem(r, carriage, world.tick as f64, "hitch") {
         return Some(p);
     }
-    let Some(horse) = world.horses.iter().find(|h| Some(h.id.as_str()) == horse_id) else {
+    let Some(horse) = horse_id
+        .and_then(|id| crate::world_index::horse_index(world, id))
+        .map(|i| &world.horses[i])
+    else {
         return Some("no such horse".to_string());
     };
     hitch_horse_problem(world, carriage, horse).map(str::to_string)

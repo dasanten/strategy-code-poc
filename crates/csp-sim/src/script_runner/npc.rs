@@ -81,7 +81,9 @@ pub(super) fn scout_edge(
 }
 
 pub(super) fn scout_ended(world: &mut WorldState, city_id: &str, reason: Option<&str>) {
-    if let Some(city) = world.cities.iter_mut().find(|c| c.id == city_id) {
+    if let Some(city) =
+        crate::world_index::city_index(world, &city_id[..]).map(|i| &mut world.cities[i])
+    {
         crate::npc_scouts::scout_ended(city, reason);
     }
 }
@@ -231,10 +233,8 @@ pub(super) fn run_city_scripts(
             // An Alarm script going back to an outsider alarm hasn't ended: it keeps what it remembered.
             if end_script(world, id, Some(terrain.size)) {
                 if let Ok(kept) = keep_memory(&memory) {
-                    if let Some(s) = world
-                        .residents
-                        .iter_mut()
-                        .find(|r| &r.id == id)
+                    if let Some(s) = crate::world_index::resident_index(world, &id[..])
+                        .map(|i| &mut world.residents[i])
                         .and_then(|r| r.script.as_mut())
                     {
                         s.memory = kept;
@@ -250,8 +250,9 @@ pub(super) fn run_city_scripts(
             waiting.start(world, id, 0);
         }
         if let (Ok(kept), true) = (keep_memory(&memory), still) {
-            if let Some(s) =
-                world.residents.iter_mut().find(|r| &r.id == id).and_then(|r| r.script.as_mut())
+            if let Some(s) = crate::world_index::resident_index(world, &id[..])
+                .map(|i| &mut world.residents[i])
+                .and_then(|r| r.script.as_mut())
             {
                 s.memory = kept;
             }

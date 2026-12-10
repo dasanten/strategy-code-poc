@@ -31,7 +31,9 @@ use crate::sight::InvariantViolation;
 
 /// The city a realm can still be asked by (`askable`): an NPC city that isn't gone.
 fn askable<'w>(world: &'w WorldState, city_id: &str) -> Option<&'w City> {
-    world.cities.iter().find(|c| c.id == city_id).filter(|c| for_sale(c))
+    crate::world_index::city_index(world, &city_id[..])
+        .map(|i| &world.cities[i])
+        .filter(|c| for_sale(c))
 }
 
 /// One tick of persuasion (`stepPersuasion`). An ask is withdrawn, with a line in the realm log,
@@ -59,9 +61,11 @@ pub fn step_persuasion(world: &mut WorldState, size: i32) {
             kept.push(q);
             continue;
         }
-        let name = city
-            .map(|c| c.name.clone())
-            .or_else(|| world.cities.iter().find(|c| c.id == q.city_id).map(|c| c.name.clone()));
+        let name = city.map(|c| c.name.clone()).or_else(|| {
+            crate::world_index::city_index(world, &q.city_id[..])
+                .map(|i| &world.cities[i])
+                .map(|c| c.name.clone())
+        });
         if let (true, Some(city)) = (realms.contains(&q.realm_id), name) {
             let what = RealmEventWhat::JoinWithdrawn { city_id: q.city_id.clone(), city };
             record_event(world, Some(&q.realm_id), what);
@@ -172,7 +176,10 @@ pub fn apply_accept_join(
     let city_id = world.join_requests[ask].city_id.clone();
     world.join_requests.retain(|q| q.city_id != city_id);
     let residents = join_realm(world, &city_id, &realm_id, size);
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id) else { return };
+    let Some(city) = crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i])
+    else {
+        return;
+    };
     let hall = town_hall_of(world, city);
     let what = RealmEventWhat::CityPersuaded {
         city_id: city.id.clone(),

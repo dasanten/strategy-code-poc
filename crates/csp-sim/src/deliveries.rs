@@ -84,7 +84,7 @@ fn delivery_mut<'w>(world: &'w mut WorldState, id: &str) -> Option<&'w mut Deliv
 }
 
 fn city_name(world: &WorldState, id: &str) -> Option<String> {
-    world.cities.iter().find(|c| c.id == id).map(|c| c.name.clone())
+    crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i]).map(|c| c.name.clone())
 }
 
 /// The building a job's step happens at (`stepBuilding`): the warehouse, its coin warehouse or the
@@ -112,7 +112,7 @@ enum Next {
 
 /// The caravan turns back to the warehouse with what it carries for its delivery (`turnBack`).
 fn turn_back(world: &mut WorldState, job: &mut CaravanJob, d: &Delivery) -> Next {
-    let city = world.cities.iter().find(|c| c.id == d.city_id);
+    let city = crate::world_index::city_index(world, &d.city_id[..]).map(|i| &world.cities[i]);
     let cancelled = city.map(|c| c.realm_id.as_deref()) != Some(Some(d.realm_id.as_str()));
     let name = city.map_or_else(|| "a lost city".to_string(), |c| c.name.clone());
     if cancelled {
@@ -171,7 +171,7 @@ fn step_delivery(
         return Next::Goes;
     }
     if let (true, Some(d)) = (at_storage, &d) {
-        let city = world.cities.iter().find(|c| c.id == d.city_id);
+        let city = crate::world_index::city_index(world, &d.city_id[..]).map(|i| &world.cities[i]);
         let gone = city.map(|c| c.realm_id.as_deref()) != Some(Some(d.realm_id.as_str()))
             || delivery_storage(world, &d.city_id).is_none();
         // Halfway through paying it pays what it has paid and is done, as when the storage went.
@@ -202,7 +202,10 @@ fn step_delivery(
     if !is_at((driver.x as i32, driver.y as i32), placed(&world.buildings[bi]), MAP_SIZE) {
         // Its horse Down, the carriage stands until it wakes or dies (`CONTEXT.md`: Down).
         let k = &world.carriages[ki];
-        let horse = k.horse_id.as_deref().and_then(|h| world.horses.iter().find(|x| x.id == h));
+        let horse = k
+            .horse_id
+            .as_deref()
+            .and_then(|h| crate::world_index::horse_index(world, &h[..]).map(|i| &world.horses[i]));
         if horse.is_some_and(|h| is_down(h.down_until)) {
             return Next::Goes;
         }

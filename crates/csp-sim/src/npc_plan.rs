@@ -223,7 +223,11 @@ pub fn plan_city(
         march: None,
     });
     plan.planned_at = tick;
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id).cloned() else { return };
+    let Some(city) =
+        crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i]).cloned()
+    else {
+        return;
+    };
     // A founding party out is the founding's business, not shared out.
     let party: HashSet<String> =
         founding_party(world.city_plans.get(city_id)).into_iter().collect();
@@ -358,8 +362,10 @@ pub fn plan_city(
                     .is_some_and(|j| j.kind == CityJobKind::Trade || j.kind == CityJobKind::Feed)
             })
             .collect();
-        let city_now =
-            world.cities.iter().find(|c| c.id == city_id).cloned().unwrap_or(city.clone());
+        let city_now = crate::world_index::city_index(world, &city_id[..])
+            .map(|i| &world.cities[i])
+            .cloned()
+            .unwrap_or(city.clone());
         plan_founding(
             world,
             &city_now,
@@ -954,7 +960,7 @@ fn short_place(
 fn can_take_part(world: &WorldState, city: &City, i: usize, project: &CityProject) -> bool {
     let x = match project {
         CityProject::TearDown { building_id } => {
-            return world.buildings.iter().any(|b| &b.id == building_id)
+            return crate::world_index::building_index(world, &building_id[..]).is_some()
         }
         CityProject::Build { building, x, y, material } => (*building, *x, *y, *material),
     };
@@ -976,7 +982,7 @@ fn can_take_part(world: &WorldState, city: &City, i: usize, project: &CityProjec
 pub fn project_done(world: &WorldState, project: &CityProject) -> bool {
     match project {
         CityProject::TearDown { building_id } => {
-            !world.buildings.iter().any(|b| &b.id == building_id)
+            !crate::world_index::building_index(world, &building_id[..]).is_some()
         }
         CityProject::Build { building, x, y, material } if is_stone(*building, *material) => {
             // Done once a finished stone one of its kind stands there, or something else does

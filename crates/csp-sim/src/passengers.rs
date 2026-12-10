@@ -75,10 +75,8 @@ impl OrderKind for Board {
         order: &OrderRequest,
         _terrain: Option<&TerrainMap>,
     ) {
-        let Some(i) = world
-            .residents
-            .iter()
-            .position(|x| Some(x.id.as_str()) == str_field(order, "residentId"))
+        let Some(i) = str_field(order, "residentId")
+            .and_then(|id| crate::world_index::resident_index(world, id))
         else {
             return;
         };
@@ -196,10 +194,8 @@ impl OrderKind for GetOff {
         order: &OrderRequest,
         terrain: Option<&TerrainMap>,
     ) {
-        let Some(i) = world
-            .residents
-            .iter()
-            .position(|x| Some(x.id.as_str()) == str_field(order, "residentId"))
+        let Some(i) = str_field(order, "residentId")
+            .and_then(|id| crate::world_index::resident_index(world, id))
         else {
             return;
         };
@@ -259,7 +255,9 @@ impl<K: OrderKind> OrderKind for GetsOffFirst<K> {
         }
         // Off a boat only onto a shore beside it (`CONTEXT.md`: Beside a vessel).
         let id = str_field(order, "residentId");
-        let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id)?;
+        let r = id
+            .and_then(|id| crate::world_index::resident_index(world, id))
+            .map(|i| &world.residents[i])?;
         let v = vessel_aboard(world, r)?;
         let map = terrain?;
         if fights_from_aboard(world, r, order, map.size) {
@@ -278,7 +276,7 @@ impl<K: OrderKind> OrderKind for GetsOffFirst<K> {
         terrain: Option<&TerrainMap>,
     ) {
         let id = str_field(order, "residentId");
-        if let Some(i) = world.residents.iter().position(|x| Some(x.id.as_str()) == id) {
+        if let Some(i) = id.and_then(|id| crate::world_index::resident_index(world, id)) {
             if vessel_aboard(world, &world.residents[i]).is_some() {
                 let toward = order_tile(order).or_else(|| attack_tile(world, order));
                 let stays = terrain.is_some_and(|map| {

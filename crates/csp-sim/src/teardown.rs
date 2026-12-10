@@ -208,7 +208,9 @@ pub fn validate_tear_down(
     terrain: Option<&TerrainMap>,
 ) -> Option<String> {
     let id = str_field(order, "residentId");
-    let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id);
+    let r = id
+        .and_then(|id| crate::world_index::resident_index(world, id))
+        .map(|i| &world.residents[i]);
     let realm = realm_of(world, sender.user_id);
     let (Some(realm), Some(r)) = (realm, r) else {
         return Some("not one of your residents".into());
@@ -247,7 +249,10 @@ pub fn validate_tear_down(
 pub fn apply_tear_down(world: &mut WorldState, order: &OrderRequest) {
     let Some(building_id) = str_field(order, "buildingId") else { return };
     let id = str_field(order, "residentId");
-    if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+    if let Some(r) = id
+        .and_then(|id| crate::world_index::resident_index(world, id))
+        .map(|i| &mut world.residents[i])
+    {
         r.order = Some(ResidentOrder::TearDown(TearDownOrder {
             building_id: building_id.to_string(),
             at: Tile { x: r.x, y: r.y },

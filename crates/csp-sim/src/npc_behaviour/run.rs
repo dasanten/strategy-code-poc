@@ -130,7 +130,11 @@ fn run_city(
         guard_party(world, &members, size);
         step_founders(world, city_id, &members, storage, size);
     }
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id).cloned() else { return plan_ms };
+    let Some(city) =
+        crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i]).cloned()
+    else {
+        return plan_ms;
+    };
     // Materials and a smith's input: a Trade Org city's from its warehouse.
     let store = chain_store_index(world, &city);
     let adults: Vec<usize> = people

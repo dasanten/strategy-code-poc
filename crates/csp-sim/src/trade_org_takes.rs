@@ -111,7 +111,11 @@ pub fn cities_taken_sound(world: &WorldState) -> Vec<InvariantViolation> {
         if world.debts.iter().any(|d| d.org == t.org) {
             fail(format!("{} still owes after it was taken", t.org));
         }
-        let Some(city) = world.cities.iter().find(|c| c.id == t.city_id) else { continue };
+        let Some(city) =
+            crate::world_index::city_index(world, &t.city_id[..]).map(|i| &world.cities[i])
+        else {
+            continue;
+        };
         if city.trade_org != Some(TradeOrgCity::Post) {
             fail("taken, but no trading post".into());
         }

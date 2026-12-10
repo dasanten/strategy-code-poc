@@ -366,7 +366,9 @@ pub fn die(world: &mut WorldState, id: &str) -> Option<Resident> {
         crate::wear::hand_over_wear(world, &r.id, &into);
     }
     if let Some(pair) = &r.pair {
-        if let Some(partner) = world.residents.iter_mut().find(|x| x.id == pair.partner_id) {
+        if let Some(partner) = crate::world_index::resident_index(world, &pair.partner_id[..])
+            .map(|i| &mut world.residents[i])
+        {
             if partner.pair.as_ref().is_some_and(|p| p.partner_id == r.id) {
                 partner.pair = None;
             }
@@ -527,7 +529,7 @@ pub fn self_managed_cities(world: &WorldState, cities: &[String]) -> Vec<SelfMan
     cities
         .iter()
         .filter_map(|id| {
-            let c = world.cities.iter().find(|c| &c.id == id)?;
+            let c = crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i])?;
             let hall = town_hall_of(world, c)?;
             let residents =
                 world.residents.iter().filter(|r| r.city_id.as_deref() == Some(id)).count();
@@ -552,7 +554,10 @@ pub fn nearest_city(
 ) -> Option<String> {
     let mut best: Option<(&str, f64)> = None;
     for id in cities {
-        let Some(city) = world.cities.iter().find(|c| &c.id == id) else { continue };
+        let Some(city) = crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i])
+        else {
+            continue;
+        };
         let Some(hall) = town_hall_of(world, city) else { continue };
         let d = wrap_distance(size, at, (hall.x as i32, hall.y as i32));
         if best.is_none_or(|(_, bd)| d < bd) {
@@ -571,8 +576,9 @@ pub use crate::npc_behaviour::{is_npc_order, npc_home};
 /// workplaces. Returns whether they were sent.
 pub fn walk_home_if_away(world: &mut WorldState, city_id: &str, i: usize, size: i32) -> bool {
     let r = &world.residents[i];
-    let workplaces =
-        world.cities.iter().find(|c| c.id == city_id).and_then(|c| c.workplace_ids.as_ref());
+    let workplaces = crate::world_index::city_index(world, &city_id[..])
+        .map(|i| &world.cities[i])
+        .and_then(|c| c.workplace_ids.as_ref());
     let at_work = match &r.order {
         Some(ResidentOrder::WorkAt(o)) => world.buildings.iter().any(|b| {
             b.id == o.building_id

@@ -60,7 +60,7 @@ pub fn apply_teach(world: &mut WorldState, order: &OrderRequest) {
         return;
     };
     let id = str_field(order, "residentId");
-    let Some(ri) = world.residents.iter().position(|x| Some(x.id.as_str()) == id) else { return };
+    let Some(ri) = id.and_then(|id| crate::world_index::resident_index(world, id)) else { return };
     let Some(ground) = building_by_id(world, building_id) else { return };
     let r = &world.residents[ri];
     if !is_at((r.x as i32, r.y as i32), placed(ground), MAP_SIZE) {

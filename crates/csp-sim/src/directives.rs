@@ -199,10 +199,11 @@ fn read_goals(
         let kind = g.get("kind").and_then(Value::as_str);
         match kind {
             Some("city") if g.is_object() => {
-                let city = world
-                    .cities
-                    .iter()
-                    .find(|c| Some(c.id.as_str()) == g.get("cityId").and_then(Value::as_str));
+                let city = g
+                    .get("cityId")
+                    .and_then(Value::as_str)
+                    .and_then(|id| crate::world_index::city_index(world, id))
+                    .map(|i| &world.cities[i]);
                 let Some(city) = city.filter(|c| orgs.iter().any(|o| o == city_org(c))) else {
                     return Err(
                         "A city goal names a city of the target (or of its alliance).".into()
@@ -328,8 +329,9 @@ impl OrderKind for BuyOff {
         _terrain: Option<&TerrainMap>,
     ) -> Option<String> {
         let realm = realm_of(world, sender.user_id);
-        let r =
-            world.residents.iter().find(|x| Some(x.id.as_str()) == str_field(order, "residentId"));
+        let r = str_field(order, "residentId")
+            .and_then(|id| crate::world_index::resident_index(world, id))
+            .map(|i| &world.residents[i]);
         let (Some(realm), Some(r)) = (realm, r) else {
             return Some("not one of your residents".into());
         };
@@ -355,7 +357,10 @@ impl OrderKind for BuyOff {
         let id = str_field(order, "residentId");
         let directive_id = str_field(order, "directiveId").unwrap_or_default().to_string();
         let carriage_id = str_field(order, "carriageId").map(str::to_string);
-        if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+        if let Some(r) = id
+            .and_then(|id| crate::world_index::resident_index(world, id))
+            .map(|i| &mut world.residents[i])
+        {
             r.order = Some(ResidentOrder::BuyOff(BuyOffOrder { directive_id, carriage_id }));
         }
     }
@@ -531,11 +536,11 @@ pub fn step_directives(world: &mut WorldState) {
             .goals
             .iter()
             .map(|g| match g {
-                DirectiveGoal::City { city_id, met: false, .. } => world
-                    .cities
-                    .iter()
-                    .find(|c| c.id == *city_id)
-                    .is_none_or(|c| !orgs.iter().any(|o| o == city_org(c))),
+                DirectiveGoal::City { city_id, met: false, .. } => {
+                    crate::world_index::city_index(world, &city_id[..])
+                        .map(|i| &world.cities[i])
+                        .is_none_or(|c| !orgs.iter().any(|o| o == city_org(c)))
+                }
                 DirectiveGoal::City { met: true, .. } | DirectiveGoal::Soldiers { .. } => false,
             })
             .collect();

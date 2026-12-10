@@ -66,7 +66,11 @@ use crate::queries::trade_org::trade_org_army_wanted;
 pub fn step_npc_defence(world: &mut WorldState, size: i32) {
     let away = away_on_trade_org_business(world);
     for id in crate::awake::npc_city_ids(world) {
-        let Some(city) = world.cities.iter().find(|c| c.id == id).cloned() else { continue };
+        let Some(city) =
+            crate::world_index::city_index(world, &id[..]).map(|i| &world.cities[i]).cloned()
+        else {
+            continue;
+        };
         let people: Vec<usize> = crate::awake::resident_indices(world)
             .filter(|&i| {
                 let r = &world.residents[i];

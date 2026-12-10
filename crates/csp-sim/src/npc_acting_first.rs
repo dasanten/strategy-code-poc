@@ -110,7 +110,10 @@ fn would_invite(world: &WorldState, city_id: &str, org: &str) -> Vec<String> {
 
 /// `city_id` seeks allies against the Organization it feels most threatened by (`seekAllies`).
 fn seek_allies(world: &mut WorldState, city_id: &str) {
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id) else { return };
+    let Some(city) = crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i])
+    else {
+        return;
+    };
     let Some((org, _)) = threat_from(city, NPC_ACTING_FIRST.ally_threat) else { return };
     if alliance_of(world, city_id).is_some_and(|a| a.leader_id != city_id) {
         return;
@@ -136,7 +139,10 @@ fn coins_of(world: &WorldState, city: &City) -> f64 {
 /// `city_id` asks the Trade Org army for mercenaries if it feels threatened enough
 /// (`hireMercenaries`).
 fn hire_mercenaries(world: &mut WorldState, city_id: &str, size: i32) {
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id) else { return };
+    let Some(city) = crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i])
+    else {
+        return;
+    };
     if threat_from(city, NPC_ACTING_FIRST.hire_threat).is_none()
         || world.contracts.iter().any(|c| c.hirer_id == city_id)
     {
@@ -214,7 +220,7 @@ fn pay_mercenaries(world: &mut WorldState) {
             };
             let due = c.paid_weeks < contract_weeks(c)
                 && tick >= started + c.paid_weeks * TICKS_PER_GAME_WEEK
-                && world.buildings.iter().any(|b| b.id == c.storage_id);
+                && crate::world_index::building_index(world, &c.storage_id[..]).is_some();
             if !due || coins_of(world, city) < c.price_per_week {
                 break;
             }
@@ -222,7 +228,9 @@ fn pay_mercenaries(world: &mut WorldState) {
             let storages: Vec<String> =
                 npc_storages(world, city).iter().map(|b| b.id.clone()).collect();
             for id in storages {
-                let b = world.buildings.iter_mut().find(|b| b.id == id).expect("a storage");
+                let b = crate::world_index::building_index(world, &id[..])
+                    .map(|i| &mut world.buildings[i])
+                    .expect("a storage");
                 let stock = b.stock.get_or_insert_with(Default::default);
                 let have = stock.get(&Good::Coins).copied().unwrap_or(0.0);
                 let take = have.min(owed);
@@ -251,7 +259,11 @@ fn run_mercenaries(world: &mut WorldState, size: i32) {
         .map(|c| (c.hirer_id.clone(), c.resident_ids.clone()))
         .collect();
     for (city_id, ids) in hirers {
-        let Some(city) = world.cities.iter().find(|c| c.id == city_id).cloned() else { continue };
+        let Some(city) =
+            crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i]).cloned()
+        else {
+            continue;
+        };
         let Some(hall) = town_hall_of(world, &city).map(|h| (h.x, h.y)) else { continue };
         let attackers = attackers_of(world, &city, size);
         let occupiers = occupiers_of(world, &city, size);

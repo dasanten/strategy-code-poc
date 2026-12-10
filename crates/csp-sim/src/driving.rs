@@ -58,8 +58,9 @@ impl OrderKind for Drive {
         terrain: Option<&TerrainMap>,
     ) -> Option<String> {
         let realm = realm_of(world, sender.user_id);
-        let r =
-            world.residents.iter().find(|x| Some(x.id.as_str()) == str_field(order, "residentId"));
+        let r = str_field(order, "residentId")
+            .and_then(|id| crate::world_index::resident_index(world, id))
+            .map(|i| &world.residents[i]);
         let (Some(realm), Some(r)) = (realm, r) else {
             return Some("not one of your residents".into());
         };
@@ -106,10 +107,8 @@ impl OrderKind for Drive {
         order: &OrderRequest,
         terrain: Option<&TerrainMap>,
     ) {
-        let Some(i) = world
-            .residents
-            .iter()
-            .position(|x| Some(x.id.as_str()) == str_field(order, "residentId"))
+        let Some(i) = str_field(order, "residentId")
+            .and_then(|id| crate::world_index::resident_index(world, id))
         else {
             return;
         };
@@ -146,9 +145,9 @@ impl OrderKind for Drive {
                 let hitched = carriage
                     .horse_id
                     .as_deref()
-                    .and_then(|id| world.horses.iter().position(|h| h.id == id));
+                    .and_then(|id| crate::world_index::horse_index(world, &id[..]));
                 let stolen = horse_to_steal(world, r, carriage, realm, None).map(|h| {
-                    world.horses.iter().position(|x| x.id == h.id).expect("a horse of the world")
+                    crate::world_index::horse_index(world, &h.id[..]).expect("a horse of the world")
                 });
                 let horse = hitched.or(stolen);
                 // A taking from each owner is one theft, so a stranger's horse is one of its own.
@@ -186,7 +185,7 @@ impl OrderKind for Drive {
                     return;
                 }
                 let stolen = horse_to_steal(world, r, carriage, realm, named).map(|h| {
-                    world.horses.iter().position(|x| x.id == h.id).expect("a horse of the world")
+                    crate::world_index::horse_index(world, &h.id[..]).expect("a horse of the world")
                 });
                 if let Some(h) = stolen {
                     let (thief, realm) = (r.id.clone(), realm.to_string());
@@ -320,8 +319,9 @@ impl OrderKind for Unhitch {
         order: &OrderRequest,
         _terrain: Option<&TerrainMap>,
     ) {
-        let r =
-            world.residents.iter().find(|x| Some(x.id.as_str()) == str_field(order, "residentId"));
+        let r = str_field(order, "residentId")
+            .and_then(|id| crate::world_index::resident_index(world, id))
+            .map(|i| &world.residents[i]);
         let Some(k) = world
             .carriages
             .iter()
@@ -335,7 +335,9 @@ impl OrderKind for Unhitch {
         }
         let driver = driver_of(world, &world.carriages[k].id).map(|d| d.id.clone());
         if let Some(d) = driver {
-            if let Some(d) = world.residents.iter_mut().find(|x| x.id == d) {
+            if let Some(d) =
+                crate::world_index::resident_index(world, &d[..]).map(|i| &mut world.residents[i])
+            {
                 d.order = None;
             }
         }
@@ -386,8 +388,9 @@ impl OrderKind for Hitch {
         order: &OrderRequest,
         _terrain: Option<&TerrainMap>,
     ) {
-        let r =
-            world.residents.iter().find(|x| Some(x.id.as_str()) == str_field(order, "residentId"));
+        let r = str_field(order, "residentId")
+            .and_then(|id| crate::world_index::resident_index(world, id))
+            .map(|i| &world.residents[i]);
         let Some(k) = world
             .carriages
             .iter()

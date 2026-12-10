@@ -13,8 +13,8 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
-use csp_shared::footprint::{covers, footprint_tiles, LARGEST_SIDE};
-use csp_shared::terrain::{tile_index, wrap};
+use csp_shared::footprint::{covers, LARGEST_SIDE};
+use csp_shared::terrain::wrap;
 use csp_shared::world::{Building, BuildingKind, Carriage, City, Horse, Resident, WorldState};
 use rustc_hash::FxHasher;
 
@@ -66,9 +66,7 @@ pub struct WorldIndex {
     size: i32,
     revision: Revision,
     carriages: OnceCell<HashMap<String, usize>>,
-    horses: OnceCell<HashMap<String, usize>>,
     commanders: OnceCell<HashMap<String, String>>,
-    tiles: OnceCell<HashMap<usize, usize>>,
     roads: RefCell<Option<Rc<HashSet<usize>>>>,
 }
 
@@ -102,9 +100,7 @@ impl WorldIndex {
             size,
             revision: Revision::of(world),
             carriages: OnceCell::new(),
-            horses: OnceCell::new(),
             commanders: OnceCell::new(),
-            tiles: OnceCell::new(),
             roads: RefCell::new(None),
         }
     }
@@ -138,27 +134,14 @@ impl WorldIndex {
 
     /// The horse with this id (`horseById`).
     pub fn horse_by_id<'w>(&self, world: &'w WorldState, id: &str) -> Option<&'w Horse> {
-        let positions = self.horses.get_or_init(|| by_id(world.horses.iter().map(|h| &h.id)));
-        lookup(&world.horses, positions, id, |h| &h.id)
+        horse_index(world, id).map(|i| &world.horses[i])
     }
 
     /// The building standing on (x, y), as `buildingAt` finds it: the first in the world's order
     /// whose footprint covers the tile, roads and carriage sites aside.
     pub fn building_at<'w>(&self, world: &'w WorldState, x: i32, y: i32) -> Option<&'w Building> {
-        let size = self.size;
-        let tiles = self.tiles.get_or_init(|| {
-            let mut tiles = HashMap::new();
-            for (i, b) in world.buildings.iter().enumerate() {
-                if SHARES_A_TILE.contains(&b.kind) {
-                    continue;
-                }
-                for (tx, ty) in footprint_tiles(placed(b), size) {
-                    tiles.entry(tile_index(size, tx, ty)).or_insert(i);
-                }
-            }
-            tiles
-        });
-        tiles.get(&tile_index(size, x, y)).and_then(|&i| world.buildings.get(i))
+        let on = building_indices_covering(world, x, y, self.size);
+        on.into_iter().map(|i| &world.buildings[i]).find(|b| !SHARES_A_TILE.contains(&b.kind))
     }
 
     /// The realm whose orders the resident takes, as `commanderOf` answers it: the alliance
@@ -245,6 +228,7 @@ thread_local! {
     static BUILDING_POSITIONS: RefCell<Positions> = RefCell::default();
     static RESIDENT_POSITIONS: RefCell<Positions> = RefCell::default();
     static PILE_POSITIONS: RefCell<Positions> = RefCell::default();
+    static CITY_POSITIONS: RefCell<Positions> = RefCell::default();
     static NODE_POSITIONS: RefCell<Positions> = RefCell::default();
     static HORSE_POSITIONS: RefCell<Positions> = RefCell::default();
 }
@@ -319,6 +303,11 @@ pub fn building_by_id<'w>(world: &'w WorldState, id: &str) -> Option<&'w Buildin
 /// Where the resident with this id is in `world.residents`, as scanning for them would find it.
 pub fn resident_index(world: &WorldState, id: &str) -> Option<usize> {
     position_by_id(&RESIDENT_POSITIONS, &world.residents, id, |r| &r.id)
+}
+
+/// Where the city with this id is in `world.cities`.
+pub fn city_index(world: &WorldState, id: &str) -> Option<usize> {
+    position_by_id(&CITY_POSITIONS, &world.cities, id, |c| &c.id)
 }
 
 /// Where the pile with this id is in `world.piles`.

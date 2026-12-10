@@ -273,7 +273,11 @@ pub fn go_train(
     else {
         return false;
     };
-    let Some(ground) = world.buildings.iter().find(|b| Some(&b.id) == job.ground_id.as_ref())
+    let Some(ground) = job
+        .ground_id
+        .as_deref()
+        .and_then(|id| crate::world_index::building_index(world, id))
+        .map(|i| &world.buildings[i])
     else {
         return false;
     };
@@ -320,7 +324,11 @@ pub fn npc_training_grounds_bounded(world: &WorldState, size: i32) -> Vec<Invari
         if building_at(world, *x as i32, *y as i32, MAP_SIZE).is_some() {
             continue;
         }
-        let Some(city) = world.cities.iter().find(|c| &c.id == city_id) else { continue };
+        let Some(city) =
+            crate::world_index::city_index(world, &city_id[..]).map(|i| &world.cities[i])
+        else {
+            continue;
+        };
         let problem = if city.trade_org.is_some() || !is_big_npc_city(world, city) {
             "is not a big NPC city"
         } else if city_ground(world, city, size).is_some() {
@@ -362,7 +370,10 @@ pub fn npc_trains_its_soldiers(world: &WorldState) -> Vec<InvariantViolation> {
                 entity_ids,
             });
         };
-        if world.cities.iter().find(|c| &c.id == city_id).is_some_and(|c| c.trade_org.is_some()) {
+        if crate::world_index::city_index(world, &city_id[..])
+            .map(|i| &world.cities[i])
+            .is_some_and(|c| c.trade_org.is_some())
+        {
             report("is the Trade Organization\u{2019}s, and trains".into(), names.clone());
         }
         if teachers.len() != 1 {

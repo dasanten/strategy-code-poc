@@ -65,7 +65,10 @@ fn set(goods: impl Iterator<Item = Good>) -> Vec<Good> {
 /// What the city's decisions hang on, in the world as it is.
 pub fn asks(world: &WorldState, terrain: &TerrainMap, city: &str, rest: &Resting) -> Asks {
     // all: one city, looked up as it goes to rest.
-    let Some(city) = world.cities.iter().find(|c| c.id == city) else { return Asks::default() };
+    let Some(city) = crate::world_index::city_index(world, &city[..]).map(|i| &world.cities[i])
+    else {
+        return Asks::default();
+    };
     Asks {
         births: births(world, city),
         sites: sites(world, rest),
@@ -111,7 +114,7 @@ pub fn waits_on_a_pile(
 ) -> bool {
     let plan = world.city_plans.get(city);
     // all: one city, looked up as it goes to rest.
-    let of = world.cities.iter().find(|c| c.id == city);
+    let of = crate::world_index::city_index(world, &city[..]).map(|i| &world.cities[i]);
     let (Some(plan), Some(of)) = (plan, of) else { return false };
     let piles: Vec<&Pile> = world.piles.iter().filter(|p| rest.piles.contains(&p.id)).collect();
     let stored = |good: Good| {

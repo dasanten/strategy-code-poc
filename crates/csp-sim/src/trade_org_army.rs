@@ -172,7 +172,9 @@ fn pay_mercenaries(world: &mut WorldState, hq: &City) {
     for ci in 0..world.contracts.len() {
         let c = &world.contracts[ci];
         let Some(started) = c.started_at else { continue };
-        if c.hirer_id != TRADE_ORG || !world.buildings.iter().any(|b| b.id == c.storage_id) {
+        if c.hirer_id != TRADE_ORG
+            || !crate::world_index::building_index(world, &c.storage_id[..]).is_some()
+        {
             continue;
         }
         loop {

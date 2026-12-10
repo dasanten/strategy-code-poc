@@ -114,8 +114,11 @@ pub fn npc_idle_off_the_storage(
             crowds.entry(city_id).or_default().push(r.id.clone());
         }
     }
-    let stands_at_houses =
-        |id: &str| !world.cities.iter().find(|c| c.id == id).is_some_and(|c| c.trade_org.is_some());
+    let stands_at_houses = |id: &str| {
+        !crate::world_index::city_index(world, &id[..])
+            .map(|i| &world.cities[i])
+            .is_some_and(|c| c.trade_org.is_some())
+    };
     crowds
         .into_iter()
         .filter(|(id, crowd)| crowd.len() > IDLE_CROWD && stands_at_houses(id))
@@ -247,11 +250,10 @@ pub fn npc_far_workers_go_home_fed(
         if !run_by_npc_city(world, r) {
             continue;
         }
-        let Some(place) = script
-            .memory
-            .get("workplaceId")
-            .and_then(|v| v.as_str())
-            .and_then(|id| world.buildings.iter().find(|b| b.id == id))
+        let Some(place) =
+            script.memory.get("workplaceId").and_then(|v| v.as_str()).and_then(|id| {
+                crate::world_index::building_index(world, &id[..]).map(|i| &world.buildings[i])
+            })
         else {
             continue;
         };
