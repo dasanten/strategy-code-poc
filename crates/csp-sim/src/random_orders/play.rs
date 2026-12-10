@@ -13,6 +13,7 @@ use super::{run_kinds, Broke, Failure, Given};
 use crate::invariants::InvariantViolation;
 use crate::order_sender::OrderSender;
 use crate::orders::{OrderQueue, OrderReply};
+use crate::resting::census::Census;
 use crate::tick::{run_tick, Scratch, ScriptErrorWhere, TickHealth, TickOptions, TickReporter};
 use crate::walking::Walking;
 
@@ -52,6 +53,19 @@ pub fn play(
     requests: &mut Requests,
     rule: &mut dyn FnMut(&mut WorldState),
 ) -> Result<Vec<Given>, Box<Failure>> {
+    play_counted(world, terrain, seed, ticks, requests, rule, &mut Census::default())
+}
+
+/// [`play`], and how the cities rested in it.
+pub fn play_counted(
+    world: &mut WorldState,
+    terrain: TerrainMap,
+    seed: u64,
+    ticks: u64,
+    requests: &mut Requests,
+    rule: &mut dyn FnMut(&mut WorldState),
+    census: &mut Census,
+) -> Result<Vec<Given>, Box<Failure>> {
     let terrain = Arc::new(terrain);
     let users: Vec<u64> = world.realms.iter().map(|r| r.user_id).collect();
     let mut scripts = run_kinds(terrain.clone(), &users);
@@ -59,6 +73,7 @@ pub fn play(
     let mut queue = OrderQueue::new(scripts.kinds.clone(), Some(terrain.clone()));
     let mut walking = Walking::without_budget(terrain.clone());
     let mut scratch = Scratch::default();
+    scratch.rest.log = Some(Vec::new());
     let mut given: Vec<Given> = Vec::new();
     let fail = |tick, broke, given: &Vec<Given>| {
         Box::new(Failure { seed, tick, broke, given: given.clone() })
@@ -95,6 +110,7 @@ pub fn play(
         opts.now = Some(Box::new(|| 0.0));
         opts.rand = Some(&mut every_tick);
         run_tick(world, &terrain, &mut scratch, opts);
+        census.tick(world, &mut scratch.rest);
         if let Some(e) = kept.errors.first() {
             return Err(fail(world.tick, Broke::Panic(e.clone()), &given));
         }

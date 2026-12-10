@@ -412,6 +412,7 @@ mod tests {
                 to: TICKS_PER_GAME_DAY as u64,
                 adds: Default::default(),
                 least: Default::default(),
+                food_peak: 0.0,
                 standing: 0,
                 sites: 0,
                 stood: residents.iter().map(at).collect(),

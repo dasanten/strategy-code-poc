@@ -320,7 +320,7 @@ fn on_the_map_stands_down_for_the_founding_with_a_further_road_unfinished_and_th
     let tick = s.world.tick as f64;
     s.world.city_plans.get_mut(&city).expect("a plan").full_since = Some(tick - waited);
 
-    let mut runner = Runner { walking: unhurried_walking(&s.terrain), scratch: Scratch::default() };
+    let mut runner = Runner::with(unhurried_walking(&s.terrain), Scratch::default());
     let (mut stood_down, mut took_kept, mut others_took) = (0, 0, 0.0);
     let mut before = stock(&s.world, &city, Good::Stone);
     let mut last_pass = None;

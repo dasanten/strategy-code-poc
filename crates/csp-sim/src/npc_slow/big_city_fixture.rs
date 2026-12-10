@@ -258,7 +258,7 @@ pub fn run_big_city(
     each_day: &mut dyn FnMut(&BigCity),
     each_tick: &mut dyn FnMut(&BigCity),
 ) -> BigCityRun {
-    let mut runner = Runner { walking: unhurried_walking(&s.terrain), scratch: Scratch::default() };
+    let mut runner = Runner::with(unhurried_walking(&s.terrain), Scratch::default());
     let mut counts = Vec::new();
     let mut ms = 0.0;
     for day in 1..=days {

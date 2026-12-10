@@ -1,7 +1,12 @@
 //! The long random run (T125.4, ADR 0048): fresh seeds on the generator's world
-//! ([`generated_world`]) for about ten minutes. Ignored for time, it runs each night in
+//! ([`resting_world`]) for about ten minutes. Ignored for time, it runs each night in
 //! `pnpm test:ignored` (`scripts/nightly-ignored.mjs`), which puts its seeds and what it found in
 //! the nightly report; `pnpm test:random [seed]` runs it alone, and with a seed plays that one.
+//!
+//! Its world has cities at rest (`CONTEXT.md`: Resting city), and after each seed one of them is
+//! played on both rested and in full from the world the orders left, and compared
+//! ([`shortcut`](crate::resting::shortcut), T134.9). One that fares otherwise is a finding too;
+//! `pnpm test:random <seed>` compares it again.
 //!
 //! Its seeds come from the clock, one after another. A seed that breaks is a finding, not the end
 //! of the run: the first seed of each way of breaking is shrunk to a replay file (for at most
@@ -12,18 +17,25 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use csp_shared::terrain::TerrainMap;
+use csp_shared::world::{TradeOrgCity, WorldState};
 use serde::Serialize;
 
 use super::replay::out_dir;
 use super::shrink::shrunk_report;
-use super::world::{generated_world, GENERATED_SIZE};
-use super::{random_run, summary, Broken, Failure};
+use super::world::{resting_world, GENERATED_SIZE};
+use super::{random_run_with, summary, Broken, Failure};
 use crate::queries::trade_org::trade_org_hq;
+use crate::resting::census::Census;
+use crate::resting::shortcut::{picks, sample, Play, Sample, Worst};
+use crate::resting::DAY;
 
 /// How long the run starts fresh seeds, in minutes (`RANDOM_ORDERS_MINUTES` sets another).
 const MINUTES: f64 = 10.0;
 /// Ticks per seed: on the generated world about 60–100 ms each, so a seed takes 10–15 s.
 const TICKS: u64 = 150;
+/// The days after which a sampled city is compared.
+const COMPARED_AFTER: &[usize] = &[1, 3];
 /// How long the shrinking of one failure may take: each try plays the run again for seconds.
 const SHRINK_FOR: Duration = Duration::from_secs(120);
 
@@ -41,7 +53,69 @@ struct Summary {
     /// a killed run hung on.
     running: Option<u64>,
     failures: Vec<Finding>,
+    rest: Rest,
     finished: bool,
+}
+
+/// How the cities of the run rested.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Rest {
+    city_days: f64,
+    /// The share of those days rested.
+    rested: f64,
+    /// The same by kind of city, and what woke them and kept them up.
+    census: Census,
+    /// How many cities were played both rested and in full.
+    compared: usize,
+    /// The one furthest apart, as a share of the tolerance, and its seed.
+    worst: Worst,
+    worst_seed: Option<u64>,
+    /// Those further apart than the tolerance, each with its seed.
+    apart: Vec<(u64, Sample)>,
+}
+
+impl Rest {
+    fn see(&mut self, seed: u64, census: Census, sample: Option<Sample>) {
+        self.census.add(census);
+        (self.city_days, self.rested) = self.census.rested();
+        let Some(sample) = sample else { return };
+        self.compared += 1;
+        if sample.worst.of > self.worst.of {
+            (self.worst, self.worst_seed) = (sample.worst.clone(), Some(seed));
+        }
+        if sample.worst.of > 1.0 {
+            self.apart.push((seed, sample));
+        }
+    }
+}
+
+/// The orders of every other seed: one Player gives some now and then, the other none, so there are
+/// Players' cities that rest to be compared. Under a full run's orders none does.
+fn in_quiet(at: u64, user: u64) -> bool {
+    user == 1 && at % 30 == 1
+}
+
+/// A city at rest in the world a seed's orders left, played on rested and in full: one of another
+/// kind than a trading post, if one rests by the next turn of a day. Most cities were changed by
+/// the orders, and are measured anew till then.
+fn compared(world: &WorldState, terrain: &TerrainMap, seed: u64) -> Option<Sample> {
+    let resting = |w: &WorldState| -> Vec<String> {
+        let is_post = |id: &String| {
+            w.cities.iter().any(|c| c.id == *id && c.trade_org == Some(TradeOrgCity::Post))
+        };
+        picks(w, seed).into_iter().filter(|id| !is_post(id)).collect()
+    };
+    let of = |from: &WorldState, resting: &[String]| {
+        let city = resting.get(seed as usize % resting.len().max(1))?;
+        Some(sample(from, terrain, city, COMPARED_AFTER))
+    };
+    let turn = world.tick.next_multiple_of(DAY);
+    let mut play = Play::new(world.clone(), terrain, None, false);
+    while resting(&play.game.world).is_empty() && play.game.world.tick <= turn {
+        play.game.tick();
+    }
+    of(&play.game.world, &resting(&play.game.world)).or_else(|| of(world, &picks(world, seed)))
 }
 
 /// A seed that broke.
@@ -97,7 +171,7 @@ fn finding(failure: &Failure, earlier: &[Finding], deadline: Option<Instant>) ->
         return f;
     }
     let (replay, path, text) =
-        shrunk_report(failure, "generated", GENERATED_SIZE, &mut |_| {}, deadline);
+        shrunk_report(failure, "resting", GENERATED_SIZE, &mut |_| {}, deadline);
     eprintln!("{text}");
     f.replay = Some(path.display().to_string());
     f.note = replay.note;
@@ -125,7 +199,7 @@ fn env_number<T: std::str::FromStr>(name: &str) -> Option<T> {
 fn fresh_seeds_keep_the_invariants() {
     let one: Option<u64> = env_number("RANDOM_ORDERS_SEED");
     let minutes: f64 = env_number("RANDOM_ORDERS_MINUTES").unwrap_or(MINUTES);
-    let (world, terrain) = generated_world();
+    let (world, terrain) = resting_world();
     assert!(trade_org_hq(&world).is_some(), "the generated world has the Trade Org HQ");
     assert!(
         world.cities.iter().any(|c| c.realm_id.is_none() && c.trade_org.is_none()),
@@ -136,13 +210,14 @@ fn fresh_seeds_keep_the_invariants() {
     let path = summary_path();
     let until = Instant::now() + Duration::from_secs_f64(minutes * 60.0);
     let mut s = Summary {
-        world: "generated",
+        world: "resting",
         size: GENERATED_SIZE,
         ticks: TICKS,
         minutes,
         seeds: Vec::new(),
         running: None,
         failures: Vec::new(),
+        rest: Rest::default(),
         finished: false,
     };
     let mut seed = one.unwrap_or_else(clock_seed);
@@ -150,8 +225,18 @@ fn fresh_seeds_keep_the_invariants() {
         s.running = Some(seed);
         write(&path, &s);
         let started = Instant::now();
-        match random_run(&mut world.clone(), terrain.clone(), seed, TICKS) {
-            Ok(o) => eprintln!("{} in {:.1?}", summary(&o), started.elapsed()),
+        let mut ordered = world.clone();
+        let gives = if seed.is_multiple_of(2) { in_quiet } else { |_, _| true };
+        let run = random_run_with(&mut ordered, terrain.clone(), seed, TICKS, gives, &mut |_| {});
+        match run {
+            Ok(o) => {
+                eprintln!("{} in {:.1?}", summary(&o), started.elapsed());
+                let sample = compared(&ordered, &terrain, seed);
+                if let Some(sample) = &sample {
+                    eprintln!("  {sample} in {:.1?}", started.elapsed());
+                }
+                s.rest.see(seed, o.census, sample);
+            }
             Err(f) => {
                 // By hand (one seed) it shrinks as far as it goes.
                 let deadline = one.is_none().then(|| Instant::now() + SHRINK_FOR);
@@ -168,8 +253,10 @@ fn fresh_seeds_keep_the_invariants() {
     s.running = None;
     s.finished = true;
     write(&path, &s);
+    eprint!("{}", s.rest.census);
     eprintln!("seeds {:?}; summary: {}", s.seeds, path.display());
 
+    let apart = s.rest.apart.iter().map(|(seed, sample)| format!("seed {seed}: {sample}"));
     let broke: Vec<String> = s
         .failures
         .iter()
@@ -182,6 +269,7 @@ fn fresh_seeds_keep_the_invariants() {
                 r.as_deref().unwrap_or("-")
             ),
         })
+        .chain(apart)
         .collect();
     assert!(
         broke.is_empty(),

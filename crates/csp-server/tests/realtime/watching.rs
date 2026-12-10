@@ -143,6 +143,7 @@ async fn a_resting_city_shows_its_days_and_is_awake_while_its_player_watches_it(
             to: 0,
             adds: CityCount::default(),
             least: Default::default(),
+            food_peak: 0.0,
             standing: 1,
             sites: 0,
             stood,

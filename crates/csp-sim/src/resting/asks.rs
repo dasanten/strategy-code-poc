@@ -35,9 +35,7 @@ pub struct Asks {
 
 #[derive(Debug, Clone, PartialEq)]
 struct PlanAsks {
-    food_short: bool,
-    food_surplus: bool,
-    farmers: i64,
+    food: FoodAsks,
     project: Option<CityProject>,
     /// The goods it is short of, the shortest first apart.
     shortest: Option<Good>,
@@ -52,6 +50,50 @@ struct PlanAsks {
     /// Buildings of the Trade Organization's that it repairs itself.
     worn: bool,
     sells: Vec<Good>,
+}
+
+/// What a city's plan goes by that its Food alone decides.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FoodAsks {
+    short: bool,
+    surplus: bool,
+    farmers: i64,
+}
+
+fn food_asks(world: &WorldState, city: &City) -> FoodAsks {
+    FoodAsks {
+        short: food_short(world, city),
+        surplus: has_food_surplus(world, city),
+        farmers: farmers_wanted(world, city) as i64,
+    }
+}
+
+/// What the plan of an NPC city goes by with `more` Food in its storage.
+fn with_food(world: &mut WorldState, city: &City, more: f64) -> Option<FoodAsks> {
+    let store = chain_store_index(world, city)?;
+    let before = world.buildings[store].stock.clone();
+    *world.buildings[store].stock.get_or_insert_default().entry(Good::Food).or_default() += more;
+    let said = food_asks(world, city);
+    world.buildings[store].stock = before;
+    Some(said)
+}
+
+/// What an NPC city's plan goes by where its Food is at its highest of the day. Food comes in by
+/// the load, not evenly over the day, so a plan that holds at the turn of a day may be made anew
+/// within it. The measured day says how high it rose (`MeasuredDay::food_peak`); with `next`, the load
+/// on the fullest of its piles comes in too.
+pub fn asks_at_peak(
+    world: &mut WorldState,
+    city: &str,
+    rest: &Resting,
+    next: bool,
+) -> Option<FoodAsks> {
+    world.city_plans.get(city)?;
+    // all: one city, looked up as it goes to rest.
+    let city = world.cities.iter().find(|c| c.id == city)?.clone();
+    let piles = world.piles.iter().filter(|p| next && rest.piles.contains(&p.id));
+    let peak = piles.map(|p| held(&p.goods, Good::Food)).fold(rest.day.food_peak, f64::max);
+    with_food(world, &city, peak)
 }
 
 /// The goods of `goods`, each once, in a fixed order.
@@ -164,9 +206,7 @@ fn plan_asks(world: &WorldState, terrain: &TerrainMap, city: &City) -> Option<Pl
         .filter(|b| surplus.full(world, b).is_some())
         .filter_map(|b| chain_good(world, b));
     Some(PlanAsks {
-        food_short,
-        food_surplus: has_food_surplus(world, city),
-        farmers: farmers_wanted(world, city) as i64,
+        food: food_asks(world, city),
         shortest: short.first().map(|s| s.good),
         short: set(short.iter().map(|s| s.good)),
         founding: set(founding_lacks(world, city, Some(home), size).iter().map(|s| s.good)),

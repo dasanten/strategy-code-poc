@@ -11,12 +11,14 @@ use csp_shared::world::WorldState;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::world::{generated_world, random_world, GENERATED_SIZE};
+use super::world::{generated_world, random_world, resting_world, GENERATED_SIZE};
 use super::{play, Broke, Failure, Given};
 use crate::test_world::two_realms_world;
 
-/// The generated world, made once: a shrink plays it again many times.
+/// The generated world and the one whose cities rest, made once: a shrink plays it again many
+/// times.
 static GENERATED: OnceLock<(WorldState, TerrainMap)> = OnceLock::new();
+static RESTING: OnceLock<(WorldState, TerrainMap)> = OnceLock::new();
 
 /// A run to play again.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -27,7 +29,7 @@ pub struct Replay {
     pub note: Option<String>,
     /// The world it starts from, by its maker's name: `twoRealms` ([`two_realms_world`]) or
     /// `random` ([`random_world`], whose side is always its own) or `generated` ([`generated_world`],
-    /// the long run's, of [`GENERATED_SIZE`]).
+    /// of [`GENERATED_SIZE`]) or `resting` ([`resting_world`], the long run's, of that size too).
     pub world: String,
     /// The map's side, in tiles.
     pub size: i32,
@@ -100,6 +102,11 @@ impl Replay {
             "generated" => {
                 assert_eq!(self.size, GENERATED_SIZE, "the generated world has its own side");
                 let made = GENERATED.get_or_init(generated_world);
+                (made.0.clone(), made.1.clone())
+            }
+            "resting" => {
+                assert_eq!(self.size, GENERATED_SIZE, "the resting world has its own side");
+                let made = RESTING.get_or_init(resting_world);
                 (made.0.clone(), made.1.clone())
             }
             other => panic!("a replay of the world {other:?}, which no maker makes"),

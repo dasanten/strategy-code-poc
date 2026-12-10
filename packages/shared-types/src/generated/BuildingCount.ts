@@ -16,4 +16,8 @@ work?: number,
 /**
  * The share of its condition lost to decay (`CONTEXT.md`: Decay).
  */
-decay?: number, };
+decay?: number, 
+/**
+ * How far each pair of horses bred in it has come, in ticks, by the ids of the two.
+ */
+bred?: { [key in string]: number }, };

@@ -17,4 +17,8 @@ start: CityCount,
 /**
  * The least of each good each building held so far, of those it began with.
  */
-least: { [key in string]: { [key in Good]?: number } }, };
+least: { [key in string]: { [key in Good]?: number } }, 
+/**
+ * The most Food its storages held together so far.
+ */
+mostFood?: number, };

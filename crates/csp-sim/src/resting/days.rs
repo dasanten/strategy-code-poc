@@ -3,12 +3,14 @@
 
 use csp_shared::balance::{trained_cap, FOOD_SPOIL_PER_DAY, MAX_HEALTH, PATCH_SIZE, SKILL_MAX};
 use csp_shared::time::TICKS_PER_GAME_DAY;
-use csp_shared::world::{CityRest, Good, Patch, Resting, Stock, WorldState};
+use csp_shared::world::{CityRest, Good, Patch, ResidentOrder, Resting, Stock, WorldState};
 
+use super::measure::pair_of;
 use crate::equipment::settle_equipment;
 use crate::gathering::patch_now;
 use crate::goods_made::GoodsMade;
 use crate::queries::balance::skill_value;
+use crate::queries::breeding::kept_breeding;
 use crate::queries::goods::take_out;
 use crate::queries::names::held;
 use crate::wear::settle_holder;
@@ -58,6 +60,12 @@ pub fn add(
                 add_goods(&mut site.delivered, *good, whole(*n, from, to), made);
             }
             site.work = (site.work + a.work * share).max(0.0);
+        }
+        for k in b.breedings.iter_mut().flatten() {
+            k.progress += a.bred.get(&pair_of(k)).map_or(0.0, |n| n.max(0.0) * share);
+        }
+        if !a.bred.is_empty() {
+            tell_breeders(world, rest, i);
         }
     }
     for (id, goods) in &adds.piles {
@@ -110,6 +118,18 @@ pub fn add(
         settle_holder(world, id);
     }
     in_full
+}
+
+/// Whoever breeds a pair in the stable has it as far as the stable does.
+fn tell_breeders(world: &mut WorldState, rest: &Resting, stable: usize) {
+    let stable = &world.buildings[stable];
+    for id in rest.day.stood.keys() {
+        let Some(i) = resident_index(world, id) else { continue };
+        let Some(ResidentOrder::Breed(o)) = &mut world.residents[i].order else { continue };
+        if o.stable_id == stable.id {
+            o.progress = kept_breeding(stable, &o.horse_ids).map_or(o.progress, |k| k.progress);
+        }
+    }
 }
 
 /// Gathers `n` more from the patch at `x,y`, or lets it grow back by itself where a day gathered
@@ -174,7 +194,7 @@ pub fn in_days<T>(
     world: &mut WorldState,
     rest: &Resting,
     days: u64,
-    ask: impl FnOnce(&WorldState) -> T,
+    ask: impl FnOnce(&mut WorldState) -> T,
 ) -> T {
     let mut kept = Vec::new();
     let n = days as f64;

@@ -99,13 +99,14 @@ that it comes to the same as from the start.
 `resting` (`src/resting.rs`, ADR 0049) keeps in `WorldState::city_rests` which cities measure a game
 day and which have a measured day to rest on; a city in no entry is awake. `resting::home` says who
 is at home (`at_home`) and who travels (`under_way`, `set_to_leave`), which cities are left alone
-(`left_alone`, asked at the turn of a day) and which something came up in (`stirred`, each tick).
+(`kept_up`, asked at the turn of a day, which says why another is kept awake) and which something
+came up in (`stirred`, each tick).
 `resting::measure` counts what a city holds (`CityCount`) at both ends of the day; the difference is
 the day's result (`MeasuredDay`). `Scratch::reaches`
 keeps the cities' reaches: a step that changes in place what a building is to them (finished, ruined,
 rebuilt, on a city's books) calls `resting::reaches::places_changed`. Debug builds check that.
 
-A day that holds (`measure::holds`) sends its city to rest: `rest` is the one way in, and
+A day that nothing was otherwise in (`measure::otherwise`) sends its city to rest: `rest` is the one way in, and
 **`resting::wake(world, scratch, city, why)` the one way out**, whatever the cause (`Why`). A cause
 that leaves the measured day true (`Why::keeps_the_day`) keeps it (`CityRest::Measured`), and
 `back_to_rest` sends the city to rest on it again once it is left alone; after any other the city is
@@ -114,14 +115,21 @@ measured anew. What rests is listed in `Resting` and gone from the awake index; 
 `resting::until` works out, as a city goes to rest, the tick its day holds until; it looks at the
 days ahead with the result added (`days::in_days`) and asks `resting::asks` whether the city would
 decide otherwise then. **A new rule that makes an NPC city decide something new, or a resident stop
-what they do, belongs in `asks` or `until`.** Decay and spoilage go on for what rests in their own
+what they do, belongs in `asks` or `until`; a new counter that goes on by the tick (like a pair's
+breeding) belongs in `CityCount`, `days::add` and, if something comes of it, `until::next_event`.** Decay and spoilage go on for what rests in their own
 steps. What changes a city from outside goes through
 `resting::changes`, which wakes it before the change is made: `changes_of` says it for every order
-kind, and the server calls `script_edited`, `directive` and `changed` for what it changes between
-ticks. The invariant `resting-city-untouched` finds a rule that forgot. Whoever
+kind, the server calls `script_edited`, `directive` and `changed` for what it changes between
+ticks, and `weeks_paid` wakes whom a mercenary contract's week is paid from or into. The invariant `resting-city-untouched` finds a rule that forgot. Whoever
 of a resting NPC city is out in the land is awake, and `run_city` goes on steering them tick by
 tick; only the planning pass waits. A test that compares tick for tick plays its cities awake:
 `scratch.rest.all_awake`.
+
+**Whether a rested city fares as one played in full** is measured by `resting::shortcut` (tests
+only): `sample` plays one city of any world from its save at rest and in full, side by side, and
+says how far apart they come out as a share of the tolerance (T134.4); over 1 is a finding. The
+random runs and the year run use it, and `resting::census`, which counts city-days at rest, wakes
+and what keeps cities awake, by kind of city.
 
 **Visitors** are `resting::visits`. Walking notes who takes a step, and after each fine step `met`
 wakes the resting cities (`Why::Traveller`) that one of them is in or within `REST_WAKE_MARGIN` of
@@ -145,7 +153,8 @@ no blow has to wake the city with `Why::Changed` itself.**
 9. `step_npc_defence`: posts and the HQ send their armed after attackers.
 10. `npc_hunts::step_npc_hunts`: NPC cities send soldiers after thieves.
 11. `npc_take_node::step_npc_take_nodes`: taking a node a city lacks.
-12. `npc_acting_first::step_npc_acting_first`: seeking allies and mercenaries. Needs: before the
+12. `resting::changes::weeks_paid`, `npc_acting_first::step_npc_acting_first`: the cities a week
+    of mercenaries is paid from or into wake; seeking allies and mercenaries. Needs: before the
     Trade Org army answers offers (step 14).
 13. `npc_retaliate::step_npc_retaliate`: turning on those who hurt them.
 14. `step_trade_org_army`: the HQ's soldiers.

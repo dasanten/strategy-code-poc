@@ -39,6 +39,34 @@ describe('the long random run in the nightly report (T125.4)', () => {
     ])
   })
 
+  it('says how the cities rested and which came out too far from played in full', () => {
+    const seen = (rested: number, wakes = {}) => ({ ticks: 720, rested, wakes, ends: {}, kept: {} })
+    const worst = { of: 1.5, what: 'after 1 days 90 Food, played in full 60 to 70' }
+    const rest = {
+      cityDays: 4,
+      rested: 0.25,
+      census: {
+        kinds: {
+          'NPC village': seen(0, { Changed: 1 }),
+          'trading post': seen(360, { Traveller: 3, Changed: 1 }),
+        },
+      },
+      compared: 2,
+      worst,
+      worstSeed: 8,
+      apart: [[8, { city: 'city5', kind: 'trading post', from: 99, days: 1, rested: 1, worst }]],
+    }
+    expect(randomOrdersSection(summary({ rest }), HEADING).slice(2)).toEqual([
+      '- every seed kept the invariants',
+      '- cities rested 25 % of 4 days: NPC village 0 %, trading post 50 %',
+      '- woken by: Traveller 3, Changed 2',
+      '- played on both rested and in full: 2, the furthest apart by 1.50 of the tolerance ' +
+        '(seed 8: after 1 days 90 Food, played in full 60 to 70)',
+      '  - too far: seed 8, trading post city5 from tick 99: after 1 days 90 Food, played in full ' +
+        '60 to 70; play it again with `pnpm test:random 8` and file it as a bug',
+    ])
+  })
+
   it('lists each seed that broke, the first of each way with its replay file and orders', () => {
     const lines = randomOrdersSection(
       summary({

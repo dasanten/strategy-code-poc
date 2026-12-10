@@ -58,6 +58,7 @@ pub fn count_cities(
             delivered: work.map(|s| s.delivered.clone()).unwrap_or_default(),
             work: work.map_or(0.0, |s| s.work),
             decay: b.decay.unwrap_or(0.0),
+            bred: b.breedings.iter().flatten().map(|k| (pair_of(k), k.progress)).collect(),
         };
         if b.stock.is_some() || count != BuildingCount::default() {
             c.buildings.insert(b.id.clone(), count);
@@ -221,6 +222,11 @@ pub fn parts_of(
     out
 }
 
+/// A pair of horses bred in a stable, as a count names it.
+pub fn pair_of(k: &csp_shared::world::KeptBreeding) -> String {
+    k.horse_ids.join(" ")
+}
+
 /// What a resident carries, needs and knows.
 fn count_resident(world: &WorldState, r: &Resident) -> ResidentCount {
     ResidentCount {
@@ -238,7 +244,15 @@ fn count_resident(world: &WorldState, r: &Resident) -> ResidentCount {
     }
 }
 
-/// Notes how low the stocks of every measuring city are now.
+/// The Food in the storages among these buildings.
+fn stored_food<'a>(world: &WorldState, ids: impl Iterator<Item = &'a String>) -> f64 {
+    let storages = ids
+        .filter_map(|id| building_by_id(world, id))
+        .filter(|b| b.kind == csp_shared::world::BuildingKind::Storage && b.site.is_none());
+    storages.filter_map(|b| b.stock.as_ref()).map(|s| held(s, Good::Food)).sum()
+}
+
+/// Notes how low the stocks of every measuring city are now, and how high its Food.
 pub fn note_levels(world: &mut WorldState) {
     let mut rests = std::mem::take(&mut world.city_rests);
     for rest in rests.values_mut() {
@@ -250,6 +264,7 @@ pub fn note_levels(world: &mut WorldState) {
                 *n = n.min(held(good));
             }
         }
+        m.most_food = m.most_food.max(stored_food(world, m.least.keys()));
     }
     world.city_rests = rests;
 }
@@ -257,7 +272,13 @@ pub fn note_levels(world: &mut WorldState) {
 /// Whether the day from `start` to `now` is one the next can go like (`CONTEXT.md`: Measured day):
 /// the same people and horses were there at both ends, nobody grew up, went Down or starved, no
 /// building was begun, finished, repaired or fell.
-pub fn holds(world: &WorldState, start: &CityCount, now: &CityCount, since: u64) -> bool {
+/// What was otherwise, if it is not.
+pub fn otherwise(
+    world: &WorldState,
+    start: &CityCount,
+    now: &CityCount,
+    since: u64,
+) -> Option<&'static str> {
     fn same_keys<V>(a: &IndexMap<String, V>, b: &IndexMap<String, V>) -> bool {
         a.len() == b.len() && a.keys().all(|k| b.contains_key(k))
     }
@@ -269,13 +290,16 @@ pub fn holds(world: &WorldState, start: &CityCount, now: &CityCount, since: u64)
     let repaired = |(id, b): (&String, &BuildingCount)| {
         start.buildings.get(id).is_some_and(|was| b.decay < was.decay)
     };
-    start.standing == now.standing
-        && start.sites == now.sites
-        && same_hands(&start.jobs, &now.jobs)
-        && !now.buildings.iter().any(repaired)
-        && same_keys(&start.residents, &now.residents)
-        && same_keys(&start.horses, &now.horses)
-        && now.residents.keys().all(steady)
+    match now {
+        _ if start.standing != now.standing => Some("a building finished or fell"),
+        _ if start.sites != now.sites => Some("a site was begun or finished"),
+        _ if !same_hands(&start.jobs, &now.jobs) => Some("its hands were shared out anew"),
+        _ if now.buildings.iter().any(repaired) => Some("a building was repaired"),
+        _ if !same_keys(&start.residents, &now.residents) => Some("its people changed"),
+        _ if !same_keys(&start.horses, &now.horses) => Some("its horses changed"),
+        _ if !now.residents.keys().all(steady) => Some("somebody starved, fell or grew up"),
+        _ => None,
+    }
 }
 
 /// The day `m` measured, with what the city holds `now` (`CONTEXT.md`: Measured day).
@@ -291,6 +315,7 @@ pub fn day_of(world: &WorldState, m: &Measuring, now: &CityCount) -> MeasuredDay
         to: world.tick,
         adds: adds(world, &m.start, now),
         least: least.filter(|(_, l)| !l.is_empty()).collect(),
+        food_peak: (m.most_food - stored_food(world, m.least.keys())).max(0.0),
         standing: now.standing,
         sites: now.sites,
         jobs: now.jobs.clone(),
@@ -463,6 +488,7 @@ pub fn change(before: &CityCount, now: &CityCount) -> CityCount {
         delivered: less(&n.delivered, &b.delivered),
         work: n.work - b.work,
         decay: n.decay - b.decay,
+        bred: each(&b.bred, &n.bred, &0.0, |n, b| n - b),
     };
     let resident = |n: &ResidentCount, b: &ResidentCount| ResidentCount {
         hunger: n.hunger - b.hunger,

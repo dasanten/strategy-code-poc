@@ -16,12 +16,16 @@
 //! back to rest by itself as soon as it is left alone.
 
 mod asks;
+#[cfg(test)]
+pub mod census;
 pub mod changes;
 pub mod days;
 pub mod home;
 pub mod measure;
 pub mod reaches;
 mod sells;
+#[cfg(test)]
+pub mod shortcut;
 mod until;
 pub mod visits;
 
@@ -93,8 +97,28 @@ pub struct RestScratch {
     /// The cities whose measured day ended with this tick, for `measured-days-true`.
     pub measured: Vec<MeasuredNow>,
     pub wakes: Wakes,
+    /// What the cities were kept up, woken and sent to rest by, for a run that reports it. Nobody
+    /// empties it otherwise, so the game keeps none.
+    pub log: Option<Vec<Noted>>,
     /// Who moves, and who visits the cities kept awake by it.
     pub visits: visits::Visits,
+}
+
+/// What came of a city: it was `Kept` from resting or measuring a day, `Woke`, or went to rest until
+/// its day `Ends`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Noted {
+    Kept(String, &'static str),
+    Woke(String, Why),
+    Ends(String, &'static str),
+}
+
+impl RestScratch {
+    fn note(&mut self, what: impl FnOnce() -> Noted) {
+        if let Some(log) = &mut self.log {
+            log.push(what());
+        }
+    }
 }
 
 /// A city whose measured day just ended: what it held when it began and what that day changed.
@@ -147,6 +171,7 @@ pub fn wake(world: &mut WorldState, scratch: &mut Scratch, city_id: &str, why: W
         Some(CityRest::Resting(r)) => {
             world.rest_changes += 1;
             scratch.rest.wakes.count(why);
+            scratch.rest.note(|| Noted::Woke(city_id.to_string(), why));
             let gone = (world.tick - r.since) as f64 / TICKS_PER_GAME_DAY;
             if gone > r.days as f64 {
                 days::add(world, &r, (r.days as f64, gone), &mut scratch.made);
@@ -169,7 +194,7 @@ fn rest(
     city_id: &str,
     day: MeasuredDay,
     parts: Parts,
-    least: u64,
+    (least, scratch): (u64, &mut RestScratch),
 ) -> bool {
     let mut rest = Resting {
         since: world.tick,
@@ -181,10 +206,13 @@ fn rest(
         horses: parts.horses,
         carriages: parts.carriages,
     };
-    rest.until = until::holds_until(world, terrain, city_id, &rest);
+    let ends;
+    (rest.until, ends) = until::holds_until(world, terrain, city_id, &rest);
     if rest.until < world.tick + least {
+        scratch.note(|| Noted::Kept(city_id.to_string(), ends));
         return false;
     }
+    scratch.note(|| Noted::Ends(city_id.to_string(), ends));
     rest.day.until = rest.until;
     world.city_rests.insert(city_id.to_string(), CityRest::Resting(rest));
     world.rest_changes += 1;
@@ -203,8 +231,8 @@ pub fn rest_left_alone(
     scratch: &mut Scratch,
 ) -> usize {
     let reaches = reaches::kept(world, terrain.size);
-    let calm: BTreeSet<String> =
-        home::left_alone(world, &reaches, &scratch.watched).into_iter().collect();
+    let kept = home::kept_up(world, &reaches, &scratch.watched).into_iter();
+    let calm: BTreeSet<String> = kept.filter(|(_, by)| by.is_none()).map(|(id, _)| id).collect();
     let mut parts = measure::parts_of(world, &reaches, &calm);
     for (id, now) in measure::count_cities(world, &reaches, &calm) {
         let Some(parts) = parts.remove(&id) else { continue };
@@ -257,10 +285,19 @@ pub fn step_resting(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut 
     if !turn && !world.city_rests.values().any(visited) {
         return;
     }
-    let calm = home::left_alone(world, &reaches, &scratch.watched);
+    let kept = home::kept_up(world, &reaches, &scratch.watched);
+    let calm: HashSet<String> =
+        kept.iter().filter(|(_, by)| by.is_none()).map(|(id, _)| id.clone()).collect();
     let near = visits::visited(world, &reaches);
-    back_to_rest(world, terrain, &reaches, |id| calm.contains(id) && !near.contains(id));
+    back_to_rest(world, terrain, &mut scratch.rest, &reaches, |id| {
+        calm.contains(id) && !near.contains(id)
+    });
     if turn {
+        for (id, by) in &kept {
+            if let Some(by) = by {
+                scratch.rest.note(|| Noted::Kept(id.clone(), by));
+            }
+        }
         turn_of_the_day(world, terrain, scratch, &reaches, (&calm, &near));
     }
 }
@@ -298,6 +335,7 @@ fn add_days(world: &mut WorldState, scratch: &mut Scratch) {
 fn back_to_rest(
     world: &mut WorldState,
     terrain: &TerrainMap,
+    scratch: &mut RestScratch,
     reaches: &Reaches,
     alone: impl Fn(&str) -> bool,
 ) {
@@ -313,7 +351,7 @@ fn back_to_rest(
         let Some(parts) = parts.remove(&id) else { continue };
         if measure::still_holds(world, &id, &day, &parts) {
             // Less than an hour is not worth it.
-            rest(world, terrain, &id, day, parts, TICKS_PER_GAME_HOUR as u64);
+            rest(world, terrain, &id, day, parts, (TICKS_PER_GAME_HOUR as u64, scratch));
         }
     }
 }
@@ -346,7 +384,12 @@ fn turn_of_the_day(
         if !calm.contains(&id) {
             continue;
         }
-        if let Some(m) = begun.filter(|m| measure::holds(world, &m.start, &now, m.since)) {
+        let otherwise =
+            begun.as_ref().and_then(|m| measure::otherwise(world, &m.start, &now, m.since));
+        if let Some(why) = otherwise {
+            scratch.rest.note(|| Noted::Kept(id.clone(), why));
+        }
+        if let Some(m) = begun.filter(|_| otherwise.is_none()) {
             let day = measure::day_of(world, &m, &now);
             let change = measure::change(&m.start, &now);
             scratch.rest.measured.push(MeasuredNow { city: id.clone(), start: m.start, change });
@@ -354,7 +397,8 @@ fn turn_of_the_day(
                 world.city_rests.insert(id, CityRest::Measured(day));
                 continue;
             }
-            if parts.remove(&id).is_some_and(|parts| rest(world, terrain, &id, day, parts, DAY)) {
+            let with = (DAY, &mut scratch.rest);
+            if parts.remove(&id).is_some_and(|parts| rest(world, terrain, &id, day, parts, with)) {
                 continue;
             }
         }
@@ -368,6 +412,7 @@ fn begin(tick: u64, start: CityCount) -> Measuring {
     Measuring {
         since: tick,
         least: stocks.map(|(id, b)| (id.clone(), b.stock.clone())).collect(),
+        most_food: 0.0,
         start,
     }
 }
