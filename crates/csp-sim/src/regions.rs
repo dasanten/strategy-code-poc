@@ -968,11 +968,9 @@ pub(crate) fn join_for_carriages(map: &mut TerrainMap, cells: &[u8]) {
         let mut joined = false;
         for g in std::mem::take(&mut pending) {
             let group = &members[g];
-            // Joined already, by the way out of a bigger group through it, which filling it would shut.
+            // A bigger group's way out runs through it: joined already, and filling it would shut that.
             if group.iter().any(|&t| label[t] == main) {
-                for &t in group {
-                    label[t] = main;
-                }
+                group.iter().for_each(|&t| label[t] = main);
                 continue;
             }
             let at_a_gap = group.iter().any(|&t| beside_other(t));
@@ -993,9 +991,7 @@ pub(crate) fn join_for_carriages(map: &mut TerrainMap, cells: &[u8]) {
                 }
                 label[t] = main;
             }
-            for &t in group {
-                label[t] = main;
-            }
+            group.iter().for_each(|&t| label[t] = main);
             joined = true;
         }
         if failed.is_empty() || !joined {
