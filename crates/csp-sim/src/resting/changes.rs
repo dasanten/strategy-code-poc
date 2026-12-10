@@ -1,6 +1,6 @@
 //! What changes a city, and so wakes it (`CONTEXT.md`: Waking): the orders, by kind
 //! ([`changes_of`]), the edited scripts ([`script_edited`]), the admin's directives
-//! ([`directive`]) and creative actions ([`changed`]). Whom a rule of the tick sends away, whoever
+//! ([`directive`]), creative actions ([`changed`]) and the pay of mercenaries ([`weeks_paid`]). Whom a rule of the tick sends away, whoever
 //! they are, `home::sent_away` finds.
 //!
 //! `invariants::rests_untouched` finds a change that is missing here: what of a resting city only
@@ -20,6 +20,9 @@ use serde_json::Value;
 
 use super::{wake, Why};
 use crate::order_sender::{realm_of, OrderSender};
+use crate::queries::contract::week_due;
+use crate::queries::standing::TRADE_ORG;
+use crate::queries::trade_org::trade_org_hq;
 use crate::queries::vessels::{docked_at, vessel_by_id};
 use crate::tick::Scratch;
 use crate::world_index::{building_by_id, resident_by_id};
@@ -152,6 +155,29 @@ pub fn changed(world: &mut WorldState, scratch: &mut Scratch, ids: &[&str]) {
     let mut cities = BTreeSet::new();
     for id in ids {
         cities_of(world, id, &mut cities);
+    }
+    for id in cities {
+        wake(world, scratch, &id, Why::Changed);
+    }
+}
+
+/// Wakes the cities whose storages a week of a mercenary contract is paid from or into in this
+/// tick: an NPC city and the Trade Organization pay straight from theirs, with nobody on the way.
+pub fn weeks_paid(world: &mut WorldState, scratch: &mut Scratch) {
+    if world.city_rests.is_empty() {
+        return;
+    }
+    let tick = world.tick as f64;
+    let mut cities = BTreeSet::new();
+    for c in world.contracts.iter().filter(|c| week_due(c, tick)) {
+        if c.hirer_id == TRADE_ORG {
+            cities.extend(trade_org_hq(world).map(|hq| hq.id.clone()));
+        } else if world.realms.iter().any(|r| r.id == c.hirer_id) {
+            continue; // A Player's resident pays it by an order, at the storage.
+        }
+        for id in [&c.hirer_id, &c.storage_id] {
+            cities_of(world, id, &mut cities);
+        }
     }
     for id in cities {
         wake(world, scratch, &id, Why::Changed);

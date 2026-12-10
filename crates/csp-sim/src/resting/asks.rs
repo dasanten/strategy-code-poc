@@ -35,9 +35,7 @@ pub struct Asks {
 
 #[derive(Debug, Clone, PartialEq)]
 struct PlanAsks {
-    food_short: bool,
-    food_surplus: bool,
-    farmers: i64,
+    food: FoodAsks,
     project: Option<CityProject>,
     /// The goods it is short of, the shortest first apart.
     shortest: Option<Good>,
@@ -52,6 +50,40 @@ struct PlanAsks {
     /// Buildings of the Trade Organization's that it repairs itself.
     worn: bool,
     sells: Vec<Good>,
+}
+
+/// What a city's plan goes by that its Food alone decides.
+#[derive(Debug, Clone, PartialEq)]
+struct FoodAsks {
+    short: bool,
+    surplus: bool,
+    farmers: i64,
+}
+
+fn food_asks(world: &WorldState, city: &City) -> FoodAsks {
+    FoodAsks {
+        short: food_short(world, city),
+        surplus: has_food_surplus(world, city),
+        farmers: farmers_wanted(world, city) as i64,
+    }
+}
+
+/// Whether the plan of a city that asks `now` goes by the same with the next load of Food in its
+/// storage, the fullest of its piles: Food comes in by the load, not evenly over the day, so a
+/// plan that only holds between two loads is made anew within the day.
+pub fn holds_with_a_load(world: &mut WorldState, city: &str, rest: &Resting, now: &Asks) -> bool {
+    let Some(plan) = &now.plan else { return true };
+    // all: one city, looked up as it goes to rest.
+    let Some(city) = world.cities.iter().find(|c| c.id == city).cloned() else { return true };
+    let piles = world.piles.iter().filter(|p| rest.piles.contains(&p.id));
+    let load = piles.map(|p| held(&p.goods, Good::Food)).fold(0.0, f64::max);
+    let Some(store) = chain_store_index(world, &city).filter(|_| load > 0.0) else { return true };
+    let before = world.buildings[store].stock.clone();
+    let stock = world.buildings[store].stock.get_or_insert_default();
+    *stock.entry(Good::Food).or_default() += load;
+    let same = food_asks(world, &city) == plan.food;
+    world.buildings[store].stock = before;
+    same
 }
 
 /// The goods of `goods`, each once, in a fixed order.
@@ -162,9 +194,7 @@ fn plan_asks(world: &WorldState, terrain: &TerrainMap, city: &City) -> Option<Pl
         .filter(|b| surplus.full(world, b).is_some())
         .filter_map(|b| chain_good(world, b));
     Some(PlanAsks {
-        food_short,
-        food_surplus: has_food_surplus(world, city),
-        farmers: farmers_wanted(world, city) as i64,
+        food: food_asks(world, city),
         shortest: short.first().map(|s| s.good),
         short: set(short.iter().map(|s| s.good)),
         founding: set(founding_lacks(world, city, Some(home), size).iter().map(|s| s.good)),

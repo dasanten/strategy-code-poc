@@ -5,12 +5,15 @@ use std::sync::OnceLock;
 
 use csp_shared::balance::{ticks_for_age, ADULT_AGE, CARRYING_TICKS, REST_DAYS_MAX};
 use csp_shared::world::{
-    BuildingKind, Carrying, ConstructionSite, Good, SkillName, StatRecord, Stock, VeinStock,
-    WallMaterial, WorldState,
+    BuildingKind, Carrying, ConstructionSite, Good, KeptBreeding, SkillName, StatRecord, Stock,
+    VeinStock, WallMaterial, WorldState,
 };
+
+use indexmap::IndexMap;
 
 use super::*;
 use crate::awake::VISITED;
+use crate::breeding::STABLE_BREED_TICKS;
 use crate::invariants::check_all;
 use crate::npc_test_world::{village, Runner, Village};
 use crate::queries::residents::{age_in_years, can_work};
@@ -53,7 +56,7 @@ fn on_a_day(v: &mut Village, change: impl FnOnce(&mut MeasuredDay)) -> bool {
     let one = BTreeSet::from([city.clone()]);
     let reaches = Reaches::of(&v.world, v.terrain.size);
     let parts = measure::parts_of(&v.world, &reaches, &one).remove(&city).expect("its parts");
-    rest(&mut v.world, &v.terrain, &city, day, parts, DAY)
+    rest(&mut v.world, &v.terrain, &city, day, parts, (DAY, &mut RestScratch::default()))
 }
 
 /// Steps the village, its invariants checked, until it wakes; returns how many days it rested.
@@ -173,6 +176,26 @@ fn a_city_wakes_before_a_child_is_born_and_before_someone_dies_of_age() {
     assert!(on_a_day(&mut v, |_| ()));
     let rested = until_it_wakes(&mut v, |w| assert_eq!(w.residents.len(), people));
     assert!((1.0..1.5).contains(&rested), "{rested}");
+}
+
+/// Found by the game year: a pair bred at a resting city's stable came no further, and its foal as
+/// many days late as the city rested.
+#[test]
+fn a_pair_of_horses_goes_on_breeding_and_the_city_wakes_before_the_foal() {
+    let mut v = resting_village();
+    let stable = v.storage();
+    let progress = STABLE_BREED_TICKS - 450.0;
+    let pair = KeptBreeding { horse_ids: ["h1".into(), "h2".into()], progress };
+    let bred = IndexMap::from([(measure::pair_of(&pair), 300.0)]);
+    v.world.buildings[stable].breedings = Some(vec![pair]);
+    let id = v.world.buildings[stable].id.clone();
+    assert!(on_a_day(&mut v, |day| day.adds.buildings.entry(id).or_default().bred = bred));
+    let rest = days::rest_of(&v.world, &v.city).unwrap();
+    assert_eq!(rest.until - rest.since, DAY + DAY / 2 - 2, "450 ticks at 300 a day");
+    v.world.tick += DAY / 2;
+    wake(&mut v.world, &mut Scratch::default(), &v.city, Why::Changed);
+    let kept = v.world.buildings[stable].breedings.as_ref().unwrap()[0].progress;
+    assert_eq!(kept, progress + 150.0);
 }
 
 #[test]

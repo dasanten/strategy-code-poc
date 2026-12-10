@@ -4,8 +4,8 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use csp_shared::world::{
-    ArmyOrder, City, CityJobKind, CityPlan, CityRest, GoodsPlace, Resident, ResidentOrder, Task,
-    WorldState,
+    ArmyOrder, City, CityJobKind, CityPlan, CityRest, CityTrader, GoodsPlace, Resident,
+    ResidentOrder, Task, WorldState,
 };
 
 use super::Why;
@@ -123,6 +123,35 @@ fn sent_out(plan: &CityPlan) -> Vec<String> {
     out
 }
 
+/// What somebody under way and still at home is about to go for, for a run that reports it.
+fn errand_of(world: &WorldState, r: &Resident) -> &'static str {
+    let plan = r.city_id.as_ref().and_then(|c| world.city_plans.get(c));
+    let Some(plan) = plan else { return "one of its own away on business" };
+    let job = plan.jobs.get(&r.id).map(|j| j.kind);
+    let trades = |t: &CityTrader| t.resident_id == r.id || t.escort_ids.contains(&r.id);
+    match job {
+        Some(CityJobKind::Found) => "founders about to go",
+        Some(CityJobKind::Scout) => "a scout at home",
+        Some(CityJobKind::Trade) => "a trader at home",
+        _ if plan.traders.iter().flatten().any(trades) => "a trader or their escort at home",
+        _ if plan.scouts.iter().any(|s| s.contains_key(&r.id)) => "a scout at home",
+        _ if sent_out(plan).contains(&r.id) => "soldiers about to go",
+        _ => "one of its own away on business",
+    }
+}
+
+/// What somebody set to leave is about to go for, for a run that reports it.
+fn away_to(r: &Resident) -> &'static str {
+    match &r.order {
+        Some(ResidentOrder::Gather(_) | ResidentOrder::WorkAt(_)) => "work out of reach",
+        Some(ResidentOrder::Haul(_)) => "a haul out of reach",
+        Some(ResidentOrder::Build(_) | ResidentOrder::Repair(_)) => "building out of reach",
+        Some(ResidentOrder::RoadLine(_)) => "a road out of reach",
+        Some(ResidentOrder::WalkTo(_)) => "a walk out of reach",
+        _ => "one of its own about to leave",
+    }
+}
+
 /// Whether the resident's order takes them out of their own city's reach, or onto the water.
 pub fn set_to_leave(world: &WorldState, reaches: &Reaches, r: &Resident) -> bool {
     let Some(order) = &r.order else { return false };
@@ -182,33 +211,39 @@ fn at_war(world: &WorldState, c: &City) -> bool {
     world.city_plans.get(&c.id).is_some_and(fights)
 }
 
-/// The cities left alone now (`CONTEXT.md`: Awake): nobody watches or attacks them, no alarm runs,
-/// nobody at home is Down, and no traveller is in their reach, nor anyone set to leave it.
-pub fn left_alone(
+/// The cities awake, each with what keeps it from being left alone, or nothing (`CONTEXT.md`:
+/// Awake): left alone, nobody watches or attacks it, no alarm runs, nobody at home is Down, and no
+/// traveller is in its reach, nor anyone set to leave it.
+pub fn kept_up(
     world: &WorldState,
     reaches: &Reaches,
     watched: &BTreeSet<String>,
-) -> HashSet<String> {
-    let quiet = |c: &City| !watched.contains(&c.id) && !under_attack(world, c) && !at_war(world, c);
-    let mut calm: HashSet<String> =
-        awake::cities(world).filter(|c| quiet(c)).map(|c| c.id.clone()).collect();
+) -> HashMap<String, Option<&'static str>> {
+    let by = |c: &City| match c {
+        _ if watched.contains(&c.id) => Some("watched"),
+        _ if under_attack(world, c) => Some("under attack"),
+        _ if at_war(world, c) => Some("its soldiers are out to fight"),
+        _ => None,
+    };
+    let mut kept: HashMap<String, Option<&'static str>> =
+        awake::cities(world).map(|c| (c.id.clone(), by(c))).collect();
     let under_way = under_way(world, reaches);
     for r in awake::residents(world) {
-        let Some(city) = where_is(reaches, r) else { continue };
-        if !calm.contains(city) {
-            continue;
-        }
-        let stays = r.city_id.as_deref() == Some(city)
-            && !under_way.contains(&r.id)
-            && vessel_aboard(world, r).is_none()
-            && !is_down(r.down_until)
-            && !in_arms(r)
-            && !set_to_leave(world, reaches, r);
-        if !stays {
-            calm.remove(city);
-        }
+        // One of its people Down, wherever they lie: somebody has to go for them (`stirred`).
+        let of = if is_down(r.down_until) { r.city_id.as_deref() } else { where_is(reaches, r) };
+        let Some(city) = of else { continue };
+        let Some(kept @ None) = kept.get_mut(city) else { continue };
+        *kept = match r {
+            _ if r.city_id.as_deref() != Some(city) => Some("a visitor"),
+            _ if vessel_aboard(world, r).is_some() => Some("somebody aboard"),
+            _ if under_way.contains(&r.id) => Some(errand_of(world, r)),
+            _ if is_down(r.down_until) => Some("somebody Down"),
+            _ if in_arms(r) => Some("somebody in arms"),
+            _ if set_to_leave(world, reaches, r) => Some(away_to(r)),
+            _ => None,
+        };
     }
-    calm
+    kept
 }
 
 /// Whether the resident, awake, is of the home routine the city is measured by. In a resting city

@@ -21,6 +21,9 @@
 //! tick for tick (`resuming_from_a_save_is_the_same_run`), so a late failure is looked at from the
 //! last checkpoint before it.
 //!
+//! Every 30 days one city at rest is played on both rested and in full and compared
+//! (`resting::shortcut`); `GAME_YEAR_COMPARE=<city>` with `GAME_YEAR_FROM` plays one such again.
+//!
 //! `GAME_YEAR_TRACE=<file>` writes a line a game day for each NPC city and one for each resident who
 //! starves (where, doing what); `GAME_YEAR_WHO=<id>,<id>` adds a line a game hour for those residents.
 
@@ -41,12 +44,18 @@ use crate::invariants::check_all;
 use crate::npc_test_world::Runner;
 use crate::order_sender::OrderSender;
 use crate::queues::{QueueHost, QueueRunner};
+use crate::resting::census::Census;
+use crate::resting::shortcut::{picks, sample, Sample, Worst};
 use crate::script_runner::default_host::DefaultScripts;
 use crate::script_runner::Waiting;
 use crate::starting_city::found_starting_city;
 use crate::terrain_gen::generate_terrain;
 use crate::tick::Scratch;
 use crate::world::generate_world;
+
+mod trace;
+
+use trace::{trace_day, trace_deaths, trace_who, TRACE_WHO_TICKS};
 
 /// The world's seed and size: half the full map's side (`MAP_SIZE`), a quarter of its land. On a
 /// map of 1536 the starting sites leave room for one NPC city at most; this one holds eight NPC
@@ -113,6 +122,10 @@ struct Watch {
     starved: HashMap<String, usize>,
     /// The most residents each city had.
     most: HashMap<String, usize>,
+    /// How its cities rested (`CONTEXT.md`: Resting city).
+    rest: Census,
+    /// The cities played on both rested and in full from a day of the run.
+    samples: Vec<Sample>,
 }
 
 impl Watch {
@@ -239,15 +252,17 @@ impl Players {
     }
 }
 
-/// Game days between checkpoints.
+/// Game days between checkpoints, and between two cities compared rested and in full.
 const CHECKPOINT_DAYS: usize = 30;
+/// The days after which a sampled city is compared.
+const COMPARED_AFTER: &[usize] = &[1, 5];
 
 /// The runner the runs step `world` with, as a server that loads it does (`Game::new`): its
 /// pathfinder finishes every search it is given, so a run comes out the same however busy the
 /// machine is, and a run resumed from a checkpoint is the run that wrote it.
 fn runner(world: &WorldState, terrain: &TerrainMap) -> Runner {
     let scratch = Scratch { waiting: Waiting::of(world), ..Scratch::default() };
-    Runner { walking: super::unhurried_walking(terrain), scratch }
+    Runner::with(super::unhurried_walking(terrain), scratch)
 }
 
 /// A world save as the server writes one (`saves::save_world`): gzipped JSON of the world.
@@ -308,6 +323,7 @@ fn run(
     checkpoints: Option<&Path>,
 ) {
     let mut runner = runner(world, terrain);
+    runner.census = std::mem::take(&mut watch.rest);
     let started = Instant::now();
     let mut trace = std::env::var("GAME_YEAR_TRACE")
         .ok()
@@ -333,6 +349,7 @@ fn run(
             watch.tick(world, &starved);
         }
         watch.day(world);
+        watch.rest = runner.census.clone();
         if let Some(t) = trace.as_mut() {
             trace_day(t, world, terrain, day);
             let _ = std::io::Write::flush(t);
@@ -358,138 +375,43 @@ fn run(
             let path = write_checkpoint(dir, world, watch);
             eprintln!("day {day}: checkpoint {}", path.display());
         }
+        if day.is_multiple_of(CHECKPOINT_DAYS) {
+            // One city at rest, of another kind each time.
+            let resting = picks(world, day as u64);
+            let turn = day / CHECKPOINT_DAYS % resting.len().max(1);
+            if let Some(city) = resting.get(turn) {
+                let sample = sample(world, terrain, city, COMPARED_AFTER);
+                eprintln!("day {day}: {sample}");
+                watch.samples.push(sample);
+            }
+        }
         if day.is_multiple_of(10) || day == to {
             let npc = npc_city_ids(world);
             let people: usize = npc.iter().map(|c| people_of(world, c)).sum();
             eprintln!(
                 "day {day:>3} ({:>6.0} s): {} NPC cities, {people} in them, {} residents in all, \
-                 {} starved, caravans short {}, traders short {}",
+                 {} starved, caravans short {}, traders short {}, rested {:.0} %",
                 started.elapsed().as_secs_f64(),
                 npc.len(),
                 world.residents.len(),
                 watch.starved.values().sum::<usize>(),
                 watch.caravans_short().len(),
                 watch.traders_short(world).len(),
+                100.0 * watch.rest.rested().1,
             );
         }
     }
 }
 
-/// Ticks between two lines for each resident named in `GAME_YEAR_WHO`: a game hour.
-const TRACE_WHO_TICKS: u64 = 60;
-
-/// One line for each resident named in `GAME_YEAR_WHO` (ids, comma-separated), to
-/// `GAME_YEAR_TRACE`: where they are, how fed, what they carry, their job and what they do.
-fn trace_who(out: &mut impl std::io::Write, world: &WorldState, who: &[String]) {
-    for id in who {
-        let Some(r) = world.residents.iter().find(|r| &r.id == id) else { continue };
-        let job = r.city_id.as_ref().and_then(|c| world.city_plans.get(c)?.jobs.get(id));
-        let short = |s: String| s.chars().take(200).collect::<String>();
-        // The trade run they are on, as its trader or one of its escort.
-        let run = r
-            .city_id
-            .as_ref()
-            .and_then(|c| world.city_plans.get(c)?.traders.as_ref())
-            .and_then(|t| t.iter().find(|t| &t.resident_id == id || t.escort_ids.contains(id)));
-        let _ = writeln!(
-            out,
-            "t{} {id} at=({:.0},{:.0}) hunger={:.1} health={:.0} down={:?} carried={:?} \
-             job={job:?} run={run:?} order={} script={}",
-            world.tick,
-            r.x,
-            r.y,
-            r.hunger,
-            r.health,
-            r.down_until,
-            r.carried,
-            short(format!("{:?}", r.order)),
-            short(format!("{:?}", r.script)),
-        );
+/// Says how far apart the cities played rested and in full came out.
+fn say_samples(watch: &Watch) -> Worst {
+    for s in &watch.samples {
+        eprintln!("compared: {s}");
     }
-}
-
-/// One line for each resident who starved this tick, to `GAME_YEAR_TRACE` if set: their city,
-/// their job there, how far from its home they died, what they carried and what they were doing.
-fn trace_deaths(
-    out: &mut impl std::io::Write,
-    world: &WorldState,
-    terrain: &TerrainMap,
-    died: &[csp_shared::world::Resident],
-) {
-    for r in died {
-        let Some(city) = r.city_id.as_deref() else { continue };
-        let job = world.city_plans.get(city).and_then(|p| p.jobs.get(&r.id));
-        let from_home = crate::npc_behaviour::npc_home(world, city).map(|h| {
-            wrap_distance(terrain.size, (h.x as i32, h.y as i32), (r.x as i32, r.y as i32))
-        });
-        let order = format!("{:?}", r.order);
-        let _ = writeln!(
-            out,
-            "t{} died {} {city} job={job:?} from_home={from_home:?} at=({:.0},{:.0}) \
-             carried={:?} order={}",
-            world.tick,
-            r.id,
-            r.x,
-            r.y,
-            r.carried,
-            order.chars().take(400).collect::<String>(),
-        );
-    }
-}
-
-/// One line a game day for each NPC city, to `GAME_YEAR_TRACE` if set: what holds back its
-/// founding, what it builds, and what it holds against its reserve.
-fn trace_day(out: &mut impl std::io::Write, world: &WorldState, terrain: &TerrainMap, day: usize) {
-    use crate::npc_chain::own_workplaces;
-    use crate::npc_founding::{founding_lacks, short_for_founding};
-    use crate::queries::names::{good_name, held, kind_name};
-    use crate::queries::npc_trade::{npc_city_stock, npc_reserve};
-    use csp_shared::world::{CityJobKind, Good};
-    for id in npc_city_ids(world) {
-        let city = world.cities.iter().find(|c| c.id == id).expect("a city");
-        let home = crate::npc_behaviour::npc_home(world, &id);
-        let short: Vec<&str> = short_for_founding(world, city, home, terrain.size)
-            .into_iter()
-            .map(good_name)
-            .collect();
-        let lacks: Vec<String> = founding_lacks(world, city, home, terrain.size)
-            .into_iter()
-            .map(|s| format!("{}:{:.2}", good_name(s.good), s.share))
-            .collect();
-        let plan = world.city_plans.get(&id);
-        let jobs =
-            |k: CityJobKind| plan.map_or(0, |p| p.jobs.values().filter(|j| j.kind == k).count());
-        let project = plan.and_then(|p| p.project.as_ref()).map(|p| format!("{p:?}"));
-        let places: Vec<String> = own_workplaces(world, city)
-            .into_iter()
-            .map(|b| format!("{}{}", kind_name(b.kind), if b.site.is_some() { "*" } else { "" }))
-            .collect();
-        let stock = npc_city_stock(world, city);
-        let reserve = npc_reserve(world, city);
-        let goods: Vec<String> = [
-            Good::Food,
-            Good::Coins,
-            Good::Wood,
-            Good::Stone,
-            Good::IronOre,
-            Good::Iron,
-            Good::Spear,
-        ]
-        .into_iter()
-        .map(|g| format!("{}={:.0}/{:.0}", good_name(g), held(&stock, g), held(&reserve, g)))
-        .collect();
-        let _ = writeln!(
-            out,
-            "d{day} {id} {} n={} idle={} work={} build={} full_since={:?} short={short:?} \
-             lacks={lacks:?} goods={goods:?} places={places:?} project={project:?}",
-            city.name,
-            people_of(world, &id),
-            jobs(CityJobKind::Idle),
-            jobs(CityJobKind::Work),
-            jobs(CityJobKind::Build),
-            plan.and_then(|p| p.full_since).map(|t| (t / TICKS_PER_GAME_DAY) as i64),
-        );
-    }
+    let worst = watch.samples.iter().map(|s| s.worst.clone()).fold(Worst::default(), Worst::or);
+    let n = watch.samples.len();
+    eprintln!("worst of {n} compared: {:.2} of the tolerance {}", worst.of, worst.what);
+    worst
 }
 
 fn days_to_run(whole: usize) -> usize {
@@ -537,10 +459,12 @@ fn the_new_world_runs_a_game_year_on_its_own() {
         npc_at_start.iter().map(|c| (c, people_of(&world, c))).filter(|(_, n)| *n == 0).collect();
     let daughters: Vec<&String> = npc_now.iter().filter(|c| !npc_at_start.contains(*c)).collect();
     let starved: Vec<(&String, &usize)> = watch.starved.iter().collect();
+    let worst = say_samples(&watch);
     eprintln!("starved by city: {starved:?}");
     eprintln!("daughters: {daughters:?}");
     eprintln!("caravans short: {:?}", watch.caravans_short());
     eprintln!("traders short: {:?}", watch.traders_short(&world));
+    assert!(worst.of <= 1.0, "a city fares otherwise rested than in full: {}", worst.what);
     if days < whole {
         return;
     }
@@ -556,6 +480,21 @@ fn the_new_world_runs_a_game_year_on_its_own() {
     // came home, a second wave carried what its party couldn't, and its building waited for the
     // party's Wood and Stone, Larkspur founded one).
     assert!(!daughters.is_empty(), "no NPC city founded a daughter");
+}
+
+/// A finding of the year run played again: `GAME_YEAR_FROM` the checkpoint of its day and
+/// `GAME_YEAR_COMPARE` the city. Nothing to do without them.
+#[test]
+#[ignore = "with GAME_YEAR_COMPARE only, under a minute"]
+fn a_city_of_a_checkpoint_fares_rested_as_in_full() {
+    let env = |name| std::env::var(name).ok();
+    let (Some(from), Some(city)) = (env("GAME_YEAR_FROM"), env("GAME_YEAR_COMPARE")) else {
+        return;
+    };
+    let (world, _) = read_checkpoint(Path::new(&from));
+    let sample = sample(&world, &generate_terrain(SEED, SIZE), &city, COMPARED_AFTER);
+    eprintln!("{sample}");
+    assert!(sample.worst.of <= 1.0, "{sample}");
 }
 
 #[test]
@@ -584,6 +523,7 @@ fn two_players_on_the_defaults_last_a_game_season_on_the_new_world() {
     // No checkpoints: the Players' queues and scripts (`Players`) are not in the world save.
     run(&mut world, terrain, days, &mut watch, Some(&mut players), None);
 
+    let worst = say_samples(&watch);
     let size = terrain.size;
     let warehouses = trade_warehouses(&world);
     for (realm, city) in realms.iter().zip(&cities) {
@@ -606,6 +546,7 @@ fn two_players_on_the_defaults_last_a_game_season_on_the_new_world() {
         assert_eq!(watch.starved.get(city), None, "{city} lost residents to hunger");
         assert!(nearest <= NPC_TRADER_REACH, "{city}: nearest warehouse {nearest} tiles");
     }
+    assert!(worst.of <= 1.0, "a city fares otherwise rested than in full: {}", worst.what);
 }
 
 /// A small world for the fast tests below, generated as for a new game: the Trade Organization's

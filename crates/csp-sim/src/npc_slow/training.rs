@@ -181,7 +181,7 @@ impl Running {
         let mut s = big_city(None, 240);
         without_smithy(&mut s);
         let ground = with_ground(&mut s);
-        let runner = Runner { walking: unhurried_walking(&s.terrain), scratch: Scratch::default() };
+        let runner = Runner::with(unhurried_walking(&s.terrain), Scratch::default());
         Running { s, ground, runner }
     }
 
@@ -196,7 +196,7 @@ impl Running {
 #[ignore = "17.8 s alone; see #1132"]
 fn goes_up_on_a_run_of_the_staged_city_one_only_with_no_invariant_broken() {
     let mut s = big_city(None, 240);
-    let mut runner = Runner { walking: unhurried_walking(&s.terrain), scratch: Scratch::default() };
+    let mut runner = Runner::with(unhurried_walking(&s.terrain), Scratch::default());
     let mut built = false;
     for t in 0..16 * DAY {
         runner.step(&mut s.world, &s.terrain);
@@ -396,7 +396,7 @@ struct Seen {
 
 /// Runs a city for `days`, checking both rules as it goes (`runBoth`).
 fn run_both(s: &mut BigCity, days: usize) -> Seen {
-    let mut runner = Runner { walking: unhurried_walking(&s.terrain), scratch: Scratch::default() };
+    let mut runner = Runner::with(unhurried_walking(&s.terrain), Scratch::default());
     let mut seen = Seen::default();
     let mut before: (f64, HashSet<String>) = (-1.0, HashSet::new());
     for t in 0..days * DAY {

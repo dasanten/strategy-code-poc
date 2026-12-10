@@ -35,7 +35,7 @@ use crate::queries::alliance::alliance_of;
 use crate::queries::alliance_rules::{is_alliance_city, knows_recent_crime};
 use crate::queries::city::{for_sale, town_hall_of};
 use crate::queries::city_area::{in_city_area, occupiers_of};
-use crate::queries::contract::{contract_weeks, TICKS_PER_GAME_WEEK};
+use crate::queries::contract::{contract_weeks, week_due};
 use crate::queries::goods::units_that_fit;
 use crate::queries::names::{held, held_in, placed};
 use crate::queries::npc_trade::npc_storages;
@@ -207,13 +207,10 @@ fn pay_mercenaries(world: &mut WorldState) {
     for ci in 0..world.contracts.len() {
         loop {
             let c = &world.contracts[ci];
-            let Some(started) = c.started_at else { break };
             let Some(city) = world.cities.iter().find(|x| x.id == c.hirer_id && for_sale(x)) else {
                 break;
             };
-            let due = c.paid_weeks < contract_weeks(c)
-                && tick >= started + c.paid_weeks * TICKS_PER_GAME_WEEK
-                && world.buildings.iter().any(|b| b.id == c.storage_id);
+            let due = week_due(c, tick) && world.buildings.iter().any(|b| b.id == c.storage_id);
             if !due || coins_of(world, city) < c.price_per_week {
                 break;
             }

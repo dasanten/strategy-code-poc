@@ -46,7 +46,7 @@ fn walkers_leave_a_stray_hall(world: &mut WorldState) {
 
 fn broken_run(seed: u64) -> Box<Failure> {
     let (mut world, terrain) = two_realms_world(SIZE);
-    random_run_with(&mut world, terrain, seed, 75, &mut walkers_leave_a_stray_hall)
+    random_run_with(&mut world, terrain, seed, 75, |_, _| true, &mut walkers_leave_a_stray_hall)
         .expect_err("the broken rule breaks the run")
 }
 

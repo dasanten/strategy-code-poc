@@ -128,6 +128,10 @@ pub struct BuildingCount {
     #[serde(default, skip_serializing_if = "is_zero")]
     #[ts(optional, as = "Option<f64>")]
     pub decay: f64,
+    /// How far each pair of horses bred in it has come, in ticks, by the ids of the two.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    #[ts(optional, as = "Option<IndexMap<String, f64>>")]
+    pub bred: IndexMap<String, f64>,
 }
 
 /// What a resident carries, needs and knows, or what a day changed of it.

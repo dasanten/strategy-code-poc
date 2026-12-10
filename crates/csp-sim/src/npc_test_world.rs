@@ -21,6 +21,7 @@ use crate::queries::city_area::free_housing;
 use crate::queries::names::placed;
 use crate::random::{new_id, Mulberry32};
 use crate::residents::{new_resident, NewResident};
+use crate::resting::census::Census;
 use crate::tick::Scratch;
 use crate::walking::Walking;
 use crate::world::{create_world, step_world};
@@ -170,14 +171,26 @@ pub fn ring<'w>(
 pub struct Runner {
     pub walking: Walking,
     pub scratch: Scratch,
+    /// How its cities rested: said at the end of a run of a game day or more.
+    pub census: Census,
+}
+
+impl Drop for Runner {
+    fn drop(&mut self) {
+        if self.census.rested().0 >= 1.0 && !std::thread::panicking() {
+            eprint!("{}", self.census);
+        }
+    }
 }
 
 impl Runner {
     pub fn new(terrain: &TerrainMap) -> Self {
-        Runner {
-            walking: Walking::without_budget(Arc::new(terrain.clone())),
-            scratch: Scratch::default(),
-        }
+        Runner::with(Walking::without_budget(Arc::new(terrain.clone())), Scratch::default())
+    }
+
+    pub fn with(walking: Walking, mut scratch: Scratch) -> Self {
+        scratch.rest.log = Some(Vec::new());
+        Runner { walking, scratch, census: Census::default() }
     }
 
     /// One `stepWorld`, which changes a resting city only by its days.
@@ -194,6 +207,7 @@ impl Runner {
         let resting = all_at_rest(world);
         let did = step_world(world, terrain, &mut self.scratch, Some(&mut self.walking), None);
         assert_eq!(rests_untouched(&resting, world), []);
+        self.census.tick(world, &mut self.scratch.rest);
         did
     }
 }
