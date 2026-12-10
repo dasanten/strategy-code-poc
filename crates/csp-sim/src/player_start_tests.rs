@@ -100,7 +100,7 @@ fn the_second_player_starts_in_the_first_players_heartland_on_the_site_nearest_t
         middle_f(&world.starting_sites[second]),
     );
     assert!(apart <= rules.max_tiles, "{apart} tiles apart");
-    // One's resident walks to the other's city in 20 to 40 real minutes (scaled to this map).
+    // One's resident walks to the other's city in `STARTING_SITE_WALK` (scaled to this map).
     let walk = crate::starting_sites::walk_seconds(
         terrain,
         site_middle(&world.starting_sites[first]),

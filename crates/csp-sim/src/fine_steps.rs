@@ -13,6 +13,7 @@ use crate::alarms::GameAlarms;
 use crate::carrying::resolve_carrying_on;
 use crate::climbing::{request_climbing, resolve_climbing};
 use crate::combat::{request_strikes, resolve_strikes, CombatResult};
+use crate::convoy_loading::load_on;
 use crate::hauling::request_hauling;
 use crate::queries::pace::seafaring_learned;
 use crate::random::{hash_str, Mulberry32};
@@ -80,13 +81,18 @@ pub(crate) fn step_moves_and_fights(
 }
 
 /// Haulers load and unload by hand in the tick's other fine steps too, after the first one's takes
-/// and puts (`step_rest`), so a load takes the game time it took at the clock's normal speed. How
-/// many there were.
-pub(crate) fn haul_on(world: &mut WorldState, terrain: &TerrainMap) -> usize {
+/// and puts (`step_rest`), so a load takes the game time it took at the clock's normal speed; so do
+/// the `drivers` of caravans and traders at it (`convoy_loading`). How many there were.
+pub(crate) fn haul_on(
+    world: &mut WorldState,
+    terrain: &TerrainMap,
+    mut drivers: Vec<String>,
+) -> usize {
     let mut done = 0;
     for _ in 1..FINE_STEPS {
         let mut hauls = request_hauling(world, terrain.size);
         hauls.extend(request_water_hauling(world, terrain, true));
+        hauls.extend(load_on(world, &mut drivers, terrain.size));
         if hauls.is_empty() {
             break;
         }
