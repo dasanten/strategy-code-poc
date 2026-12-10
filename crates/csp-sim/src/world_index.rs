@@ -226,8 +226,20 @@ impl WorldIndex {
 /// about, so a list that changed under it, or another world on the same thread, only costs a scan.
 #[derive(Default)]
 struct Positions {
-    at: rustc_hash::FxHashMap<Box<str>, usize>,
+    /// The place in the list by the hash of the id.
+    at: rustc_hash::FxHashMap<u64, u32>,
+    /// The list every place was last read from, if it was.
+    whole: Option<ListStamp>,
+    /// How many ids had to be scanned for since.
+    scanned: u32,
 }
+
+/// After this many scans the whole list is read, so that a step asking for many it never asked for
+/// before scans for few of them.
+const SCANS_MOST: u32 = 8;
+
+/// How far around a remembered place, and from the end of the list, an id is looked for.
+const NEAR: usize = 64;
 
 thread_local! {
     static BUILDING_POSITIONS: RefCell<Positions> = RefCell::default();
@@ -238,41 +250,58 @@ thread_local! {
 }
 
 /// The position of the item with this id, as `list.iter().position(|x| x.id == id)` finds it
-/// (T89.6): the remembered position if the item there still has the id, else the scan, which is
-/// then remembered. Ids are unique in each list (they come from `nextId`), so the item at a
-/// remembered position with the id is the first with it.
+/// (T89.6): the remembered position if the item there still has the id, else near it or among the
+/// newest, else the scan, which is then remembered. Ids are unique in each list (they come from
+/// `nextId`), so the item at a remembered position with the id is the first with it.
 fn position_by_id<T>(
     positions: &'static std::thread::LocalKey<RefCell<Positions>>,
     list: &[T],
     id: &str,
     id_of: impl Fn(&T) -> &str,
 ) -> Option<usize> {
+    let hash_of = |id: &str| {
+        let mut h = FxHasher::default();
+        id.hash(&mut h);
+        h.finish()
+    };
+    let key = hash_of(id);
+    let is = |i: usize| id_of(&list[i]) == id;
     positions.with(|p| {
         let mut p = p.borrow_mut();
-        if let Some(&i) = p.at.get(id) {
-            if list.get(i).is_some_and(|x| id_of(x) == id) {
+        if let Some(&i) = p.at.get(&key) {
+            let i = i as usize;
+            if i < list.len() && is(i) {
                 return Some(i);
             }
             // What was removed before it moved it down a few places: look there before everywhere.
-            let near =
-                (i.saturating_sub(64)..i.min(list.len())).rev().find(|&j| id_of(&list[j]) == id);
-            if let Some(j) = near {
-                p.at.insert(id.into(), j);
+            if let Some(j) = (i.saturating_sub(NEAR)..i.min(list.len())).rev().find(|&j| is(j)) {
+                p.at.insert(key, j as u32);
                 return Some(j);
             }
         }
-        let i = list.iter().position(|x| id_of(x) == id)?;
-        // Ids of what is long gone are let go now and then.
-        if p.at.len() > 2 * list.len() + 64 {
+        if let Some(j) = (list.len().saturating_sub(NEAR)..list.len()).rev().find(|&j| is(j)) {
+            p.at.insert(key, j as u32);
+            return Some(j);
+        }
+        let stamp = list_stamp(list, |x, h| id_of(x).hash(h));
+        if p.whole != Some(stamp) && p.scanned < SCANS_MOST {
+            p.scanned += 1;
+            let i = list.iter().position(|x| id_of(x) == id)?;
+            p.at.insert(key, i as u32);
+            return Some(i);
+        }
+        if p.whole != Some(stamp) {
             p.at.clear();
+            p.at.extend(list.iter().enumerate().rev().map(|(i, x)| (hash_of(id_of(x)), i as u32)));
+            p.whole = Some(stamp);
+            p.scanned = 0;
         }
-        match p.at.get_mut(id) {
-            Some(at) => *at = i,
-            None => {
-                p.at.insert(id.into(), i);
-            }
-        }
-        Some(i)
+        let found = p.at.get(&key).map(|&i| i as usize).filter(|&i| i < list.len() && is(i));
+        debug_assert!(
+            found == list.iter().position(|x| id_of(x) == id),
+            "{id} took another's place in its list, which only has items removed and added"
+        );
+        found
     })
 }
 

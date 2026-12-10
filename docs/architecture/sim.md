@@ -61,6 +61,36 @@ reasons are of a few sorts: who stands near, sees, owns or works something (a re
 does); what is tied to something that is gone (orders on it, empty piles); a city's own storages and
 walls while it plans; a change that reaches all it is about (a capture, an heir); world generation.
 
+### What is kept between ticks
+
+A building or resident changes far less often than it is asked about, so what is worked out from the
+world's lists is kept in thread-local lookups until it changes (T134.8). They are never saved, and hold
+places in the lists, never the world. Ask them instead of going through a list:
+
+| Asked for | Where |
+| --- | --- |
+| One resident, building, pile, horse or node by its id | `world_index::resident_index`, `building_index`, `pile_index`, `horse_index`, `node_index` |
+| A city's buildings, with its workplaces, or of some kinds | `world_index::buildings_of_city`, `buildings_and_workplaces`, `buildings_of_kinds` |
+| The construction sites | `world_index::sites` |
+| A city's or a realm's residents | `world_index::residents_of` |
+| What stands on, over or near a tile | `world_index::building_indices_on`, `building_indices_covering`, `building_indices_near`, `sight::buildings_around` |
+| Whose reach or area a tile is in | `Scratch::reaches`, `outsiders`' areas |
+
+One added or removed shows by itself. **A step that changes one in place says so**, by the call in the
+table; debug builds compare every kept answer with the list and panic with the name of the call.
+
+| Changed in place | Call |
+| --- | --- |
+| A building's city, place or kind | `world_index::forget_building_lookups` |
+| What a building is to a reach: finished, ruined, rebuilt, on a city's books | `resting::reaches::places_changed` |
+| A resident's city or realm | `world_index::residents_moved` |
+
+What is larger than a lookup is brought up to date around what changed, not worked out again:
+the cities' shapes (`cities::update_city_membership`: the buildings chained to the one that came or
+went), the walls (`WallMap::bring_to`), the territory (`territory::TerritoryTracker`), the Region map
+(`RegionIndex::bring_to`) and what is awake (`list_follower`, `awake`). Each has a test or a debug check
+that it comes to the same as from the start.
+
 ### A city's measured day and its rest
 
 `resting` (`src/resting.rs`, ADR 0049) keeps in `WorldState::city_rests` which cities measure a game
@@ -207,8 +237,8 @@ walked.
 and NPC cities stand), `starting_sites` and `player_start` (where a new Player starts),
 `node_gen` (resource nodes at creation), `placing` (which tiles footprints cover), `random`
 (seeded numbers, bit for bit the TypeScript's), `names` (game-given names), `world` (creating
-a world, the tick order), `world_index` (once-a-tick lookups), `awake` (what the
-tick plays: What is awake, above), `tick` (`run_tick`, phases,
+a world, the tick order), `world_index` (lookups kept between ticks: above),
+`list_follower` (what came and went in a list), `awake` (what the tick plays: What is awake, above), `tick` (`run_tick`, phases,
 `Scratch`, tick health).
 
 **Resources and goods.** `work` (the work-at order), `gathering`, `veins` (running dry),
