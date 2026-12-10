@@ -6,6 +6,7 @@ import {
   closeTab,
   enterCity,
   findSpot,
+  IN_REACH,
   leaveCity,
   openTab,
   pickBanner,
@@ -25,7 +26,7 @@ test('overview, city, order, overview', async ({ page }) => {
   const mine = sidebar(page).getByRole('list', { name: 'Your cities' })
   await expect(mine.getByRole('button', { name: /^Enter / }).first()).toBeVisible()
   await closeTab(page)
-  await pickResident(page)
+  await pickResident(page, IN_REACH)
   await expect(cityBar(page)).toBeVisible()
 
   await card(page).getByRole('button', { name: 'Walk to' }).click()
