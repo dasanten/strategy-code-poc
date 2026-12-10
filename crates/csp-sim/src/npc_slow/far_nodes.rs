@@ -36,7 +36,7 @@ fn town_with_far_forest() -> (WorldState, TerrainMap, String, (f64, f64)) {
     add_node(&mut world, &mut terrain, ResourceKind::Forest, node.0, node.1);
     let sector = sector_of(terrain.size, node.0 as i32, node.1 as i32);
     world.cities.iter_mut().find(|c| c.id == city).expect("the city").scouted =
-        Some(CityScouted { sectors: vec![sector], no_way: None, done: None });
+        Some(CityScouted { sectors: vec![sector], no_way: None, no_way_nodes: None, done: None });
     (world, terrain, city, node)
 }
 

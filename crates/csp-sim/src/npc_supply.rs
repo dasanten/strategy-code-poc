@@ -17,7 +17,7 @@ use csp_shared::terrain::wrap_distance;
 use csp_shared::world::{Building, BuildingKind, City, Good, Stock, WallMaterial, WorldState};
 
 use crate::npc_chain::{chain_good, chain_input, own_workplaces};
-use crate::npc_scouts::knows_node_of;
+use crate::npc_scouts::{gave_up_site, knows_node_of};
 use crate::queries::building::{build_materials_of, materials_needed};
 use crate::queries::names::held;
 use crate::queries::warehouse::stock_floor;
@@ -125,7 +125,8 @@ pub fn may_begin(
 }
 
 /// Whether a begun site of an NPC town waits on a material the town has no way to get: it then no
-/// longer comes before the town's other projects (a running world's smithy begun before #1487).
+/// longer comes before the town's other projects (a running world's smithy begun before #1487). So
+/// does one on a node the city gave up (`gave_up_site`).
 pub fn site_stuck(
     world: &WorldState,
     city: &City,
@@ -134,7 +135,8 @@ pub fn site_stuck(
     size: i32,
 ) -> bool {
     let have = materials_at_hand(world, city);
-    unobtainable(world, city, home, &materials_needed(site), &have, size).is_some()
+    gave_up_site(world, city, site)
+        || unobtainable(world, city, home, &materials_needed(site), &have, size).is_some()
 }
 
 #[cfg(test)]

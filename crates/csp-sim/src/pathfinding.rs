@@ -23,9 +23,7 @@ use csp_shared::balance::{
     TerrainTable, CARRIAGE_SPEED, PATH_DETOUR_LIMIT, PATH_DETOUR_SLACK, TERRAIN_SPEED,
     WALK_TICKS_PER_TILE, WALL_ENCLOSES_MAX, WALL_WALK_TICKS,
 };
-use csp_shared::terrain::{
-    is_passable_terrain, tile_index, wrap, wrap_delta, Terrain, TerrainMap, DIAGONAL_STEP,
-};
+use csp_shared::terrain::{tile_index, wrap, wrap_delta, Terrain, TerrainMap, DIAGONAL_STEP};
 
 use csp_shared::world::UpSide;
 use rustc_hash::FxHashMap;
@@ -149,6 +147,8 @@ struct Request {
     start_up: Option<UpSide>,
     /// Whether the quick checks before any search (`check`) have run.
     checked: bool,
+    /// `NoWays::changes` when it was asked.
+    asked_at: u64,
 }
 
 /// `Ground::flags` bits.
@@ -196,10 +196,11 @@ impl Ground {
         !self.road_list.is_empty()
     }
 
-    fn set_walls(&mut self, walls: Option<Arc<WallMap>>) {
+    /// Whether they are others than before.
+    fn set_walls(&mut self, walls: Option<Arc<WallMap>>) -> bool {
         match (&walls, &self.walls) {
-            (None, None) => return,
-            (Some(a), Some(b)) if Arc::ptr_eq(a, b) => return,
+            (None, None) => return false,
+            (Some(a), Some(b)) if Arc::ptr_eq(a, b) => return false,
             _ => {}
         }
         for &t in &self.wall_list {
@@ -217,6 +218,7 @@ impl Ground {
             }
         }
         self.walls = walls;
+        true
     }
 
     /// What is underfoot on tile index `t`: a road, or the terrain.
@@ -243,64 +245,10 @@ impl Ground {
     }
 }
 
-/// A region label for land that falls into too many small regions to label each.
-const MANY: u16 = 0xffff;
-
 /// A set of costs the finder has seen, with its region labels once worked out (`regions_of`).
 struct CostTable {
     costs: TerrainCosts,
     regions: Option<Vec<u16>>,
-}
-
-/// Labels each tile with the stretch of land it lies in for a traveller with these costs: tiles
-/// with the same label reach each other, walls and gates aside, tiles with different ones never.
-/// 0 can't be entered. Where these costs let a road be crossed, any passable land counts as
-/// entered, road or not yet: a road on Mountain joins a carriage's stretches, and roads come and
-/// go (`CONTEXT.md`: Road). Diagonal steps don't join stretches, as they never cut a corner. The
-/// terrain never changes, so the labels are worked out once per map and set of costs.
-fn regions_of(terrain: &TerrainMap, table: &TerrainCosts) -> Vec<u16> {
-    let size = terrain.size as usize;
-    let tiles = &terrain.tiles;
-    let n = size * size;
-    let road = table.get(Terrain::Road as u8) < f64::INFINITY;
-    let passable = |t: usize| {
-        let terrain = tiles[t];
-        table.get(terrain) < f64::INFINITY || (road && is_passable_terrain(terrain))
-    };
-    let mut labels = vec![0u16; n];
-    let mut stack: Vec<usize> = Vec::with_capacity(1024);
-    let mut next: u16 = 1;
-    for s in 0..n {
-        if labels[s] != 0 || !passable(s) {
-            continue;
-        }
-        let label = if next < MANY {
-            next += 1;
-            next - 1
-        } else {
-            MANY
-        };
-        labels[s] = label;
-        stack.push(s);
-        while let Some(t) = stack.pop() {
-            let x = t % size;
-            let row = t - x;
-            let ns = [
-                row + if x + 1 == size { 0 } else { x + 1 },
-                row + if x == 0 { size - 1 } else { x - 1 },
-                (t + size) % n,
-                (t + n - size) % n,
-            ];
-            for nt in ns {
-                if labels[nt] != 0 || !passable(nt) {
-                    continue;
-                }
-                labels[nt] = label;
-                stack.push(nt);
-            }
-        }
-    }
-    labels
 }
 
 /// How far the goal is in straight steps, the short way round the map, going diagonally as far as
@@ -734,6 +682,7 @@ pub struct PathFinder {
     /// Every set of costs requested so far, with its region labels; `Request::table` indexes it.
     tables: Vec<CostTable>,
     results: HashMap<String, PathResult>,
+    no_ways: NoWays,
     /// The clock `advance` reads when given none.
     epoch: Instant,
 }
@@ -766,6 +715,7 @@ impl PathFinder {
             global: 0,
             tables: Vec::new(),
             results: HashMap::new(),
+            no_ways: NoWays::default(),
             epoch: Instant::now(),
         };
         // Labelled up front for the usual travellers, so no tick waits on it.
@@ -796,14 +746,30 @@ impl PathFinder {
     /// next step they take; one under way keeps its heuristic.
     pub fn set_roads(&mut self, roads: impl IntoIterator<Item = usize>) {
         self.ground.set_roads(roads);
+        self.no_ways.forget();
     }
 
     /// The walls and gates on the map (`wallMap`); searches use them from the next step they take.
     pub fn set_walls(&mut self, walls: Option<Arc<WallMap>>) {
-        self.ground.set_walls(walls);
+        if self.ground.set_walls(walls) {
+            self.no_ways.forget();
+        }
     }
 
-    /// Asks for a path from one tile to another; replaces an earlier request with the same id.
+    /// Whether this ask found no way since the roads or walls last changed (`NoWays`).
+    pub fn found_none(
+        &self,
+        from: Point,
+        to: Point,
+        costs: &TerrainCosts,
+        o: &PathOptions,
+    ) -> bool {
+        let table = self.tables.iter().position(|t| t.costs == *costs);
+        table.is_some_and(|t| self.no_ways.has(Ask::of(from, to, t, o).as_ref()))
+    }
+
+    /// Asks for a path from one tile to another; replaces an earlier request with the same id. One
+    /// known to have no way is settled at once.
     pub fn request(
         &mut self,
         id: &str,
@@ -818,6 +784,11 @@ impl PathFinder {
         let short = f64::from(wrap_delta(from.0, to.0, size).abs()) <= reach
             && f64::from(wrap_delta(from.1, to.1, size).abs()) <= reach;
         let table = self.table_of(costs);
+        let (from, to) = [from, to].map(|(x, y)| (wrap(x, size), wrap(y, size))).into();
+        if self.no_ways.has(Ask::of(from, to, table, &options).as_ref()) {
+            self.results.insert(id.to_string(), PathResult::Unreachable);
+            return;
+        }
         let lane = if short { self.local } else { self.global };
         self.lanes[lane].queue.push_back(Request {
             options,
@@ -830,6 +801,7 @@ impl PathFinder {
             stranded: false,
             start_up: None,
             checked: false,
+            asked_at: self.no_ways.changes,
         });
         self.results.insert(id.to_string(), PathResult::Searching);
     }
@@ -907,7 +879,7 @@ impl PathFinder {
                 if !next.checked {
                     next.checked = true;
                     if let Some(settled) = self.check(&mut next) {
-                        self.results.insert(next.id, settled);
+                        self.settle(next, settled);
                         continue;
                     }
                 }
@@ -927,17 +899,24 @@ impl PathFinder {
             if done == PathResult::Unreachable && clipped {
                 self.lanes[self.global].queue.push_back(req);
             } else {
-                self.results.insert(req.id, done);
+                self.settle(req, done);
             }
         }
+    }
+
+    /// Keeps a request's result until it is asked for.
+    fn settle(&mut self, req: Request, result: PathResult) {
+        if result == PathResult::Unreachable {
+            let ask = Ask::of(req.from, req.to, req.table, &req.options);
+            self.no_ways.add(ask, req.asked_at);
+        }
+        self.results.insert(req.id, result);
     }
 
     /// Readies a request for its search, and settles it at once if it needs none: already there,
     /// or the goal can't be entered, lies on land the start can't reach, or is shut in.
     fn check(&mut self, req: &mut Request) -> Option<PathResult> {
         let size = self.ground.size;
-        req.from = (wrap(req.from.0, size), wrap(req.from.1, size));
-        req.to = (wrap(req.to.0, size), wrap(req.to.1, size));
         let s = tile_index(size, req.from.0, req.from.1);
         let goal = tile_index(size, req.to.0, req.to.1);
         req.start = s;
@@ -1130,6 +1109,11 @@ impl MinHeap {
         Some(top)
     }
 }
+
+mod no_ways;
+mod regions;
+use no_ways::{Ask, NoWays};
+use regions::{regions_of, MANY};
 
 #[cfg(test)]
 mod tests;

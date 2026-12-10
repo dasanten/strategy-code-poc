@@ -145,9 +145,14 @@ pub fn own_workplace_indices(world: &WorldState, city: &City) -> Vec<usize> {
     own
 }
 
-/// The city's own workplaces, finished or begun (`ownWorkplaces`).
+/// The city's own workplaces, finished or begun (`ownWorkplaces`), but for one begun on a node it
+/// gave up (`gave_up_site`): nothing comes of that.
 pub fn own_workplaces<'w>(world: &'w WorldState, city: &City) -> Vec<&'w Building> {
-    own_workplace_indices(world, city).into_iter().map(|i| &world.buildings[i]).collect()
+    own_workplace_indices(world, city)
+        .into_iter()
+        .map(|i| &world.buildings[i])
+        .filter(|b| !crate::npc_scouts::gave_up_site(world, city, b))
+        .collect()
 }
 
 /// Whether one of the city's workplaces, finished or not, makes a good (`makes`). A smithy forges

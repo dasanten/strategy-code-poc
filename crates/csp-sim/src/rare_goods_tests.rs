@@ -220,8 +220,10 @@ fn a_heartland_npc_village_fills_its_war_chest_by_trade() {
     assert!(npc_home(&world, &village.id).is_some_and(in_heartland));
     let home = npc_home(&world, &village.id).expect("a home").clone();
     let home_at = (home.x as i32, home.y as i32);
-    assert!(!world.nodes.iter().any(|n| n.kind == ResourceKind::GoldOre
-        && knows_node(&village, home_at, (n.x as i32, n.y as i32), size)));
+    assert!(!world
+        .nodes
+        .iter()
+        .any(|n| n.kind == ResourceKind::GoldOre && knows_node(&village, home_at, n, size)));
     assert!(earns_coins(&world, &village, size));
 
     // Its reserve and 60 Wood over it, its weapons, and no Coins.
