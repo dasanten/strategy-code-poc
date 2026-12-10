@@ -35,7 +35,7 @@ use crate::queries::reach::Reaches;
 use crate::tick::Scratch;
 
 /// The ticks of a measured day.
-const DAY: u64 = TICKS_PER_GAME_DAY as u64;
+pub(crate) const DAY: u64 = TICKS_PER_GAME_DAY as u64;
 
 /// Why a city wakes (`CONTEXT.md`: Waking).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

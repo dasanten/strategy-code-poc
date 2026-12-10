@@ -252,3 +252,25 @@ fn a_script_reads_a_resting_city_without_waking_it() {
     game.tick();
     assert!(rest_of(&game.world, &city).is_some());
 }
+
+/// Where two cities' areas overlap, a neighbour may stand in one and walk off while it rests: it
+/// rests on, and lists them no more. Found by the random orders on a world at rest.
+#[test]
+fn a_resting_city_lists_no_outsider_who_has_gone() {
+    let (mut game, city) = resting_city();
+    let hall = of_kind(&game.world, BuildingKind::TownHall).clone();
+    let w = &mut game.world;
+    let mut neighbour = w.residents[2].clone();
+    (neighbour.id, neighbour.owner) = ("n1".into(), None);
+    neighbour.city_id = Some("the next city".into());
+    (neighbour.x, neighbour.y) = (hall.x, hall.y);
+    w.residents.push(neighbour);
+    w.cities[0].outsiders = Some(vec!["n1".into()]);
+    let size = game.terrain.size;
+    crate::outsiders::step_outsiders(w, size);
+    assert_eq!(w.cities[0].outsiders, Some(vec!["n1".into()]));
+    w.residents.last_mut().expect("the neighbour").x += 60.0;
+    crate::outsiders::step_outsiders(w, size);
+    assert_eq!(w.cities[0].outsiders, None);
+    assert!(rest_of(w, &city).is_some());
+}

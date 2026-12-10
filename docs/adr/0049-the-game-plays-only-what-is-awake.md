@@ -221,7 +221,10 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
   kind on a world at rest (`random_orders/waking_tests.rs`).
 - **`resting-city-untouched`**, an invariant across a tick: of a city that rests on, nobody's
   orders, script, queue or place changed and no setting, gate or stock but by its days. It finds the
-  rule that changes a city from afar and forgot to wake it.
+  rule that changes a city from afar and forgot to wake it. The random orders also play a generated
+  world whose cities are put to rest anew before every tick, which looks for such a rule in hundreds
+  of city-ticks. None was found but a list of outsiders that went stale where two cities' areas
+  overlap; a resting city's list is now kept true.
 - **Whoever is picked to go away wakes their city** (a caravan's crew, the Trade Org's army, the
   hired out, an army under way), whichever rule picked them: `home::sent_away` looks once a tick.
 - **Refused changes may wake too** (a creative action that can't be done). It costs a measured day

@@ -8,7 +8,8 @@ use crate::invariants::{all_at_rest, rests_untouched};
 use crate::orders::{OrderQueue, OrderReply};
 use crate::queries::reach::Reaches;
 use crate::resting::changes::{changes_of, rest_all, Changes};
-use crate::resting::home::where_is;
+use crate::resting::home::{sent_away, stirred, where_is};
+use crate::resting::DAY;
 use crate::tick::Scratch;
 use crate::world_index::resident_by_id;
 
@@ -115,4 +116,45 @@ fn orders_of_seed_15_wake_the_cities_they_change() {
 #[test]
 fn orders_of_seed_25_wake_the_cities_they_change() {
     wakes_what_it_changes(25);
+}
+
+/// Whatever changes a city at rest wakes it, not orders alone: every city left alone rests, in
+/// each tick of a seed's run anew, and `resting-city-untouched` is looked at after each. What it
+/// finds here is a rule of the tick that changes a city nobody is in.
+fn rests_untouched_all_along(seed: u64) {
+    let (mut world, terrain) = world::generated_world();
+    let size = terrain.size;
+    world.tick += DAY;
+    let users: Vec<u64> = world.realms.iter().map(|r| r.user_id).collect();
+    let mut draws = Draws::new(seed);
+    let land = terrain.clone();
+    let mut each = |world: &WorldState, at: u64| match at {
+        0 => first_requests(world),
+        _ => requests(&mut draws, world, &land, &users),
+    };
+    let mut rested = 0;
+    let mut rest = |world: &mut WorldState| {
+        rest_all(world, size);
+        let reaches = Reaches::of(world, size);
+        let mut up: Vec<String> = stirred(world, &reaches);
+        up.extend(sent_away(world, &reaches));
+        world.city_rests.retain(|id, _| !up.contains(id));
+        rested += world.city_rests.len();
+    };
+    let run = play(&mut world, terrain, seed, TICKS, &mut each, &mut rest);
+    if let Err(f) = run {
+        panic!("{f}");
+    }
+    eprintln!("seed {seed}: {rested} city-ticks at rest");
+    assert!(rested > TICKS as usize, "{rested} city-ticks at rest are too few to find anything");
+}
+
+#[test]
+fn cities_at_rest_are_untouched_under_the_orders_of_seed_7() {
+    rests_untouched_all_along(7);
+}
+
+#[test]
+fn cities_at_rest_are_untouched_under_the_orders_of_seed_10() {
+    rests_untouched_all_along(10);
 }
