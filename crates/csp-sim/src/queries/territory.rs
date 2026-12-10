@@ -1,20 +1,23 @@
 //! Territory queries (`CONTEXT.md`: Territory): what projects control, how far, and who holds each
 //! tile.
 
-use crate::world_index::city_buildings;
+use crate::world_index::{building_indices_covering, city_buildings};
 use csp_shared::balance::{
     TERRITORY_CITY_BASE, TERRITORY_MAX_REACH, TERRITORY_PER_ARMED, TERRITORY_PER_RESIDENT,
     TERRITORY_REACH_PER_ROOT, TERRITORY_WORKPLACE_BASE, WORKPLACE_MAX_WORKERS,
 };
 use csp_shared::footprint::{footprint_tiles, near_footprint};
 use csp_shared::terrain::{wrap, wrap_delta};
-use csp_shared::world::{City, WorldState};
+use csp_shared::world::{City, Resident, WorldState};
 use indexmap::IndexMap;
+use rustc_hash::FxHashMap;
+use std::collections::HashMap;
 
 use super::names::{kind_name, placed};
 use super::npc_trade::locale_compare;
 use super::residents::is_armed;
 use crate::queries::building::workers_of;
+use crate::queries::city::city_residents;
 use crate::queries::city_area::{in_city_area, is_city_building};
 
 /// The Trade Organization's id as an Organization projecting control (`TRADE_ORGANIZATION`).
@@ -42,14 +45,70 @@ pub struct ControlSource {
     pub tiles: Vec<(i32, i32)>,
 }
 
-/// The area Organizations control, as worked out at `tick` (`Territory`). Derived, never stored:
-/// `owners` maps tile indices (y * size + x) to the Organization holding the tile, in the order
-/// the TypeScript `Map` keeps them. A tile nobody holds, or where the strongest tie, is missing.
+/// The area Organizations control, as worked out at `tick` (`Territory`). Derived, never stored.
+/// Each tile of the map (`y * size + x`) names the Organization holding it by its place among the
+/// holders; a tile nobody holds, or where the strongest tie, names none.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Territory {
     pub tick: u64,
     pub size: i32,
-    pub owners: IndexMap<usize, String>,
+    /// Everyone who holds or held a tile: a tile names them by their place here, from 1.
+    holders: Vec<String>,
+    slots: HashMap<String, u16>,
+    tiles: Vec<u16>,
+    /// Which tiles changed hands, and since which working-out; none when it was worked out whole.
+    changed: Option<(u64, Vec<usize>)>,
+}
+
+impl Territory {
+    fn empty(tick: u64, size: i32) -> Self {
+        let tiles = vec![0; (size * size) as usize];
+        Territory { tick, size, tiles, ..Territory::default() }
+    }
+
+    /// Territory of these tiles alone, for tests.
+    #[cfg(test)]
+    pub fn of(tick: u64, size: i32, owners: &[(usize, &str)]) -> Self {
+        let mut t = Territory::empty(tick, size);
+        for &(tile, owner) in owners {
+            t.tiles[tile] = t.slot(owner);
+        }
+        t
+    }
+
+    /// The place among the holders an Organization's tiles name it by.
+    fn slot(&mut self, owner: &str) -> u16 {
+        if let Some(&slot) = self.slots.get(owner) {
+            return slot;
+        }
+        self.holders.push(owner.to_string());
+        let slot = u16::try_from(self.holders.len()).expect("fewer Organizations than that");
+        self.slots.insert(owner.to_string(), slot);
+        slot
+    }
+
+    /// Whether so many have held a tile since it was last worked out whole that it is time to
+    /// number the holders anew.
+    pub fn crowded(&self) -> bool {
+        self.holders.len() > usize::from(u16::MAX / 2)
+    }
+
+    /// The Organization holding the tile with this index, if any.
+    pub fn owner_at(&self, tile: usize) -> Option<&str> {
+        let slot = usize::from(*self.tiles.get(tile)?);
+        (slot > 0).then(|| self.holders[slot - 1].as_str())
+    }
+
+    /// Every held tile with who holds it, in the map's order.
+    pub fn held(&self) -> impl Iterator<Item = (usize, &str)> {
+        (0..self.tiles.len()).filter_map(|i| self.owner_at(i).map(|o| (i, o)))
+    }
+
+    /// The tiles that changed hands since the working-out at the tick given with them; none when
+    /// this one was worked out whole.
+    pub fn changed(&self) -> Option<(u64, &[usize])> {
+        self.changed.as_ref().map(|(since, tiles)| (*since, tiles.as_slice()))
+    }
 }
 
 /// How far control of the given strength reaches, in tiles (`controlReach`).
@@ -79,39 +138,58 @@ fn source(id: &str, owner: &str, strength: f64, tiles: Vec<(i32, i32)>) -> Contr
 /// Everything projecting control (`controlSources`): each city from its finished city buildings,
 /// by its residents and its armed residents in its area; each finished workplace for each holder
 /// guarding it, by the holder's workers there and those guards. `size` is the map's.
+// all: a city holds its land, resting or not.
 pub fn control_sources(world: &WorldState, size: i32) -> Vec<ControlSource> {
-    let mut out = Vec::new();
-    for city in &world.cities {
-        let tiles: Vec<(i32, i32)> = city_buildings(world, &city.id)
-            .filter(|b| is_city_building(b))
-            .flat_map(|b| footprint_tiles(placed(b), size))
-            .collect();
-        if tiles.is_empty() {
-            continue;
-        }
-        let mut strength = TERRITORY_CITY_BASE;
-        for r in &world.residents {
-            if r.city_id.as_ref() != Some(&city.id) {
-                continue;
-            }
-            strength += TERRITORY_PER_RESIDENT;
-            if is_armed(r) && in_city_area(world, &city.id, r.x, r.y, size) {
-                strength += TERRITORY_PER_ARMED;
-            }
-        }
-        out.push(source(&city.id, city_organization(city), strength, tiles));
+    let mut out: Vec<ControlSource> =
+        world.cities.iter().filter_map(|city| city_source(world, city, size)).collect();
+    out.extend(guarded_workplaces(world, size));
+    out
+}
+
+/// What a city projects control from, if anything of it stands.
+pub fn city_source(world: &WorldState, city: &City, size: i32) -> Option<ControlSource> {
+    let tiles: Vec<(i32, i32)> = city_buildings(world, &city.id)
+        .filter(|b| is_city_building(b))
+        .flat_map(|b| footprint_tiles(placed(b), size))
+        .collect();
+    if tiles.is_empty() {
+        return None;
     }
-    for b in &world.buildings {
+    let mut strength = TERRITORY_CITY_BASE;
+    for r in city_residents(world, &city.id) {
+        strength += TERRITORY_PER_RESIDENT;
+        if is_armed(r) && in_city_area(world, &city.id, r.x, r.y, size) {
+            strength += TERRITORY_PER_ARMED;
+        }
+    }
+    Some(source(&city.id, city_organization(city), strength, tiles))
+}
+
+/// What guarded workplaces project control for their holders: only those next to an armed resident
+/// of a realm are looked at.
+// all: a resting city's soldiers guard where they stood.
+pub fn guarded_workplaces(world: &WorldState, size: i32) -> Vec<ControlSource> {
+    let mut out = Vec::new();
+    let armed: Vec<&Resident> =
+        world.residents.iter().filter(|r| r.owner.is_some() && is_armed(r)).collect();
+    let mut near: Vec<usize> = armed
+        .iter()
+        .flat_map(|r| [-1, 0, 1].map(|dy| (r.x as i32, r.y as i32 + dy)))
+        .flat_map(|(x, y)| [-1, 0, 1].map(|dx| (x + dx, y)))
+        .flat_map(|(x, y)| building_indices_covering(world, x, y, size))
+        .collect();
+    near.sort_unstable();
+    near.dedup();
+    for b in near.into_iter().map(|i| &world.buildings[i]) {
         if WORKPLACE_MAX_WORKERS.get(kind_name(b.kind)).is_none() || b.site.is_some() {
             continue;
         }
         let mut guards: IndexMap<&str, f64> = IndexMap::new();
-        for r in &world.residents {
+        for r in &armed {
             let Some(owner) = r.owner.as_deref() else { continue };
-            if !is_armed(r) || !near_footprint(placed(b), (r.x as i32, r.y as i32), 1, size) {
-                continue;
+            if near_footprint(placed(b), (r.x as i32, r.y as i32), 1, size) {
+                *guards.entry(owner).or_insert(0.0) += 1.0;
             }
-            *guards.entry(owner).or_insert(0.0) += 1.0;
         }
         if guards.is_empty() {
             continue;
@@ -141,28 +219,134 @@ pub fn control_sources(world: &WorldState, size: i32) -> Vec<ControlSource> {
 /// Works out territory (`computeTerritory`): each tile goes to the Organization projecting the
 /// most control onto it; a tie between Organizations leaves it to nobody. `size` is the map's.
 pub fn compute_territory(world: &WorldState, size: i32) -> Territory {
-    let mut best: IndexMap<usize, (Option<String>, f64)> = IndexMap::new();
-    for s in control_sources(world, size) {
+    territory_from(world.tick, size, &control_sources(world, size))
+}
+
+/// The territory these sources project.
+pub fn territory_from(tick: u64, size: i32, sources: &[ControlSource]) -> Territory {
+    let mut out = Territory::empty(tick, size);
+    let mut most = vec![0.0f64; out.tiles.len()];
+    for s in sources {
+        let slot = out.slot(&s.owner);
+        s.project(size, &mut |i, c| contest(&mut out.tiles[i], &mut most[i], slot, c));
+    }
+    out
+}
+
+/// One source's control onto a tile held until now by `slot` with `most`: the strongest holds it,
+/// and where the strongest of two Organizations tie, nobody does.
+fn contest(slot: &mut u16, most: &mut f64, by: u16, control: f64) {
+    if control > *most {
+        (*slot, *most) = (by, control);
+    } else if control == *most && *slot != by {
+        *slot = 0;
+    }
+}
+
+impl ControlSource {
+    /// Hands `onto` every tile it projects control onto, by index, with how much, each tile once.
+    fn project(&self, size: i32, onto: &mut dyn FnMut(usize, f64)) {
         // A source with several tiles projects from the nearest of them.
-        nearest_within(&s.tiles, s.reach, size, &mut |i, d| {
-            let c = control_at(s.strength, s.reach, d);
-            if c <= 0.0 {
-                return;
-            }
-            match best.get_mut(&i) {
-                None => {
-                    best.insert(i, (Some(s.owner.clone()), c));
-                }
-                Some(here) if c > here.1 => *here = (Some(s.owner.clone()), c),
-                Some(here) if c == here.1 && here.0.as_deref() != Some(s.owner.as_str()) => {
-                    here.0 = None
-                }
-                Some(_) => {}
+        nearest_within(&self.tiles, self.reach, size, &mut |i, d| {
+            let c = control_at(self.strength, self.reach, d);
+            if c > 0.0 {
+                onto(i, c);
             }
         });
     }
-    let owners = best.into_iter().filter_map(|(i, (owner, _))| owner.map(|o| (i, o))).collect();
-    Territory { tick: world.tick, size, owners }
+
+    /// The box round its tiles: its first tile, and how far it runs from there, west, north, east
+    /// and south.
+    fn extent(&self, size: i32) -> ((i32, i32), [i32; 4]) {
+        let o = self.tiles[0];
+        let mut far = [0; 4];
+        for t in &self.tiles {
+            let (dx, dy) = (wrap_delta(o.0, t.0, size), wrap_delta(o.1, t.1, size));
+            far = [far[0].min(dx), far[1].min(dy), far[2].max(dx), far[3].max(dy)];
+        }
+        (o, far)
+    }
+}
+
+/// The ground a source can project control onto, as a box, to tell which sources can contest a
+/// tile with it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spread {
+    middle: (f64, f64),
+    half: (f64, f64),
+}
+
+impl Spread {
+    pub fn of(source: &ControlSource, size: i32) -> Self {
+        let ((x, y), [west, north, east, south]) = source.extent(size);
+        let half = |from: i32, to: i32| f64::from(to - from) / 2.0 + source.reach;
+        Spread {
+            middle: (
+                f64::from(x) + f64::from(west + east) / 2.0,
+                f64::from(y) + f64::from(north + south) / 2.0,
+            ),
+            half: (half(west, east), half(north, south)),
+        }
+    }
+
+    /// The box `reach` tiles to each side of a tile.
+    pub fn around(tile: (i32, i32), reach: f64) -> Self {
+        Spread { middle: (f64::from(tile.0), f64::from(tile.1)), half: (reach, reach) }
+    }
+
+    /// Whether the two share a tile, the short way round the map.
+    pub fn meets(&self, other: &Spread, size: i32) -> bool {
+        let gap = |a: f64, b: f64| {
+            let d = (a - b).abs() % f64::from(size);
+            d.min(f64::from(size) - d)
+        };
+        gap(self.middle.0, other.middle.0) <= self.half.0 + other.half.0 + 1.0
+            && gap(self.middle.1, other.middle.1) <= self.half.1 + other.half.1 + 1.0
+    }
+}
+
+impl Territory {
+    /// Brings it to `tick`, when the sources are `sources` now and `gone` and `come` are those that
+    /// are no more and those that are new since: only the tiles one of these projects onto are
+    /// worked out again, from every source that can reach them.
+    pub fn bring_to(
+        &mut self,
+        tick: u64,
+        sources: &[(&ControlSource, Spread)],
+        gone: &[&ControlSource],
+        come: &[&ControlSource],
+    ) {
+        let size = self.size;
+        // Each tile to work out again, with who holds it now and by how much.
+        let mut again: FxHashMap<usize, (u16, f64)> = FxHashMap::default();
+        for s in gone.iter().chain(come) {
+            s.project(size, &mut |i, _| {
+                again.insert(i, (0, 0.0));
+            });
+        }
+        let spreads: Vec<Spread> = gone.iter().chain(come).map(|s| Spread::of(s, size)).collect();
+        for (s, spread) in sources {
+            if !spreads.iter().any(|g| g.meets(spread, size)) {
+                continue;
+            }
+            let slot = self.slot(&s.owner);
+            s.project(size, &mut |i, c| {
+                if let Some((held, most)) = again.get_mut(&i) {
+                    contest(held, most, slot, c);
+                }
+            });
+        }
+        let mut changed = Vec::new();
+        for (i, (slot, _)) in again {
+            if self.tiles[i] != slot {
+                self.tiles[i] = slot;
+                changed.push(i);
+            }
+        }
+        changed.sort_unstable();
+        self.changed = Some((self.tick, changed));
+        self.tick = tick;
+    }
 }
 
 /// Hands `reached` every tile within `reach` of the nearest of `tiles` (straight line, the short
@@ -277,7 +461,7 @@ fn transform_1d(f: &[f64], n: usize) -> Vec<f64> {
 /// The Organization holding a tile, if any (`territoryOwner`).
 pub fn territory_owner(territory: &Territory, x: i32, y: i32) -> Option<&str> {
     let size = territory.size;
-    territory.owners.get(&((wrap(y, size) * size + wrap(x, size)) as usize)).map(String::as_str)
+    territory.owner_at((wrap(y, size) * size + wrap(x, size)) as usize)
 }
 
 #[cfg(test)]

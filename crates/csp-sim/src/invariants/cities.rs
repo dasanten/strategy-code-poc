@@ -180,22 +180,22 @@ pub fn territory_sound(world: &WorldState, terrain: &TerrainMap) -> Out {
     let mut fail = |key: &str, owner: &str, message: String| {
         out.push(violation(name, format!("tile ({key}) {message}"), &[owner]));
     };
-    for (i, (&index, owner)) in compute_territory(world, size).owners.iter().enumerate() {
+    for (i, (index, owner)) in compute_territory(world, size).held().enumerate() {
         let (x, y) = ((index % size as usize) as i32, (index / size as usize) as i32);
         let key = format!("{x},{y}");
-        if !organizations.contains(owner.as_str()) {
+        if !organizations.contains(owner) {
             fail(&key, owner, format!("belongs to {owner}, which is no Organization"));
         }
         if i % TERRITORY_CHECK_STRIDE != 0 {
             continue;
         }
         let control = control_at_tile(x, y);
-        let own = control.get(owner.as_str()).copied().unwrap_or(0.0);
+        let own = control.get(owner).copied().unwrap_or(0.0);
         if own <= 0.0 {
             fail(&key, owner, format!("belongs to {owner}, which projects no control there"));
         }
         for (other, c) in &control {
-            if *other != owner.as_str() && *c >= own {
+            if *other != owner && *c >= own {
                 fail(&key, owner, format!("belongs to {owner}, but {other} is as strong there"));
             }
         }

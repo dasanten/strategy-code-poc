@@ -45,9 +45,9 @@ fn setup() -> WorldState {
 
 /// Territory worked out at `tick` with the given tiles held.
 fn territory_at(tick: u64, owners: &[((i32, i32), &str)]) -> Territory {
-    let owners: IndexMap<usize, String> =
-        owners.iter().map(|&((x, y), o)| ((y * SIZE + x) as usize, o.to_string())).collect();
-    Territory { tick, size: SIZE, owners }
+    let owners: Vec<(usize, &str)> =
+        owners.iter().map(|&((x, y), o)| ((y * SIZE + x) as usize, o)).collect();
+    Territory::of(tick, SIZE, &owners)
 }
 
 fn territory(owners: &[((i32, i32), &str)]) -> Territory {
@@ -75,10 +75,9 @@ fn decoded(region: &RegionMap) -> BTreeMap<usize, String> {
 
 /// The territory a Player may see, by tile: what the Region map is to show them.
 fn seen(t: &Territory, is_explored: &dyn Fn(i32, i32) -> bool) -> BTreeMap<usize, String> {
-    t.owners
-        .iter()
-        .filter(|(&i, _)| is_explored(i as i32 % SIZE, i as i32 / SIZE))
-        .map(|(&i, o)| (i, o.clone()))
+    t.held()
+        .filter(|&(i, _)| is_explored(i as i32 % SIZE, i as i32 / SIZE))
+        .map(|(i, o)| (i, o.to_string()))
         .collect()
 }
 

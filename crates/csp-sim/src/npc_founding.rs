@@ -2,6 +2,7 @@
 //! with the materials of a town hall and a storage to a site out of a realm's territory, and the
 //! party's town hall becomes a city of its own.
 
+use crate::queries::territory::{control_sources, territory_from, Spread};
 use crate::world_index::{building_by_id, city_buildings, resident_by_id};
 use std::collections::HashSet;
 use std::f64::consts::PI;
@@ -986,13 +987,20 @@ pub fn find_founding_site(
     let mut m = Mulberry32::new(f64::from(hash_str(&format!("{}:{}", city.id, world.tick))));
     let ground = taken_ground(world, terrain);
     let span = NPC_VILLAGE.size as i32 + 2 * FARM_RING;
-    let realms: HashSet<&String> = world.realms.iter().map(|r| &r.id).collect();
+    let realms: HashSet<&str> = world.realms.iter().map(|r| r.id.as_str()).collect();
     let owners: std::cell::OnceCell<crate::queries::territory::Territory> =
         std::cell::OnceCell::new();
     let on_realm = |x: i32, y: i32| {
-        let owners = &owners
-            .get_or_init(|| crate::queries::territory::compute_territory(world, size))
-            .owners;
+        // Only what can reach a site it looks at: the land around this city, not the world's.
+        let owners = owners.get_or_init(|| {
+            let looked_at = Spread::around(
+                (home.x as i32, home.y as i32),
+                NPC_FOUND_REACH + NPC_VILLAGE.size + f64::from(span),
+            );
+            let mut sources = control_sources(world, size);
+            sources.retain(|s| Spread::of(s, size).meets(&looked_at, size));
+            territory_from(world.tick, size, &sources)
+        });
         (0..span).any(|dy| {
             (0..span).any(|dx| {
                 let t = csp_shared::terrain::tile_index(
@@ -1000,7 +1008,7 @@ pub fn find_founding_site(
                     wrap(x - FARM_RING + dx, size),
                     wrap(y - FARM_RING + dy, size),
                 );
-                owners.get(&t).is_some_and(|o| realms.contains(o))
+                owners.owner_at(t).is_some_and(|o| realms.contains(o))
             })
         })
     };

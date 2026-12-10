@@ -235,6 +235,13 @@ impl RegionCache {
         if cache.as_ref().is_some_and(|c| c.index.tick == territory.tick) {
             return;
         }
+        if let Some(c) = cache {
+            let from = c.index.tick;
+            if let Some(chunks) = c.index.bring_to(world, territory) {
+                c.changed = Some((from, chunks));
+                return;
+            }
+        }
         let index = RegionIndex::new(world, territory, size);
         let changed = cache.take().map(|before| {
             let chunks = index.changed_since(&before.index);
