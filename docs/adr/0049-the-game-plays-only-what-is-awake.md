@@ -310,6 +310,22 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
   49 % (51 %), as more travellers came by. A big town nearly always has somebody setting out or coming
   back at the turn of the day; the proposal for that is #1832.
 
+### #1795: more cities on the land (2026-12-10)
+
+- **Three times as many NPC cities at the start, six once the land is full.** A frontier region gets 2
+  towns and 5 villages (1 and 1 before), a heartland 2 villages (1): up to 69, of which 61 found room
+  in the world of seed 1 (19 before). NPC cities keep 240 tiles from every city (480), 7.5 real
+  minutes' walk, as near as starting sites lie to each other. Starting sites stay where they are and
+  islands stay without NPC cities.
+- **Why these numbers.** The start takes about half the room, so full cities still find land for
+  daughters; with every free spot taken the land holds about 120 NPC cities (30 at 480 tiles, 157 at
+  200, 219 at 160). 240 tiles is also what the year runs have always had on their map of half the
+  game's side, so NPC cities are known to grow, feed and found at that distance.
+- **Daughters keep the same distance on every map.** The scaling of T100.8 for smaller maps is gone,
+  as the full-size map now has what it gave the half-size one. Daniel to confirm.
+- **The size is chosen from cities awake, not resting:** in the week played below only 7 to 15 of 82
+  cities rested at the turn of a day.
+
 ## Measurements
 
 ### T134.1: a large world, before anything rests (2026-12-09)
@@ -469,6 +485,47 @@ people, resting or not; the whole server process stays near 1 GiB at 3,000. Noth
 took 2.2 s already at 1,000 cities. Now it is 92, 145 and 232 ms. In a large world `territory-sound`
 goes through 20 sources of control and `cities-from-buildings` through a part of the cities (300 at
 most) each time, the next part ten ticks later, so all of it is still checked, in turn.
+
+### #1795: the generated land, played for a game week (2026-12-10)
+
+The epic's last measurement: no bench scene but the world a new game starts with (seed 1, 5,760 tiles
+across), played by the server's own tick for 2,520 ticks, with orders, scripts, sight, messages, a save
+every 30 ticks and the invariants at the live rate, and five Players each watching their starting
+city. `cargo run --release -p csp-server --bin bench-land` runs it. Release build, AMD Ryzen 9 7900X,
+the machine nearly idle.
+
+| The generated world                  |  numbers before |     numbers now |
+| ------------------------------------ | --------------: | --------------: |
+| NPC cities / all cities              |         19 / 40 |         61 / 82 |
+| Residents after the week             |             439 |             781 |
+| Made in                              |           7.3 s |           7.4 s |
+| ms a tick, mean of a day             |        19 to 33 |        29 to 48 |
+| ms a tick, p95 of a day              |        64 to 75 |        70 to 90 |
+| ms a tick, slowest (first day)       |       136 (520) |       179 (638) |
+| Cities at rest at the turn of a day  |        10 to 16 |         7 to 15 |
+| Memory of the world / the process    |   4.7 / 655 MiB |  10.1 / 690 MiB |
+| Snapshot: JSON on the tick, its size | 5.7 ms, 2.1 MiB | 8.9 ms, 3.2 MiB |
+| Snapshot: gzip off the tick, size    |  43 ms, 0.3 MiB |  60 ms, 0.4 MiB |
+
+**A tenth of the budget.** Against T134.1's "before", 500 ms a tick at 300 cities all awake, the land
+with twice today's cities takes 48 ms on its busiest day. The slowest tick of all is the first one,
+in which every city plans at once.
+
+**The land once it is full.** With every free spot at 240 tiles taken at the start (106 NPC cities, 127
+in all, 1,541 residents) a tick takes 58 ms (p95 112) and the world 18 MiB. A grown city costs more:
+the year run's world of day 420 (21 NPC cities, 870 residents) takes 33 to 36 ms, so a full land of grown
+cities, about 5,000 residents, should come to about 200 ms. That last figure is worked out, not played.
+
+**Making a full world takes 6 to 8 s** in a release build for the seeds 1 to 16, not the half hour of the
+TypeScript server and of debug builds, and hardly depends on the number of NPC cities (0.1 s of it before,
+0.2 s now), since a region without room is searched once. Seed 5 makes no world with either
+set of numbers (#1840).
+
+**What would allow more.** The tick has room; what runs out first is the 50 ms a tick for finding ways.
+One village that can't reach the node it picked across the water asks for the same way each tick and
+takes 40 of them (#1839): with one such city in the land a tick took 106 ms instead of 58, and
+290 ways a day were waited for instead of about ten. With that fixed, 200 or 160 tiles between cities would be the
+next step, and big towns that rest (#1832) the one after.
 
 ## Alternatives
 
