@@ -1,21 +1,14 @@
 //! Outsiders in a City area (`CONTEXT.md`: Alarm, outsider; ADR 0028). Who is inside is plain data
 //! on the city (`City::outsiders`), brought up to date once a tick: one who wasn't on it last tick
 //! just came in, which raises the alarm once, and one who left drops off it, so coming back raises
-//! it again. This runs for every city each tick, so the areas are indexed once and each resident
-//! looks only at those near them (ADR 0016).
-//!
-//! The area index is not kept between ticks: building it is one walk over the buildings, so it is
-//! built afresh each call.
+//! it again. Each resident looks only at the areas near them (ADR 0016), which the reaches kept
+//! between ticks tell (`resting::reaches`).
 
-use crate::resting::reaches::places_changes;
-use crate::world_index::{lookup_stamp, resident_by_id, LookupStamp};
-use std::cell::RefCell;
+use crate::world_index::{buildings_of_city, city_index, resident_by_id};
 use std::collections::{HashMap, HashSet};
-use std::hash::{Hash, Hasher};
-use std::rc::Rc;
 
 use csp_shared::balance::CITY_AREA_MARGIN;
-use csp_shared::footprint::{near_footprint, FOOTPRINT};
+use csp_shared::footprint::near_footprint;
 use csp_shared::world::{City, Resident, WorldState};
 
 use crate::alarms::raise_outsider;
@@ -23,13 +16,9 @@ use crate::awake;
 use crate::caravans::caravan_crew;
 use crate::queries::alliance::{allied, commander_of};
 use crate::queries::city_area::is_city_building;
-use crate::queries::names::{kind_name, placed};
+use crate::queries::names::placed;
 use crate::queries::residents::is_armed;
 use crate::sight::InvariantViolation;
-
-/// Tiles along a side of a square of the index, at least (`SQUARE_TILES`). An area is far narrower
-/// than this, so it lies in at most two squares along each direction.
-const SQUARE_TILES: i32 = 32;
 
 /// The margin round a city building that its area reaches, in tiles.
 const MARGIN: i32 = CITY_AREA_MARGIN as i32;
@@ -38,101 +27,6 @@ const MARGIN: i32 = CITY_AREA_MARGIN as i32;
 /// (`watches`).
 fn watches(city: &City) -> bool {
     city.trade_org.is_none()
-}
-
-/// The buildings that make up each city's area, by square, a building under every square its
-/// area reaches into (`AreaIndex`): per square, the cities in the order their first building
-/// came, each with its buildings by index. Scratch, never saved (ADR 0006).
-struct AreaIndex {
-    across: i32,
-    side: f64,
-    size: i32,
-    squares: HashMap<i32, Vec<(usize, Vec<usize>)>>,
-}
-
-impl AreaIndex {
-    /// The square a coordinate falls in along one direction (`square`).
-    fn square(&self, v: f64) -> i32 {
-        let size = f64::from(self.size);
-        let wrapped = ((v % size) + size) % size;
-        ((wrapped / self.side).floor() as i32).min(self.across - 1)
-    }
-
-    /// The square a resident stands in (`key`).
-    fn key(&self, r: &Resident) -> i32 {
-        self.square(r.y) * self.across + self.square(r.x)
-    }
-
-    fn add(&mut self, key: i32, city: usize, b: usize) {
-        let near = self.squares.entry(key).or_default();
-        match near.iter_mut().find(|(c, _)| *c == city) {
-            Some((_, list)) => list.push(b),
-            None => near.push((city, vec![b])),
-        }
-    }
-}
-
-/// What the area index was read from: the buildings and the changes made to them in place, the
-/// map's size and the cities in their order.
-type AreaStamp = (LookupStamp, u64, u64);
-
-thread_local! {
-    static AREAS: RefCell<Option<(AreaStamp, Rc<AreaIndex>)>> = const { RefCell::new(None) };
-}
-
-/// The world's area index, worked out again only when a building or a city changes it.
-fn kept_areas(world: &WorldState, size: i32) -> Rc<AreaIndex> {
-    let mut h = rustc_hash::FxHasher::default();
-    // all: which cities there are, resting or not.
-    world.cities.iter().for_each(|c| c.id.hash(&mut h));
-    let stamp = (lookup_stamp(world, size), places_changes(), h.finish());
-    AREAS.with(|kept| {
-        let mut kept = kept.borrow_mut();
-        match &*kept {
-            Some((s, index)) if *s == stamp => index.clone(),
-            _ => {
-                let index = Rc::new(areas_by_square(world, size));
-                *kept = Some((stamp, index.clone()));
-                index
-            }
-        }
-    })
-}
-
-/// Works out the world's area index (`areasBySquare`).
-fn areas_by_square(world: &WorldState, size: i32) -> AreaIndex {
-    let across = (size / SQUARE_TILES).max(1);
-    let mut index = AreaIndex {
-        across,
-        side: f64::from(size) / f64::from(across),
-        size,
-        squares: HashMap::new(),
-    };
-    let cities: HashMap<&str, usize> =
-        world.cities.iter().enumerate().map(|(i, c)| (c.id.as_str(), i)).collect();
-    for (bi, b) in world.buildings.iter().enumerate() {
-        let Some(city_id) = b.city_id.as_deref() else { continue };
-        if !is_city_building(b) {
-            continue;
-        }
-        let Some(&city) = cities.get(city_id) else { continue };
-        let side = FOOTPRINT.get(kind_name(b.kind)).expect("every kind has a footprint");
-        let far = f64::from(side - 1 + MARGIN);
-        let margin = f64::from(MARGIN);
-        let (x0, x1) = (index.square(b.x - margin), index.square(b.x + far));
-        let (y0, y1) = (index.square(b.y - margin), index.square(b.y + far));
-        index.add(y0 * across + x0, city, bi);
-        if x1 != x0 {
-            index.add(y0 * across + x1, city, bi);
-        }
-        if y1 != y0 {
-            index.add(y1 * across + x0, city, bi);
-        }
-        if x1 != x0 && y1 != y0 {
-            index.add(y1 * across + x1, city, bi);
-        }
-    }
-    index
 }
 
 /// The side a resident is on: their realm, else their NPC city (`r.owner ?? r.cityId`).
@@ -161,6 +55,12 @@ fn outsider_to(world: &WorldState, city: &City, r: &Resident) -> bool {
     }
 }
 
+/// The buildings that make up a city's area.
+fn area_of(world: &WorldState, city: &City) -> Vec<usize> {
+    let all = buildings_of_city(world, &city.id).filter(|(_, b)| is_city_building(b));
+    all.map(|(i, _)| i).collect()
+}
+
 /// Whether `r` stands within the area of one of `buildings`.
 fn in_area(world: &WorldState, buildings: &[usize], r: &Resident, size: i32) -> bool {
     buildings.iter().any(|&b| {
@@ -171,29 +71,29 @@ fn in_area(world: &WorldState, buildings: &[usize], r: &Resident, size: i32) -> 
 /// The outsiders standing in each watching city's area, by city index, each list in the order of
 /// `world.residents` (`outsidersByCity`).
 fn outsiders_by_city(world: &WorldState, size: i32) -> HashMap<usize, Vec<String>> {
-    let index = kept_areas(world, size);
-    debug_assert!(
-        index.squares == areas_by_square(world, size).squares,
-        "a building changed in place a city's area: call resting::reaches::places_changed()"
-    );
+    let reaches = crate::resting::reaches::kept(world, size);
+    // Where each city with an area is in the world, and whose side it is on.
+    let cities: Vec<Option<(usize, &str)>> = reaches
+        .cities()
+        .iter()
+        .map(|id| city_index(world, id).map(|ci| (ci, city_side(&world.cities[ci]))))
+        .collect();
     let mut inside: HashMap<usize, Vec<String>> = HashMap::new();
     let mut crew: Option<HashSet<String>> = None;
     for r in awake::residents(world) {
-        let Some(near) = index.squares.get(&index.key(r)) else { continue };
         let theirs = side_of(r);
-        for (ci, buildings) in near {
-            let city = &world.cities[*ci];
-            // Nearly everyone stands at home, and is done with here.
-            if Some(city_side(city)) == theirs || !watches(city) {
-                continue;
-            }
-            if !in_area(world, buildings, r, size) || !outsider_to(world, city, r) {
+        // Nearly everyone stands at home, and is done with here.
+        let strange = |c: usize| cities[c].is_some_and(|(_, side)| Some(side) != theirs);
+        for c in reaches.areas_at(r.x as i32, r.y as i32, strange) {
+            let Some((ci, _)) = cities[c] else { continue };
+            let city = &world.cities[ci];
+            if !watches(city) || !outsider_to(world, city, r) {
                 continue;
             }
             if crew.get_or_insert_with(|| caravan_crew(world)).contains(&r.id) {
                 continue;
             }
-            inside.entry(*ci).or_default().push(r.id.clone());
+            inside.entry(ci).or_default().push(r.id.clone());
         }
     }
     inside
@@ -241,10 +141,7 @@ fn step_outsiders_of_resting(world: &mut WorldState, size: i32) {
     let crew = caravan_crew(world);
     for ci in resting {
         let city = &world.cities[ci];
-        let area: Vec<usize> = crate::world_index::buildings_of_city(world, &city.id)
-            .filter(|(_, b)| is_city_building(b))
-            .map(|(bi, _)| bi)
-            .collect();
+        let area = area_of(world, city);
         let still = |id: &&String| {
             resident_by_id(world, id).is_some_and(|r| {
                 outsider_to(world, city, r)
@@ -272,8 +169,6 @@ pub fn note_outsiders_inside(world: &mut WorldState, size: i32) {
 /// none.
 pub fn outsiders_sound(world: &WorldState, size: i32) -> Vec<InvariantViolation> {
     let crew = caravan_crew(world);
-    let by_id: HashMap<&str, &Resident> =
-        world.residents.iter().map(|r| (r.id.as_str(), r)).collect();
     let mut out = Vec::new();
     for city in &world.cities {
         let Some(list) = &city.outsiders else { continue };
@@ -295,14 +190,9 @@ pub fn outsiders_sound(world: &WorldState, size: i32) -> Vec<InvariantViolation>
         if list.iter().collect::<HashSet<_>>().len() != list.len() {
             problem("lists an outsider twice".into(), &[]);
         }
-        let area: Vec<usize> = (0..world.buildings.len())
-            .filter(|&i| {
-                let b = &world.buildings[i];
-                b.city_id.as_deref() == Some(city.id.as_str()) && is_city_building(b)
-            })
-            .collect();
+        let area = area_of(world, city);
         for id in list {
-            match by_id.get(id.as_str()) {
+            match resident_by_id(world, id) {
                 None => problem(format!("lists {id}, who is gone"), &[id]),
                 Some(r) if !outsider_to(world, city, r) || crew.contains(id) => {
                     problem(format!("lists {id}, who is no outsider"), &[id]);

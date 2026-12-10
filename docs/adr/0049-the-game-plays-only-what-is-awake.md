@@ -346,15 +346,15 @@ cities at rest; the live checks of invariants and the snapshot come on top and m
 sent to rest at once; from there cities wake and go back to rest by the rules. Same machine, release
 build. Other sessions built little meanwhile; the same run twice differs by up to a fifth.
 
-| ms a tick, mean (p95), slowest |              300 |            1,000 |            3,000 |
-| ------------------------------ | ---------------: | ---------------: | ---------------: |
-| npc (planning and scripts)     |  4.0 (7.6), 13   |    18 (33), 95   |  126 (184), 348  |
-| walking                        |   32 (52), 54    |    53 (56), 58   |    61 (74), 96   |
-| rest                           |  1.5 (3.2), 8.9  |   6.8 (27), 63   |   46 (158), 186  |
-| **the whole tick**             | **38 (61), 66**  | **80 (109), 185** | **267 (493), 636** |
-| before (T134.1), all awake     |        500 (577) |   6,999 (12,408) |  88,796 (98,370) |
-| Cities awake after the day     |               13 |               71 |              255 |
-| Woke or went to rest           |               11 |               60 |              181 |
+| ms a tick, mean (p95), slowest |             300 |             1,000 |              3,000 |
+| ------------------------------ | --------------: | ----------------: | -----------------: |
+| npc (planning and scripts)     |   4.0 (7.6), 13 |       18 (33), 95 |     126 (184), 348 |
+| walking                        |     32 (52), 54 |       53 (56), 58 |        61 (74), 96 |
+| rest                           |  1.5 (3.2), 8.9 |      6.8 (27), 63 |      46 (158), 186 |
+| **the whole tick**             | **38 (61), 66** | **80 (109), 185** | **267 (493), 636** |
+| before (T134.1), all awake     |       500 (577) |    6,999 (12,408) |    88,796 (98,370) |
+| Cities awake after the day     |              13 |                71 |                255 |
+| Woke or went to rest           |              11 |                60 |                181 |
 
 With **every city awake** (`large-*`, as in T134.1: 60, 15 and 5 ticks) the lookups below alone bring
 the whole tick to 145 (190), 748 (1,040) and 3,051 (3,206) ms: 1,000 cities awake at once just about
@@ -363,30 +363,30 @@ keep up, 3,000 do not.
 **One Player holding 20 cities** and remembering every building, 60 ticks (`bench-broadcast`), with
 their cities all awake and with them at rest too:
 
-| ms a tick, mean (p95)       |         300 |       1,000 |       3,000 | at rest: 300 |      1,000 |       3,000 |
-| --------------------------- | ----------: | ----------: | ----------: | -----------: | ---------: | ----------: |
-| lastSeen                    |   1.9 (9.3) |    3.6 (18) |    8.8 (45) |    1.9 (9.5) |   3.7 (18) |    7.7 (37) |
-| territory                   | 0.08 (0.57) |  0.09 (1.0) |  0.55 (3.7) |  0.05 (0.29) | 0.08 (0.9) |  0.36 (3.0) |
-| sight                       | 0.08 (0.10) | 0.13 (0.56) |  0.99 (3.6) |  0.03 (0.02) | 0.07 (0.5) |  0.72 (2.7) |
-| broadcast                   |   6.7 (8.0) |     12 (13) |     28 (39) |    6.3 (6.9) |    11 (12) |     23 (32) |
-| **the whole tick**          |     63 (72) |     79 (90) |   204 (328) |      62 (70) |    76 (89) |   168 (327) |
-| sent a tick                 |       96 KB |       87 KB |       83 KB |       0.1 KB |     0.1 KB |      3.4 KB |
+| ms a tick, mean (p95) |         300 |       1,000 |      3,000 | at rest: 300 |      1,000 |      3,000 |
+| --------------------- | ----------: | ----------: | ---------: | -----------: | ---------: | ---------: |
+| lastSeen              |   1.9 (9.3) |    3.6 (18) |   8.8 (45) |    1.9 (9.5) |   3.7 (18) |   7.7 (37) |
+| territory             | 0.08 (0.57) |  0.09 (1.0) | 0.55 (3.7) |  0.05 (0.29) | 0.08 (0.9) | 0.36 (3.0) |
+| sight                 | 0.08 (0.10) | 0.13 (0.56) | 0.99 (3.6) |  0.03 (0.02) | 0.07 (0.5) | 0.72 (2.7) |
+| broadcast             |   6.7 (8.0) |     12 (13) |    28 (39) |    6.3 (6.9) |    11 (12) |    23 (32) |
+| **the whole tick**    |     63 (72) |     79 (90) |  204 (328) |      62 (70) |    76 (89) |  168 (327) |
+| sent a tick           |       96 KB |       87 KB |      83 KB |       0.1 KB |     0.1 KB |     3.4 KB |
 
 **The steps T134.1 names**, over the same day (throwaway timers):
 
-| ms a tick (mean)                      |   300 | 1,000 | 3,000 | T134.1 at 3,000 |
-| ------------------------------------- | ----: | ----: | ----: | --------------: |
-| `step_npc_cities` (the planning)      |   0.6 |   5.1 |    58 |          61,849 |
-| `step_npc_defence`                    |   0.5 |   3.5 |    57 |          17,256 |
-| `run_npc_scripts`                     |   1.5 |   6.3 |    39 |           4,569 |
-| `step_outweighed`                     |  0.08 |   1.1 |   8.2 |           2,271 |
-| `step_threat`                         |  0.07 |   0.6 |   5.4 |             642 |
-| `step_caravans`                       |  0.08 |   0.4 |   2.4 |             255 |
-| `step_captures`                       |  0.02 |   0.2 |   2.2 |             210 |
-| `step_wall_walk`                      |  0.05 |   0.2 |   1.2 |              45 |
-| `step_outsiders`                      |  0.09 |   1.2 |    15 |              45 |
-| `step_resting`                        |   0.1 |   1.7 |    29 |               – |
-| `step_moves_and_fights` (the walking) |    30 |    53 |    62 |             315 |
+| ms a tick (mean)                      |  300 | 1,000 | 3,000 | T134.1 at 3,000 |
+| ------------------------------------- | ---: | ----: | ----: | --------------: |
+| `step_npc_cities` (the planning)      |  0.6 |   5.1 |    58 |          61,849 |
+| `step_npc_defence`                    |  0.5 |   3.5 |    57 |          17,256 |
+| `run_npc_scripts`                     |  1.5 |   6.3 |    39 |           4,569 |
+| `step_outweighed`                     | 0.08 |   1.1 |   8.2 |           2,271 |
+| `step_threat`                         | 0.07 |   0.6 |   5.4 |             642 |
+| `step_caravans`                       | 0.08 |   0.4 |   2.4 |             255 |
+| `step_captures`                       | 0.02 |   0.2 |   2.2 |             210 |
+| `step_wall_walk`                      | 0.05 |   0.2 |   1.2 |              45 |
+| `step_outsiders`                      | 0.09 |   1.2 |    15 |              45 |
+| `step_resting`                        |  0.1 |   1.7 |    29 |               – |
+| `step_moves_and_fights` (the walking) |   30 |    53 |    62 |             315 |
 
 Planning, scripts and defence now go by the cities awake. Defence still looks at everyone armed for
 each of them, so it grows with awake cities times residents; at 57 ms that is left as it is.

@@ -2,14 +2,15 @@
 //! reading it whole: the lists only have items taken out and new ones put at their end, so behind
 //! each one taken out every item stands one place further down than before.
 
-use std::hash::{Hash, Hasher};
+use std::hash::Hasher;
 
 use rustc_hash::FxHasher;
 
 /// More than this many gone at once and the list is as good as another: read it whole.
 const GONE_MOST: usize = 256;
 
-/// A list's items as they were, by the hash of their ids.
+/// A list's items as they were, by the hash of what tells them apart (`key`): their ids, and
+/// whatever else the follower's owner keeps of them.
 #[derive(Debug, Default)]
 pub struct ListFollower {
     ids: Vec<u64>,
@@ -31,27 +32,26 @@ impl Changes {
     }
 }
 
-fn hash(id: &str) -> u64 {
+fn hash<T>(x: &T, key: impl Fn(&T, &mut FxHasher)) -> u64 {
     let mut h = FxHasher::default();
-    id.hash(&mut h);
+    key(x, &mut h);
     h.finish()
 }
 
 impl ListFollower {
     /// Follows a list read whole.
-    pub fn of<T>(list: &[T], id_of: impl Fn(&T) -> &str) -> Self {
-        ListFollower { ids: list.iter().map(|x| hash(id_of(x))).collect() }
+    pub fn of<T>(list: &[T], key: impl Fn(&T, &mut FxHasher)) -> Self {
+        ListFollower { ids: list.iter().map(|x| hash(x, &key)).collect() }
     }
 
     /// What changed in the list since the last time; none when it is better read whole, and then
     /// follow it anew with [`ListFollower::of`].
-    pub fn changes<T>(&mut self, list: &[T], id_of: impl Fn(&T) -> &str) -> Option<Changes> {
+    pub fn changes<T>(&mut self, list: &[T], key: impl Fn(&T, &mut FxHasher)) -> Option<Changes> {
         let mut gone: Vec<usize> = Vec::new();
         let mut from = 0;
         loop {
             let moved = gone.len();
-            let same =
-                |i: usize| list.get(i - moved).is_some_and(|x| hash(id_of(x)) == self.ids[i]);
+            let same = |i: usize| list.get(i - moved).is_some_and(|x| hash(x, &key) == self.ids[i]);
             if from >= self.ids.len() || same(self.ids.len() - 1) {
                 break;
             }
@@ -81,7 +81,7 @@ impl ListFollower {
                 !goes
             });
         }
-        self.ids.extend(list[new_from..].iter().map(|x| hash(id_of(x))));
+        self.ids.extend(list[new_from..].iter().map(|x| hash(x, &key)));
         Some(Changes { gone, new_from })
     }
 }
@@ -89,6 +89,7 @@ impl ListFollower {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::hash::Hash;
 
     fn list(ids: &[u32]) -> Vec<String> {
         ids.iter().map(|i| format!("b{i}")).collect()
@@ -97,7 +98,7 @@ mod tests {
     #[test]
     fn finds_what_came_and_went() {
         let mut all: Vec<u32> = (0..1000).collect();
-        let mut follower = ListFollower::of(&list(&all), |x| x);
+        let mut follower = ListFollower::of(&list(&all), |x, h| x.hash(h));
         let mut next = 1000;
         // Ends, neighbours, nothing, many: whatever goes is found where it stood.
         for (gone, new) in [
@@ -114,11 +115,11 @@ mod tests {
             let new_from = all.len();
             all.extend(next..next + new);
             next += new;
-            let changes = follower.changes(&list(&all), |x| x).expect("few are gone");
+            let changes = follower.changes(&list(&all), |x, h| x.hash(h)).expect("few are gone");
             assert_eq!(changes, Changes { gone, new_from });
         }
         all.truncate(1);
-        assert_eq!(follower.changes(&list(&all), |x| x), None);
+        assert_eq!(follower.changes(&list(&all), |x, h| x.hash(h)), None);
     }
 
     #[test]

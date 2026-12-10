@@ -30,6 +30,7 @@ struct Crowd {
 }
 
 impl Crowd {
+    // all: where each one stands.
     fn of(world: &WorldState, size: i32) -> Self {
         let across = 1.max(size / SQUARE);
         let squares: Vec<usize> = world
@@ -59,6 +60,7 @@ fn square(v: i32, size: i32, across: i32) -> i32 {
     (across - 1).min(wrap(v, size) / SQUARE)
 }
 
+// all: which list it is, not who is in it.
 fn stamp(world: &WorldState) -> ListStamp {
     use std::hash::Hash;
     list_stamp(&world.residents, |r, h| r.id.hash(h))
@@ -133,6 +135,7 @@ pub fn held_near(
 }
 
 /// As [`held_near`], everybody while nothing is held.
+// all: whoever asks goes through them as it would through the world's list.
 pub fn near(world: &WorldState, at: (i32, i32), tiles: i32, size: i32) -> Vec<usize> {
     held_near(world, at, tiles, size).unwrap_or_else(|| (0..world.residents.len()).collect())
 }

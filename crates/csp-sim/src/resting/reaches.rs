@@ -1,12 +1,14 @@
 //! The cities' reaches kept from tick to tick: working them out goes through every building, and
 //! they change only when one is finished, torn down, ruined, rebuilt or changes city.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::hash::Hash;
 use std::rc::Rc;
 
 use csp_shared::world::WorldState;
 
 use crate::queries::reach::Reaches;
+use crate::world_index::{list_stamp, lookup_stamp, ListStamp, LookupStamp};
 
 thread_local! {
     static CHANGES: Cell<u64> = const { Cell::new(0) };
@@ -24,63 +26,42 @@ pub fn places_changes() -> u64 {
     CHANGES.with(Cell::get)
 }
 
-/// What the reaches were read from: the buildings (where the list is and how long), the cities,
-/// the map's size and the changes made in place.
-type Stamp = (usize, usize, usize, i32, u64);
+/// What the reaches were read from: the buildings and the changes made to them in place, the map's
+/// size and the cities.
+type Stamp = (LookupStamp, u64, ListStamp);
 
-/// The reaches of the world's cities, worked out again only when a building changes them. Scratch:
-/// never saved, the same from a loaded save.
-#[derive(Debug, Default)]
-pub struct KeptReaches {
-    stamp: Option<Stamp>,
-    reaches: Rc<Reaches>,
-    /// What the reaches go by ([`print`]): a road or a site more changes none.
-    print: u64,
+thread_local! {
+    static KEPT: RefCell<Option<(Stamp, Rc<Reaches>)>> = const { RefCell::new(None) };
 }
 
-impl KeptReaches {
-    /// The reaches as the world is now, on a map `size` tiles across.
-    pub fn get(&mut self, world: &WorldState, size: i32) -> Rc<Reaches> {
-        // all: where the list is and how long, not what is in it.
-        let list = &world.buildings;
-        let changes = CHANGES.with(Cell::get);
-        let stamp = (list.as_ptr() as usize, list.len(), world.cities.len(), size, changes);
-        if self.stamp != Some(stamp) {
-            self.stamp = Some(stamp);
-            let print = print(world, size);
-            match Rc::get_mut(&mut self.reaches).filter(|_| self.print == print) {
-                Some(same) => same.renumber(world),
-                None => self.reaches = Rc::new(Reaches::of(world, size)),
+/// The reaches of the world's cities as it is now, on a map `size` tiles across; only what came,
+/// went or changed since the last time is worked out. Scratch: never saved, the same from a loaded
+/// save.
+pub fn kept(world: &WorldState, size: i32) -> Rc<Reaches> {
+    // all: which cities there are.
+    let cities = list_stamp(&world.cities, |c, h| c.id.hash(h));
+    let stamp = (lookup_stamp(world, size), places_changes(), cities);
+    let reaches = KEPT.with(|kept| {
+        let mut kept = kept.borrow_mut();
+        let was = kept.take();
+        let same_size = was.filter(|((list, _, _), _)| list.2 == size);
+        let mut reaches = same_size.unwrap_or_else(|| (stamp, Rc::new(Reaches::of(world, size))));
+        if reaches.0 != stamp {
+            if !Rc::make_mut(&mut reaches.1).follow(world) {
+                reaches.1 = Rc::new(Reaches::of(world, size));
             }
-            self.print = print;
+            #[cfg(debug_assertions)]
+            assert!(reaches.1.right(world), "the reaches followed the buildings wrong");
+            reaches.0 = stamp;
         }
-        #[cfg(debug_assertions)]
-        assert_eq!(
-            self.print,
-            print(world, size),
-            "a building changed in place what a city reaches: \
-             call resting::reaches::places_changed() after changing it"
-        );
-        self.reaches.clone()
-    }
-}
-
-/// Everything the reaches go by, as one number.
-fn print(world: &WorldState, size: i32) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut h = rustc_hash::FxHasher::default();
-    size.hash(&mut h);
-    // all: what each city reaches, resting or not.
-    for b in &world.buildings {
-        if crate::queries::reach::has_surroundings(b) {
-            let what = (b.kind, crate::queries::city_area::is_city_building(b));
-            (&b.id, b.x as i32, b.y as i32, &b.city_id, what).hash(&mut h);
-        }
-    }
-    // all: as above.
-    for c in &world.cities {
-        c.id.hash(&mut h);
-        c.workplace_ids.hash(&mut h);
-    }
-    h.finish()
+        let out = reaches.1.clone();
+        *kept = Some(reaches);
+        out
+    });
+    #[cfg(debug_assertions)]
+    assert!(
+        reaches.is_current(world),
+        "a building changed in place what a city reaches:          call resting::reaches::places_changed() after changing it"
+    );
+    reaches
 }

@@ -90,8 +90,6 @@ pub struct RestScratch {
     /// No city rests, nor is measured: every one is played in full. A switch for the tests that
     /// compare with a run played in full.
     pub all_awake: bool,
-    /// The cities' reaches (`CONTEXT.md`: Reach), kept until a building changes them.
-    pub reaches: reaches::KeptReaches,
     /// The cities whose measured day ended with this tick, for `measured-days-true`.
     pub measured: Vec<MeasuredNow>,
     pub wakes: Wakes,
@@ -204,7 +202,7 @@ pub fn rest_left_alone(
     terrain: &TerrainMap,
     scratch: &mut Scratch,
 ) -> usize {
-    let reaches = scratch.rest.reaches.get(world, terrain.size);
+    let reaches = reaches::kept(world, terrain.size);
     let calm: BTreeSet<String> =
         home::left_alone(world, &reaches, &scratch.watched).into_iter().collect();
     let mut parts = measure::parts_of(world, &reaches, &calm);
@@ -238,7 +236,7 @@ pub fn step_resting(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut 
     if scratch.rest.all_awake || (world.city_rests.is_empty() && !turn) {
         return;
     }
-    let reaches = scratch.rest.reaches.get(world, size);
+    let reaches = reaches::kept(world, size);
     add_days(world, scratch);
     for id in home::sent_away(world, &reaches) {
         wake(world, scratch, &id, Why::Changed);

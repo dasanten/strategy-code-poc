@@ -67,27 +67,30 @@ A building or resident changes far less often than it is asked about, so what is
 world's lists is kept in thread-local lookups until it changes (T134.8). They are never saved, and hold
 places in the lists, never the world. Ask them instead of going through a list:
 
-| Asked for | Where |
-| --- | --- |
-| One resident, building, pile, horse or node by its id | `world_index::resident_index`, `building_index`, `pile_index`, `horse_index`, `node_index` |
-| A city's buildings, with its workplaces, or of some kinds | `world_index::buildings_of_city`, `buildings_and_workplaces`, `buildings_of_kinds` |
-| The construction sites | `world_index::sites` |
-| A city's or a realm's residents | `world_index::residents_of` |
-| What stands on, over or near a tile | `world_index::building_indices_on`, `building_indices_covering`, `building_indices_near`, `sight::buildings_around` |
-| Whose reach or area a tile is in | `Scratch::reaches`, `outsiders`' areas |
+| Asked for                                                         | Where                                                                                                               |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| One resident, building, pile, horse or node by its id             | `world_index::resident_index`, `building_index`, `pile_index`, `horse_index`, `node_index`                          |
+| A city's buildings, with its workplaces, or of some kinds         | `world_index::buildings_of_city`, `buildings_and_workplaces`, `buildings_of_kinds`                                  |
+| The construction sites                                            | `world_index::sites`                                                                                                |
+| A city's or a realm's residents                                   | `world_index::residents_of`                                                                                         |
+| What stands on, over or near a tile                               | `world_index::building_indices_on`, `building_indices_covering`, `building_indices_near`, `sight::buildings_around` |
+| Whose reach or area a tile is in                                  | `resting::reaches::kept`                                                                                            |
+| The nodes that yield a good                                       | `world_index::nodes_of_good`                                                                                        |
+| Who stands near a tile or a city, in a step in which nobody moves | `crowd::near`, `in_area`, after `crowd::hold`                                                                       |
 
 One added or removed shows by itself. **A step that changes one in place says so**, by the call in the
 table; debug builds compare every kept answer with the list and panic with the name of the call.
 
-| Changed in place | Call |
-| --- | --- |
-| A building's city, place or kind | `world_index::forget_building_lookups` |
-| What a building is to a reach: finished, ruined, rebuilt, on a city's books | `resting::reaches::places_changed` |
-| A resident's city or realm | `world_index::residents_moved` |
+| Changed in place                                                            | Call                                   |
+| --------------------------------------------------------------------------- | -------------------------------------- |
+| A building's city, place or kind                                            | `world_index::forget_building_lookups` |
+| What a building is to a reach: finished, ruined, rebuilt, on a city's books | `resting::reaches::places_changed`     |
+| A resident's city or realm                                                  | `world_index::residents_moved`         |
 
 What is larger than a lookup is brought up to date around what changed, not worked out again:
 the cities' shapes (`cities::update_city_membership`: the buildings chained to the one that came or
-went), the walls (`WallMap::bring_to`), the territory (`territory::TerritoryTracker`), the Region map
+went), the walls (`WallMap::bring_to`), the
+reaches (`Reaches::follow`), the tiles built on (`placing`), the territory (`territory::TerritoryTracker`), the Region map
 (`RegionIndex::bring_to`) and what is awake (`list_follower`, `awake`). Each has a test or a debug check
 that it comes to the same as from the start.
 
@@ -138,7 +141,8 @@ no blow has to wake the city with `Why::Changed` itself.**
 5. `step_spoilage`: Food spoils.
 6. `step_stock_floor`: the stock floor tops up.
 7. `zeal::step_zeal`: every Player's Zeal fills.
-8. `step_caravans`, `step_traders`: the Trade Organization's caravans and wandering traders.
+8. `crowd::hold`, `step_caravans`, `step_traders`: where everyone stands, for the NPC steps, in
+   which nobody moves; then the Trade Organization's caravans and wandering traders.
 9. `step_npc_defence`: posts and the HQ send their armed after attackers.
 10. `npc_hunts::step_npc_hunts`: NPC cities send soldiers after thieves.
 11. `npc_take_node::step_npc_take_nodes`: taking a node a city lacks.
@@ -253,7 +257,7 @@ and NPC cities stand), `starting_sites` and `player_start` (where a new Player s
 `node_gen` (resource nodes at creation), `placing` (which tiles footprints cover), `random`
 (seeded numbers, bit for bit the TypeScript's), `names` (game-given names), `world` (creating
 a world, the tick order), `world_index` (lookups kept between ticks: above),
-`list_follower` (what came and went in a list), `awake` (what the tick plays: What is awake, above), `tick` (`run_tick`, phases,
+`list_follower` (what came and went in a list), `crowd` (who stands near a place), `awake` (what the tick plays: What is awake, above), `tick` (`run_tick`, phases,
 `Scratch`, tick health).
 
 **Resources and goods.** `work` (the work-at order), `gathering`, `veins` (running dry),

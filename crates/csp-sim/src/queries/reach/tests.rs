@@ -219,3 +219,47 @@ fn a_player_watches_their_own_and_allied_cities_always_and_others_in_sight_only(
     }
     assert_eq!(watch_problem(&world, "r1", "no city", || false), Some(NOT_IN_SIGHT));
 }
+
+#[test]
+fn the_reaches_follow_single_changes_as_if_worked_out_anew() {
+    let mut world = one_city();
+    add_city(&mut world, "c2", None, 190.0, 100.0, None);
+    let mut kept = Reaches::of(&world, SIZE);
+    let followed = std::cell::Cell::new(0);
+    let mut same = |world: &WorldState, what: &str| {
+        if !kept.follow(world) {
+            kept = Reaches::of(world, SIZE);
+        } else {
+            followed.set(followed.get() + 1);
+        }
+        let fresh = Reaches::of(world, SIZE);
+        for x in (0..400).step_by(3) {
+            for y in [90, 100, 113] {
+                assert_eq!(kept.city_at(x, y), fresh.city_at(x, y), "{what}: {x} {y}");
+                let (mut a, mut b) = (kept.cities_near(x, y), fresh.cities_near(x, y));
+                (a.sort_unstable(), b.sort_unstable());
+                assert_eq!(a, b, "{what}: {x} {y}");
+            }
+        }
+        for i in 0..world.buildings.len() {
+            let city = kept.city_of_building(world, i);
+            assert_eq!(city, fresh.city_of_building(world, i), "{what}: building {i}");
+        }
+    };
+    // A mine between both cities goes to the one that grows towards it, and back.
+    put(&mut world, "mine", BuildingKind::Mine, None, 146.0);
+    same(&world, "a mine");
+    let house = put(&mut world, "house", BuildingKind::House, Some("c2"), 150.0);
+    same(&world, "a house beside it");
+    put(&mut world, "house2", BuildingKind::House, Some("c1"), 120.0);
+    world.buildings.remove(house);
+    same(&world, "one house for another");
+    world.buildings.last_mut().expect("the house").city_id = Some("c2".into());
+    same(&world, "the house to the other city");
+    world.cities[0].workplace_ids = Some(vec!["mine".into()]);
+    same(&world, "the mine on a city's books");
+    assert_eq!(followed.get(), 5);
+    world.buildings.retain(|b| b.city_id.as_deref() != Some("c2"));
+    same(&world, "a city without buildings");
+    assert_eq!(followed.get(), 5, "a city gone is worked out anew");
+}

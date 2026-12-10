@@ -284,7 +284,7 @@ fn positions<T>(
                 let brought = k.as_mut().and_then(|((was, change), at, follower)| {
                     let mut at = at.clone();
                     if *was != stamp.0 {
-                        let changes = follower.changes(list, &id_of)?;
+                        let changes = follower.changes(list, |x, h| id_of(x).hash(h))?;
                         let stayed = at.iter().filter_map(|&i| changes.now(i as usize));
                         let new = (changes.new_from..list.len()).filter(|&i| awake(&list[i]));
                         at = stayed.chain(new).map(|i| i as u32).collect();
@@ -311,7 +311,7 @@ fn positions<T>(
                 }
                 let all = list.iter().enumerate().filter(|(_, x)| awake(x));
                 let at: Rc<[u32]> = all.map(|(i, _)| i as u32).collect();
-                *k = Some((stamp, at.clone(), ListFollower::of(list, &id_of)));
+                *k = Some((stamp, at.clone(), ListFollower::of(list, |x, h| id_of(x).hash(h))));
                 at
             }
         }

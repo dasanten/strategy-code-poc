@@ -178,7 +178,7 @@ pub fn met(world: &mut WorldState, scratch: &mut Scratch, size: i32) {
     if moved.is_empty() || !any_rests(world) {
         return;
     }
-    let reaches = scratch.rest.reaches.get(world, size);
+    let reaches = super::reaches::kept(world, size);
     let mut woken: BTreeSet<&str> = BTreeSet::new();
     for r in moved.iter().filter_map(|id| resident_by_id(world, id)) {
         woken.extend(comes_to(&reaches, r));
