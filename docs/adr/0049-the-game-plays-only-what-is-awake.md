@@ -509,7 +509,8 @@ the machine nearly idle.
 
 **A tenth of the budget.** Against T134.1's "before", 500 ms a tick at 300 cities all awake, the land
 with twice today's cities takes 48 ms on its busiest day. The slowest tick of all is the first one,
-in which every city plans at once.
+in which every city plans at once. Beside a full compile and test run the first two days took 44 and
+56 ms a tick (p95 101 and 118), the slowest tick 937 ms, again the first.
 
 **The land once it is full.** With every free spot at 240 tiles taken at the start (106 NPC cities, 127
 in all, 1,541 residents) a tick takes 58 ms (p95 112) and the world 18 MiB. A grown city costs more:
@@ -523,7 +524,7 @@ set of numbers (#1840).
 
 **What would allow more.** The tick has room; what runs out first is the 50 ms a tick for finding ways.
 One village that can't reach the node it picked across the water asks for the same way each tick and
-takes 40 of them (#1839): with one such city in the land a tick took 106 ms instead of 58, and
+takes 40 of them (#1839): with one such city, in a full land of 118 NPC cities, a tick took 106 ms instead of 58, and
 290 ways a day were waited for instead of about ten. With that fixed, 200 or 160 tiles between cities would be the
 next step, and big towns that rest (#1832) the one after.
 
