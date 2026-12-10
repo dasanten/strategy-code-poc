@@ -4,7 +4,7 @@ use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{ResidentOrder, WorldState};
 
 use super::shared::Out;
-use super::{invariant, ledgered, violation, Invariant};
+use super::{invariant, ledgered, violation, with_or_without_ledgers, Invariant};
 use crate::npc_behaviour::run_by_npc_city;
 
 pub(super) const INVARIANTS: &[Invariant] = &[
@@ -16,9 +16,11 @@ pub(super) const INVARIANTS: &[Invariant] = &[
     invariant("npc-gate-shut-to-its-punishers", |w, t| {
         crate::npc_defence::npc_gate_shut_to_its_punishers(w, t.size)
     }),
-    invariant("npc-soldiers-stand-down", |w, t| {
-        crate::npc_defence::npc_soldiers_stand_down(w, t.size)
-    }),
+    with_or_without_ledgers(
+        "npc-soldiers-stand-down",
+        |w, _| crate::npc_defence::npc_soldiers_stand_down(w, None),
+        |w, l| crate::npc_defence::npc_soldiers_stand_down(w, l.soldiers_kept),
+    ),
     invariant("stances-sound", |w, _t| crate::npc_stance::stances_sound(w)),
     invariant("marches-sound", |w, _t| crate::npc_retaliate::marches_sound(w)),
     invariant("inner-wall-leaves-a-way", |w, t| {

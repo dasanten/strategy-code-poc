@@ -29,9 +29,7 @@ fn founds_a_village_480_tiles_away_within_a_few_game_weeks_which_then_feeds_itse
         }
         // Its soldiers stay single: which of a pair carries the child is chance, and a town whose
         // spare soldier does sends its party without an escort (`CONTEXT.md`: Escort, #1820).
-        for r in t.world.residents.iter_mut().filter(|r| is_armed(r)) {
-            r.pair = None;
-        }
+        soldiers_stay_single(&mut t.world);
     }
     let village = daughter(&t.world).expect("a daughter");
     let v = t.world.cities.iter().find(|c| c.id == village).unwrap();
@@ -86,4 +84,17 @@ fn founds_a_village_480_tiles_away_within_a_few_game_weeks_which_then_feeds_itse
     }));
     let storage = npc_home(&t.world, &village).unwrap();
     assert!(storage.stock.as_ref().map_or(0.0, |s| held(s, Good::Food)) > 0.0);
+}
+
+/// Ends the pairs of the armed, on both sides: one left paired with somebody who isn't breaks
+/// `pairs-hold-together`, and a resting city's people are not looked at to end it.
+fn soldiers_stay_single(world: &mut WorldState) {
+    let armed: Vec<String> =
+        world.residents.iter().filter(|r| is_armed(r)).map(|r| r.id.clone()).collect();
+    for r in &mut world.residents {
+        let with = r.pair.as_ref().map(|p| &p.partner_id);
+        if armed.contains(&r.id) || with.is_some_and(|id| armed.contains(id)) {
+            r.pair = None;
+        }
+    }
 }

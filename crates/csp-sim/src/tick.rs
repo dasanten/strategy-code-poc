@@ -326,6 +326,9 @@ pub struct Scratch {
     /// What lent residents took from their NPC city's storages in the latest `stepNpcHire`, for
     /// `npc-lending-keeps-reserve`.
     pub lent_gear: Vec<crate::npc_hire::LentGear>,
+    /// What the latest `step_npc_defence` did about each NPC city's soldiers, for
+    /// `npc-soldiers-stand-down`.
+    pub soldiers_kept: crate::npc_defence::SoldiersKept,
     /// The Players' explored terrain and the map's regions, shared with the server (`Game`):
     /// where a new node may come into being and who had explored its tile (`CONTEXT.md`: Running
     /// dry). Without it the regions are worked out from the terrain and nobody explored anything.
@@ -503,6 +506,7 @@ pub fn run_tick(
                     lent_gear: &scratch.lent_gear,
                     buy_offs: &step.buy_offs,
                     measured: &scratch.rest.measured,
+                    soldiers_kept: Some(&scratch.soldiers_kept),
                 };
                 violations.extend(check_invariants_with(world, terrain, &slice, &ledgers));
                 if let Some(resting) = &resting {

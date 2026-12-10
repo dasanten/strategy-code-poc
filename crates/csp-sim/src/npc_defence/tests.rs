@@ -11,7 +11,8 @@ use csp_shared::world::{
 use serde_json::{json, Value};
 
 use super::{
-    attackers_of, npc_gate_shut_to_its_punishers, npc_soldiers_stand_down, step_npc_defence,
+    attackers_of, npc_gate_shut_to_its_punishers, npc_soldiers_stand_down, step_npc_defence, Kept,
+    SoldiersKept,
 };
 use crate::alarms::GameAlarms;
 use crate::capture::step_captures;
@@ -435,12 +436,30 @@ fn stand_down_the_armed_beyond_the_soldiers_they_keep_and_put_their_weapons_into
 fn has_an_invariant_catching_more_soldiers_standing_idle_than_they_keep() {
     let mut p = village();
     let adults = all_armed(&mut p);
-    let found = npc_soldiers_stand_down(&p.world, p.terrain.size);
+    let found = npc_soldiers_stand_down(&p.world, None);
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].entity_ids.len(), adults.len() + 1);
     // A pass of its defence stands the extra down: off to the storage.
     p.defend();
-    assert_eq!(npc_soldiers_stand_down(&p.world, p.terrain.size), []);
+    assert_eq!(npc_soldiers_stand_down(&p.world, None), []);
+}
+
+/// In the tick a founding party leaves it (#1830), or its soldiers come free of an alarm, after its
+/// defence: the extra stand down in the next.
+#[test]
+fn soldiers_too_many_only_since_its_defence_have_until_the_next_tick() {
+    let mut p = village();
+    let adults = all_armed(&mut p);
+    let broken = |p: &Place, keeps: usize, free: &[String]| {
+        let kept = Kept { keeps: keeps as f64, free: free.to_vec() };
+        npc_soldiers_stand_down(&p.world, Some(&SoldiersKept::from([(p.city.clone(), kept)]))).len()
+    };
+    assert_eq!(broken(&p, adults.len(), &[]), 0, "it kept them all then");
+    assert_eq!(broken(&p, 1, &[]), 0, "none of them was free then");
+    assert_eq!(broken(&p, 1, &adults), 1, "free then, and not stood down");
+    // At rest no next tick of its defence comes.
+    crate::resting::changes::rest_all(&mut p.world, p.terrain.size);
+    assert_eq!(broken(&p, adults.len(), &[]), 1);
 }
 
 #[test]

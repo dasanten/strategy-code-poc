@@ -82,6 +82,7 @@ fn stepped(name: &str, days: f64) -> Option<String> {
                 buy_offs: &step.buy_offs,
                 lent_gear: &scratch.lent_gear,
                 measured: &scratch.rest.measured,
+                soldiers_kept: Some(&scratch.soldiers_kept),
             };
             let found = check_invariants_with(&world, &terrain, &all, &ledgers);
             if !found.is_empty() {

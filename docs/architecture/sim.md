@@ -123,7 +123,8 @@ breeding) belongs in `CityCount`, `days::add` and, if something comes of it, `un
 steps. What changes a city from outside goes through
 `resting::changes`, which wakes it before the change is made: `changes_of` says it for every order
 kind, the server calls `script_edited`, `directive` and `changed` for what it changes between
-ticks, `weeks_paid` wakes whom a mercenary contract's week is paid from or into and
+ticks, `weeks_paid` wakes whom a mercenary contract's week is paid from or into,
+`npc_founding::wake_founding_mothers` the city whose founding party leaves it for its daughter, and
 `child_on_the_way` the city of a pair one of whom starts carrying while the other is out in the land. The invariant `resting-city-untouched` finds a rule that forgot. Whoever
 of a resting NPC city is out in the land is awake, and `run_city` goes on steering them tick by
 tick; only the planning pass waits. A test that compares tick for tick plays its cities awake:
@@ -154,7 +155,9 @@ no blow has to wake the city with `Why::Changed` itself.**
 6. `step_stock_floor`: the stock floor tops up.
 7. `zeal::step_zeal`: every Player's Zeal fills.
 8. `step_caravans`, `step_traders`: the Trade Organization's caravans and wandering traders.
-9. `step_npc_defence`: posts and the HQ send their armed after attackers.
+9. `npc_founding::wake_founding_mothers`, `step_npc_defence`: a resting city whose founding party
+   becomes its daughter's in this tick wakes; posts and the HQ send their armed after attackers, NPC
+   cities keep their soldiers. Needs: before anyone's soldiers are counted.
 10. `npc_hunts::step_npc_hunts`: NPC cities send soldiers after thieves.
 11. `npc_take_node::step_npc_take_nodes`: taking a node a city lacks.
 12. `resting::changes::weeks_paid`, `npc_acting_first::step_npc_acting_first`: the cities a week

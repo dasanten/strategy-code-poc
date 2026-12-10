@@ -3,9 +3,7 @@
 //! party's town hall becomes a city of its own.
 
 use crate::queries::territory::{control_sources, territory_from, Spread};
-use crate::world_index::{
-    building_by_id, city_buildings, city_by_id, resident_by_id, resident_mut,
-};
+use crate::world_index::{building_by_id, city_buildings, resident_by_id, resident_mut};
 use std::collections::HashSet;
 use std::f64::consts::PI;
 
@@ -1281,19 +1279,8 @@ fn load_for(world: &WorldState, i: usize, wanted: &[Stock], storage: &Building) 
 /// daughter start at `NPC_FOUND_STANDING` toward each other. Returns the daughter's id, if founded
 /// now.
 pub fn found_daughter(world: &mut WorldState, city_id: &str) -> Option<String> {
-    let plan = world.city_plans.get(city_id)?;
-    let party = founding_party(Some(plan));
-    let site = plan.founding_site?;
-    // Founded already, those it sends after it go one by one (`join_daughter`).
-    if party.is_empty() || plan.full_since.is_none() || !hall_stands(world, plan) {
-        return None;
-    }
-    let hall = building_at(world, site.x as i32, site.y as i32, MAP_SIZE).expect("the hall stands");
-    let daughter = hall.city_id.as_deref().and_then(|id| city_by_id(world, id))?;
-    if daughter.id == city_id || daughter.realm_id.is_some() {
-        return None;
-    }
-    let daughter = daughter.id.clone();
+    let daughter = daughter_to_found(world, city_id)?.id.clone();
+    let party = founding_party(world.city_plans.get(city_id));
     let ids: HashSet<&String> = party.iter().collect();
     for r in &mut world.residents {
         if !ids.contains(&r.id)
@@ -1360,6 +1347,7 @@ pub use invariants::{
     founding_parties_sound, founding_party_sets_out_loaded, founding_site_clear,
     founding_wave_sound, full_wait_sound, mother_fetch_sound,
 };
-use joining::join_daughter;
+pub use joining::wake_founding_mothers;
+use joining::{daughter_to_found, join_daughter};
 #[cfg(test)]
 mod tests;
