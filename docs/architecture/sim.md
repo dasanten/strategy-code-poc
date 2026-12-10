@@ -85,6 +85,15 @@ what they do, belongs in `asks` or `until`.** Decay and spoilage go on for what 
 steps. Whoever of a resting NPC city is out in the land is awake, and `run_city` goes on steering
 them tick by tick; only the planning pass waits. A test that compares tick for tick plays its cities awake: `scratch.rest.all_awake`.
 
+**Visitors** are `resting::visits`. Walking notes who takes a step, and after each fine step `met`
+wakes the resting cities (`Why::Traveller`) that one of them is in or within `REST_WAKE_MARGIN` of
+(`Reaches::cities_near`), so before they strike or touch anything. Whoever got there otherwise is
+found at the tick's end (`home::stirred`). A visit leaves the measured day true until a visitor's
+goods change other than by a meal of their own (`Visits::touched`), a blow falls (`struck`), or the
+city's people do (`stirred`); on the way back to rest `measure::still_holds` asks for the same
+buildings, people and jobs. **Something new a visitor does that moves no goods of theirs and strikes
+no blow has to wake the city with `Why::Changed` itself.**
+
 ### `step_world`
 
 1. `equipment::settle_all`: gear picked up or put down outside a tick fills or empties its slot.
@@ -128,12 +137,13 @@ them tick by tick; only the planning pass waits. A test that compares tick for t
 ### `fight`
 
 Each of the `FINE_STEPS` fine steps of `step_moves_and_fights` (`fine_steps.rs`), once everyone
-walked.
+walked and woke the resting cities they came to (`resting::visits::met`).
 
 1. `step_relocating`: relocating residents who reached their new city move in.
 2. `lent::drop_orders_against_lender`: a lent resident never acts against the city that lent them.
 3. `equipment::settle_all`: what the scripts moved is equipped before blows are struck.
-4. `request_strikes`, `resolve_strikes`: combat.
+4. `request_strikes`, `resting::visits::struck`, `resolve_strikes`: combat. Whoever is struck at
+   rest wakes with their city before the blow falls.
 5. `siege::resolve_ram_strikes`, `cities::update_city_membership`: rams strike; membership is
    worked out again if something broke.
 6. `siege::resolve_catapult_shots`, `cities::update_city_membership`: catapults throw.
