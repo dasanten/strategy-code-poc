@@ -12,7 +12,7 @@ use csp_shared::world::{
     Building, BuildingKind, City, CityLayout, ResourceKind, ResourceNode, WorldState,
 };
 
-use crate::invariants::check_all;
+use crate::invariants::{all_at_rest, check_all, rests_untouched};
 use crate::npc_behaviour::npc_home;
 use crate::npc_cities::found_npc_city;
 use crate::npc_growth::{new_wall, wall_rings};
@@ -180,9 +180,9 @@ impl Runner {
         }
     }
 
-    /// One `stepWorld`.
+    /// One `stepWorld`, which changes a resting city only by its days.
     pub fn step(&mut self, world: &mut WorldState, terrain: &TerrainMap) {
-        step_world(world, terrain, &mut self.scratch, Some(&mut self.walking), None);
+        self.step_with_result(world, terrain);
     }
 
     /// One `stepWorld`, and what it did.
@@ -191,7 +191,10 @@ impl Runner {
         world: &mut WorldState,
         terrain: &TerrainMap,
     ) -> crate::world::StepResult {
-        step_world(world, terrain, &mut self.scratch, Some(&mut self.walking), None)
+        let resting = all_at_rest(world);
+        let did = step_world(world, terrain, &mut self.scratch, Some(&mut self.walking), None);
+        assert_eq!(rests_untouched(&resting, world), []);
+        did
     }
 }
 

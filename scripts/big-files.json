@@ -5,7 +5,7 @@
   "apps/web/src/residents/group-orders.ts": 1112,
   "apps/web/src/screen/Hud.tsx": 859,
   "crates/csp-lang/src/interpreter.rs": 1024,
-  "crates/csp-server/src/app.rs": 1762,
+  "crates/csp-server/src/app.rs": 1760,
   "crates/csp-server/src/realtime.rs": 1404,
   "crates/csp-server/src/scripts.rs": 809,
   "crates/csp-server/src/server.rs": 953,

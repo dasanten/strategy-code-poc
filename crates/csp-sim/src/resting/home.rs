@@ -37,10 +37,20 @@ fn in_own_reach(reaches: &Reaches, r: &Resident, at: (f64, f64)) -> bool {
     home.is_some() && reaches.city_at(at.0 as i32, at.1 as i32) == home
 }
 
-/// Those who travel by what they belong to, wherever they stand: the crews of caravans and
-/// wandering traders, whoever the Trade Organization sent out, drifters, the hired out, the crews
-/// of vessels, armies under way and whom an NPC city sent out.
+/// Those who travel by what they belong to, wherever they stand: whoever was called away
+/// ([`called_away`]) and whom an NPC city sent out.
 pub fn under_way(world: &WorldState, reaches: &Reaches) -> HashSet<String> {
+    let mut out = called_away(world, reaches);
+    for plan in world.city_plans.values() {
+        out.extend(sent_out(plan));
+    }
+    out
+}
+
+/// Those taken out of their city by what is no doing of it: the crews of caravans and wandering
+/// traders, whoever the Trade Organization sent out, drifters, the hired out, the crews of vessels
+/// and armies under way.
+fn called_away(world: &WorldState, reaches: &Reaches) -> HashSet<String> {
     let mut out = caravan_crew(world);
     out.extend(punishers(world));
     out.extend(world.drifters.iter().map(|d| d.resident_id.clone()));
@@ -64,10 +74,24 @@ pub fn under_way(world: &WorldState, reaches: &Reaches) -> HashSet<String> {
             }
         }
     }
-    for plan in world.city_plans.values() {
-        out.extend(sent_out(plan));
-    }
     out
+}
+
+/// The resting cities one of whose people at rest was picked to go away: by the Trade Organization
+/// for a caravan or its army, by a hirer, with their army.
+pub fn sent_away(world: &WorldState, reaches: &Reaches) -> BTreeSet<String> {
+    if world.city_rests.is_empty() {
+        return BTreeSet::new();
+    }
+    let away = called_away(world, reaches);
+    let picked = away.iter().filter_map(|id| resident_by_id(world, id)).filter_map(|r| {
+        let city = r.city_id.as_ref()?;
+        match world.city_rests.get(city)? {
+            CityRest::Resting(rest) => rest.day.stood.contains_key(&r.id).then(|| city.clone()),
+            CityRest::Measuring(_) | CityRest::Measured(_) => None,
+        }
+    });
+    picked.collect()
 }
 
 /// Whom an NPC city's plan has out or about to set out: scouts, traders and their escorts, a
@@ -208,7 +232,8 @@ fn routine_len(rest: &CityRest) -> usize {
 
 /// The cities resting, measuring or measured that something came up in (`CONTEXT.md`: Waking):
 /// someone who is not of their home routine is in their reach (a traveller, or a child just born),
-/// one of the routine left it or died, one of a resting city's people is Down elsewhere, they are attacked or an alarm runs; or the city is no more.
+/// one of the routine left it or died, one of a resting city's people is Down elsewhere,
+/// they are attacked or an alarm runs; or the city is no more.
 /// Goes through those awake; a resting city nobody is in is asked nothing.
 pub fn stirred(world: &WorldState, reaches: &Reaches) -> Vec<String> {
     if world.city_rests.is_empty() {
@@ -239,7 +264,7 @@ pub fn stirred(world: &WorldState, reaches: &Reaches) -> Vec<String> {
         if up.contains(id.as_str()) {
             return true;
         }
-        // Nobody can have done anything to it without being in it.
+        // Nobody else can have done anything to it without being in it.
         if matches!(rest, CityRest::Resting(_)) {
             return false;
         }

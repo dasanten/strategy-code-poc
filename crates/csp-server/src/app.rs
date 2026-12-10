@@ -35,8 +35,10 @@ use csp_sim::directives::{
     admin_directives, directive_target_choices, give_directive, lift_directive, set_directive_price,
 };
 use csp_sim::explored::{ExploredTerrain, MapTerrain, REVEAL_USER};
+use csp_sim::horse_grant::reopen_horse_offers;
 use csp_sim::orders::OrderQueue;
 use csp_sim::queries::player_land::{explored_in, player_land, LAND_PATH};
+use csp_sim::resting::changes;
 use csp_sim::sight::SightTracker;
 use csp_sim::tick::Scratch;
 use rusqlite::Connection;
@@ -63,6 +65,7 @@ use crate::first_day::{
 };
 use crate::log::log_event;
 use crate::monitoring::{ServerReporter, TracingLog};
+use crate::script_edits::wake_where_it_runs;
 use crate::scripts::{
     activate_version, create_script, delete_older_versions, delete_script, delete_version,
     get_script, list_scripts, rename_script, reset_script, save_script, Defaults,
@@ -1031,18 +1034,6 @@ async fn admin_map_info(
     Ok(Json(info).into_response())
 }
 
-/// Offering horses again (`CONTEXT.md`: Horse offer; `reopenHorseOffers`): the one Player who
-/// claimed, or with none every Player who did, may claim once more. Answers how many offers were
-/// re-opened.
-pub fn reopen_horse_offers(world: &mut WorldState, user_id: Option<u64>) -> usize {
-    let before = world.horse_offers_claimed.len();
-    match user_id {
-        None => world.horse_offers_claimed.clear(),
-        Some(id) => world.horse_offers_claimed.retain(|&claimed| claimed != id),
-    }
-    before - world.horse_offers_claimed.len()
-}
-
 async fn admin_horse_offers_reopen(
     State(state): State<Shared>,
     Extension(user): Extension<User>,
@@ -1245,7 +1236,9 @@ async fn admin_directives_give(
         "price": b.get("price"),
     });
     let given = with_game(game.as_ref(), move |g| {
-        give_directive(g.world, &input, &admin).map(|d| admin_directive(g.world, &d.id))
+        let d = give_directive(g.world, &input, &admin)?;
+        changes::directive(g.world, g.scratch, &d.id);
+        Ok::<_, String>(admin_directive(g.world, &d.id))
     })
     .await
     .ok_or_else(game_gone)?;
@@ -1264,6 +1257,7 @@ async fn admin_directives_price(
     let game = game_of(&state)?;
     let price = JsonBody::parse(&body)?.get("price").cloned().unwrap_or(Value::Null);
     let set = with_game(game.as_ref(), move |g| {
+        changes::directive(g.world, g.scratch, &id);
         set_directive_price(g.world, &id, &price).map(|d| admin_directive(g.world, &d.id))
     })
     .await
@@ -1283,9 +1277,12 @@ async fn admin_directives_lift(
 ) -> ApiResult<Response> {
     user.admin()?;
     let game = game_of(&state)?;
-    let lifted = with_game(game.as_ref(), move |g| lift_directive(g.world, &id))
-        .await
-        .ok_or_else(game_gone)?;
+    let lifted = with_game(game.as_ref(), move |g| {
+        changes::directive(g.world, g.scratch, &id);
+        lift_directive(g.world, &id)
+    })
+    .await
+    .ok_or_else(game_gone)?;
     if !lifted {
         return Err(fail(ApiErrorCode::NotFound, "No such directive."));
     }
@@ -1376,7 +1373,7 @@ async fn creative_act(
         .map_err(|e| fail(ApiErrorCode::InvalidInput, format!("Not a creative action: {e}")))?;
     let name = action.name();
     let done = with_game(game.as_ref(), move |g| {
-        let message = action.apply(g.world, g.terrain)?;
+        let message = action.act(g.world, g.scratch, g.terrain)?;
         let violations = check_all(g.world, g.terrain);
         if !violations.is_empty() {
             ServerReporter::new(TracingLog).invariant_violations(g.world, &violations);
@@ -1632,6 +1629,7 @@ pub fn build_app(opts: AppOptions) -> Router {
         .route("/api/scripts/{id}/versions/{version}", delete(scripts_delete_version))
         .route("/api/scripts/{id}/delete-older", post(scripts_delete_older))
         .route("/api/scripts/{id}", delete(scripts_delete))
+        .route_layer(middleware::from_fn_with_state(state.game.clone(), wake_where_it_runs))
         .route_layer(middleware::from_fn_with_state(Arc::clone(&state), limit_script_writes));
 
     let mut api = Router::new()

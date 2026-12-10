@@ -82,7 +82,10 @@ measured anew. What rests is listed in `Resting` and gone from the awake index; 
 days ahead with the result added (`days::in_days`) and asks `resting::asks` whether the city would
 decide otherwise then. **A new rule that makes an NPC city decide something new, or a resident stop
 what they do, belongs in `asks` or `until`.** Decay and spoilage go on for what rests in their own
-steps. Whoever of a resting NPC city is out in the land is awake, and `run_city` goes on steering
+steps. What changes a city from outside goes through
+`resting::changes`, which wakes it before the change is made: `changes_of` says it for every order
+kind, and the server calls `script_edited`, `directive` and `changed` for what it changes between
+ticks. The invariant `resting-city-untouched` finds a rule that forgot. Whoever of a resting NPC city is out in the land is awake, and `run_city` goes on steering
 them tick by tick; only the planning pass waits. A test that compares tick for tick plays its cities awake: `scratch.rest.all_awake`.
 
 ### `step_world`

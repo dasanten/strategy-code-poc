@@ -48,6 +48,8 @@ mod scripts;
 mod server;
 #[path = "shadow.rs"]
 mod shadow;
+#[path = "waking.rs"]
+mod waking;
 
 /// Cargo no longer finds test files on its own: one missing here would never run.
 #[test]

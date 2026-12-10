@@ -46,6 +46,7 @@ use crate::queries::names::good_name;
 pub use crate::sight::InvariantViolation;
 use crate::trade_org_debt::DebtLedger;
 use crate::trading::TradeLedger;
+pub use resting::{all_at_rest, rests_untouched, AtRest};
 
 /// A rule the simulation must always keep (`Invariant`): its name, and the check that lists how
 /// the world breaks it.

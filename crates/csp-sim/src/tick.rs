@@ -21,8 +21,8 @@ use serde::{Serialize, Serializer};
 
 use crate::goods_made::{tally_goods, GoodsMade};
 use crate::invariants::{
-    check_invariants_with, invariants_for_tick, nobody_skips_a_tile, where_all_stand,
-    world_invariants, Invariant, Ledgers,
+    all_at_rest, check_invariants_with, invariants_for_tick, nobody_skips_a_tile, rests_untouched,
+    where_all_stand, world_invariants, Invariant, Ledgers,
 };
 use crate::resting::CityRestCounts;
 use crate::sight::{InvariantViolation, SightCache};
@@ -464,6 +464,11 @@ pub fn run_tick(
     } = opts;
     let timer = TickTimer::new(now.unwrap_or_else(wall_clock));
     let outcome = catch_unwind(AssertUnwindSafe(|| {
+        let check = match rand {
+            Some(r) => should_check_invariants(invariant_sample_rate, r),
+            None => should_check_invariants(invariant_sample_rate, &mut default_rand),
+        };
+        let resting = timer.time(TickPhase::Invariants, || check.then(|| all_at_rest(world)));
         timer.time(TickPhase::Orders, || {
             if let Some(o) = orders {
                 o.apply_all(world, scratch);
@@ -476,10 +481,6 @@ pub fn run_tick(
         });
         // What each side sees is worked out once per phase and shared, up to the broadcast.
         scratch.sight = Some(SightCache::open(terrain.size));
-        let check = match rand {
-            Some(r) => should_check_invariants(invariant_sample_rate, r),
-            None => should_check_invariants(invariant_sample_rate, &mut default_rand),
-        };
         let script_violations = timer.time(TickPhase::Scripts, || match scripts.as_deref_mut() {
             Some(s) => s.run_all(world, scratch, check),
             None => Vec::new(),
@@ -504,6 +505,9 @@ pub fn run_tick(
                     measured: &scratch.rest.measured,
                 };
                 violations.extend(check_invariants_with(world, terrain, &slice, &ledgers));
+                if let Some(resting) = &resting {
+                    violations.extend(rests_untouched(resting, world));
+                }
                 if let Some((before, stood)) = &before {
                     violations.extend(nobody_skips_a_tile(stood, world, terrain.size));
                     let made = scratch.made.take();

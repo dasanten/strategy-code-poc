@@ -443,3 +443,5 @@ pub fn summary(o: &Outcome) -> String {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod waking_tests;
