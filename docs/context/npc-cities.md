@@ -80,7 +80,8 @@
   reads the rest (Daniel to confirm): not a pile on another city's ground or on anyone else's
   building; and what a workplace's workers use there stays: its inputs, its crew's Food and what a
   farm keeps for refills. One with nothing to do goes first, else one leaves their work for it, but
-  not while the pile's own workers are there to carry it home (Carrying the output).
+  not while the pile's own workers are there to carry it home (Carrying the output). What the city
+  is short of and one who is no soldier has on them goes into its storage, whatever the good.
 - **Standing idle:** an NPC city's adults with nothing to do, those carrying a child and its children
   stand at a house of the city, not at its storage; a city with no house, at its home.
 - **Soldier posts:** between fights an NPC city's soldiers stand spread out: first on its town hall,
