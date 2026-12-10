@@ -11,21 +11,21 @@ the game works out each tick: it works out only what is awake.
   which cities rest and can't tell from what they hold.
 - **Awake:** a city played tick by tick, as every city was before. A city is awake while it is
   watched, while a traveller is in its reach, while it is under attack or an alarm runs, and
-  until its next measured day is done. One of its own people sent out beyond its reach keeps it
-  awake only while they are still in the reach itself: past it they are a traveller like any other,
-  and the city is measured on the days that go on without them. One of its people Down out of its
-  reach keeps it awake only while somebody is on the way to revive them. (Daniel, 2026-12-10,
-  #1826.)
+  until its next measured day is done. One of its own people sent out beyond its reach is a
+  traveller from the moment they are sent: the city measures its day without them at once, and only
+  waits with going to rest until they have left the reach. One of its people Down out of its reach
+  keeps it awake only while somebody is on the way to revive them. (Daniel, 2026-12-10, #1826,
+  #1832.)
 - **Home routine:** what the residents of a city do who never leave its reach in a day: working
-  its workplaces, carrying inside it, building, eating, training, pairing. Only the home routine
-  rests.
+  its workplaces, carrying inside it, building, eating, training, pairing. Whoever is sent out is
+  no part of it until they are home again. Only the home routine rests.
 - **Reach:** the City area and the city's workplaces a short walk beyond it (a balance number).
   A workplace further out is not in reach: whoever works it is a traveller. Around such a
   workplace its grounds are in reach too, as a City area is around its buildings. The land between
   is nobody's reach, but the city's own residents, horses and carriages crossing it are still at
-  home, unless they were sent out beyond the reach: then they travel from the moment they leave it
-  until they are back in it. No tile and no workplace is in the reach of two cities: a City area goes before a
-  workplace's grounds, then the nearer building decides, then the older city.
+  home, unless they were sent out beyond the reach: then they travel until they are back in it. No
+  tile and no workplace is in the reach of two cities: a City area goes before a workplace's grounds,
+  then the nearer building decides, then the older city.
 - **Traveller:** anyone outside the reach of their own city, or in the reach of another: caravans,
   traders, wandering traders, haul routes between cities, scouts, armies, vessels and their crews,
   drifters, and a resident sent anywhere beyond reach. **The land is always real:** a traveller is
@@ -34,7 +34,9 @@ the game works out each tick: it works out only what is awake.
 - **Measured day:** one game day of a city played in full, of which the game keeps the result:
   what each storage, pile and workplace gained and lost, what each resident ate, learned and
   wore out, what its nodes gave. A measured day holds for as long as the next day would go the
-  same way.
+  same way. One of its own people setting out or coming home does not end it: it goes on without or
+  with them. What they take from the city or bring to it does end it; their own food and gear is
+  neither.
 - **Waking:** a resting city wakes, with every resident where they stood when it went to rest and
   its goods as the days since have left them, when
   - a Player enters its city view (Watching);

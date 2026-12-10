@@ -109,7 +109,7 @@ pub struct CityCount {
     pub nodes: IndexMap<String, f64>,
     /// What was gathered from the patches and has not grown back (`CONTEXT.md`: Patch), by `x,y`.
     pub patches: IndexMap<String, f64>,
-    /// Its home routine: those at home who were not set to leave.
+    /// Its home routine: those at home who were not sent out.
     pub residents: IndexMap<String, ResidentCount>,
     pub horses: IndexMap<String, HorseCount>,
     /// How worn the used gear is (`CONTEXT.md`: Wear): of each good, the worn shares of every
