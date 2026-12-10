@@ -571,8 +571,12 @@ pub fn crew_threats(
     size: i32,
 ) -> Vec<usize> {
     let k = &world.carriages[ki];
+    let near = (k.x as i32, k.y as i32);
+    let close = crate::crowd::held_near(world, near, CARAVAN_GUARD_RANGE.ceil() as i32 + 1, size);
     // Whoever attacks or robs is awake.
-    awake::resident_indices(world)
+    let close = close.unwrap_or_else(|| awake::resident_indices(world).collect());
+    close
+        .into_iter()
         .filter(|&i| {
             let r = &world.residents[i];
             // The order first: next to nobody is after somebody.

@@ -6,7 +6,6 @@
 //! this in its planning pass and keeps the project in its plan; each tick it only gives its
 //! builders their part in it (`take_part`).
 
-use crate::awake;
 use crate::world_index::{building_by_id, city_buildings, resident_by_id, sites};
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -1021,7 +1020,7 @@ fn crew_held(world: &WorldState, city: &City, place: &Building) -> bool {
         .flatten()
         .filter(|(_, j)| j.building_id.as_ref() == Some(&place.id))
         .count();
-    n as f64 >= max_workers(place.kind).unwrap_or(0.0) || crew_full(world, place)
+    n as f64 >= max_workers(place.kind).unwrap_or(0.0) || crew_full(world, city, place)
 }
 
 /// Whether an NPC city has finished farms and every one of them has its crew full (`farmsFull`).
@@ -1124,7 +1123,7 @@ fn second_workplace(
         .filter_map(|(good, of)| {
             let place = of.first()?;
             let full = if of.len() == 1 { surplus.full(world, place) } else { None }?;
-            crew_full(world, place).then_some((*good, full))
+            crew_full(world, city, place).then_some((*good, full))
         })
         .collect();
     wants.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -1138,10 +1137,10 @@ pub fn on_node(kind: BuildingKind) -> bool {
     crate::queries::building::ON_NODE.contains(&kind)
 }
 
-/// Whether a workplace has no room for another worker, coming or there (`crewFull`).
-fn crew_full(world: &WorldState, place: &Building) -> bool {
-    // Whoever works at a place of a city that plans is awake with it.
-    let there = awake::residents(world)
+/// Whether a workplace has no room for another worker of the city, coming or there (`crewFull`).
+fn crew_full(world: &WorldState, city: &City, place: &Building) -> bool {
+    let there = crate::queries::city::city_residents(world, &city.id)
+        .into_iter()
         .filter(|r| {
             let by_script = r
                 .script

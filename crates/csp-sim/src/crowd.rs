@@ -1,7 +1,7 @@
 //! Who stands near a place, while nobody moves.
 //!
 //! The NPC steps ask for each city awake who stands in its area, at its gates or in sight of it.
-//! [`hold`] notes once by square where everyone stands, and until what it returns is dropped
+//! Until what [`hold`] returns is dropped, where everyone stands is noted once by square, and
 //! [`near`] hands out those around a place instead of everybody. Only a step in which nobody walks,
 //! boards or gets off may hold it; a debug build checks that nobody did.
 
@@ -21,7 +21,6 @@ const SQUARE: i32 = 32;
 /// Everyone by the square they stand in.
 struct Crowd {
     list: ListStamp,
-    size: i32,
     across: i32,
     /// Where each square's people begin in `people`, one more than there are squares.
     starts: Vec<u32>,
@@ -52,7 +51,7 @@ impl Crowd {
             people[next[k] as usize] = i as u32;
             next[k] += 1;
         }
-        Crowd { list: stamp(world), size, across, starts, people }
+        Crowd { list: stamp(world), across, starts, people }
     }
 }
 
@@ -67,7 +66,8 @@ fn stamp(world: &WorldState) -> ListStamp {
 }
 
 thread_local! {
-    static HELD: RefCell<Option<Crowd>> = const { RefCell::new(None) };
+    /// The map's size while nobody moves, and where everyone stands once somebody asked.
+    static HELD: RefCell<Option<(i32, Option<Crowd>)>> = const { RefCell::new(None) };
 }
 
 /// Nobody moves while this is there.
@@ -80,9 +80,10 @@ impl Drop for Held {
     }
 }
 
-/// Notes where everyone stands on a map `size` tiles across, until it is dropped.
-pub fn hold(world: &WorldState, size: i32) -> Held {
-    HELD.with(|h| *h.borrow_mut() = Some(Crowd::of(world, size)));
+/// Nobody moves on a map `size` tiles across until what it returns is dropped: where everyone
+/// stands is read the first time somebody asks, and again when some came or died.
+pub fn hold(size: i32) -> Held {
+    HELD.with(|h| *h.borrow_mut() = Some((size, None)));
     Held(())
 }
 
@@ -95,8 +96,12 @@ pub fn held_near(
     size: i32,
 ) -> Option<Vec<usize>> {
     HELD.with(|h| {
-        let h = h.borrow();
-        let crowd = h.as_ref().filter(|c| c.size == size && c.list == stamp(world))?;
+        let mut h = h.borrow_mut();
+        let (_, kept) = h.as_mut().filter(|(held, _)| *held == size)?;
+        let crowd = match kept.take().filter(|c| c.list == stamp(world)) {
+            Some(crowd) => kept.insert(crowd),
+            None => kept.insert(Crowd::of(world, size)),
+        };
         #[cfg(debug_assertions)]
         {
             let now = Crowd::of(world, size);
@@ -168,7 +173,7 @@ mod tests {
             (r.x, r.y) = (f64::from(n * 37 % size), f64::from(n * 101 % size));
             world.residents.push(r);
         }
-        let held = hold(&world, size);
+        let held = hold(size);
         let mut fewer = 0;
         for (at, tiles) in [((0, 0), 5), ((size - 1, 3), 20), ((size / 2, size / 3), 33)] {
             let found = near(&world, at, tiles, size);

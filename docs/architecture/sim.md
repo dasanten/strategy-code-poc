@@ -141,8 +141,7 @@ no blow has to wake the city with `Why::Changed` itself.**
 5. `step_spoilage`: Food spoils.
 6. `step_stock_floor`: the stock floor tops up.
 7. `zeal::step_zeal`: every Player's Zeal fills.
-8. `crowd::hold`, `step_caravans`, `step_traders`: where everyone stands, for the NPC steps, in
-   which nobody moves; then the Trade Organization's caravans and wandering traders.
+8. `step_caravans`, `step_traders`: the Trade Organization's caravans and wandering traders.
 9. `step_npc_defence`: posts and the HQ send their armed after attackers.
 10. `npc_hunts::step_npc_hunts`: NPC cities send soldiers after thieves.
 11. `npc_take_node::step_npc_take_nodes`: taking a node a city lacks.

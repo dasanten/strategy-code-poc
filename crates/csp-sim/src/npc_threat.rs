@@ -113,7 +113,6 @@ pub fn seen_armed<'w>(world: &'w WorldState, city: &City, size: i32) -> HashMap<
 /// `DANGER_PLACE_FORGOTTEN`, and takes threat from the armed residents it sees. A city that is no
 /// NPC city any more forgets all of it at once.
 pub fn step_threat(world: &mut WorldState, size: i32) {
-    let _nobody_moves = crate::crowd::hold(world, size);
     let days = NPC_PLAN_TICKS / TICKS_PER_GAME_DAY;
     for ci in awake::city_indices(world) {
         let city = &world.cities[ci];

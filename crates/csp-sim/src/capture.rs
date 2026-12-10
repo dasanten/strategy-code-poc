@@ -53,7 +53,6 @@ pub fn step_captures(
     alarms: &mut dyn Alarms,
 ) -> Vec<Capture> {
     let mut captures = Vec::new();
-    let _nobody_moves = crate::crowd::hold(world, size);
     // A capture changes no city's place in the list; going by index keeps the TypeScript's order.
     for ci in awake::city_indices(world) {
         let occupier = occupier_of(world, &world.cities[ci], size);

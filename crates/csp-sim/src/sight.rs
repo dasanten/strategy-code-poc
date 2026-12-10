@@ -50,8 +50,8 @@ use crate::queries::vessels::{
 };
 use crate::queries::warehouse::{trade_coin_warehouse, warehouse_prices};
 use crate::world_index::{
-    building_by_id, city_buildings, list_stamp, lookup_stamp, resident_by_id, residents_moves,
-    residents_of, ListStamp, LookupStamp, WorldIndex,
+    building_by_id, buildings_of_kinds, city_buildings, city_index, list_stamp, lookup_stamp,
+    resident_by_id, residents_moves, residents_of, ListStamp, LookupStamp, WorldIndex,
 };
 
 /// A spot something can be seen from or at.
@@ -353,7 +353,6 @@ pub fn ranged_observers_of(world: &WorldState, index: &WorldIndex, side: &str) -
 pub struct Insight {
     size: i32,
     orgs: HashSet<String>,
-    cities: HashMap<String, usize>,
     standing: HashSet<(i32, i32)>,
     coins_seen: OnceCell<HashSet<String>>,
     /// An admin's reveal (`CONTEXT.md`: Creative mode): everything is seen as its own side sees
@@ -364,27 +363,18 @@ pub struct Insight {
 impl Insight {
     /// A side's insight, from the residents it sees through.
     pub fn of(world: &WorldState, size: i32, side: &str, observers: &[Spot]) -> Self {
-        let mut cities = HashMap::new();
-        for (i, c) in world.cities.iter().enumerate() {
-            cities.insert(c.id.clone(), i);
-        }
         let mut orgs: HashSet<String> = sharing_sight(world, side).into_iter().collect();
         // A Trade Org city sees for its Organization, as all of the Trade Org's cities are one.
-        if let Some(&i) = cities.get(side) {
+        if let Some(i) = city_index(world, side) {
             orgs.insert(city_organization(&world.cities[i]).to_string());
         }
         Insight {
             size,
             orgs,
-            cities,
             standing: observers.iter().map(|o| o.tile()).collect(),
             coins_seen: OnceCell::new(),
             revealed: false,
         }
-    }
-
-    fn city<'w>(&self, world: &'w WorldState, id: &str) -> Option<&'w City> {
-        self.cities.get(id).and_then(|&i| world.cities.get(i)).filter(|c| c.id == id)
     }
 
     /// Whether a thing of this realm, or else of this city, is the side's own or its allies'.
@@ -396,7 +386,7 @@ impl Insight {
             return self.orgs.contains(realm);
         }
         city_id
-            .and_then(|id| self.city(world, id))
+            .and_then(|id| city_index(world, id).map(|i| &world.cities[i]))
             .is_some_and(|c| self.orgs.contains(&c.id) || self.orgs.contains(city_organization(c)))
     }
 
@@ -410,10 +400,9 @@ impl Insight {
     fn coin_warehouse_seen(&self, world: &WorldState, b: &Building) -> bool {
         self.coins_seen
             .get_or_init(|| {
-                world
-                    .buildings
-                    .iter()
-                    .filter(|w| w.kind == BuildingKind::Warehouse && self.at(w))
+                buildings_of_kinds(world, &[BuildingKind::Warehouse])
+                    .map(|(_, w)| w)
+                    .filter(|w| self.at(w))
                     .filter_map(|w| trade_coin_warehouse(world, w).map(|c| c.id.clone()))
                     .collect()
             })
@@ -830,10 +819,10 @@ fn places(world: &WorldState, side: &str, eyes: &Eyes, insight: &Insight) -> Vec
     // says it won't sell to them or refuses them at all (`CONTEXT.md`: NPC city reaction). One
     // that doesn't refuse them names what it would lend and its asking price, and, with a
     // storage of it in sight, its prices (`CONTEXT.md`: Hiring from / Trading with an NPC city).
-    for c in &world.cities {
-        if !seen_cities.contains(c.id.as_str()) {
-            continue;
-        }
+    let mut cities: Vec<usize> =
+        seen_cities.iter().filter_map(|id| city_index(world, id)).collect();
+    cities.sort_unstable();
+    for c in cities.into_iter().map(|i| &world.cities[i]) {
         let selling = for_sale(c);
         let (price, wont_sell) = if !selling {
             (None, None)

@@ -343,7 +343,6 @@ pub fn outweighed_now(world: &WorldState, city: &City, size: i32) -> Vec<Outweig
 /// first pass it doesn't, forgets it. A city that is no NPC city any more, or a realm that is gone,
 /// is forgotten at once. `size` is the map's.
 pub fn step_outweighed(world: &mut WorldState, size: i32) {
-    let _nobody_moves = crate::crowd::hold(world, size);
     let realms: HashSet<String> = world.realms.iter().map(|r| r.id.clone()).collect();
     for ci in awake::city_indices(world) {
         let city = &world.cities[ci];

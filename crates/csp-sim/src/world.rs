@@ -217,7 +217,7 @@ pub fn step_world(
     });
     let mut npc_plan_ms = 0.0;
     let npc_script_runs = time(timer, TickPhase::Npc, || {
-        let _nobody_moves = crate::crowd::hold(world, size);
+        let _nobody_moves = crate::crowd::hold(size);
         step_caravans(world, size, scratch);
         step_traders(world, size, terrain, scratch);
         step_npc_defence(world, size, scratch);
@@ -349,6 +349,8 @@ fn step_rest(
     let aging = step_aging(world, size);
     answer_demands(world, size, scratch);
     step_alliances(world);
+    // From here on nobody moves.
+    let _nobody_moves = crate::crowd::hold(size);
     let captures = step_captures(world, size, Some(terrain), &mut GameAlarms);
     step_refill(world, size);
     step_directives(world);
