@@ -12,7 +12,10 @@ use csp_shared::world::{
     Building, BuildingKind, City, CityLayout, ResourceKind, ResourceNode, WorldState,
 };
 
-use crate::invariants::{all_at_rest, check_all, rests_untouched};
+use crate::invariants::{
+    all_at_rest, check_invariants_with, rests_untouched, world_invariants, InvariantViolation,
+    Ledgers,
+};
 use crate::npc_behaviour::npc_home;
 use crate::npc_cities::found_npc_city;
 use crate::npc_growth::{new_wall, wall_rings};
@@ -210,6 +213,14 @@ impl Runner {
         self.census.tick(world, &mut self.scratch.rest);
         did
     }
+
+    /// What the world breaks of the invariants now, with what the latest tick's defence did about
+    /// the soldiers.
+    pub fn check(&self, world: &WorldState, terrain: &TerrainMap) -> Vec<InvariantViolation> {
+        let kept = Some(&self.scratch.soldiers_kept);
+        let ledgers = Ledgers { soldiers_kept: kept, ..Ledgers::default() };
+        check_invariants_with(world, terrain, &world_invariants(), &ledgers)
+    }
 }
 
 /// Runs the world for up to `ticks`, or until `done`, checking the invariants every game day and,
@@ -232,7 +243,7 @@ pub fn run(
         }
         runner.step(world, terrain);
         if world.tick.is_multiple_of(TICKS_PER_GAME_DAY as u64) {
-            assert_eq!(check_all(world, terrain), []);
+            assert_eq!(runner.check(world, terrain), []);
         }
         if coming_down {
             continue;

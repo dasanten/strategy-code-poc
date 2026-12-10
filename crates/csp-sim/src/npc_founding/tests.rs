@@ -25,7 +25,6 @@ use crate::cities::{found_city, update_city_membership, CITY_NAMES};
 use crate::invariants::check_all;
 use crate::npc_behaviour::npc_home;
 use crate::npc_cities::found_npc_city;
-use crate::npc_growth::far_stable_spot;
 use crate::npc_plan::plan_city;
 use crate::npc_posts::posts_to_hold;
 use crate::npc_test_world::{plains, Runner};
@@ -46,6 +45,10 @@ use crate::world::create_world;
 const DAY: f64 = TICKS_PER_GAME_DAY;
 
 mod far_daughter;
+mod resting_mother;
+mod town;
+
+use town::full_town;
 
 /// Puts a node of `kind` on its tile, with the terrain it lies on (`node`).
 fn node(world: &mut WorldState, terrain: &mut TerrainMap, kind: ResourceKind, x: f64, y: f64) {
@@ -107,43 +110,6 @@ impl Town {
     }
 }
 
-/// A town alone on a Plains map of `size` with its storage full of everything its reserve wants,
-/// so it is short of nothing, and more hands than its farms take (`fullTown`). It has its stable
-/// already, as one this far along does (`CONTEXT.md`: NPC horses), with nothing left to build but
-/// a daughter.
-fn full_town(size: i32) -> Town {
-    let terrain = plains(size);
-    let mut world = create_world(&terrain, 1);
-    let mut m = Mulberry32::new(5.0);
-    let city = found_npc_city(&mut world, &terrain, &NPC_TOWN, 60, 60, &mut || m.next(), None);
-    let mut t = Town { world, terrain, city };
-    *t.home_stock() = Stock::from([
-        (Good::Food, 3000.0),
-        (Good::Wood, 800.0),
-        (Good::Stone, 800.0),
-        (Good::Iron, 200.0),
-        (Good::Spear, 20.0),
-        (Good::Coins, 1000.0),
-    ]);
-    let (x, y) = far_stable_spot(&t.world, t.city(), &t.home(), &t.terrain).expect("a spot");
-    let stable = crate::test_support::building(
-        "stable0",
-        BuildingKind::Stable,
-        Some(&t.city),
-        f64::from(x),
-        f64::from(y),
-    );
-    t.world.buildings.push(stable);
-    // Its wall already of stone: a town holding Stone beyond its reserve upgrades it first
-    // (`CONTEXT.md`: Wood or stone).
-    for b in t.world.buildings.iter_mut().filter(|b| b.city_id.as_deref() == Some(&t.city)) {
-        if matches!(b.kind, BuildingKind::Wall | BuildingKind::Gate) {
-            b.material = Some(csp_shared::world::WallMaterial::Stone);
-        }
-    }
-    t
-}
-
 /// Runs the world for up to `ticks`, or until `done`, checking the invariants every game day
 /// (`run`).
 fn run(
@@ -159,7 +125,7 @@ fn run(
         }
         runner.step(world, terrain);
         if world.tick.is_multiple_of(DAY as u64) {
-            assert_eq!(check_all(world, terrain), []);
+            assert_eq!(runner.check(world, terrain), []);
         }
     }
 }

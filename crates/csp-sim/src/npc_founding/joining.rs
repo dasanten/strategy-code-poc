@@ -1,10 +1,47 @@
 //! Who joins a founded daughter (`CONTEXT.md`: Founding).
 
-use csp_shared::world::{ResidentOrder, Tile, WalkOrder, WorldState};
+use csp_shared::balance::MAP_SIZE;
+use csp_shared::world::{City, ResidentOrder, Tile, WalkOrder, WorldState};
 
+use super::{founding_party, hall_stands};
 use crate::names::{resident_names_taken, unique_name};
+use crate::queries::building::building_at;
 use crate::residents::RESIDENT_NAMES;
+use crate::resting::changes::changed;
+use crate::tick::Scratch;
 use crate::world_index::city_by_id;
+
+/// The daughter a city's founding party is about to found: its town hall stands, and the party is
+/// still the mother's (`found_daughter`). Founded already, those it sends after it go one by one
+/// (`join_daughter`).
+pub(super) fn daughter_to_found<'w>(world: &'w WorldState, mother: &str) -> Option<&'w City> {
+    let plan = world.city_plans.get(mother)?;
+    let site = plan.founding_site?;
+    if plan.full_since.is_none()
+        || !hall_stands(world, plan)
+        || founding_party(Some(plan)).is_empty()
+    {
+        return None;
+    }
+    let hall = building_at(world, site.x as i32, site.y as i32, MAP_SIZE)?;
+    let daughter = hall.city_id.as_deref().and_then(|id| city_by_id(world, id))?;
+    (daughter.id != mother && daughter.realm_id.is_none()).then_some(daughter)
+}
+
+/// Wakes the cities that lose their founding party to its daughter in this tick (`CONTEXT.md`:
+/// Waking, Founding): the party is far out, so nothing else would, and a mother that rested on
+/// kept the soldiers of the town she was (#1830). Before the tick counts anyone's soldiers.
+pub fn wake_founding_mothers(world: &mut WorldState, scratch: &mut Scratch) {
+    let mothers: Vec<String> = world
+        .city_rests
+        .keys()
+        .filter(|id| daughter_to_found(world, id).is_some())
+        .cloned()
+        .collect();
+    for id in mothers {
+        changed(world, scratch, &[&id]);
+    }
+}
 
 /// One sent after a founded daughter with what it lacks joins it (`CONTEXT.md`: Founding; Daniel,
 /// 2026-11-19, #1438): theirs from now, like the party's members, they walk to its town hall, and

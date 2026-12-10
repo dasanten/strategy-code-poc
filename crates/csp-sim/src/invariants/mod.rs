@@ -78,6 +78,8 @@ pub struct Ledgers<'a> {
     pub lent_gear: &'a [crate::npc_hire::LentGear],
     /// The cities whose measured day ended with the tick, with what it changed.
     pub measured: &'a [crate::resting::MeasuredNow],
+    /// What the tick's defence did about each NPC city's soldiers.
+    pub soldiers_kept: Option<&'a crate::npc_defence::SoldiersKept>,
 }
 
 impl Invariant {
@@ -114,6 +116,15 @@ const fn ledgered(name: &'static str, check: LedgerCheck) -> Invariant {
         Vec::new()
     }
     Invariant { name, check: nothing, with_ledgers: Some(check) }
+}
+
+/// An invariant over the world that knows more of it with a tick's ledgers.
+const fn with_or_without_ledgers(
+    name: &'static str,
+    check: fn(&WorldState, &TerrainMap) -> Vec<InvariantViolation>,
+    with_ledgers: LedgerCheck,
+) -> Invariant {
+    Invariant { name, check, with_ledgers: Some(with_ledgers) }
 }
 
 /// Every domain's invariants, by the name of its file.
