@@ -53,7 +53,8 @@ screen together. `env.d.ts` declares Vite's imports.
    coordinates. Checks of what is allowed (`world-rules.ts`) are asked there, so the client's
    refusal is the server's; until the mirror has a world nothing is refused.
 3. **`Game`** in `App.tsx` gives each part's hook what it needs of `ClientWorld` and of the others
-   (`game-wiring.ts`); orders go back through `sendOrder` (the `order` message) and HTTP calls
+   (`game-wiring.ts`), and what parts deep in the cards ask of it by context
+   (`screen/GameContexts.tsx`); orders go back through `sendOrder` (the `order` message) and HTTP calls
    through `api.ts`.
 4. **The map.** `GameMap.tsx` hands `MapView.tsx` a `MapWorld` (`map/map-world.ts`). `MapView`
    draws on request, one frame at a time: terrain, coarse terrain zoomed out, territory, then the

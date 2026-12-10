@@ -1,7 +1,9 @@
+import { useContext } from 'react'
 import type { Building, Resident, ScriptSummary } from '@csp/shared-types'
 import { groupResidents } from '../residents/residents-view.js'
 import { mostNote, vehicleMost, vehicleSuggests } from '../transport/vehicle-orders.js'
 import { doingLine } from '../residents/doing-view.js'
+import { InTheirDay } from '../residents/in-their-day.js'
 import { CardSheet, SelectionCard } from '../screen/SelectionCard.js'
 import { BuildMenu } from '../building/BuildMenu.js'
 import { WhoList } from './WhoList.js'
@@ -39,6 +41,7 @@ interface RealmOrderCardsProps {
  * the Run script and Relocate cards, and the who-list.
  */
 export function RealmOrderCards(props: RealmOrderCardsProps) {
+  const inTheirDay = useContext(InTheirDay)
   const { realm, world, own, scripts, knownCities, knownBuildings, ground } = props
   const { realmOrder, setRealmOrder, who, realmTile, realmWho, realmScriptOrder } = realm
   const { confirmRealmOrder, confirmPlace, confirmAbout, confirmVehicle } = realm
@@ -151,6 +154,7 @@ export function RealmOrderCards(props: RealmOrderCardsProps) {
                     horses: world.horses,
                     cities: knownCities,
                     arrives: arrivesIn?.(r),
+                    inTheirDay: inTheirDay(r.id),
                   })
                 : ''
             }}

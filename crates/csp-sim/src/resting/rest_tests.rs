@@ -222,20 +222,25 @@ fn each_day_adds_the_measured_one_and_waking_the_part_of_a_day() {
     let stood: Vec<(f64, f64)> = v.world.residents.iter().map(|r| (r.x, r.y)).collect();
     let orders: Vec<_> = v.world.residents.iter().map(|r| r.order.clone()).collect();
     let mut runner = Runner::new(&v.terrain);
-    for (day, whole) in [2.0, 5.0, 7.0].into_iter().enumerate() {
+    // Whole units, none lost over the days: the part of one still to come is less than a whole.
+    let has = |v: &Village, all: f64| {
+        let n = wood(v) - began;
+        assert!(n.fract() == 0.0 && (n - all).abs() < 1.0, "{n} of {all}");
+    };
+    for day in 0..3 {
         for _ in 0..DAY {
             runner.step(&mut v.world, &v.terrain);
         }
-        assert_eq!(wood(&v), began + whole, "whole units, none lost over the days");
+        has(&v, 2.4 * (day + 1) as f64);
         assert_eq!(skill(&v), Some(1.5 + 0.5 * day as f64));
     }
     for _ in 0..DAY / 2 {
         runner.step(&mut v.world, &v.terrain);
     }
-    assert_eq!(wood(&v), began + 7.0);
+    has(&v, 2.4 * 3.0);
     let city = v.city.clone();
     wake(&mut v.world, &mut runner.scratch, &city, Why::Changed);
-    assert_eq!(wood(&v), began + 8.0, "2.4 a day for 3.5 days");
+    has(&v, 2.4 * 3.5);
     assert!((skill(&v).unwrap() - 2.75).abs() < 1e-9);
     assert_eq!(runner.scratch.rest.wakes, Wakes { changed: 1, ..Wakes::default() });
     assert!(v.world.residents.iter().map(|r| (r.x, r.y)).eq(stood), "everyone where they stood");
@@ -319,6 +324,32 @@ fn a_watched_city_is_awake_and_rests_again_on_its_day_when_nobody_watches() {
     let rest = days::rest_of(&v.world, &city).expect("it rests again");
     assert_eq!((rest.since, &rest.day.adds), (v.world.tick, &day.adds));
     assert_eq!(runner.scratch.rest.wakes, Wakes { watched: 1, ..Wakes::default() });
+}
+
+/// A Player who looks in again and again gets what the city would have made left alone: a good of
+/// which a day brings little comes as often over many short rests as over one long one.
+#[test]
+fn many_visits_neither_lose_nor_make_goods() {
+    let mut v = resting_village();
+    let change = adds(&v, Good::Steel, 1.0);
+    assert!(on_a_day(&mut v, change));
+    let storage = v.storage();
+    let steel = |v: &Village| {
+        let stock = v.world.buildings[storage].stock.as_ref().unwrap();
+        stock.get(&Good::Steel).copied().unwrap_or(0.0)
+    };
+    for part in [DAY / 10, DAY * 6 / 10] {
+        let (before, began) = (steel(&v), v.world.tick);
+        while v.world.tick < began + 6 * DAY {
+            let mut rest = rest_mut(&mut v).clone();
+            rest.since = v.world.tick;
+            v.world.tick += part;
+            let gone = part as f64 / TICKS_PER_GAME_DAY;
+            days::add(&mut v.world, &rest, (0.0, gone), &mut Default::default());
+        }
+        let made = steel(&v) - before;
+        assert!((made - 6.0).abs() <= 1.0, "{made} in rests of {part} ticks");
+    }
 }
 
 #[test]
