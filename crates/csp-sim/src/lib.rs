@@ -84,6 +84,7 @@ pub mod npc_hunts;
 pub mod npc_inner_wall;
 pub mod npc_mending;
 pub mod npc_patrols;
+pub mod npc_piles;
 pub mod npc_plan;
 pub mod npc_posts;
 pub mod npc_repair;

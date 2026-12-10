@@ -74,6 +74,14 @@
   with every farm full opens another farm, and those working for surplus and scouting are its first
   farmers (NPC city). Trade Org
   cities do none of this.
+- **Goods on a pile:** an NPC city that is short of a good, has none of it in its stores and has
+  some on a pile in its reach sends someone to fetch it (Daniel, 2026-12-10, #1814), one at a time.
+  In its reach is a pile within its set reach of its home or at one of its workplaces. How the game
+  reads the rest (Daniel to confirm): not a pile on another city's ground or on anyone else's
+  building; and what a workplace's workers use there stays: its inputs, its crew's Food and what a
+  farm keeps for refills. One with nothing to do goes first, else one leaves their work for it, but
+  not while the pile's own workers are there to carry it home (Carrying the output). What the city
+  is short of and one who is no soldier has on them goes into its storage, whatever the good.
 - **Standing idle:** an NPC city's adults with nothing to do, those carrying a child and its children
   stand at a house of the city, not at its storage; a city with no house, at its home.
 - **Soldier posts:** between fights an NPC city's soldiers stand spread out: first on its town hall,

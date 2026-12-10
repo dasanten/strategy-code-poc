@@ -14,7 +14,7 @@ use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{Good, Resting, WorldState};
 
-use super::asks::{asks, asks_at_peak, needs_of, waits_on_a_pile};
+use super::asks::{asks, asks_at_peak, needs_of};
 use super::days::in_days;
 use super::measure::pair_of;
 use super::DAY;
@@ -36,9 +36,6 @@ pub fn holds_until(
     city: &str,
     rest: &Resting,
 ) -> (u64, &'static str) {
-    if waits_on_a_pile(world, terrain, city, rest) {
-        return (world.tick, "goods wait on its own pile");
-    }
     let now = world.tick;
     let after = |days: u64| now + days * DAY;
     // Whole days from now on; what it was to hold for before a visit holds after it.
