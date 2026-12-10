@@ -7,14 +7,14 @@ use csp_shared::balance::{
     set_out_food, GOOD_WEIGHT, HOME_FOOD_LOW, OWN_FOOD, WALK_TICKS_PER_TILE, WORK_OUTPUT_PER_DAY,
 };
 use csp_shared::footprint::is_at;
-use csp_shared::goods::{PROTECTION, WEAPONS};
 use csp_shared::terrain::{tile_index, wrap_distance, TerrainMap};
 use csp_shared::world::{
-    Building, BuildingKind, City, CityJob, CityJobKind, DropOrder, Good, GoodsSpot, PickUpOrder,
+    Building, BuildingKind, City, CityJob, CityJobKind, Good, GoodsSpot, PickUpOrder,
     ResidentOrder, Stock, Task, WorldState,
 };
 use serde_json::{json, Value};
 
+use super::stowing::{back_to_warehouse, put_away, stowing};
 use super::{default_script, haul, npc_home, put_to_work_making, stop_work, walk_to, workplace_of};
 use crate::npc_chain::chain_makes;
 use crate::npc_chain::{chain_store_index, holds_batch, warehouse_for};
@@ -25,6 +25,7 @@ use crate::npc_growth::{
     stop_builders_who_cant_go_on, take_part,
 };
 use crate::npc_patrols::{next_stop, share_patrols};
+use crate::npc_piles::{pick_up_wanted, send_for_piles};
 use crate::npc_plan::{food_short, plan_city, plan_due, project_done, run_residents, Places};
 use crate::npc_posts::{free_soldiers, soldier_posts, stands_posts, SoldierPost};
 use crate::npc_repair::take_repair;
@@ -41,7 +42,6 @@ use crate::queries::horses::{owns_horse, HorseOwner};
 use crate::queries::names::{good_name, held, held_in, kind_name, placed};
 use crate::queries::npc_trade::npc_horses_wanted;
 use crate::queries::residents::{can_work, carry_capacity, is_armed, stock_weight};
-use crate::queries::warehouse::warehouse_keeps;
 use crate::random::hash_str;
 use crate::survival::refill_source;
 use crate::walk_time::walk_time;
@@ -310,6 +310,9 @@ fn run_city(
         work_by_default(world, i);
     }
 
+    if passed {
+        send_for_piles(world, &city, &adults, store, size);
+    }
     let home = npc_home(world, city_id).cloned();
     let mut places = Places::new(world, &people);
     let has_posts = stands_posts(world, &city);
@@ -419,7 +422,7 @@ fn run_city(
         }
         // Carrying a child, they get no work and stand at a house; a load goes into the storage first.
         if world.residents[i].carrying.is_some() {
-            match stowing(world, &city, i, storage, None) {
+            match stowing(world, &city, i, storage, None, size) {
                 Some((to, load)) => put_away(world, i, to, load, size),
                 None => stand_idle(world, &city, i, &houses, home.as_ref(), size, passed),
             }
@@ -457,8 +460,13 @@ fn run_city(
             free -= 1.0;
             continue;
         }
+        // On a pile with goods the city is short of, they pick them up (`npc_piles`).
+        let at_house = houses.iter().any(|h| is_at(tile(world, i), placed(h), size));
+        if !at_house && pick_up_wanted(world, &city, i, size) {
+            continue;
+        }
         let input = input_of(world, job.as_ref());
-        let stow = stowing(world, &city, i, storage, input.as_ref());
+        let stow = stowing(world, &city, i, storage, input.as_ref(), size);
         // A soldier keeps spare Food on them and eats it where they stand.
         if let Some((to, load)) = stow {
             if !(has_posts && armed && only_food(&load)) {
@@ -724,19 +732,6 @@ fn no_way_out(
     (r.x != x || r.y != y).then_some((x as i32, y as i32))
 }
 
-/// Takes a load to a storage or warehouse (`putAway`): at it, the drop; away from it, the walk
-/// there first.
-fn put_away(world: &mut WorldState, i: usize, to: usize, load: Stock, size: i32) {
-    let b = &world.buildings[to];
-    if is_at(tile(world, i), placed(b), size) {
-        let to = GoodsSpot::Storage { storage_id: b.id.clone() };
-        world.residents[i].order = Some(ResidentOrder::Drop(DropOrder { to, goods: load }));
-    } else {
-        let at = (b.x, b.y);
-        walk_to(&mut world.residents[i], at);
-    }
-}
-
 /// A worker on a bare work-at order goes on by the Work default (`workByDefault`).
 fn work_by_default(world: &mut WorldState, i: usize) {
     let r = &world.residents[i];
@@ -987,48 +982,4 @@ fn take_input(
 /// Whether a workplace processes goods (`RECIPES[kind]`).
 fn processes(kind: BuildingKind) -> bool {
     csp_shared::balance::RECIPES.get(kind_name(kind)).is_some()
-}
-
-/// Whether a Trade Org city's warehouse takes a good back from an idle resident
-/// (`backToWarehouse`): all but Food and the weapons, armour and Tools that stay on them. Put
-/// back, a worker would fetch their Tools again at once and never work.
-fn back_to_warehouse(good: Good) -> bool {
-    good != Good::Food
-        && good != Good::Tools
-        && !WEAPONS.contains(&good_name(good))
-        && !PROTECTION.contains(&good_name(good))
-}
-
-/// What an idle resident has to put away and where it goes, if anything (`stowing`): where in
-/// `world.buildings` it goes, and the load.
-fn stowing(
-    world: &WorldState,
-    city: &City,
-    i: usize,
-    storage: Option<usize>,
-    input: Option<&Stock>,
-) -> Option<(usize, Stock)> {
-    let r = &world.residents[i];
-    if city.trade_org.is_some() {
-        let goods: Vec<Good> = r
-            .carried
-            .iter()
-            .filter(|(g, n)| {
-                **n > 0.0 && back_to_warehouse(**g) && input.is_none_or(|i| !i.contains_key(*g))
-            })
-            .map(|(g, _)| *g)
-            .collect();
-        if let Some(to) = warehouse_for(world, city, &goods) {
-            let keeps = warehouse_keeps(world, to);
-            let load: Stock = goods
-                .iter()
-                .filter(|g| keeps.contains(g))
-                .map(|g| (*g, held(&r.carried, *g)))
-                .collect();
-            let to = building_index(world, &to.id).expect("a warehouse");
-            return Some((to, load));
-        }
-    }
-    let s = storage?;
-    haul(r, input).map(|load| (s, load))
 }

@@ -136,6 +136,7 @@ pub fn task_of(r: &Resident) -> Option<Task> {
 
 mod invariants;
 mod run;
+mod stowing;
 #[cfg(test)]
 mod tests;
 

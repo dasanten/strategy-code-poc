@@ -292,7 +292,8 @@ sell, swap, horse market), `offers` (offers and direct offers), `trade_org_army`
 
 **NPC cities.** `npc_cities` (coming to be), `npc_behaviour` (their tick), `npc_plan` (the
 planning pass, ADR 0016), `npc_scores` (what a job is worth), `npc_chain` (what the reserve is
-short of), `npc_supply`, `npc_coins`, `npc_growth`, `npc_founding`, `npc_roads`, `npc_scouts`,
+short of), `npc_piles` (goods on the ground it has fetched), `npc_supply`, `npc_coins`,
+`npc_growth`, `npc_founding`, `npc_roads`, `npc_scouts`,
 `npc_trader`, `npc_escort`, `npc_stable`, `npc_revive`, `npc_repair`, `npc_mending`,
 `npc_inner_wall`, `npc_stone_walls`, `npc_towers`, `npc_training`, `npc_posts`, `npc_patrols`,
 `npc_defence`, `npc_hire`, `lent` (lent residents and their lender), `temperament`, `npc_stance`,
