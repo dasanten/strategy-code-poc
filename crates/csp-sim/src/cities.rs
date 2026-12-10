@@ -60,7 +60,13 @@ pub fn update_city_membership(world: &mut WorldState, size: i32) {
 /// only what it touches instead of the whole world. Changes nothing in the world. Asked for on the
 /// thread that steps it.
 pub fn settle_ahead(world: &WorldState, size: i32) {
-    if SETTLED.with(|s| s.borrow().changes(world, size)).is_empty() {
+    let right = |&(i, city): &(u32, Option<usize>)| {
+        let b = &world.buildings[i as usize];
+        b.city_id.as_ref() == city.map(|c| &world.cities[c].id)
+            && (city.is_none() || b.kind != BuildingKind::Storage || b.realm_id.is_none())
+    };
+    // One that is not where it belongs is put there by the next change, as without this.
+    if SETTLED.with(|s| s.borrow().changes(world, size)).iter().all(right) {
         SETTLED.with(|s| *s.borrow_mut() = Settled::of(world, size));
     }
 }
