@@ -1210,22 +1210,6 @@ pub fn step_founders(
     }
 }
 
-/// One sent after a founded daughter with what it lacks joins it (`CONTEXT.md`: Founding; Daniel,
-/// 2026-11-19, #1438): theirs from now, like the party's members, they walk to its town hall, and
-/// it puts what they carry to use.
-fn join_daughter(world: &mut WorldState, i: usize, daughter: &str) {
-    let hall = city_by_id(world, daughter)
-        .and_then(|c| crate::queries::city::town_hall_of(world, c))
-        .map(|h| Tile { x: h.x, y: h.y });
-    let r = &mut world.residents[i];
-    r.city_id = Some(daughter.to_string());
-    crate::world_index::residents_moved();
-    r.script = None;
-    r.order = hall.map(|target| {
-        ResidentOrder::WalkTo(WalkOrder { target, path: None, progress: 0.0, army: None })
-    });
-}
-
 /// What a member takes from the storage of `wanted` (`loadFor`): part by part in its order, as far
 /// as the storage holds it and it fits; none if nothing.
 /// What a founding party's member puts down at the storage to make room for `food` of their own
@@ -1371,9 +1355,11 @@ pub fn npc_cities_have_halls(world: &WorldState) -> Vec<InvariantViolation> {
 }
 
 mod invariants;
+mod joining;
 pub use invariants::{
     founding_parties_sound, founding_party_sets_out_loaded, founding_site_clear,
     founding_wave_sound, full_wait_sound, mother_fetch_sound,
 };
+use joining::join_daughter;
 #[cfg(test)]
 mod tests;
