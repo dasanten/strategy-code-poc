@@ -22,6 +22,7 @@ pub mod new_world;
 pub mod realtime;
 pub mod reset;
 pub mod saves;
+pub mod script_edits;
 pub mod scripts;
 pub mod server;
 pub mod shadow;

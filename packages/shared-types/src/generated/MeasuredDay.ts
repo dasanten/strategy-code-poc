@@ -28,6 +28,15 @@ least: { [key in string]: { [key in Good]?: number } },
  */
 standing: number, sites: number, 
 /**
+ * How many of an NPC city's residents did each job of its plan at its end.
+ */
+jobs?: { [key in string]: number }, 
+/**
+ * The tick it held until when the city last went to rest on it, 0 before it ever did: a city
+ * back at rest after a visit needs not work out less than a whole day anew.
+ */
+until: number, 
+/**
  * Where everyone of its home routine stood at its end.
  */
 stood: { [key in string]: Tile }, };

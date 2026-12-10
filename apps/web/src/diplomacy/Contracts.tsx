@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useContext, useState, type FormEvent } from 'react'
 import { CONTRACT_MAX_DAYS, TRADE_ORG_ARMY } from '@csp/balance'
 import { TRADE_ORG } from '@csp/shared-types'
 import type {
@@ -23,6 +23,7 @@ import {
   type OfferSide,
 } from './contract-view.js'
 import { doingLine } from '../residents/doing-view.js'
+import { InTheirDay } from '../residents/in-their-day.js'
 import { Choice } from './diplomacy-parts.js'
 import { PanelHead } from '../ui/panel-head.js'
 import { labelled, nameLabels } from '../residents/name-labels.js'
@@ -68,6 +69,7 @@ export function ContractsPanel({
   tick: number
   sendOrder: (order: OrderRequest) => Promise<string | undefined>
 }) {
+  const inTheirDay = useContext(InTheirDay)
   const [hiring, setHiring] = useState(false)
   const [other, setOther] = useState('')
   const [chosen, setChosen] = useState<Set<string>>(new Set())
@@ -303,7 +305,14 @@ export function ContractsPanel({
                           </span>
                         </span>
                         <small className="mu">
-                          {doingLine(r, { scripts, buildings, residents: inSight, horses, cities })}
+                          {doingLine(r, {
+                            scripts,
+                            buildings,
+                            residents: inSight,
+                            horses,
+                            cities,
+                            inTheirDay: inTheirDay(r.id),
+                          })}
                         </small>
                       </span>
                     </label>

@@ -88,6 +88,12 @@ impl Waiting {
         self.on = kept;
     }
 
+    /// Takes up what a run of the scripts left waiting, beside the waits of those whose city it
+    /// woke meanwhile.
+    pub(super) fn join(&mut self, ran: Waiting) {
+        self.on.extend(ran.on);
+    }
+
     /// The waits of residents of a city that wakes (`CONTEXT.md`: Waking), as they stood when it went
     /// to rest: nobody advanced or replaced their orders since, so each waits on the one they have.
     pub fn resume<'a>(&mut self, world: &WorldState, ids: impl Iterator<Item = &'a String>) {

@@ -639,7 +639,7 @@ pub fn open_world(config: &Config) -> Result<(Connection, Game<TracingLog>), Ser
         Ok(())
     };
     let conn = open_db(&config.db_path, Some(&mut backup))?;
-    let (world, terrain) =
+    let (mut world, terrain) =
         load_or_create_world(&conn, |seed| generate_terrain(seed, MAP_SIZE), generate_world, 1)?;
     let explored = load_explored(&conn, terrain, &world.nodes_ever())?;
     // The regions are worked out once, here, rather than in the first tick a script reads a tile
@@ -648,7 +648,7 @@ pub fn open_world(config: &Config) -> Result<(Connection, Game<TracingLog>), Ser
     tag_world(&world);
     let defaults = crate::scripts::game_defaults();
     // Players who haven't edited a default script run the game's current default from now on.
-    crate::scripts::sync_default_scripts(&conn, defaults)?;
+    crate::script_edits::sync_defaults_and_wake(&conn, defaults, &mut world)?;
     // The script host reads the library on a connection of its own, as the scripts run.
     let library = Arc::new(Mutex::new(open_db(&config.db_path, None)?));
     let mut game = Game::new(world, explored, log).with_library(

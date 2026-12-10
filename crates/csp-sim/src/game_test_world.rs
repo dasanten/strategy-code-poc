@@ -9,7 +9,9 @@ use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{Resident, WorldState};
 use serde_json::Value;
 
-use crate::invariants::{check_invariants, world_invariants, Invariant};
+use crate::invariants::{
+    all_at_rest, check_invariants, rests_untouched, world_invariants, Invariant,
+};
 use crate::order_sender::OrderSender;
 use crate::orders::{OrderQueue, OrderReply};
 use crate::script_runner::default_host::DefaultScripts;
@@ -84,7 +86,7 @@ impl Game {
     /// the reason it was rejected.
     pub fn order(&mut self, user_id: u64, order: Value) -> String {
         let answer = self.receive(user_id, order);
-        self.orders.apply_all(&mut self.world);
+        self.orders.apply_waiting(&mut self.world, &mut self.scratch);
         answer
     }
 
@@ -103,7 +105,8 @@ impl Game {
                 r.hunger = MAX_HUNGER;
             }
         }
-        self.orders.apply_all(&mut self.world);
+        let resting = all_at_rest(&self.world);
+        self.orders.apply_waiting(&mut self.world, &mut self.scratch);
         if self.scripts_run {
             assert_eq!(self.scripts.run_all(&mut self.world, &mut self.scratch), vec![]);
         }
@@ -111,6 +114,7 @@ impl Game {
             if self.walks { Some(&mut self.walking) } else { None };
         step_world(&mut self.world, &self.terrain, &mut self.scratch, walking, None);
         assert_eq!(check_invariants(&self.world, &self.terrain, &self.invariants), vec![]);
+        assert_eq!(rests_untouched(&resting, &self.world), vec![]);
     }
 
     /// `ticks` ticks.

@@ -8,6 +8,7 @@ use csp_shared::world::{
     WorldState,
 };
 
+use super::Why;
 use crate::alarms::under_attack;
 use crate::awake;
 use crate::caravans::caravan_crew;
@@ -37,10 +38,19 @@ fn in_own_reach(reaches: &Reaches, r: &Resident, at: (f64, f64)) -> bool {
     home.is_some() && reaches.city_at(at.0 as i32, at.1 as i32) == home
 }
 
-/// Those who travel by what they belong to, wherever they stand: the crews of caravans and
-/// wandering traders, whoever the Trade Organization sent out, drifters, the hired out, the crews
-/// of vessels, armies under way and whom an NPC city sent out.
+/// Those who travel by what they belong to, wherever they stand: those on somebody's business
+/// (`on_business`) and whom an NPC city sent out.
 pub fn under_way(world: &WorldState, reaches: &Reaches) -> HashSet<String> {
+    let mut out = on_business(world, reaches);
+    for plan in world.city_plans.values() {
+        out.extend(sent_out(plan));
+    }
+    out
+}
+
+/// The crews of caravans and wandering traders, whoever the Trade Organization sent out, drifters,
+/// the hired out, the crews of vessels and armies under way.
+pub fn on_business(world: &WorldState, reaches: &Reaches) -> HashSet<String> {
     let mut out = caravan_crew(world);
     out.extend(punishers(world));
     out.extend(world.drifters.iter().map(|d| d.resident_id.clone()));
@@ -64,10 +74,24 @@ pub fn under_way(world: &WorldState, reaches: &Reaches) -> HashSet<String> {
             }
         }
     }
-    for plan in world.city_plans.values() {
-        out.extend(sent_out(plan));
-    }
     out
+}
+
+/// The resting cities one of whose people at rest was picked to go away: by the Trade Organization
+/// for a caravan or its army, by a hirer, with their army.
+pub fn sent_away(world: &WorldState, reaches: &Reaches) -> BTreeSet<String> {
+    if world.city_rests.is_empty() {
+        return BTreeSet::new();
+    }
+    let away = on_business(world, reaches);
+    let picked = away.iter().filter_map(|id| resident_by_id(world, id)).filter_map(|r| {
+        let city = r.city_id.as_ref()?;
+        match world.city_rests.get(city)? {
+            CityRest::Resting(rest) => rest.day.stood.contains_key(&r.id).then(|| city.clone()),
+            CityRest::Measuring(_) | CityRest::Measured(_) => None,
+        }
+    });
+    picked.collect()
 }
 
 /// Whom an NPC city's plan has out or about to set out: scouts, traders and their escorts, a
@@ -206,48 +230,64 @@ fn routine_len(rest: &CityRest) -> usize {
     }
 }
 
-/// The cities resting, measuring or measured that something came up in (`CONTEXT.md`: Waking):
-/// someone who is not of their home routine is in their reach (a traveller, or a child just born),
-/// one of the routine left it or died, one of a resting city's people is Down elsewhere, they are attacked or an alarm runs; or the city is no more.
-/// Goes through those awake; a resting city nobody is in is asked nothing.
-pub fn stirred(world: &WorldState, reaches: &Reaches) -> Vec<String> {
+/// The cities resting, measuring or measured that something came up in (`CONTEXT.md`: Waking), and
+/// why. A visitor leaves a measured day true. Someone come to live there (born, or home from the
+/// land), one of the routine gone, dead or sent out, one of a resting city's people Down elsewhere,
+/// and an attack do not; nor does anything of it a day being measured.
+/// Goes through those awake; a resting city nobody is in or near is asked nothing.
+pub fn stirred(world: &WorldState, reaches: &Reaches) -> Vec<(String, Why)> {
     if world.city_rests.is_empty() {
         return Vec::new();
     }
+    let business = on_business(world, reaches);
     let mut at_home: HashMap<&str, usize> = HashMap::new();
-    let mut up: HashSet<&str> = HashSet::new();
+    let mut changed: HashSet<&str> = HashSet::new();
+    let mut visited: HashSet<&str> = HashSet::new();
+    // Sent out while their city rested: from here on they are played.
+    for r in business.iter().filter(|id| awake::rests(world, id)) {
+        changed.extend(resident_by_id(world, r).and_then(|r| r.city_id.as_deref()));
+    }
     for r in awake::residents(world) {
         // One of its people Down out there: somebody has to go for them.
         if is_down(r.down_until) {
-            if let Some((id, CityRest::Resting(_))) =
-                r.city_id.as_ref().and_then(|c| world.city_rests.get_key_value(c))
-            {
-                up.insert(id);
+            let home = r.city_id.as_ref().and_then(|c| world.city_rests.get_key_value(c));
+            if let Some((id, CityRest::Resting(_))) = home {
+                changed.insert(id);
             }
         }
-        let Some((id, rest)) = where_is(reaches, r).and_then(|c| world.city_rests.get_key_value(c))
-        else {
+        let Some(city) = where_is(reaches, r) else {
+            visited.extend(super::visits::comes_to(reaches, r));
             continue;
         };
-        if of_routine(rest, &r.id) && !in_arms(r) {
-            *at_home.entry(id).or_default() += 1;
-        } else {
-            up.insert(id);
+        let Some(rest) = world.city_rests.get(city) else { continue };
+        let own = r.city_id.as_deref() == Some(city);
+        let of_routine = of_routine(rest, &r.id);
+        if of_routine {
+            *at_home.entry(city).or_default() += 1;
+        }
+        match rest {
+            CityRest::Resting(_) => _ = visited.insert(city),
+            CityRest::Measuring(_) if !of_routine || in_arms(r) => _ = changed.insert(city),
+            CityRest::Measured(_) if own && !of_routine && !business.contains(&r.id) => {
+                changed.insert(city);
+            }
+            CityRest::Measuring(_) | CityRest::Measured(_) => (),
         }
     }
-    let wakes = |id: &String, rest: &CityRest| {
-        if up.contains(id.as_str()) {
-            return true;
+    let besieged = super::visits::besieged(world);
+    let why = |id: &str, rest: &CityRest| {
+        if changed.contains(id) || besieged.contains(id) {
+            return Some(Why::Changed);
         }
-        // Nobody can have done anything to it without being in it.
         if matches!(rest, CityRest::Resting(_)) {
-            return false;
+            // Nobody can have done anything to it without being near it.
+            return visited.contains(id).then_some(Why::Traveller);
         }
-        at_home.get(id.as_str()).copied().unwrap_or(0) != routine_len(rest)
-            || crate::world_index::city_index(world, &id[..])
-                .map(|i| &world.cities[i])
-                .is_none_or(|c| under_attack(world, c))
+        let others = at_home.get(id).copied().unwrap_or(0) != routine_len(rest)
+            || crate::world_index::city_index(world, id)
+                .is_none_or(|i| under_attack(world, &world.cities[i]));
+        others.then_some(Why::Changed)
     };
     let rests = world.city_rests.iter();
-    rests.filter(|(id, rest)| wakes(id, rest)).map(|(id, _)| id.clone()).collect()
+    rests.filter_map(|(id, rest)| Some((id.clone(), why(id, rest)?))).collect()
 }

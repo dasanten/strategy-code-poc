@@ -38,9 +38,11 @@ pub fn holds_until(
     if waits_on_a_pile(world, terrain, city, rest) {
         return world.tick;
     }
-    let days = days_ahead(world, rest).min(plan_days(world, terrain, city, rest));
     let now = world.tick;
-    (now + days * DAY).min(next_event(world, rest).max(now))
+    let after = |days: u64| now + days * DAY;
+    // Whole days from now on; what it was to hold for before a visit holds after it.
+    let plan = after(plan_days(world, terrain, city, rest)).max(rest.day.until);
+    after(days_ahead(world, rest)).min(plan).min(next_event(world, rest).max(now))
 }
 
 /// The tick just before the next thing that comes at a tick of its own.

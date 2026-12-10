@@ -5,9 +5,11 @@ use csp_shared::balance::PATCH_SIZE;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{
-    CityCount, CityRest, Good, MeasuredDay, ResidentCount, Resting, Stock, WorldState,
+    CityCount, CityRest, Good, MeasuredDay, Resident, ResidentCount, Resting, Stock,
+    WorkplaceSettings, WorldState,
 };
 use indexmap::IndexMap;
+use std::collections::HashMap;
 
 use super::shared::Out;
 use super::{invariant, js_number, ledgered, violation, Invariant, Ledgers};
@@ -107,6 +109,93 @@ fn rests_whole(world: &WorldState, r: &Resting, fail: &mut impl FnMut(String)) {
     {
         fail("rests with something that is no more".into());
     }
+}
+
+/// What of a resting city only waking may change (`CONTEXT.md`: Waking), as it stood at the start of
+/// a tick, for [`rests_untouched`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct AtRest {
+    since: u64,
+    days: u64,
+    /// Everyone's orders, script, queue, whose they are and where; with what they hold.
+    people: Vec<(Resident, Stock)>,
+    /// What is kept in and set for its buildings, Food but for what spoils.
+    stocks: Vec<(String, Option<Stock>)>,
+    settings: Vec<Option<WorkplaceSettings>>,
+    closed: Vec<Option<bool>>,
+}
+
+/// Every resting city as it is now.
+pub fn all_at_rest(world: &WorldState) -> HashMap<String, AtRest> {
+    let resting = world.city_rests.iter().filter_map(|(id, r)| match r {
+        CityRest::Resting(r) => Some((id, r)),
+        CityRest::Measuring(_) | CityRest::Measured(_) => None,
+    });
+    resting.map(|(id, r)| (id.clone(), at_rest(world, r))).collect()
+}
+
+fn at_rest(world: &WorldState, r: &Resting) -> AtRest {
+    let people = r.day.stood.keys().filter_map(|id| resident_by_id(world, id));
+    let buildings: Vec<_> = r.buildings.iter().filter_map(|id| building_by_id(world, id)).collect();
+    let set = |id: &String| world.workplace_settings.values().find_map(|s| s.get(id)).cloned();
+    let kept = |stock: &Stock| {
+        let mut stock = stock.clone();
+        stock.shift_remove(&Good::Food);
+        stock
+    };
+    AtRest {
+        since: r.since,
+        days: r.days,
+        people: people.map(|r| (routine_of(r), r.carried.clone())).collect(),
+        stocks: buildings.iter().map(|b| (b.id.clone(), b.stock.as_ref().map(kept))).collect(),
+        settings: buildings.iter().map(|b| set(&b.id)).collect(),
+        closed: buildings.iter().map(|b| b.closed).collect(),
+    }
+}
+
+/// A resident with what the days add or time changes left out: their orders, script, queue and
+/// place, and whose they are.
+fn routine_of(r: &Resident) -> Resident {
+    let mut r = r.clone();
+    (r.health, r.hunger) = (0.0, 0.0);
+    (r.carried, r.skills, r.equipped) = Default::default();
+    let s = &mut r.stats;
+    for stat in [&mut s.strength, &mut s.endurance, &mut s.agility, &mut s.intellect] {
+        stat.trained = 0.0;
+    }
+    (r.name, r.game_name) = (String::new(), None);
+    r
+}
+
+/// Whatever changed something of a resting city woke it: a city that rests on since `before` has
+/// everyone with the orders they had, and its goods change only by its days.
+pub fn rests_untouched(before: &HashMap<String, AtRest>, world: &WorldState) -> Out {
+    let mut out = Vec::new();
+    for (id, now) in all_at_rest(world) {
+        let Some(was) = before.get(&id).filter(|was| was.since == now.since) else { continue };
+        let mut fail = |m: String| {
+            let m = format!("{id} rests on, but {m} at tick {}", world.tick);
+            out.push(violation("resting-city-untouched", m, &[&id]));
+        };
+        let same_day = was.days == now.days;
+        for ((a, held), (b, holds)) in was.people.iter().zip(&now.people) {
+            if a != b {
+                fail(format!("{} changed from {a:?} to {b:?}", a.id));
+            } else if same_day && held != holds {
+                fail(format!("{} holds {holds:?}, no longer {held:?}", a.id));
+            }
+        }
+        if was.people.len() != now.people.len()
+            || was.settings != now.settings
+            || was.closed != now.closed
+        {
+            fail("someone is gone, or a setting changed".into());
+        }
+        if same_day && was.stocks != now.stocks {
+            fail(format!("holds {:?}, no longer {:?}", now.stocks, was.stocks));
+        }
+    }
+    out
 }
 
 /// What each city held when its measured day began, with the day's result, is what it holds at the

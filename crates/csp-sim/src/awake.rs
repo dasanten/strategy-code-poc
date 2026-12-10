@@ -406,6 +406,8 @@ mod tests {
             days: 0,
             until: u64::MAX,
             day: csp_shared::world::MeasuredDay {
+                jobs: Default::default(),
+                until: 0,
                 from: 0,
                 to: TICKS_PER_GAME_DAY as u64,
                 adds: Default::default(),

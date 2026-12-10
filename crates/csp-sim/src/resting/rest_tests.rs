@@ -19,7 +19,7 @@ use crate::queries::residents::{age_in_years, can_work};
 use crate::world_index::building_by_id;
 
 /// A generated NPC village at the turn of a day, just gone to rest.
-fn resting_village() -> Village {
+pub(super) fn resting_village() -> Village {
     static WORLD: OnceLock<WorldState> = OnceLock::new();
     let mut v = village(None);
     v.world = WORLD
@@ -55,7 +55,7 @@ fn on_a_day(v: &mut Village, change: impl FnOnce(&mut MeasuredDay)) -> bool {
     let one = BTreeSet::from([city.clone()]);
     let reaches = Reaches::of(&v.world, v.terrain.size);
     let parts = measure::parts_of(&v.world, &reaches, &one).remove(&city).expect("its parts");
-    rest(&mut v.world, &v.terrain, &city, day, parts)
+    rest(&mut v.world, &v.terrain, &city, day, parts, DAY)
 }
 
 /// Steps the village, its invariants checked, until it wakes; returns how many days it rested.
@@ -224,20 +224,25 @@ fn each_day_adds_the_measured_one_and_waking_the_part_of_a_day() {
     let stood: Vec<(f64, f64)> = v.world.residents.iter().map(|r| (r.x, r.y)).collect();
     let orders: Vec<_> = v.world.residents.iter().map(|r| r.order.clone()).collect();
     let mut runner = Runner::new(&v.terrain);
-    for (day, whole) in [2.0, 5.0, 7.0].into_iter().enumerate() {
+    // Whole units, none lost over the days: the part of one still to come is less than a whole.
+    let has = |v: &Village, all: f64| {
+        let n = wood(v) - began;
+        assert!(n.fract() == 0.0 && (n - all).abs() < 1.0, "{n} of {all}");
+    };
+    for day in 0..3 {
         for _ in 0..DAY {
             runner.step(&mut v.world, &v.terrain);
         }
-        assert_eq!(wood(&v), began + whole, "whole units, none lost over the days");
+        has(&v, 2.4 * (day + 1) as f64);
         assert_eq!(skill(&v), Some(1.5 + 0.5 * day as f64));
     }
     for _ in 0..DAY / 2 {
         runner.step(&mut v.world, &v.terrain);
     }
-    assert_eq!(wood(&v), began + 7.0);
+    has(&v, 2.4 * 3.0);
     let city = v.city.clone();
     wake(&mut v.world, &mut runner.scratch, &city, Why::Changed);
-    assert_eq!(wood(&v), began + 8.0, "2.4 a day for 3.5 days");
+    has(&v, 2.4 * 3.5);
     assert!((skill(&v).unwrap() - 2.75).abs() < 1e-9);
     assert_eq!(runner.scratch.rest.wakes, Wakes { changed: 1, ..Wakes::default() });
     assert!(v.world.residents.iter().map(|r| (r.x, r.y)).eq(stood), "everyone where they stood");
@@ -296,7 +301,9 @@ fn nobody_in_a_resting_players_city_runs_a_script_or_gets_an_order() {
         }
         assert_eq!(lives(&game.world).len(), before.len());
     }
-    assert!(rested > DAY, "only {rested} ticks");
+    // A drifter comes by after a day or so, and wakes it.
+    assert!(rested + 1 >= DAY, "only {rested} ticks");
+    game.run(5);
     assert!(lives(&game.world) != before, "awake, they go on");
 }
 
@@ -319,6 +326,32 @@ fn a_watched_city_is_awake_and_rests_again_on_its_day_when_nobody_watches() {
     let rest = days::rest_of(&v.world, &city).expect("it rests again");
     assert_eq!((rest.since, &rest.day.adds), (v.world.tick, &day.adds));
     assert_eq!(runner.scratch.rest.wakes, Wakes { watched: 1, ..Wakes::default() });
+}
+
+/// A Player who looks in again and again gets what the city would have made left alone: a good of
+/// which a day brings little comes as often over many short rests as over one long one.
+#[test]
+fn many_visits_neither_lose_nor_make_goods() {
+    let mut v = resting_village();
+    let change = adds(&v, Good::Steel, 1.0);
+    assert!(on_a_day(&mut v, change));
+    let storage = v.storage();
+    let steel = |v: &Village| {
+        let stock = v.world.buildings[storage].stock.as_ref().unwrap();
+        stock.get(&Good::Steel).copied().unwrap_or(0.0)
+    };
+    for part in [DAY / 10, DAY * 6 / 10] {
+        let (before, began) = (steel(&v), v.world.tick);
+        while v.world.tick < began + 6 * DAY {
+            let mut rest = rest_mut(&mut v).clone();
+            rest.since = v.world.tick;
+            v.world.tick += part;
+            let gone = part as f64 / TICKS_PER_GAME_DAY;
+            days::add(&mut v.world, &rest, (0.0, gone), &mut Default::default());
+        }
+        let made = steel(&v) - before;
+        assert!((made - 6.0).abs() <= 1.0, "{made} in rests of {part} ticks");
+    }
 }
 
 #[test]
@@ -502,7 +535,8 @@ fn in_sight(game: &crate::game_test_world::Game, realm: &str) -> BTreeMap<String
 }
 
 /// Its residents see from where they stood when it went to rest (`CONTEXT.md`: Sight of a resting
-/// city): whoever comes for its goods is in sight before they reach it, and wakes it when they do.
+/// city), and it wakes before anyone can see into it: whoever comes for its goods is in sight
+/// before they reach it.
 #[test]
 fn a_thief_walking_up_to_a_resting_city_is_seen_before_they_reach_it() {
     let (mut game, realm, city) = resting_players_city();
@@ -534,7 +568,7 @@ fn a_thief_walking_up_to_a_resting_city_is_seen_before_they_reach_it() {
             let wrap = csp_shared::terrain::wrap;
             (wrap(hall_x + dx, size), wrap(hall_y + dy, size))
         })
-        .find(|&(x, y)| open(x, y) && far(x, y) && reaches.city_at(x, y).is_none())
+        .find(|&(x, y)| open(x, y) && far(x, y) && reaches.cities_near(x, y).is_empty())
         .expect("open land near the city");
     let tick = game.world.tick as f64;
     let mut thief = crate::residents::new_resident(
@@ -559,15 +593,18 @@ fn a_thief_walking_up_to_a_resting_city_is_seen_before_they_reach_it() {
     let sees = |game: &crate::game_test_world::Game| {
         in_sight(game, &realm).values().any(|e| e["is"] == "resident" && e["id"] == "thief")
     };
-    let mut seen_at_rest = 0;
-    while days::rest_of(&game.world, &city).is_some() {
+    let inside = |game: &crate::game_test_world::Game| {
+        let r = game.world.residents.iter().find(|r| r.id == "thief").expect("the thief");
+        reaches.city_at(r.x as i32, r.y as i32).is_some()
+    };
+    let mut seen_before = 0;
+    while !inside(&game) {
         assert!(game.world.tick < tick as u64 + DAY, "the thief never comes near");
         game.tick();
-        let rests = days::rest_of(&game.world, &city).is_some();
-        seen_at_rest += usize::from(rests && sees(&game));
+        seen_before += usize::from(sees(&game));
     }
-    assert!(seen_at_rest > 5, "in sight for {seen_at_rest} ticks before they reached it");
-    assert!(sees(&game), "and still as the city wakes");
+    assert!(seen_before > 5, "in sight for {seen_before} ticks before they reached it");
+    assert!(sees(&game), "and still as they are there");
     assert_eq!(game.scratch.rest.wakes, Wakes { traveller: 1, ..Wakes::default() });
 }
 
@@ -586,10 +623,16 @@ fn a_resting_city_sends_nothing_but_its_day() {
     assert!(before.values().any(|e| e["is"] == "resident"));
     assert!(before.values().any(|e| e["is"] == "building" && !e["stock"].is_null()));
     let mut days_added = 0;
-    loop {
-        let added = days::rest_of(&game.world, &city).expect("it rests").days;
+    while days_added < 2 {
+        assert!(game.world.tick < 20 * DAY, "{days_added} days were added");
+        let added = days::rest_of(&game.world, &city).map(|r| r.days);
         game.tick();
-        let Some(rest) = days::rest_of(&game.world, &city) else { break };
+        // Somebody came by: on with it once it rests again.
+        let Some(rest) = days::rest_of(&game.world, &city) else { continue };
+        let Some(added) = added else {
+            before = of_city(&game);
+            continue;
+        };
         let now = of_city(&game);
         if rest.days == added {
             assert_eq!(now, before, "with no day added");
@@ -607,5 +650,4 @@ fn a_resting_city_sends_nothing_but_its_day() {
         }
         before = now;
     }
-    assert!(days_added > 0, "no day was added");
 }

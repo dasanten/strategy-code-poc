@@ -2,6 +2,7 @@
 //! once for each game day gone by, and the part of a day when it wakes in the middle of one.
 
 use csp_shared::balance::{trained_cap, FOOD_SPOIL_PER_DAY, MAX_HEALTH, PATCH_SIZE, SKILL_MAX};
+use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{CityRest, Good, Patch, Resting, Stock, WorldState};
 
 use crate::equipment::settle_equipment;
@@ -14,7 +15,8 @@ use crate::wear::settle_holder;
 use crate::world_index::{building_index, horse_index, node_index, pile_index, resident_index};
 
 /// Whole units of something that comes at `a_day` between two moments, counted in days of the
-/// rest: over many days they add up to its pace however small it is (goods are whole units).
+/// world: over many days they add up to its pace however small it is (goods are whole units), and
+/// over many short rests as over one long one, as each goes on counting where the last one ended.
 fn whole(a_day: f64, from: f64, to: f64) -> f64 {
     (a_day * to).round() - (a_day * from).round()
 }
@@ -40,6 +42,9 @@ pub fn add(
     made: &mut GoodsMade,
 ) -> bool {
     let adds = &rest.day.adds;
+    let share = to - from;
+    let since = rest.since as f64 / TICKS_PER_GAME_DAY;
+    let (from, to) = (since + from, since + to);
     for (id, a) in &adds.buildings {
         let Some(i) = building_index(world, id) else { continue };
         let b = &mut world.buildings[i];
@@ -52,7 +57,7 @@ pub fn add(
             for (good, n) in &a.delivered {
                 add_goods(&mut site.delivered, *good, whole(*n, from, to), made);
             }
-            site.work = (site.work + a.work * (to - from)).max(0.0);
+            site.work = (site.work + a.work * share).max(0.0);
         }
     }
     for (id, goods) in &adds.piles {
@@ -70,9 +75,8 @@ pub fn add(
         }
     }
     for (at, n) in &adds.patches {
-        add_patch(world, at, n * (to - from));
+        add_patch(world, at, n * share);
     }
-    let share = to - from;
     for (id, a) in &adds.residents {
         let Some(i) = resident_index(world, id) else { continue };
         let r = &mut world.residents[i];

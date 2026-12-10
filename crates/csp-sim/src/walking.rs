@@ -1,6 +1,5 @@
 //! Walking, driving and riding along paths (`CONTEXT.md`: Step, Road, Walls in combat, Carriage,
-//! Riding, Passenger): the walk-to order, and `Walking`, which finds paths a little at a time and
-//! turns moving orders into steps, then resolves the steps.
+//! Riding): the walk-to order, and `Walking`, which finds paths and resolves the steps along them.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -1136,6 +1135,7 @@ fn reset_path_only(world: &mut WorldState, i: usize) {
 impl Walk for Walking {
     fn walk(&mut self, world: &mut WorldState, scratch: &mut Scratch) -> usize {
         let steps = self.request_steps(world, scratch, PATH_BUDGET_MS);
+        scratch.rest.visits.note(world, &steps);
         self.resolve(world, scratch, &steps);
         steps.len()
     }

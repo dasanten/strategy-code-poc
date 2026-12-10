@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 
-use csp_shared::balance::{CITY_AREA_MARGIN, CITY_REACH_WALK};
+use csp_shared::balance::{CITY_AREA_MARGIN, CITY_REACH_WALK, REST_WAKE_MARGIN};
 use csp_shared::footprint::{footprint_tiles, LARGEST_SIDE};
 use csp_shared::terrain::{wrap, wrap_delta};
 use csp_shared::world::{Building, BuildingKind, WorldState};
@@ -29,6 +29,8 @@ use crate::ruins::standing;
 const MARGIN: i32 = CITY_AREA_MARGIN as i32;
 /// How far from a city building a workplace of its city's reach lies at most.
 const WALK: i32 = (CITY_AREA_MARGIN + CITY_REACH_WALK) as i32;
+/// How far from a place of a city's reach a traveller wakes it (`CONTEXT.md`: Waking).
+const NEAR: i32 = (CITY_AREA_MARGIN + REST_WAKE_MARGIN) as i32;
 /// The side of a square of the fine grid, which answers for one tile.
 const FINE: i32 = 16;
 
@@ -171,6 +173,8 @@ pub struct Reaches {
     of_building: Vec<u32>,
     /// Where the buildings with surroundings stand in `world.buildings`, in its order.
     with_surroundings: Vec<u32>,
+    /// The places by the squares from which somebody wakes their city.
+    near: Grid,
 }
 
 impl Reaches {
@@ -218,6 +222,7 @@ impl Reaches {
             }
         }
         out.around = Grid::of(size, FINE, &out.places, MARGIN);
+        out.near = Grid::of(size, NEAR + LARGEST_SIDE, &out.places, NEAR);
         out
     }
 
@@ -281,6 +286,19 @@ impl Reaches {
             })
         };
         self.first(near(true)).or_else(|| self.first(near(false))).map(|c| self.id(c))
+    }
+
+    /// The cities in whose reach tile (x, y) lies or that are at most `REST_WAKE_MARGIN` tiles
+    /// from it, each once.
+    pub fn cities_near(&self, x: i32, y: i32) -> Vec<&str> {
+        let mut out: Vec<u32> = Vec::new();
+        for &at in self.near.at(x, y) {
+            let p = &self.places[at as usize];
+            if !out.contains(&p.city) && p.gap(x, y, self.size) <= NEAR {
+                out.push(p.city);
+            }
+        }
+        out.into_iter().map(|c| self.id(c)).collect()
     }
 
     /// The city whose reach the building at `index` of `world.buildings` is in: its own for a city

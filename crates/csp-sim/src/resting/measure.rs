@@ -101,14 +101,35 @@ pub fn count_cities(
         }
     }
     for (id, c) in &mut out {
-        let jobs = world.city_plans.get(id).into_iter().flat_map(|p| p.jobs.values());
-        for job in jobs {
-            let place = job.building_id.as_ref().and_then(|b| building_by_id(world, b));
-            let at = place.map_or("", |b| kind_name(b.kind));
-            *c.jobs.entry(format!("{:?} {at}", job.kind)).or_default() += 1;
-        }
+        c.jobs = jobs_of(world, id);
     }
     out
+}
+
+/// How many of an NPC city's residents do each job of its plan now, by kind and place.
+fn jobs_of(world: &WorldState, city: &str) -> IndexMap<String, i64> {
+    let mut out = IndexMap::new();
+    for job in world.city_plans.get(city).into_iter().flat_map(|p| p.jobs.values()) {
+        let place = job.building_id.as_ref().and_then(|b| building_by_id(world, b));
+        let at = place.map_or("", |b| kind_name(b.kind));
+        *out.entry(format!("{:?} {at}", job.kind)).or_default() += 1;
+    }
+    out
+}
+
+/// Whether the hands of a city are shared out as at the other time, but for `REST_HANDS_MOVED`.
+fn same_hands(then: &IndexMap<String, i64>, now: &IndexMap<String, i64>) -> bool {
+    moved(then, now) as f64 <= REST_HANDS_MOVED * now.values().sum::<i64>() as f64
+}
+
+/// Whether a city that was awake for a visit still goes the way of its measured day: it has the
+/// same buildings, sites, residents and hands at each job (`CONTEXT.md`: Back to rest).
+pub fn still_holds(world: &WorldState, city: &str, day: &MeasuredDay, parts: &Parts) -> bool {
+    parts.standing == day.standing
+        && parts.sites == day.sites
+        && parts.stood.len() == day.stood.len()
+        && parts.stood.keys().all(|id| day.stood.contains_key(id))
+        && same_hands(&day.jobs, &jobs_of(world, city))
 }
 
 /// What the resident's work has made of the next unit or batch so far, its input taken off: what
@@ -250,8 +271,7 @@ pub fn holds(world: &WorldState, start: &CityCount, now: &CityCount, since: u64)
     };
     start.standing == now.standing
         && start.sites == now.sites
-        && moved(&start.jobs, &now.jobs) as f64
-            <= REST_HANDS_MOVED * now.jobs.values().sum::<i64>() as f64
+        && same_hands(&start.jobs, &now.jobs)
         && !now.buildings.iter().any(repaired)
         && same_keys(&start.residents, &now.residents)
         && same_keys(&start.horses, &now.horses)
@@ -273,6 +293,8 @@ pub fn day_of(world: &WorldState, m: &Measuring, now: &CityCount) -> MeasuredDay
         least: least.filter(|(_, l)| !l.is_empty()).collect(),
         standing: now.standing,
         sites: now.sites,
+        jobs: now.jobs.clone(),
+        until: 0,
         stood: stood.collect(),
     }
 }

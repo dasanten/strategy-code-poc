@@ -17,6 +17,7 @@ use crate::default_scripts::default_script;
 use crate::order_sender::{npc_sender, ordered_resident};
 use crate::orders::{order_kinds, OrderKind, OrderKinds};
 use crate::queries::residents::is_down;
+use crate::resting::changes::{self, By};
 use crate::script_bindings::{bind_script, ScriptContext};
 use crate::script_params::ParamWithValue;
 use crate::sight::{building_in_sight, entities_in_sight, places_in_sight, sight_of, SightCache};
@@ -123,7 +124,7 @@ pub fn run_npc_scripts(
     for (city, people) in by_city {
         runs += run_city_scripts(world, terrain, scratch, &mut waiting, &city, &people, kinds);
     }
-    scratch.waiting = waiting;
+    scratch.waiting.join(waiting);
     if opened {
         scratch.sight = None;
     }
@@ -223,6 +224,7 @@ pub(super) fn run_city_scripts(
         // What it logs is dropped: no Player owns an NPC city's residents to read their script log.
         for order in &requests {
             if let Some(kind) = kinds.get(&order.kind) {
+                changes::order(world, scratch, &sender, order, By::Own(id));
                 kind.apply(world, &sender, order, Some(terrain));
             }
         }
