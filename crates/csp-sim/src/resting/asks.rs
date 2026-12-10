@@ -4,7 +4,7 @@
 
 use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_DAY;
-use csp_shared::world::{Building, City, CityProject, Good, Pile, Resting, Stock, WorldState};
+use csp_shared::world::{Building, City, CityProject, Good, Resting, Stock, WorldState};
 
 use super::sells::could_sell;
 use crate::npc_behaviour::npc_home;
@@ -142,30 +142,6 @@ fn sites(world: &WorldState, rest: &Resting) -> Vec<(Vec<Good>, bool)> {
         })
     };
     buildings.iter().filter_map(waits).collect()
-}
-
-/// Whether an NPC city is short of a good that lies on one of its piles and in none of its stores:
-/// once somebody happens to fetch it, its workplaces go on, so a day spent waiting shows nothing
-/// of the next.
-pub fn waits_on_a_pile(
-    world: &WorldState,
-    terrain: &TerrainMap,
-    city: &str,
-    rest: &Resting,
-) -> bool {
-    let plan = world.city_plans.get(city);
-    // all: one city, looked up as it goes to rest.
-    let of = city_by_id(world, city);
-    let (Some(plan), Some(of)) = (plan, of) else { return false };
-    let piles: Vec<&Pile> = world.piles.iter().filter(|p| rest.piles.contains(&p.id)).collect();
-    let stored = |good: Good| {
-        let stocks =
-            rest.buildings.iter().filter_map(|id| building_by_id(world, id)?.stock.as_ref());
-        stocks.map(|s| held(s, good)).sum::<f64>() >= 1.0
-    };
-    shortages(world, of, terrain.size, plan.project.as_ref())
-        .iter()
-        .any(|s| piles.iter().any(|p| held(&p.goods, s.good) >= 1.0) && !stored(s.good))
 }
 
 fn births(world: &WorldState, city: &City) -> bool {

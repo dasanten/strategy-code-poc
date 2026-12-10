@@ -109,12 +109,14 @@ fn a_players_city_rested_for_a_month_fares_as_one_played_in_full() {
     assert!(compare(world, &terrain, 0, &[1, 5, 30], &FOOD) >= 11.0);
 }
 
-/// It grows all the time, and rests between two projects.
+/// While it grows it rests only between two projects, more once it has grown.
 #[test]
-#[ignore = "68 s alone; see #1789"]
+#[ignore = "180 s alone; see #1789"]
 fn a_town_rested_for_a_month_fares_as_one_played_in_full() {
     let (world, terrain) = town();
-    assert!(compare(world, &terrain, 6, &[1, 5, 30], &FOOD) >= 3.0);
+    assert!(compare(world, &terrain, 6, &[1, 5, 30], &FOOD) >= 1.9);
+    let (world, terrain) = town();
+    assert!(compare(world, &terrain, 50, &[1, 5, 30], &FOOD) >= 3.0);
 }
 
 /// The tolerance is what it says: between the full plays is none of it, and past it too far.

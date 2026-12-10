@@ -44,9 +44,9 @@ and "below" in an entry can mean another file of the same section.
   Integrating, What joins with a city, Buying a city, Alliance, Alliance leader, NPC city in an
   alliance, New realm's shelter, Alliance army, Territory, Region map.
 - [Organizations and territory: NPC cities](docs/context/npc-cities.md) (how they run, stock,
-  build, trade, scout and found): NPC city, NPC reserve, Spare hands' work, Standing idle, Soldier
-  posts, Bigger projects, NPC road, Scout, NPC trader, Escort, Soldiers in peace, Full city,
-  Founding.
+  build, trade, scout and found): NPC city, NPC reserve, Spare hands' work, Goods on a pile,
+  Standing idle, Soldier posts, Bigger projects, NPC road, Scout, NPC trader, Escort, Soldiers in peace,
+  Full city, Founding.
 - [Organizations and territory: NPC stances](docs/context/npc-stances.md) (what an NPC city is
   like and how it acts against others): Temperament, Stance, Grow, Fortify, Trade, Expand,
   Retaliate, Threat, Acting first, Hunting a thief, NPC demand, Retaliating, Taking a node.
