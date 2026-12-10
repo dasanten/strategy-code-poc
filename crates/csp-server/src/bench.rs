@@ -411,6 +411,10 @@ fn p95(xs: &[f64]) -> f64 {
     percentile(&sorted, 0.95)
 }
 
+fn most(xs: &[f64]) -> f64 {
+    xs.iter().copied().fold(0.0, f64::max)
+}
+
 /// What `bench_sim` measured: each phase's ms, the tick's ms and the residents, tick by tick.
 pub struct SimBench {
     pub phases: Vec<(TickPhase, Vec<f64>)>,
@@ -461,10 +465,15 @@ pub fn bench_sim(name: SceneName, scene: Scene, ticks: usize, out: &mut Out<'_>)
     out("");
     let mut rows: Vec<Vec<String>> = phases
         .iter()
-        .map(|(p, xs)| vec![p.name().to_string(), fmt(mean(xs)), fmt(p95(xs))])
+        .map(|(p, xs)| vec![p.name().to_string(), fmt(mean(xs)), fmt(p95(xs)), fmt(most(xs))])
         .collect();
-    rows.push(vec!["tick (total)".into(), fmt(mean(&totals)), fmt(p95(&totals))]);
-    table(&["phase", "mean ms", "p95 ms"], &rows, out);
+    rows.push(vec![
+        "tick (total)".into(),
+        fmt(mean(&totals)),
+        fmt(p95(&totals)),
+        fmt(most(&totals)),
+    ]);
+    table(&["phase", "mean ms", "p95 ms", "max ms"], &rows, out);
     let mean_residents = mean(&residents);
     let per = if mean_residents == 0.0 { 1.0 } else { mean_residents };
     out("");
@@ -786,10 +795,11 @@ pub fn bench_broadcast(
         machine_line()
     ));
     out("");
-    let row = |name: &str, xs: &[f64]| vec![name.to_string(), fmt(mean(xs)), fmt(p95(xs))];
+    let row =
+        |name: &str, xs: &[f64]| vec![name.to_string(), fmt(mean(xs)), fmt(p95(xs)), fmt(most(xs))];
     let mut rows: Vec<_> = phases.iter().map(|(p, xs)| row(p.name(), xs)).collect();
     rows.push(row("tick (total)", &totals));
-    table(&["phase", "mean ms", "p95 ms"], &rows, out);
+    table(&["phase", "mean ms", "p95 ms", "max ms"], &rows, out);
     not_counted(warm_up, out);
     stirred(name, &world, changes, warm_up + ticks, out);
     out("");
