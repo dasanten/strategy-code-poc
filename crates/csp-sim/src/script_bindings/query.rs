@@ -21,7 +21,9 @@ use crate::queries::offers::seen_offer;
 use crate::queries::standing::organization_label;
 use crate::script_deps::last_seen_out_of_sight;
 use crate::script_deps::{building_realm, demands_for, pile_at};
+use crate::sight::buildings_around;
 use crate::waypoints::waypoints_of;
+use crate::world_index::{buildings_of_city, residents_of};
 
 use super::args::{field, js_stringify, plain, spot, tile};
 use super::values::{as_view, host_error, merge, script_error, terrain_name, to_json, untagged};
@@ -136,9 +138,9 @@ impl<'a> ScriptBindings<'a> {
                 };
                 let wanted = js_stringify(&plain(arg(1))?.unwrap_or(Json::Null));
                 Json::Array(
-                    world
-                        .residents
+                    residents_of(world, self.side.as_deref().unwrap_or(""))
                         .iter()
+                        .map(|&i| &world.residents[i as usize])
                         .filter(|r| {
                             self.own(r)
                                 && r.script.as_ref().is_some_and(|s| {
@@ -273,9 +275,10 @@ impl<'a> ScriptBindings<'a> {
                 });
                 let Some(city) = city.filter(|_| ours) else { return Ok(Json::Array(vec![])) };
                 let near = self.resident.map(|_| (self.me().x as i32, self.me().y as i32));
-                let mut worn: Vec<&Building> = world
-                    .buildings
-                    .iter()
+                let of_city = buildings_of_city(world, &city.id).map(|(_, b)| (b.x, b.y));
+                let mut worn: Vec<&Building> = buildings_around(world, of_city, size)
+                    .into_iter()
+                    .map(|i| &world.buildings[i])
                     .filter(|b| {
                         crate::repair::decays(b)
                             && crate::repair::repairable(b)

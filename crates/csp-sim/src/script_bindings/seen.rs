@@ -1,7 +1,7 @@
 //! What a script sees and owns: the seen things, its own residents and buildings and their
 //! extras.
 
-use crate::world_index::building_by_id;
+use crate::world_index::{building_by_id, resident_by_id};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -109,7 +109,7 @@ impl<'a> ScriptBindings<'a> {
     /// `{ script: { scriptId, memory } }` for one of the side's own residents running a script
     /// (`ownMemory`).
     pub(super) fn own_memory(&self, id: &str) -> Option<Map<String, Json>> {
-        let r = self.world().residents.iter().find(|r| r.id == id && self.own(r))?;
+        let r = resident_by_id(self.world(), id).filter(|r| self.own(r))?;
         let s = r.script.as_ref()?;
         let mut m = Map::new();
         m.insert("script".into(), json!({ "scriptId": s.script_id, "memory": s.memory }));

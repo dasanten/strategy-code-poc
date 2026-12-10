@@ -11,7 +11,7 @@ use crate::queries::balance::skill_value;
 use crate::queries::goods::take_out;
 use crate::queries::names::held;
 use crate::wear::settle_holder;
-use crate::world_index::{building_index, resident_index};
+use crate::world_index::{building_index, horse_index, node_index, pile_index, resident_index};
 
 /// Whole units of something that comes at `a_day` between two moments, counted in days of the
 /// rest: over many days they add up to its pace however small it is (goods are whole units).
@@ -56,13 +56,13 @@ pub fn add(
         }
     }
     for (id, goods) in &adds.piles {
-        let Some(p) = world.piles.iter_mut().find(|p| p.id == *id) else { continue };
+        let Some(p) = pile_index(world, id).map(|i| &mut world.piles[i]) else { continue };
         for (good, n) in goods {
             add_goods(&mut p.goods, *good, whole(*n, from, to), made);
         }
     }
     for (id, n) in &adds.nodes {
-        let Some(node) = world.nodes.iter_mut().find(|n| n.id == *id) else { continue };
+        let Some(node) = node_index(world, id).map(|i| &mut world.nodes[i]) else { continue };
         if let Some(stock) = &mut node.stock {
             let taken = (-whole(*n, from, to)).clamp(0.0, stock.left);
             stock.left -= taken;
@@ -92,7 +92,7 @@ pub fn add(
         }
     }
     for (id, a) in &adds.horses {
-        if let Some(h) = world.horses.iter_mut().find(|h| h.id == *id) {
+        if let Some(h) = horse_index(world, id).map(|i| &mut world.horses[i]) {
             h.health = (h.health + a.health * share).clamp(0.0, MAX_HEALTH);
         }
     }

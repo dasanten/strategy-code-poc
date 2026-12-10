@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use csp_shared::balance::{
     CARRIAGE_SPEED, TRADER_DRIVE_TRIES, TRADER_STOP_REACH, TRADER_STOP_TICKS, WALL_ENCLOSES_MAX,
 };
-use csp_shared::footprint::{footprint_tiles, middle_of};
+use csp_shared::footprint::{footprint_tiles, middle_of, LARGEST_SIDE};
 use csp_shared::terrain::{
     is_passable_terrain, terrain_at, tile_index, wrap, wrap_delta, wrap_distance, TerrainMap,
 };
@@ -137,7 +137,9 @@ pub fn stop_tile(
     let inside = wall_map_at(world, terrain, around).inside;
     let mut taken: HashSet<(i32, i32)> = HashSet::new();
     for b in &world.buildings {
-        if b.kind != BuildingKind::Road {
+        let near =
+            |from: i32, at: f64| wrap_delta(from, at as i32, size).abs() <= far + LARGEST_SIDE;
+        if b.kind != BuildingKind::Road && near(cx, b.x) && near(cy, b.y) {
             taken.extend(footprint_tiles(placed(b), size));
         }
     }

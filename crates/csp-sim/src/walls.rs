@@ -361,7 +361,7 @@ pub fn wall_map(world: &WorldState, terrain: &TerrainMap) -> WallMap {
     out
 }
 
-/// The walls and gates with only what they shut in among `tiles` and around them: for a question
+/// Where the walls and gates stand, not whose they are, with only what they shut in among `tiles` and around them: for a question
 /// about a few tiles, without going round every ring of the map.
 pub fn wall_map_at(
     world: &WorldState,
@@ -369,7 +369,16 @@ pub fn wall_map_at(
     tiles: impl IntoIterator<Item = usize>,
 ) -> WallMap {
     let mut out = WallMap { size: terrain.size, ..WallMap::default() };
-    out.place(world);
+    // Only where they stand: whose they are is not asked.
+    let kinds = [BuildingKind::Wall, BuildingKind::Gate, BuildingKind::Tower];
+    for (_, b) in crate::world_index::buildings_of_kinds(world, &kinds) {
+        if is_wall_or_gate(b) {
+            let tiles = footprint_tiles(placed(b), terrain.size).into_iter();
+            let gate = b.kind == BuildingKind::Gate;
+            let tile = || if gate { WallTile::gate(is_closed(b)) } else { WallTile::wall() };
+            out.tiles.extend(tiles.map(|(x, y)| (tile_index(terrain.size, x, y), tile())));
+        }
+    }
     out.enclose(terrain, tiles);
     out
 }

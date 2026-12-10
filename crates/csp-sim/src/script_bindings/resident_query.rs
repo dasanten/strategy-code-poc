@@ -13,6 +13,7 @@ use crate::queries::names::{good_name, good_of};
 use crate::script_deps::breeding_pair;
 use crate::script_deps::{crew_tile, free_stock, units_that_fit};
 use crate::walk_time::{walk_time, way_food};
+use crate::world_index::buildings_of_kinds;
 
 use super::args::{plain, spot};
 use super::values::{host_error, merge, script_error, to_json};
@@ -213,16 +214,14 @@ impl<'a> ScriptBindings<'a> {
                         && mother.is_some()
                         && b.city_id.as_ref() == mother.as_ref()
                 };
-                let mut storages: Vec<&Building> = world
-                    .buildings
-                    .iter()
-                    .filter(|b| {
-                        kinds.contains(&b.kind)
-                            && b.site.is_none()
-                            && (self.own_building(b) || mothers(b))
-                            && holds(b)
+                let mut found: Vec<(usize, &Building)> = buildings_of_kinds(world, kinds)
+                    .filter(|(_, b)| {
+                        b.site.is_none() && (self.own_building(b) || mothers(b)) && holds(b)
                     })
                     .collect();
+                // In the world's order, whatever their kinds.
+                found.sort_unstable_by_key(|(i, _)| *i);
+                let mut storages: Vec<&Building> = found.into_iter().map(|(_, b)| b).collect();
                 if arg(0).is_some_and(|v| !v.is_null()) {
                     let at = spot(arg(0), "storages")?;
                     let by: Vec<f64> =

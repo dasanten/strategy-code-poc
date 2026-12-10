@@ -232,6 +232,9 @@ struct Positions {
 thread_local! {
     static BUILDING_POSITIONS: RefCell<Positions> = RefCell::default();
     static RESIDENT_POSITIONS: RefCell<Positions> = RefCell::default();
+    static PILE_POSITIONS: RefCell<Positions> = RefCell::default();
+    static NODE_POSITIONS: RefCell<Positions> = RefCell::default();
+    static HORSE_POSITIONS: RefCell<Positions> = RefCell::default();
 }
 
 /// The position of the item with this id, as `list.iter().position(|x| x.id == id)` finds it
@@ -287,6 +290,21 @@ pub fn building_by_id<'w>(world: &'w WorldState, id: &str) -> Option<&'w Buildin
 /// Where the resident with this id is in `world.residents`, as scanning for them would find it.
 pub fn resident_index(world: &WorldState, id: &str) -> Option<usize> {
     position_by_id(&RESIDENT_POSITIONS, &world.residents, id, |r| &r.id)
+}
+
+/// Where the pile with this id is in `world.piles`.
+pub fn pile_index(world: &WorldState, id: &str) -> Option<usize> {
+    position_by_id(&PILE_POSITIONS, &world.piles, id, |p| &p.id)
+}
+
+/// Where the node with this id is in `world.nodes`.
+pub fn node_index(world: &WorldState, id: &str) -> Option<usize> {
+    position_by_id(&NODE_POSITIONS, &world.nodes, id, |n| &n.id)
+}
+
+/// Where the horse with this id is in `world.horses`.
+pub fn horse_index(world: &WorldState, id: &str) -> Option<usize> {
+    position_by_id(&HORSE_POSITIONS, &world.horses, id, |h| &h.id)
 }
 
 /// The resident with this id, as `world.residents.iter().find(|r| r.id == id)` finds them.

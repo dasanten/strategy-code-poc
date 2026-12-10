@@ -1,5 +1,7 @@
 //! Spoilage (`CONTEXT.md`: Spoilage).
 
+use std::collections::HashMap;
+
 use csp_shared::balance::FOOD_SPOIL_PER_DAY;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{Good, RealmEventWhat, Stock, WorldState};
@@ -46,15 +48,16 @@ pub fn step_spoilage(world: &mut WorldState) {
             }
         }
     };
-    let city_realm: Vec<(String, Option<String>)> =
+    let city_realm: HashMap<String, Option<String>> =
         // all: Food spoils by the day in a resting city too (`CONTEXT.md`: Resting city).
         world.cities.iter().map(|c| (c.id.clone(), c.realm_id.clone())).collect();
     // all: as above. What those at rest have on them is on its way to a storage (`resting::measure`).
     for i in 0..world.buildings.len() {
         let b = &mut world.buildings[i];
-        let realm = b.city_id.as_ref().and_then(|id| {
-            city_realm.iter().find(|(c, _)| c == id).and_then(|(_, realm)| realm.clone())
-        });
+        if b.stock.is_none() {
+            continue;
+        }
+        let realm = b.city_id.as_ref().and_then(|id| city_realm.get(id).cloned().flatten());
         spoil(&b.id, b.stock.as_mut(), realm);
     }
     for i in awake::resident_indices(world) {

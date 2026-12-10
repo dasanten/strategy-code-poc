@@ -123,6 +123,33 @@ fn buildings_by_square(world: &WorldState, size: i32) -> Rc<BySquare> {
     })
 }
 
+/// Where in `world.buildings` the buildings stand in the squares of `spots` and those next to them,
+/// in the world's order: every building up to a square's side from one of them, and more.
+pub fn buildings_around(
+    world: &WorldState,
+    spots: impl Iterator<Item = (f64, f64)>,
+    size: i32,
+) -> Vec<usize> {
+    let by_square = buildings_by_square(world, size);
+    let squares = Squares::of(size);
+    let mut near: HashSet<i32> = HashSet::new();
+    for key in spots.map(|(x, y)| squares.key(x, y)).collect::<HashSet<i32>>() {
+        let (row, column) = (key / squares.across, key % squares.across);
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                let (y, x) = (row + dy, column + dx);
+                near.insert(
+                    y.rem_euclid(squares.across) * squares.across + x.rem_euclid(squares.across),
+                );
+            }
+        }
+    }
+    let mut out: Vec<usize> =
+        near.iter().flat_map(|k| by_square.get(k).into_iter().flatten().copied()).collect();
+    out.sort_unstable();
+    out
+}
+
 /// Each observer's tile and how far they see, by square of the map.
 type SeenFrom = HashMap<i32, Vec<((i32, i32), f64)>>;
 
