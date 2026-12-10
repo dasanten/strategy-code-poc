@@ -2,19 +2,17 @@
 
 use std::collections::{HashMap, HashSet};
 
-use csp_shared::balance::{CITY_AREA_MARGIN, OCCUPATION_GAME_DAYS};
-use csp_shared::footprint::{is_at, near_footprint};
+use csp_shared::balance::OCCUPATION_GAME_DAYS;
+use csp_shared::footprint::is_at;
 use csp_shared::terrain::{wrap_delta, TerrainMap};
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{BuildingKind, ResidentOrder, WorldState};
 
 use super::shared::{npc_cities, Out};
-use super::{invariant, js_number, violation, Invariant, InvariantViolation};
-use crate::caravans::caravan_crew;
+use super::{invariant, js_number, violation, Invariant};
 use crate::queries::alliance::allied_realms;
 use crate::queries::building::max_workers;
-use crate::queries::city_area::{is_city_building, membership_around};
-use crate::queries::command::commander_of_resident;
+use crate::queries::city_area::membership_around;
 use crate::queries::names::{kind_name, placed};
 use crate::queries::residents::is_armed;
 use crate::queries::standing::TRADE_ORG;
@@ -413,87 +411,9 @@ pub fn city_workplaces_sound(world: &WorldState, _: &TerrainMap) -> Out {
     out
 }
 
-/// Whether the city keeps track of outsiders: trading posts and the HQ keep their own rules
-/// (`watches` of `outsiders.ts`).
-fn watches(city: &csp_shared::world::City) -> bool {
-    city.trade_org.is_none()
-}
-
-/// Whether `r` counts as an outsider for `city`, wherever they stand (`outsiderTo` of
-/// `outsiders.ts`, `CONTEXT.md`: Alarm): of another realm, or of another NPC city, and not allied;
-/// someone hired by the city's realm or an ally of it is on its side.
-// Written here, beside the invariant that reads it, because the module that ports
-// `outsiders.ts` keeps its own.
-fn outsider_to(
-    world: &WorldState,
-    city: &csp_shared::world::City,
-    r: &csp_shared::world::Resident,
-) -> bool {
-    let Some(theirs) = r.owner.as_deref().or(r.city_id.as_deref()) else { return false };
-    let side = city.realm_id.as_deref().unwrap_or(&city.id);
-    if allied_ids(world, side, theirs) {
-        return false;
-    }
-    match commander_of_resident(world, r) {
-        None => true,
-        Some(by) => by == theirs || !allied_ids(world, side, &by),
-    }
-}
-
-fn allied_ids(world: &WorldState, a: &str, b: &str) -> bool {
-    crate::queries::alliance::allied(world, a, b)
-}
-
 /// A city's outsiders are there as of the tick that just ended: each one once, alive, of no side
 /// of the city's and standing in its area. A list is never left empty, and trading posts and the
 /// HQ keep none (`outsidersSound`, ADR 0004; `CONTEXT.md`: Alarm).
 pub fn outsiders_sound(world: &WorldState, terrain: &TerrainMap) -> Out {
-    let name = "outsiders-sound";
-    let crew = caravan_crew(world);
-    let mut out = Vec::new();
-    for city in &world.cities {
-        let Some(list) = &city.outsiders else { continue };
-        let mut problem = |message: String, ids: &[&str]| {
-            let mut entity_ids = vec![city.id.clone()];
-            entity_ids.extend(ids.iter().map(|s| s.to_string()));
-            out.push(InvariantViolation {
-                invariant: name.into(),
-                message: format!("{} {message}", city.id),
-                entity_ids,
-            });
-        };
-        if list.is_empty() {
-            problem("keeps an empty list of outsiders".into(), &[]);
-        }
-        if !watches(city) {
-            problem("keeps outsiders, but keeps its own rules".into(), &[]);
-        }
-        if list.iter().collect::<HashSet<_>>().len() != list.len() {
-            problem("lists an outsider twice".into(), &[]);
-        }
-        let area: Vec<&csp_shared::world::Building> = world
-            .buildings
-            .iter()
-            .filter(|b| b.city_id.as_ref() == Some(&city.id) && is_city_building(b))
-            .collect();
-        for id in list {
-            let Some(r) = world.residents.iter().rev().find(|r| &r.id == id) else {
-                problem(format!("lists {id}, who is gone"), &[id]);
-                continue;
-            };
-            if !outsider_to(world, city, r) || crew.contains(id) {
-                problem(format!("lists {id}, who is no outsider"), &[id]);
-            } else if !area.iter().any(|b| {
-                near_footprint(
-                    placed(b),
-                    (r.x as i32, r.y as i32),
-                    CITY_AREA_MARGIN as i32,
-                    terrain.size,
-                )
-            }) {
-                problem(format!("lists {id}, who stands outside its area"), &[id]);
-            }
-        }
-    }
-    out
+    crate::outsiders::outsiders_sound(world, terrain.size)
 }

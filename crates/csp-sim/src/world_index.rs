@@ -591,7 +591,7 @@ pub fn sites(world: &WorldState) -> impl Iterator<Item = &Building> + use<'_> {
     });
     debug_assert!(
         found == read(),
-        "a site was finished or begun in place:          call resting::reaches::places_changed() after changing it"
+        "a site was finished or begun in place: call resting::reaches::places_changed() after changing it"
     );
     (0..found.len()).map(move |n| &world.buildings[found[n] as usize])
 }

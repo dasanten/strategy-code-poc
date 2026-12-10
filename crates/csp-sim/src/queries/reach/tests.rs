@@ -237,7 +237,8 @@ fn the_reaches_follow_single_changes_as_if_worked_out_anew() {
             for y in [90, 100, 113] {
                 assert_eq!(kept.city_at(x, y), fresh.city_at(x, y), "{what}: {x} {y}");
                 let (mut a, mut b) = (kept.cities_near(x, y), fresh.cities_near(x, y));
-                (a.sort_unstable(), b.sort_unstable());
+                a.sort_unstable();
+                b.sort_unstable();
                 assert_eq!(a, b, "{what}: {x} {y}");
             }
         }
