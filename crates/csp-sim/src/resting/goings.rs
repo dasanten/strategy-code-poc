@@ -95,10 +95,15 @@ pub fn look(world: &WorldState, reaches: &Reaches) -> Goings {
 /// Whether somebody who sets out or comes home has more on them than their own, what they use and the
 /// Food they eat: they take it from the city or bring it.
 fn has_goods(holds: &Stock) -> bool {
-    holds.iter().any(|(g, n)| match g {
-        Good::Food => *n > OWN_FOOD,
-        _ => *n > 0.0 && lasts(*g).is_none(),
-    })
+    holds.iter().any(
+        |(g, n)| {
+            if *g == Good::Food {
+                *n > OWN_FOOD
+            } else {
+                *n > 0.0 && lasts(*g).is_none()
+            }
+        },
+    )
 }
 
 impl Goings {
