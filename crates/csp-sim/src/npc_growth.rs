@@ -6,6 +6,7 @@
 //! this in its planning pass and keeps the project in its plan; each tick it only gives its
 //! builders their part in it (`take_part`).
 
+use crate::world_index::{building_by_id, city_buildings};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::f64::consts::PI;
@@ -305,7 +306,7 @@ pub fn take_part(
     }
     let (building, x, y, material) = match project {
         CityProject::TearDown { building_id } => {
-            let Some(b) = world.buildings.iter().find(|x| &x.id == building_id) else {
+            let Some(b) = building_by_id(world, building_id) else {
                 return false;
             };
             let (bid, at) = (b.id.clone(), (b.x, b.y));
@@ -538,19 +539,15 @@ pub fn npc_builders(world: &WorldState, city: &City) -> f64 {
 /// Whether an NPC city has no finished storage yet (`noStorageYet`).
 pub fn no_storage_yet(world: &WorldState, city: &City) -> bool {
     city.trade_org.is_none()
-        && !world.buildings.iter().any(|b| {
-            b.city_id.as_ref() == Some(&city.id)
-                && b.kind == BuildingKind::Storage
-                && b.site.is_none()
-        })
+        && !city_buildings(world, &city.id)
+            .any(|b| b.kind == BuildingKind::Storage && b.site.is_none())
 }
 
 /// Whether an NPC city has no finished farm yet (`noFarm`).
 pub fn no_farm(world: &WorldState, city: &City) -> bool {
     city.trade_org.is_none()
-        && !world.buildings.iter().any(|b| {
-            b.kind == BuildingKind::Farm && b.city_id.as_ref() == Some(&city.id) && b.site.is_none()
-        })
+        && !city_buildings(world, &city.id)
+            .any(|b| b.kind == BuildingKind::Farm && b.site.is_none())
 }
 
 /// The project to take on before `want` (`materialsFirst`): when it needs a material the storage
@@ -842,10 +839,7 @@ fn wanted(
     if city.trade_org.is_none() {
         // A daughter starts with its town hall alone.
         let has = |kind: BuildingKind| {
-            world
-                .buildings
-                .iter()
-                .any(|b| b.kind == kind && b.site.is_none() && b.city_id.as_ref() == Some(&city.id))
+            city_buildings(world, &city.id).any(|b| b.kind == kind && b.site.is_none())
         };
         if !has(BuildingKind::Storage) {
             if let Some(p) = at(
@@ -1042,12 +1036,8 @@ pub fn farms_full(world: &WorldState, city: &City) -> bool {
     if city.trade_org.is_some() {
         return false;
     }
-    let farms: Vec<&Building> = world
-        .buildings
-        .iter()
-        .filter(|b| {
-            b.kind == BuildingKind::Farm && b.city_id.as_ref() == Some(&city.id) && b.site.is_none()
-        })
+    let farms: Vec<&Building> = city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::Farm && b.site.is_none())
         .collect();
     !farms.is_empty() && farms.iter().all(|b| crew_held(world, city, b))
 }
@@ -1216,11 +1206,7 @@ fn first_wall(
 
 /// Whether an NPC city wants a stable (`wantsStable`).
 fn wants_stable(world: &WorldState, city: &City, size: i32) -> bool {
-    if world
-        .buildings
-        .iter()
-        .any(|b| b.kind == BuildingKind::Stable && b.city_id.as_ref() == Some(&city.id))
-    {
+    if city_buildings(world, &city.id).any(|b| b.kind == BuildingKind::Stable) {
         return false;
     }
     if world.horses.iter().any(|h| h.city_id.as_ref() == Some(&city.id) && h.health > 0.0) {
@@ -1315,12 +1301,8 @@ pub fn far_stable_spot(
 /// Whether the farmers who feed an NPC city don't fit on the farms it has (`farmersDontFit`;
 /// `farmers_to_feed`, not those who only win its reserve back).
 fn farmers_dont_fit(world: &WorldState, city: &City) -> bool {
-    let farms = world
-        .buildings
-        .iter()
-        .filter(|b| {
-            b.kind == BuildingKind::Farm && b.city_id.as_ref() == Some(&city.id) && b.site.is_none()
-        })
+    let farms = city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::Farm && b.site.is_none())
         .count();
     if farms == 0 {
         return false;
@@ -1484,11 +1466,8 @@ fn old_wall_to_tear_down(
     let mut without = WorldState { buildings: Vec::new(), residents: Vec::new(), ..world.clone() };
     without.buildings = world.buildings.iter().filter(|b| !gone.contains(&b.id)).cloned().collect();
     let members = city_membership(&without, size);
-    let cut = world.buildings.iter().any(|b| {
-        b.city_id.as_ref() == Some(&city.id)
-            && is_city_building(b)
-            && !gone.contains(&b.id)
-            && members.get(&b.id) != Some(&city.id)
+    let cut = city_buildings(world, &city.id).any(|b| {
+        is_city_building(b) && !gone.contains(&b.id) && members.get(&b.id) != Some(&city.id)
     });
     if cut {
         return None;

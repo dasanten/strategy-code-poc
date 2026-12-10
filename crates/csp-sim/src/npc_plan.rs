@@ -4,6 +4,7 @@
 //! a job for every adult. Between passes the city only hands idle residents their planned job, and
 //! a worker stays where the plan put them until the next pass moves them.
 
+use crate::world_index::building_by_id;
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
@@ -335,7 +336,7 @@ pub fn plan_city(
             let gathers = jobs.get(&world.residents[i].id).is_some_and(|j| {
                 j.kind == CityJobKind::Work
                     && j.building_id.as_ref().is_some_and(|id| {
-                        world.buildings.iter().find(|b| &b.id == id).is_some_and(|b| {
+                        building_by_id(world, id).is_some_and(|b| {
                             chain_good(world, b).is_some_and(|g| gathered.contains(&g))
                         })
                     })

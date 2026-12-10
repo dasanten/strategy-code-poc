@@ -1,6 +1,7 @@
 //! The wall queries that combat and respect need (`CONTEXT.md`: Walls in combat). Movement's wall
 //! map (`wallMap`, `mayStep`, `climbLanding`) is T86.6's to add here.
 
+use crate::world_index::building_by_id;
 use csp_shared::balance::{
     BROKEN_MATERIALS_RETURNED, MAP_SIZE, SIGHT_RANGE, STONE_WALL_STRENGTH, TOWER_SIGHT_RANGE,
     WALL_STRENGTH,
@@ -156,10 +157,7 @@ pub fn foreign_wall<'w>(
     realm_id: Option<&str>,
     wall_id: &str,
 ) -> Result<&'w Building, &'static str> {
-    let b = world
-        .buildings
-        .iter()
-        .find(|x| x.id == wall_id)
+    let b = building_by_id(world, wall_id)
         .filter(|b| matches!(b.kind, BuildingKind::Wall | BuildingKind::Gate | BuildingKind::Tower))
         .ok_or("no such wall or gate")?;
     if b.site.is_some() {

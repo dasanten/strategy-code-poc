@@ -2,6 +2,7 @@
 //! a tick at a time, until a foal is born. The breed order is a plain `validate`/`apply` pair for
 //! the order queue (T86.2).
 
+use crate::world_index::building_by_id;
 use csp_shared::balance::{
     FOAL_STAT_SPREAD, MAP_SIZE, MAX_HEALTH, MAX_HUNGER, STABLE_BREED_DAYS, STABLE_CAPACITY,
 };
@@ -93,10 +94,7 @@ pub fn apply_breed(world: &mut WorldState, o: &BreedRequest) {
     };
     let (Some(stable_id), Some(ids)) = (o.stable_id.clone(), o.horse_ids.as_ref()) else { return };
     let ids = [ids.first().cloned().unwrap_or_default(), ids.get(1).cloned().unwrap_or_default()];
-    let progress = world
-        .buildings
-        .iter()
-        .find(|b| b.id == stable_id)
+    let progress = building_by_id(world, &stable_id)
         .and_then(|s| kept_breeding(s, &ids))
         .map_or(0.0, |k| k.progress);
     let r = &mut world.residents[ri];
@@ -172,7 +170,7 @@ pub fn breeding_goes_on(world: &WorldState, ri: usize, size: i32) -> bool {
     if r.x != o.at.x || r.y != o.at.y {
         return false;
     }
-    let Some(stable) = world.buildings.iter().find(|b| b.id == o.stable_id) else { return false };
+    let Some(stable) = building_by_id(world, &o.stable_id) else { return false };
     if stable.site.is_some() || !at((r.x, r.y), stable, size) {
         return false;
     }

@@ -2,6 +2,7 @@
 //! under attack): the attack order, the blows it requests (ADR 0002) and their resolution one
 //! after another at the end of the tick.
 
+use crate::world_index::building_by_id;
 use std::collections::HashSet;
 
 use csp_shared::balance::{MAP_SIZE, SIGHT_RANGE, STRIKE_TICKS, WALL_DEFENCE};
@@ -229,10 +230,7 @@ fn is_aggression(world: &WorldState, a: &Resident, t: &Resident, size: i32) -> b
         None => t.order.as_ref(),
     };
     let ours = |building_id: &str| {
-        world
-            .buildings
-            .iter()
-            .find(|x| x.id == building_id)
+        building_by_id(world, building_id)
             .is_some_and(|b| sides.contains(&building_organization(world, b)))
     };
     let Some(target) = o.and_then(|o| o.ties().strikes) else { return true };

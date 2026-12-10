@@ -41,7 +41,7 @@ use crate::script_views::ScriptType;
 use crate::sight::InvariantViolation;
 use crate::standing::{change_standing, raise_standing_both_ways};
 use crate::trade_org_army::spare_soldiers;
-use crate::world_index::{resident_by_id, resident_index};
+use crate::world_index::{building_by_id, resident_by_id, resident_index};
 
 /// The NPC city an id names, if it is one (`npcCity`: `forSale`).
 fn npc_city<'w>(world: &'w WorldState, id: Option<&str>) -> Option<&'w csp_shared::world::City> {
@@ -464,7 +464,7 @@ fn cannot_pay(
     if weeks > contract_weeks(c) - c.paid_weeks {
         return Some("that is more weeks than are left".into());
     }
-    let b = world.buildings.iter().find(|x| x.id == c.storage_id);
+    let b = building_by_id(world, &c.storage_id);
     if b.is_none_or(|b| !is_at((r.x as i32, r.y as i32), placed(b), MAP_SIZE)) {
         return Some("the resident must stand at the contract’s storage".into());
     }

@@ -15,6 +15,7 @@
 //!
 //! Only orders a Player could give (ADR 0002); both are plain data on the city's plan.
 
+use crate::world_index::building_by_id;
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -229,7 +230,7 @@ fn keep_taking(world: &mut WorldState, city: &City, size: i32) {
     };
     t.soldier_ids
         .retain(|id| world.residents.iter().any(|r| &r.id == id && still_fights(r, &city.id)));
-    let b = world.buildings.iter().find(|b| b.id == t.building_id).cloned();
+    let b = building_by_id(world, &t.building_id).cloned();
     let targets = b.as_ref().map(|b| holders_at(world, b, &t.holder, size)).unwrap_or_default();
     let done = b.is_none() || targets.is_empty() || t.soldier_ids.is_empty();
     if done {

@@ -1,6 +1,7 @@
 //! Occupying a town hall and capturing a city (`CONTEXT.md`: Occupying a town hall, Capturing a
 //! city, Integrating, What joins with a city).
 
+use crate::world_index::{building_by_id, city_buildings};
 use std::collections::HashSet;
 
 use csp_shared::balance::{OCCUPATION_GAME_DAYS, TRADE_ORG_DEBT_TRIPS};
@@ -196,11 +197,7 @@ fn take_city(world: &mut WorldState, city_id: &str, size: i32, terrain: Option<&
     let own: Vec<String> = worked
         .into_iter()
         .filter(|id| {
-            world
-                .buildings
-                .iter()
-                .find(|b| b.id == *id)
-                .is_none_or(|b| b.city_id.as_deref() != Some(city_id))
+            building_by_id(world, id).is_none_or(|b| b.city_id.as_deref() != Some(city_id))
         })
         .collect();
     let city = &mut world.cities[ci];
@@ -393,14 +390,8 @@ fn comes_with_city(world: &WorldState, ci: usize, joining: &[usize], size: i32) 
             along.insert(k);
         }
     }
-    let stables: Vec<_> = world
-        .buildings
-        .iter()
-        .filter(|b| {
-            b.kind == BuildingKind::Stable
-                && b.site.is_none()
-                && b.city_id.as_deref() == Some(city.id.as_str())
-        })
+    let stables: Vec<_> = city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::Stable && b.site.is_none())
         .collect();
     let comes = |id: &str, realm: Option<&str>, home: Option<&str>, x: f64, y: f64| {
         if along.contains(id) {

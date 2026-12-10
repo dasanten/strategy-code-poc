@@ -29,7 +29,7 @@ use crate::queries::goods::units_that_fit;
 use crate::queries::names::{held, held_in, placed};
 use crate::queries::residents::is_armed;
 use crate::sight::InvariantViolation;
-use crate::world_index::resident_index;
+use crate::world_index::{building_by_id, city_buildings, resident_index};
 
 /// Soldiers more a city sends along on a way it knows to be dangerous (`CONTEXT.md`: Escort): by
 /// the danger places it remembers by the way from its town hall (`npc_threat::danger_escorts`), and
@@ -92,7 +92,7 @@ pub fn escort_run(world: &mut WorldState, city: &City, adults: &[usize], trader:
     let to = run
         .warehouse_id
         .as_ref()
-        .and_then(|id| world.buildings.iter().find(|b| &b.id == id))
+        .and_then(|id| building_by_id(world, id))
         .map(|b| (b.x as i32, b.y as i32));
     let Some(to) = to else { return };
     let wanted = trader_escorts_wanted(world, city, to);
@@ -326,7 +326,7 @@ pub fn run_escort(
     }
     // Not at the storage as the trader sets out, they go there for it first; the trader waits for
     // them (#1414: escorts walked out with what they had on them and starved on the way).
-    let to = run.warehouse_id.as_deref().and_then(|id| world.buildings.iter().find(|b| b.id == id));
+    let to = run.warehouse_id.as_deref().and_then(|id| building_by_id(world, id));
     if let (true, None, Some(to)) = (outbound, &world.residents[i].order, to.map(|b| (b.x, b.y))) {
         if crate::npc_acting_first::take_way_food(world, i, to, size) {
             return true;
@@ -376,9 +376,8 @@ pub fn run_escort(
 /// Whether escort `i` walks to a storage of their city `city_id` (`take_way_food` sends them).
 fn for_food(world: &WorldState, i: usize, city_id: &str) -> bool {
     let Some(ResidentOrder::WalkTo(o)) = &world.residents[i].order else { return false };
-    world.buildings.iter().any(|b| {
-        b.city_id.as_deref() == Some(city_id)
-            && matches!(b.kind, BuildingKind::Storage | BuildingKind::Warehouse)
+    city_buildings(world, city_id).any(|b| {
+        matches!(b.kind, BuildingKind::Storage | BuildingKind::Warehouse)
             && (b.x, b.y) == (o.target.x, o.target.y)
     })
 }

@@ -5,6 +5,7 @@
 //! (ADR 0002); each tick the game gives its crew drive, pick-up, drop and walk orders, which request
 //! actions like a Player's do.
 
+use crate::world_index::city_buildings;
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -399,11 +400,8 @@ fn drive_to_lost_post(
     if horse_lies_down(world, ki) {
         return;
     }
-    let standing: Vec<&Building> = world
-        .buildings
-        .iter()
-        .filter(|b| b.city_id.as_deref() == Some(city.id.as_str()) && is_city_building(b))
-        .collect();
+    let standing: Vec<&Building> =
+        city_buildings(world, &city.id).filter(|b| is_city_building(b)).collect();
     if world.traders[ti].misses >= TRADER_DRIVE_TRIES || standing.is_empty() {
         go_on(world, ti);
         return;

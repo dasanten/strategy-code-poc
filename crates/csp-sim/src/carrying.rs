@@ -2,6 +2,7 @@
 //! pick-up and drop orders, and the take and put actions every goods order requests, resolved one
 //! after another at the end of the tick (ADR 0002).
 
+use crate::world_index::building_by_id;
 use std::collections::HashSet;
 
 use csp_shared::balance::MAP_SIZE;
@@ -489,7 +490,7 @@ fn guarded_from(world: &WorldState, ri: usize, spot: &GoodsSpot, size: i32) -> b
     let GoodsSpot::Storage { storage_id } = spot else {
         return false;
     };
-    let Some(b) = world.buildings.iter().find(|x| &x.id == storage_id) else {
+    let Some(b) = building_by_id(world, storage_id) else {
         return false;
     };
     // Anyone at a ruin can take out what is left in it, as from an unguarded outpost storage
@@ -506,11 +507,9 @@ fn spot_organization(world: &WorldState, spot: &GoodsSpot) -> Option<String> {
         GoodsSpot::Resident { resident_id } => {
             world.residents.iter().find(|x| &x.id == resident_id).and_then(organization_of)
         }
-        GoodsSpot::Storage { storage_id } => world
-            .buildings
-            .iter()
-            .find(|x| &x.id == storage_id)
-            .and_then(|b| building_organization(world, b)),
+        GoodsSpot::Storage { storage_id } => {
+            building_by_id(world, storage_id).and_then(|b| building_organization(world, b))
+        }
         GoodsSpot::Carriage { carriage_id } => {
             world.carriages.iter().find(|k| &k.id == carriage_id).and_then(carriage_organization)
         }

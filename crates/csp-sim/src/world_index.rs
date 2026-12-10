@@ -388,6 +388,14 @@ pub fn buildings_of_city<'w, 'c>(
     })
 }
 
+/// The city's buildings, as [`buildings_of_city`] gives them, without where they stand.
+pub fn city_buildings<'w, 'c>(
+    world: &'w WorldState,
+    city_id: &'c str,
+) -> impl Iterator<Item = &'w Building> + use<'w, 'c> {
+    buildings_of_city(world, city_id).map(|(_, b)| b)
+}
+
 /// Where the first of the city's buildings that `is` holds for stands in `world.buildings`.
 pub fn building_of_city(
     world: &WorldState,

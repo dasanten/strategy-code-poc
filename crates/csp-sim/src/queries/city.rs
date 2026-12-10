@@ -12,7 +12,7 @@ use super::js_round;
 use super::names::{kind_name, placed};
 use super::residents::hunger_factor;
 use super::standing::standing_of;
-use crate::world_index::buildings_of_city;
+use crate::world_index::{buildings_of_city, city_buildings};
 
 /// A city's town hall, if it stands (`townHallOf`).
 pub fn town_hall_of<'w>(world: &'w WorldState, city: &City) -> Option<&'w Building> {
@@ -53,10 +53,8 @@ pub fn sells_to(world: &WorldState, city: &City, realm_id: &str) -> bool {
 /// moved by its standing toward the buyer, if one is named.
 pub fn city_price(world: &WorldState, city: &City, buyer_id: Option<&str>) -> f64 {
     let residents = city_residents(world, &city.id).len() as f64;
-    let buildings = world
-        .buildings
-        .iter()
-        .filter(|b| b.city_id.as_deref() == Some(city.id.as_str()) && b.site.is_none())
+    let buildings = city_buildings(world, &city.id)
+        .filter(|b| b.site.is_none())
         .fold(0.0, |sum, b| sum + CITY_PRICE_BY_BUILDING.get(kind_name(b.kind)).unwrap_or(0.0));
     let worth = js_round(residents * CITY_PRICE_PER_RESIDENT + buildings);
     let Some(buyer) = buyer_id else {

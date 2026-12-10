@@ -3,6 +3,7 @@
 //! (`occupier_of`), and the city joins it as a new trading post (`take_city`). This is what its
 //! soldiers fight there and what holds true after.
 
+use crate::world_index::city_buildings;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
@@ -120,10 +121,7 @@ pub fn cities_taken_sound(world: &WorldState) -> Vec<InvariantViolation> {
         if city.occupation.is_some() {
             fail("taken, but still occupied".into());
         }
-        let own = world
-            .buildings
-            .iter()
-            .filter(|b| b.city_id.as_deref() == Some(city.id.as_str()) && b.site.is_none());
+        let own = city_buildings(world, &city.id).filter(|b| b.site.is_none());
         let kinds: Vec<BuildingKind> = own.map(|b| b.kind).collect();
         if !kinds.contains(&BuildingKind::Storage) {
             fail("taken, with no storage to eat from".into());

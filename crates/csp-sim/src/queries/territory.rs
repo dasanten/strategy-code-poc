@@ -1,6 +1,7 @@
 //! Territory queries (`CONTEXT.md`: Territory): what projects control, how far, and who holds each
 //! tile.
 
+use crate::world_index::city_buildings;
 use csp_shared::balance::{
     TERRITORY_CITY_BASE, TERRITORY_MAX_REACH, TERRITORY_PER_ARMED, TERRITORY_PER_RESIDENT,
     TERRITORY_REACH_PER_ROOT, TERRITORY_WORKPLACE_BASE, WORKPLACE_MAX_WORKERS,
@@ -81,10 +82,8 @@ fn source(id: &str, owner: &str, strength: f64, tiles: Vec<(i32, i32)>) -> Contr
 pub fn control_sources(world: &WorldState, size: i32) -> Vec<ControlSource> {
     let mut out = Vec::new();
     for city in &world.cities {
-        let tiles: Vec<(i32, i32)> = world
-            .buildings
-            .iter()
-            .filter(|b| b.city_id.as_ref() == Some(&city.id) && is_city_building(b))
+        let tiles: Vec<(i32, i32)> = city_buildings(world, &city.id)
+            .filter(|b| is_city_building(b))
             .flat_map(|b| footprint_tiles(placed(b), size))
             .collect();
         if tiles.is_empty() {

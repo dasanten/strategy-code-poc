@@ -1,6 +1,7 @@
 //! The Horse grant and the Horse offer (`CONTEXT.md`: Horse grant, Horse offer): new horses for a
 //! Player realm, in its stable or by its storage or Leader.
 
+use crate::world_index::{building_by_id, city_buildings};
 use std::collections::HashSet;
 
 use csp_shared::balance::{HORSE_GRANT_FOOD, HORSE_GRANT_HORSES};
@@ -82,7 +83,7 @@ fn place_new_horses(
         .find(|c| Some(&c.id) == leader_city.as_ref())
         .or(cities.first())
         .map(|c| (*c).clone());
-    let hall = city.as_ref().and_then(|c| world.buildings.iter().find(|b| b.id == c.town_hall_id));
+    let hall = city.as_ref().and_then(|c| building_by_id(world, &c.town_hall_id));
     let from =
         hall.map_or((leader_at.0 as i32, leader_at.1 as i32), |h| middle_of(placed(h), size));
     let ids: HashSet<&str> = cities.iter().map(|c| c.id.as_str()).collect();
@@ -131,9 +132,7 @@ fn place_new_horses(
         });
     }
     let storage = city.as_ref().and_then(|c| {
-        world.buildings.iter().find(|b| {
-            b.kind == BuildingKind::Storage && b.site.is_none() && b.city_id.as_ref() == Some(&c.id)
-        })
+        city_buildings(world, &c.id).find(|b| b.kind == BuildingKind::Storage && b.site.is_none())
     });
     let at = match storage {
         Some(s) => (s.x as i32, s.y as i32, FOOTPRINT.get("storage").expect("a footprint")),

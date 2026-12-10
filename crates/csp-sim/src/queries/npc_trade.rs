@@ -2,6 +2,7 @@
 //! Hiring from an NPC city, NPC reserve): its stock, its reserve, its prices, what it asks for its
 //! residents and whom it would lend.
 
+use crate::world_index::building_by_id;
 use csp_shared::world::PricedGood;
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -529,10 +530,7 @@ pub fn spare_residents<'w>(
         .map(|s| s.good)
         .collect();
     let workplace_short = |id: &str| {
-        world
-            .buildings
-            .iter()
-            .find(|b| b.id == id)
+        building_by_id(world, id)
             .and_then(|b| chain_good(world, b))
             .is_some_and(|g| short.contains(&g))
     };

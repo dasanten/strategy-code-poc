@@ -49,7 +49,7 @@ use crate::trade_org_buying::{buy_food, pack_purse};
 use crate::trade_org_debt::{owe_trade_org, FirstOwed};
 use crate::trade_org_takes::hall_blockers;
 use crate::trade_org_wrecks::{find_workplaces, tear_down_next, workplaces_to_wreck};
-use crate::world_index::resident_index;
+use crate::world_index::{city_buildings, resident_index};
 
 fn tile(x: f64, y: f64) -> (i32, i32) {
     (x as i32, y as i32)
@@ -1093,10 +1093,8 @@ fn handing_in(world: &WorldState, hq: &City, r: &Resident, own: &Stock) -> Stock
     if coins <= 0.0 {
         return taken;
     }
-    let kept = world.buildings.iter().any(|b| {
-        b.city_id.as_deref() == Some(hq.id.as_str())
-            && warehouse_keeps(world, b).contains(&Good::Coins)
-    });
+    let kept =
+        city_buildings(world, &hq.id).any(|b| warehouse_keeps(world, b).contains(&Good::Coins));
     if kept {
         taken.insert(Good::Coins, coins);
     }

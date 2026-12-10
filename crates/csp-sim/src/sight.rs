@@ -46,7 +46,7 @@ use crate::queries::vessels::{
     docked_at, rower_of, vessel_crew, vessel_load_level, vessel_passengers,
 };
 use crate::queries::warehouse::{trade_coin_warehouse, warehouse_prices};
-use crate::world_index::WorldIndex;
+use crate::world_index::{building_by_id, city_buildings, WorldIndex};
 
 /// A spot something can be seen from or at.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -379,11 +379,7 @@ impl Insight {
     /// Whether it sees what a city's storages hold together.
     pub fn inside_city(&self, world: &WorldState, city_id: &str) -> bool {
         self.ours(world, None, Some(city_id))
-            || world.buildings.iter().any(|b| {
-                b.city_id.as_deref() == Some(city_id)
-                    && b.kind == BuildingKind::Storage
-                    && self.at(b)
-            })
+            || city_buildings(world, city_id).any(|b| b.kind == BuildingKind::Storage && self.at(b))
     }
 
     /// Whether it sees a carriage's load.
@@ -499,8 +495,7 @@ pub fn seen_script(world: &WorldState, script: &RunningScript, own: bool) -> See
         Some(v) => v.as_str(),
         None => line.as_ref().map(|l| kind_name(l.building)),
     };
-    let target =
-        id.and_then(Value::as_str).and_then(|id| world.buildings.iter().find(|b| b.id == id));
+    let target = id.and_then(Value::as_str).and_then(|id| building_by_id(world, id));
     seen.task = script.task;
     seen.building = match kind.and_then(kind_of) {
         Some(k) => Some(k),
@@ -1226,9 +1221,9 @@ pub fn sent_out_of_sight(
     let eyes = Eyes::of_ranged(index.size(), &ranged_observers_of(world, index, realm_id));
     sent.iter()
         .filter(|e| match e {
-            SeenEntity::City(c) => !world.buildings.iter().any(|b| {
-                b.city_id.as_deref() == Some(c.city.id.as_str()) && eyes.building_seen(placed(b))
-            }),
+            SeenEntity::City(c) => {
+                !city_buildings(world, &c.city.id).any(|b| eyes.building_seen(placed(b)))
+            }
             SeenEntity::Army(a) => !army_seen(world, &a.member_ids, &eyes),
             SeenEntity::Caravan(c) => {
                 !caravan_seen(world, &c.carriage_id, c.driver_id.as_deref(), &c.escort_ids, &eyes)
@@ -1273,7 +1268,7 @@ pub fn sent_inside_unseen(
             SeenEntity::Building(b) => {
                 let told = b.building.stock.is_some()
                     || b.prices.iter().flatten().any(|l| l.stock.is_some());
-                let it = world.buildings.iter().find(|x| x.id == b.building.id);
+                let it = building_by_id(world, &b.building.id);
                 told && !it.is_some_and(|it| insight.inside_building(world, it))
             }
             SeenEntity::Carriage(k) => {

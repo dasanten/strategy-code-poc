@@ -2,6 +2,7 @@
 //! to be, and what that says about a tile. Where the next building goes among those is
 //! `house_tile`'s (in `npc_growth`).
 
+use crate::world_index::city_buildings;
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::FRAC_1_SQRT_2;
 
@@ -388,10 +389,8 @@ fn gate_offsets(
     gate: Option<GateAt>,
     size: i32,
 ) -> Vec<GateAt> {
-    let mut out: Vec<GateAt> = world
-        .buildings
-        .iter()
-        .filter(|b| b.kind == BuildingKind::Gate && b.city_id.as_ref() == Some(&city.id))
+    let mut out: Vec<GateAt> = city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::Gate)
         .map(|b| GateAt {
             dx: wrap_delta(home.x as i32, b.x as i32, size),
             dy: wrap_delta(home.y as i32, b.y as i32, size),

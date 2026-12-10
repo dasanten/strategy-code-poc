@@ -25,7 +25,7 @@ use crate::queue::field_str as str_field;
 use crate::running::{in_place, no_ties_mut, On, RunningOrder, Ties};
 use crate::script_actions::{arg, ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
-use crate::world_index::{building_index, resident_index};
+use crate::world_index::{building_by_id, building_index, city_buildings, resident_index};
 
 /// How a building's condition reads (`CONTEXT.md`: Decay): good, worn, nearly a ruin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -193,15 +193,8 @@ fn take_from(stock: &mut Stock, wanted: &mut Stock) {
 /// city's builders repair its buildings, its road crew its roads).
 // all: one city’s buildings.
 pub fn worn_of_city<'w>(world: &'w WorldState, city_id: &str, roads: bool) -> Vec<&'w Building> {
-    let mut out: Vec<&Building> = world
-        .buildings
-        .iter()
-        .filter(|b| {
-            b.city_id.as_deref() == Some(city_id)
-                && repairable(b)
-                && decays(b)
-                && (b.kind == BuildingKind::Road) == roads
-        })
+    let mut out: Vec<&Building> = city_buildings(world, city_id)
+        .filter(|b| repairable(b) && decays(b) && (b.kind == BuildingKind::Road) == roads)
         .collect();
     out.sort_by(|a, b| {
         let lost = |x: &Building| x.decay.unwrap_or(0.0);
@@ -267,7 +260,7 @@ pub fn repairable(b: &Building) -> bool {
 
 /// Why a resident on (x, y) can't repair the building `building_id` (`repairProblem`).
 pub fn repair_problem(world: &WorldState, x: i32, y: i32, building_id: &str) -> Option<String> {
-    let b = world.buildings.iter().find(|c| c.id == building_id);
+    let b = building_by_id(world, building_id);
     let Some(b) = b.filter(|b| covers(placed(b), x, y, MAP_SIZE)) else {
         return Some("the resident is not at that building".into());
     };

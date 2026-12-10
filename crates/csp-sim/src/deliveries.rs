@@ -3,6 +3,7 @@
 //! along its route (`CaravanJob`), then goes back to its route. Each step is one drive, pick-up or
 //! drop order of the driver's, which request actions like a Player's do (ADR 0002).
 
+use crate::world_index::building_by_id;
 use csp_shared::balance::{
     DELIVERY_DRIVE_TRIES, DELIVERY_LOAD, MAP_SIZE, STANDING_TRADE_COINS_PER_POINT,
 };
@@ -89,7 +90,7 @@ fn city_name(world: &WorldState, id: &str) -> Option<String> {
 /// The building a job's step happens at (`stepBuilding`): the warehouse, its coin warehouse or the
 /// city's storage, by id.
 fn step_building(world: &WorldState, job: &CaravanJob) -> Option<String> {
-    let warehouse = world.buildings.iter().find(|b| b.id == job.warehouse_id)?;
+    let warehouse = building_by_id(world, &job.warehouse_id)?;
     let pick_up_load = job.step == CaravanJobStep::Load && job.kind == DeliveryKind::PickUp;
     if job.step == CaravanJobStep::ReturnCoins || pick_up_load {
         return trade_coin_warehouse(world, warehouse).map(|b| b.id.clone());
@@ -278,7 +279,7 @@ fn step_delivery(
     };
     let g = job.good;
     let tiles = |world: &WorldState, storage: &Building| {
-        let w = world.buildings.iter().find(|x| x.id == job.warehouse_id);
+        let w = building_by_id(world, &job.warehouse_id);
         w.map_or(0.0, |w| {
             wrap_distance(size, (w.x as i32, w.y as i32), (storage.x as i32, storage.y as i32))
         })
@@ -306,7 +307,7 @@ fn step_delivery(
                 job.to_pay - job.paid
             } else {
                 let storage = d.as_ref().and_then(|d| delivery_storage(world, &d.city_id));
-                let warehouse = world.buildings.iter().find(|x| x.id == job.warehouse_id);
+                let warehouse = building_by_id(world, &job.warehouse_id);
                 match (d.as_ref(), storage, warehouse) {
                     (Some(d), Some(s), Some(w)) => {
                         let t = tiles(world, s);
@@ -452,7 +453,7 @@ fn delivered_all(world: &mut WorldState, job: &CaravanJob, d: &Delivery, bi: usi
 /// `b` (none when it had nothing left to bring): what was taken is sent again (`sendAgain`).
 fn send_again(world: &mut WorldState, job: &mut CaravanJob, d: &Delivery, b: Option<&str>) {
     let city = city_name(world, &d.city_id).unwrap_or_default();
-    let at = b.and_then(|id| world.buildings.iter().find(|x| x.id == id)).map(|x| (x.x, x.y));
+    let at = b.and_then(|id| building_by_id(world, id)).map(|x| (x.x, x.y));
     if let (Some((x, y)), Some(target)) = (at, job.target.filter(|t| *t > 0.0)) {
         let what = RealmEventWhat::Delivered {
             delivery: DeliveryKind::Delivery,

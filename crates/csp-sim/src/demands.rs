@@ -45,7 +45,7 @@ use crate::script_views::ScriptType;
 use crate::sight::{sight_of, Spot};
 use crate::standing::change_standing;
 use crate::transfers::{order_debt_collection, order_pick_up};
-use crate::world_index::WorldIndex;
+use crate::world_index::{city_buildings, WorldIndex};
 
 fn text<'o>(order: &'o OrderRequest, k: &str) -> Option<&'o str> {
     order.fields.get(k).and_then(Value::as_str)
@@ -89,9 +89,7 @@ fn known_city(
     if let (Some(city), Some(size)) = (city, size) {
         let index = WorldIndex::new(world, size);
         let eyes = sight_of(world, &index, &realm.id, None);
-        let seen = world.buildings.iter().any(|b| {
-            b.city_id.as_deref() == Some(city.id.as_str()) && eyes.sees(Spot { x: b.x, y: b.y })
-        });
+        let seen = city_buildings(world, &city.id).any(|b| eyes.sees(Spot { x: b.x, y: b.y }));
         if seen {
             return Some(KnownCity {
                 name: city.name.clone(),

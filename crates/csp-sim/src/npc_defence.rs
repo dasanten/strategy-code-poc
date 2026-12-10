@@ -40,7 +40,7 @@ use crate::queries::warehouse::{stock_floor, warehouse_keeps};
 use crate::running::RunningOrder;
 use crate::sight::InvariantViolation;
 use crate::work::start_work;
-use crate::world_index::building_of_city;
+use crate::world_index::{building_of_city, city_buildings};
 
 /// A resident's tile.
 fn tile(world: &WorldState, i: usize) -> (i32, i32) {
@@ -167,9 +167,8 @@ pub fn attackers_of(world: &WorldState, city: &City, size: i32) -> Vec<usize> {
             .is_some_and(|t| t.owner.is_none() && t.city_id.as_ref() == Some(&city.id))
     };
     let own_wall = |id: &str| {
-        world.buildings.iter().any(|b| {
+        city_buildings(world, &city.id).any(|b| {
             b.id == id
-                && b.city_id.as_ref() == Some(&city.id)
                 && matches!(b.kind, BuildingKind::Wall | BuildingKind::Gate | BuildingKind::Tower)
         })
     };
@@ -427,11 +426,9 @@ pub fn npc_soldiers_stand_down(world: &WorldState, size: i32) -> Vec<InvariantVi
     let mut out = Vec::new();
     let tick = world.tick as f64;
     for city in world.cities.iter().filter(|c| c.realm_id.is_none() && c.trade_org.is_none()) {
-        let Some(store) = world.buildings.iter().find(|b| {
-            b.city_id.as_ref() == Some(&city.id)
-                && b.kind == BuildingKind::Storage
-                && b.site.is_none()
-        }) else {
+        let Some(store) = city_buildings(world, &city.id)
+            .find(|b| b.kind == BuildingKind::Storage && b.site.is_none())
+        else {
             continue;
         };
         let people: Vec<usize> = (0..world.residents.len())
@@ -650,15 +647,8 @@ pub fn npc_gate_shut_to_its_punishers(world: &WorldState, size: i32) -> Vec<Inva
         else {
             continue;
         };
-        let open: Vec<&Building> = world
-            .buildings
-            .iter()
-            .filter(|b| {
-                b.city_id.as_ref() == Some(&city.id)
-                    && b.kind == BuildingKind::Gate
-                    && b.site.is_none()
-                    && b.closed != Some(true)
-            })
+        let open: Vec<&Building> = city_buildings(world, &city.id)
+            .filter(|b| b.kind == BuildingKind::Gate && b.site.is_none() && b.closed != Some(true))
             .collect();
         for m in &p.members {
             let Some(r) = world.residents.iter().find(|x| x.id == m.resident_id) else { continue };

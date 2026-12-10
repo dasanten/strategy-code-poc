@@ -3,6 +3,7 @@
 //! mercenary contract (`step_contracts`). It accepts or declines, and its lent residents take
 //! weapons and armour from its storage.
 
+use crate::world_index::building_by_id;
 use std::collections::HashSet;
 
 use csp_shared::balance::{NPC_ARCHER_ARROWS, PROTECTION_DEFENCE, WEAPON_ATTACK};
@@ -252,7 +253,7 @@ pub fn npc_hire_sound(world: &WorldState) -> Vec<InvariantViolation> {
                 );
             }
         }
-        if let Some(b) = world.buildings.iter().find(|x| x.id == c.storage_id) {
+        if let Some(b) = building_by_id(world, &c.storage_id) {
             if b.kind != csp_shared::world::BuildingKind::Storage
                 || b.city_id.as_ref() != Some(&city.id)
             {

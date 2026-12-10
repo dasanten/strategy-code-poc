@@ -8,6 +8,7 @@
 //! the rules of other tickets do on a Leader's death is called through the hooks at the bottom of
 //! the file, each marked with the ticket that ports it.
 
+use crate::world_index::building_by_id;
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
@@ -731,7 +732,7 @@ pub fn refill_source(world: &WorldState, r: &Resident, size: i32) -> Option<Refi
         .and_then(|o| o.ties().refills_at)
         .filter(|(_, at)| at.is_none_or(|at| r.x == at.x && r.y == at.y))
         .map(|(id, _)| id);
-    let place = place_id.and_then(|id| world.buildings.iter().find(|b| b.id == id));
+    let place = place_id.and_then(|id| building_by_id(world, id));
     if let Some(place) = place {
         if place.site.is_none() && is_at(tile_of(r), placed(place), size) {
             if let Some(i) = building_pile_index(world, place) {
@@ -814,7 +815,7 @@ fn npc_hirers_home(world: &WorldState, r: &Resident, size: i32) -> Option<(i32, 
         return None;
     }
     let own = world.cities.iter().find(|c| r.city_id.as_ref() == Some(&c.id))?;
-    let hall = world.buildings.iter().find(|b| b.id == own.town_hall_id)?;
+    let hall = building_by_id(world, &own.town_hall_id)?;
     Some((hall.x as i32, hall.y as i32))
 }
 

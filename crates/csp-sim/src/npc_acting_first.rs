@@ -15,6 +15,7 @@
 //!   from its storages, like a transfer. Its mercenaries go after attackers in its City area and
 //!   otherwise walk to its town hall and stand there.
 
+use crate::world_index::city_buildings;
 use csp_shared::balance::{
     set_out_food, NPC_ACTING_FIRST, NPC_ALLIANCE_JOIN_STANDING, NPC_NODE_REACH, NPC_TRADER_REACH,
     TRADE_ORG_ARMY, WALK_TICKS_PER_TILE,
@@ -293,9 +294,8 @@ pub(crate) fn take_way_food(world: &mut WorldState, i: usize, hall: (f64, f64), 
     // further out, they are on their way already.
     let away =
         |b: &&csp_shared::world::Building| wrap_distance(size, (x, y), (b.x as i32, b.y as i32));
-    let store = world.buildings.iter().filter(|b| {
-        b.city_id.as_deref() == Some(home.as_str())
-            && matches!(b.kind, BuildingKind::Storage | BuildingKind::Warehouse)
+    let store = city_buildings(world, &home).filter(|b| {
+        matches!(b.kind, BuildingKind::Storage | BuildingKind::Warehouse)
             && b.site.is_none()
             && held_in(b.stock.as_ref(), Good::Food) >= 1.0
             && away(b) <= NPC_NODE_REACH

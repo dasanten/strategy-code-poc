@@ -19,7 +19,7 @@ use crate::queries::npc_trade::{
     npc_smithy_good, NPC_SMITHY_WEAPON,
 };
 use crate::queries::warehouse::{stock_floor, warehouse_keeps};
-use crate::world_index::{building_index, buildings_of_city};
+use crate::world_index::{building_index, buildings_of_city, city_buildings};
 
 /// The workplace that processes goods into one the chain wants, by that good (`PROCESSED_BY`):
 /// for a city that goes for Steel (`npc_makes_steel`) also Steel at a smelter and the steel kit
@@ -351,14 +351,8 @@ pub fn trade_org_warehouses<'w>(world: &'w WorldState, city: &City) -> Vec<&'w B
     if city.trade_org.is_none() {
         return Vec::new();
     }
-    world
-        .buildings
-        .iter()
-        .filter(|b| {
-            b.kind == BuildingKind::Warehouse
-                && b.site.is_none()
-                && b.city_id.as_ref() == Some(&city.id)
-        })
+    city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::Warehouse && b.site.is_none())
         .collect()
 }
 
@@ -395,9 +389,7 @@ pub fn chain_store<'w>(world: &'w WorldState, city: &City) -> Option<&'w Buildin
             .into_iter()
             .find(|b| warehouse_keeps(world, b).iter().any(|g| *g != Good::Coins));
     }
-    world.buildings.iter().find(|b| {
-        b.city_id.as_ref() == Some(&city.id) && b.kind == BuildingKind::Storage && b.site.is_none()
-    })
+    city_buildings(world, &city.id).find(|b| b.kind == BuildingKind::Storage && b.site.is_none())
 }
 
 /// Where in `world.buildings` the city's chain store stands (`chainStore`).

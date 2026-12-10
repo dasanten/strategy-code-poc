@@ -4,6 +4,7 @@
 //! deliveries ordered there, and carries it out instead of going on along its route
 //! (`TransferJob`), then goes back to its route.
 
+use crate::world_index::building_by_id;
 use csp_shared::balance::{DELIVERY_DRIVE_TRIES, DELIVERY_LOAD, MAP_SIZE};
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::wrap_distance;
@@ -109,7 +110,7 @@ pub fn order_debt_collection(
     coins: f64,
     offer_id: Option<&str>,
 ) {
-    let Some(storage) = world.buildings.iter().find(|b| b.id == storage_id).cloned() else {
+    let Some(storage) = building_by_id(world, storage_id).cloned() else {
         return;
     };
     let warehouse = nearest_warehouse(world, xy(&storage), size).cloned();
@@ -412,7 +413,7 @@ fn drop_off(world: &WorldState, t: &Transfer) -> Option<usize> {
     let id = if t.debt.is_none() || t.back {
         delivery_storage(world, &t.to_city_id).map(|b| b.id.clone())
     } else {
-        let w = world.buildings.iter().find(|b| b.id == t.warehouse_id)?;
+        let w = building_by_id(world, &t.warehouse_id)?;
         trade_coin_warehouse(world, w).map(|b| b.id.clone())
     }?;
     world.buildings.iter().position(|b| b.id == id)
@@ -575,7 +576,7 @@ fn home_for(world: &WorldState, job: &TransferJob, t: &Transfer, size: i32) -> O
     if let Some(from) = &job.from_city_id {
         return holds(world, &t.realm_id, Some(from)).then(|| from.clone());
     }
-    let warehouse = world.buildings.iter().find(|b| b.id == job.warehouse_id);
+    let warehouse = building_by_id(world, &job.warehouse_id);
     let mut best = None;
     let mut best_tiles = f64::INFINITY;
     for c in &world.cities {
@@ -771,12 +772,7 @@ fn step_transfer(
     let t = t.expect("a transfer for every step but return");
     match job.step {
         TransferJobStep::Collect => {
-            let w = world
-                .buildings
-                .iter()
-                .find(|x| x.id == job.warehouse_id)
-                .map(xy)
-                .expect("a warehouse");
+            let w = building_by_id(world, &job.warehouse_id).map(xy).expect("a warehouse");
             let to = drop_off(world, &t).map(|i| xy(&world.buildings[i]));
             let tiles = to.map_or(0.0, |to| transfer_tiles(size, w, Some(bxy), to));
             // What is set aside for a debt goes for no fee: none of it is taken at the pick-up,

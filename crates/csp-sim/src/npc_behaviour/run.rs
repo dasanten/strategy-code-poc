@@ -45,7 +45,7 @@ use crate::queries::warehouse::warehouse_keeps;
 use crate::random::hash_str;
 use crate::survival::refill_source;
 use crate::walk_time::walk_time;
-use crate::world_index::{building_by_id, building_index};
+use crate::world_index::{building_by_id, building_index, city_buildings};
 
 /// One tick of NPC city behaviour (`stepNpcCities`, `CONTEXT.md`: NPC city): each city run by the
 /// game keeps itself alive. Plans of cities the game no longer runs are dropped. Returns the
@@ -155,7 +155,7 @@ fn run_city(
                         return None;
                     }
                     let id = s.memory.get("workplaceId")?.as_str()?;
-                    world.buildings.iter().find(|b| b.id == id).cloned()
+                    building_by_id(world, id).cloned()
                 },
             );
         if let Some(place) = far_out {
@@ -615,14 +615,8 @@ fn houses_to_stand_at(world: &WorldState, city: &City) -> Vec<Building> {
     if city.trade_org.is_some() {
         return Vec::new();
     }
-    world
-        .buildings
-        .iter()
-        .filter(|b| {
-            b.kind == BuildingKind::House
-                && b.site.is_none()
-                && b.city_id.as_ref() == Some(&city.id)
-        })
+    city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::House && b.site.is_none())
         .cloned()
         .collect()
 }
@@ -749,8 +743,7 @@ fn work_by_default(world: &mut WorldState, i: usize) {
         return;
     }
     let mut memory = json!({ "workplaceId": o.building_id });
-    let chain =
-        world.buildings.iter().find(|b| b.id == o.building_id).and_then(|b| chain_makes(world, b));
+    let chain = building_by_id(world, &o.building_id).and_then(|b| chain_makes(world, b));
     let makes = o.makes.or(chain);
     if let Some(makes) = makes {
         memory["makes"] = json!(good_name(makes));

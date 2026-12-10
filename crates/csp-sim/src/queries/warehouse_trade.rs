@@ -3,6 +3,7 @@
 //! pay-debt orders. Pure: nothing moves; `trading.rs` moves what they quote.
 
 use crate::mending::{share_of, worn_price};
+use crate::world_index::city_buildings;
 use csp_shared::balance::{DELIVERY_FEE_BASE, DELIVERY_FEE_PER_KG_TILE, DELIVERY_LOAD, MAP_SIZE};
 use csp_shared::footprint::{covers, is_at};
 use csp_shared::world::{
@@ -416,11 +417,8 @@ pub fn pay_debt_problem(
 /// The storage deliveries go to and pick-ups come from (`deliveryStorage`): the city's first
 /// finished one.
 pub fn delivery_storage<'w>(world: &'w WorldState, city_id: &str) -> Option<&'w Building> {
-    world.buildings.iter().find(|b| {
-        b.city_id.as_deref() == Some(city_id)
-            && b.kind == csp_shared::world::BuildingKind::Storage
-            && b.site.is_none()
-    })
+    city_buildings(world, city_id)
+        .find(|b| b.kind == csp_shared::world::BuildingKind::Storage && b.site.is_none())
 }
 
 /// A delivery's fee, in coins (`deliveryFee`).

@@ -1,6 +1,7 @@
 //! What a script sees and owns: the seen things, its own residents and buildings and their
 //! extras.
 
+use crate::world_index::building_by_id;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -136,11 +137,8 @@ impl<'a> ScriptBindings<'a> {
     /// Who teaches what and who trains at a training ground (`teachingAt`).
     pub(super) fn teaching_at(&self, id: &str) -> Option<Map<String, Json>> {
         let world = self.world();
-        let ground = world
-            .buildings
-            .iter()
-            .find(|b| b.id == id)
-            .filter(|b| b.kind == BuildingKind::TrainingGround)?;
+        let ground =
+            building_by_id(world, id).filter(|b| b.kind == BuildingKind::TrainingGround)?;
         let teacher = teacher_at(ground, &world.residents, self.size());
         let trainees: Vec<Json> = trainees_of(ground, &world.residents, self.size())
             .iter()

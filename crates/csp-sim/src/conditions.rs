@@ -2,6 +2,7 @@
 //! until asks, checked by the server for one resident. A condition is about the resident themself
 //! or one place of their own realm, never anything their Player couldn't know.
 
+use crate::world_index::building_by_id;
 use csp_shared::balance::MAX_HEALTH;
 use csp_shared::balance::MAX_HUNGER;
 use csp_shared::time::game_time;
@@ -78,7 +79,7 @@ const STOCKED: [BuildingKind; 4] =
 /// storage's stock, or the pile at a workplace. `None` when the building is gone, isn't the
 /// realm's or is none of these.
 pub fn place_stock(world: &WorldState, realm_id: &str, place_id: &str) -> Option<Stock> {
-    let b = world.buildings.iter().find(|b| b.id == place_id)?;
+    let b = building_by_id(world, &place_id)?;
     if building_realm(world, b) != Some(realm_id) {
         return None;
     }

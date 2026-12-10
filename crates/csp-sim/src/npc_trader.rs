@@ -5,6 +5,7 @@
 //! A trader goes to a Player's offer in reach when one suits the city, and only the planning pass
 //! looks for one (ADR 0016).
 
+use crate::world_index::building_by_id;
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -809,8 +810,7 @@ fn run_to_offer(
         return false;
     };
     let offer = world.offers.iter().find(|o| o.id == run.offer_id).cloned();
-    let target =
-        offer.as_ref().and_then(|o| world.buildings.iter().find(|b| b.id == o.storage_id)).cloned();
+    let target = offer.as_ref().and_then(|o| building_by_id(world, &o.storage_id)).cloned();
     let at = (world.residents[i].x as i32, world.residents[i].y as i32);
     if let (Some(offer), Some(target)) = (&offer, &target) {
         if run.leg == TraderLeg::Load {

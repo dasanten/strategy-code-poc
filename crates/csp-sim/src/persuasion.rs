@@ -6,6 +6,7 @@
 //! The two orders (`acceptJoin`, `declineJoin`) are plain `validate`/`apply` functions here; the
 //! order queue (T86.2) wires them under their kinds.
 
+use crate::world_index::city_buildings;
 use std::collections::HashSet;
 
 use csp_shared::balance::{PERSUADE_ASK_AGAIN_DAYS, PERSUADE_CHECK_TICKS, RESPECT_PER_WALL};
@@ -277,11 +278,7 @@ pub fn respect_sound(world: &WorldState, size: i32) -> Vec<InvariantViolation> {
         let Some(city) = askable(world, city_id) else { continue };
         let seen = respect_seen_by(world, city, realm_id, size);
         let own = city_strength(world, city);
-        let walls = world
-            .buildings
-            .iter()
-            .filter(|b| is_wall_or_gate(b) && b.city_id.as_deref() == Some(city_id))
-            .count() as f64;
+        let walls = city_buildings(world, city_id).filter(|b| is_wall_or_gate(b)).count() as f64;
         let all: f64 = world
             .residents
             .iter()

@@ -1,5 +1,6 @@
 //! Respect and persuading a city, the queries (`CONTEXT.md`: Respect, Persuading a city; ADR 0033).
 
+use crate::world_index::city_buildings;
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
@@ -83,11 +84,7 @@ pub fn respect_seen_by(world: &WorldState, city: &City, org: &str, size: i32) ->
 /// residents who live there, and `RESPECT_PER_WALL` for each of its finished walls and gates.
 pub fn city_strength(world: &WorldState, city: &City) -> f64 {
     let soldiers: f64 = city_people(world, city).map(fighter_strength).sum();
-    let walls = world
-        .buildings
-        .iter()
-        .filter(|b| is_wall_or_gate(b) && b.city_id.as_deref() == Some(city.id.as_str()))
-        .count();
+    let walls = city_buildings(world, &city.id).filter(|b| is_wall_or_gate(b)).count();
     soldiers + RESPECT_PER_WALL * walls as f64
 }
 

@@ -1,6 +1,7 @@
 //! The task order: a resident works a task by running its default script (`CONTEXT.md`: Default
 //! script).
 
+use crate::world_index::building_by_id;
 use std::sync::Arc;
 
 use csp_lang::script_params;
@@ -133,8 +134,7 @@ pub(super) fn with_kept_pair(
     realm_id: Option<&str>,
 ) -> OrderRequest {
     let (Task::Breed, Some(realm_id)) = (task, realm_id) else { return o.clone() };
-    let stable =
-        field_str(o, "stableId").and_then(|id| world.buildings.iter().find(|b| b.id == id));
+    let stable = field_str(o, "stableId").and_then(|id| building_by_id(world, id));
     let r = field_str(o, "residentId");
     let kept = stable.and_then(|s| kept_pair(world, s, HorseOwner::Realm(realm_id), r));
     match kept {
@@ -164,7 +164,7 @@ pub(super) fn task_memory(
             if let Some(makes) = f.get("makes") {
                 m.insert("makes".into(), makes.clone());
             }
-            if world.buildings.iter().find(|b| b.id == id).is_some_and(|b| b.site.is_some()) {
+            if building_by_id(world, id).is_some_and(|b| b.site.is_some()) {
                 m.insert("siteId".into(), json!(id));
             }
         }

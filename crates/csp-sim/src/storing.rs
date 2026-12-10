@@ -2,6 +2,7 @@
 //! a stable or a carriage of their side and puts goods down or takes them there, through the take
 //! and put actions of `carrying.rs`.
 
+use crate::world_index::building_by_id;
 use csp_shared::balance::OWN_FOOD;
 use csp_shared::footprint::covers;
 use csp_shared::terrain::wrap_distance;
@@ -88,7 +89,7 @@ fn named_place(world: &WorldState, side: Option<&str>, id: &Value) -> Option<Goo
         | Value::Array(_)) => v,
     };
     let key = key.as_str()?;
-    if let Some(b) = world.buildings.iter().find(|x| x.id == key) {
+    if let Some(b) = building_by_id(world, key) {
         let own_warehouse =
             b.kind == BuildingKind::Warehouse && side.is_some() && b.city_id.as_deref() == side;
         return ((PLACE_KINDS.contains(&b.kind) || own_warehouse) && b.site.is_none())

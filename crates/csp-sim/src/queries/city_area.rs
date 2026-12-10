@@ -21,7 +21,7 @@ use super::goods::free_stock;
 use super::names::{held, kind_name, placed};
 use super::residents::is_armed;
 use super::standing::TRADE_ORG;
-use crate::world_index::buildings_of_city;
+use crate::world_index::{buildings_of_city, city_buildings};
 
 /// Kinds of city building (`CITY_BUILDINGS`, `CONTEXT.md`: City building): what a city is made
 /// of. Farms, workplaces and stables are not.
@@ -397,14 +397,8 @@ pub fn stands_occupying(world: &WorldState, city: &City, r: &Resident, size: i32
 
 /// Food in a city's storages, but for what is set aside for offers (`storedFood`).
 pub fn stored_food(world: &WorldState, city_id: &str) -> f64 {
-    world
-        .buildings
-        .iter()
-        .filter(|b| {
-            b.city_id.as_deref() == Some(city_id)
-                && b.kind == BuildingKind::Storage
-                && b.site.is_none()
-        })
+    city_buildings(world, city_id)
+        .filter(|b| b.kind == BuildingKind::Storage && b.site.is_none())
         .fold(0.0, |food, b| food + held(&free_stock(world, &b.id, b.stock.as_ref()), Good::Food))
 }
 

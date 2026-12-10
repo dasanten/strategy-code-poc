@@ -2,6 +2,7 @@
 //! residents runs the game's Feed the stable default, as a Player's would. The city only says who,
 //! and how much Food they may take (`memory.spareFood`): its people come first.
 
+use crate::world_index::building_by_id;
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -84,7 +85,7 @@ pub fn feed_job_kept(world: &WorldState, city: &City, r: &Resident) -> Option<Ci
     }
     let memory = &r.script.as_ref()?.memory;
     let stable_id = memory.get("stableId")?.as_str()?;
-    let stable = world.buildings.iter().find(|b| b.id == stable_id)?;
+    let stable = building_by_id(world, stable_id)?;
     let under = r.order.is_some() || memory.get("fetched").is_some_and(|v| !v.is_null());
     let food = stable_need(world, city, stable).map_or(0.0, |n| n.food);
     (under || food >= 1.0).then(|| feed_job(stable_id))

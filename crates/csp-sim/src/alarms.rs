@@ -7,6 +7,7 @@
 //!
 //! [`GameAlarms`] is T86.7's [`Alarms`] trait for the conflict rules.
 
+use crate::world_index::building_by_id;
 use csp_shared::balance::{DEFEND_CALM_TICKS, SIGHT_RANGE};
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::wrap_distance;
@@ -337,7 +338,7 @@ fn attacks_organization(a: &Resident, org: Option<&str>) -> bool {
 /// (`raiseWallAttacked`).
 pub fn raise_wall_attacked(world: &mut WorldState, attacker_id: &str, wall_id: &str, size: i32) {
     let Some(a) = world.residents.iter().find(|r| r.id == attacker_id).cloned() else { return };
-    let Some(wall) = world.buildings.iter().find(|b| b.id == wall_id).cloned() else { return };
+    let Some(wall) = building_by_id(world, wall_id).cloned() else { return };
     let Some(city) = world.cities.iter().find(|c| Some(&c.id) == wall.city_id.as_ref()) else {
         return;
     };

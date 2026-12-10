@@ -2,6 +2,7 @@
 //! finished training ground they stand on. A ground has one teacher at a time; teaching itself
 //! puts nothing into the world, trainees learn from it.
 
+use crate::world_index::building_by_id;
 use std::collections::HashSet;
 
 use csp_shared::balance::MAP_SIZE;
@@ -60,7 +61,7 @@ pub fn apply_teach(world: &mut WorldState, order: &OrderRequest) {
     };
     let id = str_field(order, "residentId");
     let Some(ri) = world.residents.iter().position(|x| Some(x.id.as_str()) == id) else { return };
-    let Some(ground) = world.buildings.iter().find(|b| b.id == building_id) else { return };
+    let Some(ground) = building_by_id(world, building_id) else { return };
     let r = &world.residents[ri];
     if !is_at((r.x as i32, r.y as i32), placed(ground), MAP_SIZE) {
         return;
@@ -106,7 +107,7 @@ pub fn step_teaching(world: &mut WorldState, size: i32) {
     for i in awake::resident_indices(world) {
         let r = &world.residents[i];
         let Some(ResidentOrder::Teach(o)) = &r.order else { continue };
-        let ground = world.buildings.iter().find(|b| b.id == o.building_id);
+        let ground = building_by_id(world, &o.building_id);
         let holds = ground.is_some_and(|g| {
             g.kind == BuildingKind::TrainingGround
                 && crate::ruins::standing(g)

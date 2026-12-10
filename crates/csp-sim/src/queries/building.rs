@@ -24,7 +24,7 @@ use csp_shared::world::{
 use super::balance::{build_work, carry_capacity};
 use super::names::{good_name, good_of, held, kind_name, placed};
 use super::residents::{can_work, good_weight, stock_weight};
-use crate::world_index::{building_indices_covering, building_indices_on};
+use crate::world_index::{building_by_id, building_indices_covering, building_indices_on};
 
 /// Where in `world.buildings` the building or construction site whose footprint covers (x, y)
 /// stands, if one does (`buildingAt`): the first in the world's order, roads and carriage sites
@@ -1066,7 +1066,7 @@ pub fn tear_down_problem(
     building_id: &str,
     terrain: Option<&TerrainMap>,
 ) -> Option<String> {
-    let b = world.buildings.iter().find(|c| c.id == building_id);
+    let b = building_by_id(world, building_id);
     let Some(b) = b.filter(|b| covers(placed(b), x, y, MAP_SIZE)) else {
         return Some("the resident is not at that building".into());
     };

@@ -9,6 +9,7 @@
 //! inputs that can come, when it knows of a node of it (`knows_node`), or when a Trade Org
 //! warehouse within `NPC_TRADER_REACH` prices it, where its trader could buy it (`NPC trader`).
 
+use crate::world_index::city_buildings;
 use std::collections::HashSet;
 
 use csp_shared::balance::NPC_TRADER_REACH;
@@ -26,9 +27,8 @@ use crate::queries::warehouse::stock_floor;
 /// which its builders fetch from there (`CONTEXT.md`: Founding; Daniel, 2026-11-19, #1379:
 /// Oakhurst went for a lumber camp 122 tiles out instead, and starved).
 pub fn materials_at_hand(world: &WorldState, city: &City) -> Stock {
-    let storage = world.buildings.iter().find(|b| {
-        b.city_id.as_ref() == Some(&city.id) && b.kind == BuildingKind::Storage && b.site.is_none()
-    });
+    let storage = city_buildings(world, &city.id)
+        .find(|b| b.kind == BuildingKind::Storage && b.site.is_none());
     if storage.is_some() || city.trade_org.is_some() {
         return storage.and_then(|s| s.stock.clone()).unwrap_or_default();
     }
@@ -39,11 +39,9 @@ pub fn materials_at_hand(world: &WorldState, city: &City) -> Stock {
         }
     }
     if let Some(mother) = crate::npc_founding::supplying_mother(world, &city.id) {
-        for b in world.buildings.iter().filter(|b| {
-            b.city_id.as_ref() == Some(&mother.id)
-                && b.kind == BuildingKind::Storage
-                && b.site.is_none()
-        }) {
+        for b in city_buildings(world, &mother.id)
+            .filter(|b| b.kind == BuildingKind::Storage && b.site.is_none())
+        {
             for (good, n) in b.stock.iter().flatten() {
                 *out.entry(*good).or_insert(0.0) += n;
             }
