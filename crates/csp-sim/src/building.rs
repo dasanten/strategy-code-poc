@@ -161,7 +161,7 @@ fn laid_out_for(world: &WorldState, r: &Resident, kind: BuildingKind) -> Option<
         return None;
     }
     let city_id = r.city_id.as_ref()?;
-    city_index(world, &city_id).is_some().then(|| city_id.clone())
+    city_index(world, city_id).is_some().then(|| city_id.clone())
 }
 
 /// A workplace other than a farm that a resident of an NPC city lays out is one of that city's

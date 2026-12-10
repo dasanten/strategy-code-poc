@@ -72,7 +72,7 @@ pub fn chain_input(world: &WorldState, city: &City, good: Good) -> Option<Stock>
 /// its `workplaceIds`.
 fn workplace_city<'w>(world: &'w WorldState, b: &Building) -> Option<&'w City> {
     match &b.city_id {
-        Some(id) => city_by_id(world, &id),
+        Some(id) => city_by_id(world, id),
         None => world.cities.iter().find(|c| c.workplace_ids.iter().flatten().any(|w| *w == b.id)),
     }
 }

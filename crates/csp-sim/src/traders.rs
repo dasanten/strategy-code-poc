@@ -704,7 +704,7 @@ pub fn traders_sound(world: &WorldState, terrain: &TerrainMap) -> Vec<InvariantV
             })
         };
         for id in &t.r#loop {
-            if !city_index(world, &id).is_some() {
+            if !city_index(world, id).is_some() {
                 fail(format!("has {id} on its loop, which is no city"), vec![id.clone()]);
             }
         }

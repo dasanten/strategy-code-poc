@@ -106,7 +106,7 @@ pub fn building_realm<'w>(world: &'w WorldState, b: &'w Building) -> Option<&'w 
         return b.realm_id.as_deref();
     }
     if let Some(city_id) = &b.city_id {
-        return city_by_id(world, &city_id).and_then(|c| c.realm_id.as_deref());
+        return city_by_id(world, city_id).and_then(|c| c.realm_id.as_deref());
     }
     b.realm_id.as_deref()
 }

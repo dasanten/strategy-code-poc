@@ -50,7 +50,8 @@ use crate::storing::{end_order, place_tile};
 use crate::tick::{Scratch, Walk};
 use crate::trade_org_punishment::waiting_on_the_road;
 use crate::walls::{
-    may_move, may_step, stranded_on_wall, up_after, wall_map, wall_side, walls_fingerprint, WallMap,
+    brought_up, may_move, may_step, stranded_on_wall, up_after, wall_side, walls_fingerprint,
+    WallMap,
 };
 use crate::world_index::{horse_index, resident_by_id, resident_index, resident_mut};
 
@@ -126,12 +127,8 @@ impl OrderKind for WalkTo {
         let id = str_field(order, "residentId");
         let (Some(x), Some(y)) = (num_field(order, "x"), num_field(order, "y")) else { return };
         if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
-            r.order = Some(ResidentOrder::WalkTo(WalkOrder {
-                target: Tile { x, y },
-                path: None,
-                progress: 0.0,
-                army: None,
-            }));
+            let walk = WalkOrder { target: Tile { x, y }, path: None, progress: 0.0, army: None };
+            r.order = Some(ResidentOrder::WalkTo(walk));
         }
     }
 }
@@ -525,15 +522,7 @@ impl Walking {
         if self.walls.as_ref().is_none_or(|(k, _)| *k != key) {
             // The pathfinder lets go of them first, so that they are changed in place.
             self.finder.set_walls(None);
-            let kept = self.walls.take().map(|(_, walls)| walls);
-            let mut walls = kept.unwrap_or_else(|| {
-                Arc::new(WallMap { size: self.terrain.size, ..WallMap::default() })
-            });
-            Arc::make_mut(&mut walls).bring_to(world, &self.terrain);
-            debug_assert!(
-                *walls == wall_map(world, &self.terrain),
-                "the walls brought up to date differ from the walls read whole"
-            );
+            let walls = brought_up(self.walls.take().map(|(_, w)| w), world, &self.terrain);
             self.finder.set_walls(Some(walls.clone()));
             self.walls = Some((key, walls));
         }
@@ -1086,7 +1075,7 @@ impl Walking {
                     reset_path(world, i);
                     continue;
                 }
-                let h = horse_index(world, &hid).expect("a horse of the world");
+                let h = horse_index(world, hid).expect("a horse of the world");
                 (world.horses[h].x, world.horses[h].y) = step.to;
             }
             let r = &mut world.residents[i];

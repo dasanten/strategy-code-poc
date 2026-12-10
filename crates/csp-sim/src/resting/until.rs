@@ -133,7 +133,7 @@ fn days_ahead(world: &WorldState, rest: &Resting) -> u64 {
         }
     }
     for (id, goods) in &day.adds.piles {
-        let Some(p) = pile_by_id(world, &id) else {
+        let Some(p) = pile_by_id(world, id) else {
             continue;
         };
         for (good, a_day) in goods.iter().filter(|(_, n)| **n < 0.0) {
@@ -141,7 +141,7 @@ fn days_ahead(world: &WorldState, rest: &Resting) -> u64 {
         }
     }
     for (id, a_day) in &day.adds.nodes {
-        let stock = node_by_id(world, &id).and_then(|n| n.stock.as_ref());
+        let stock = node_by_id(world, id).and_then(|n| n.stock.as_ref());
         days = days.min(stock.map_or(0.0, |s| until(s.left, *a_day, 0.0)));
     }
     for (at, a_day) in &day.adds.patches {

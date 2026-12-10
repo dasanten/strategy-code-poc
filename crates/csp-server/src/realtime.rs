@@ -31,9 +31,7 @@ use csp_sim::player_start::StartPlace;
 use csp_sim::queries::alliance::commander_of;
 use csp_sim::queries::city::town_hall_of;
 use csp_sim::queries::people::founding_problem;
-use csp_sim::queries::region_map::{
-    region_update, RegionChanges, RegionIndex, RegionMap, RegionSent,
-};
+use csp_sim::queries::region_map::{region_update, RegionChanges, RegionMap, RegionSent};
 use csp_sim::queries::territory::Territory;
 use csp_sim::region_map::region_map_unsound;
 use csp_sim::sight::{
@@ -58,7 +56,9 @@ use crate::diplomacy::{carried_ways_for, diplomacy_for, realms_seen, storages_se
 use crate::first_day::{first_day_line_of, mark_first_day, read_first_day, FirstDay};
 use crate::sync::{ClientView, HasId, SyncRound};
 
+mod region_cache;
 mod watching;
+use region_cache::RegionCache;
 use watching::{end_watching, send_script_logs, send_script_memory};
 
 /// Where the client opens its socket (`WS_PATH`).
@@ -215,40 +215,6 @@ struct Hub {
     last_seen: HashMap<String, OutOfSight>,
     /// The latest working-out of territory by chunk, shared by every client's Region map.
     region: Option<RegionCache>,
-}
-
-/// One working-out of territory by chunk, and the chunks that changed since the one before it
-/// (the territory's tick it changed from): worked out once for every client (ADR 0034).
-struct RegionCache {
-    index: RegionIndex,
-    changed: Option<(u64, BTreeSet<i32>)>,
-}
-
-impl RegionCache {
-    /// Keeps the cache at `territory`'s working-out.
-    fn update(
-        cache: &mut Option<RegionCache>,
-        world: &WorldState,
-        territory: &Territory,
-        size: i32,
-    ) {
-        if cache.as_ref().is_some_and(|c| c.index.tick == territory.tick) {
-            return;
-        }
-        if let Some(c) = cache {
-            let from = c.index.tick;
-            if let Some(chunks) = c.index.bring_to(world, territory) {
-                c.changed = Some((from, chunks));
-                return;
-            }
-        }
-        let index = RegionIndex::new(world, territory, size);
-        let changed = cache.take().map(|before| {
-            let chunks = index.changed_since(&before.index);
-            (before.index.tick, chunks)
-        });
-        *cache = Some(RegionCache { index, changed });
-    }
 }
 
 /// Where the sampled sight checks report what they found.

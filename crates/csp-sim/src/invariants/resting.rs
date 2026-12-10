@@ -36,7 +36,7 @@ pub fn city_rests_sound(world: &WorldState, _: &TerrainMap) -> Out {
     for (id, rest) in &world.city_rests {
         let mut fail =
             |m: String| out.push(violation("city-rests-sound", format!("{id} {m}"), &[id]));
-        if !city_index(world, &id).is_some() {
+        if !city_index(world, id).is_some() {
             fail("is no city, but has a day measured".into());
         }
         match rest {
@@ -255,7 +255,7 @@ fn compare(world: &WorldState, start: &CityCount, change: &CityCount, off: &mut 
         off.goods(id, [a.map(|x| &x.delivered), c.map(|x| &x.delivered), delivered]);
     }
     for id in ids(&start.piles, &change.piles) {
-        let is = pile_by_id(world, &id).map(|p| &p.goods);
+        let is = pile_by_id(world, id).map(|p| &p.goods);
         off.goods(id, [start.piles.get(id), change.piles.get(id), is]);
     }
     for id in ids(&start.carriages, &change.carriages) {
@@ -282,7 +282,7 @@ fn compare(world: &WorldState, start: &CityCount, change: &CityCount, off: &mut 
     }
     let of = |m: &IndexMap<String, f64>, id: &str| m.get(id).copied().unwrap_or(0.0);
     for id in ids(&start.nodes, &change.nodes) {
-        let n = node_by_id(world, &id).and_then(|n| n.stock.as_ref());
+        let n = node_by_id(world, id).and_then(|n| n.stock.as_ref());
         let left = n.map_or(0.0, |s| s.left);
         off.same(|| format!("node {id}"), of(&start.nodes, id), of(&change.nodes, id), left);
     }

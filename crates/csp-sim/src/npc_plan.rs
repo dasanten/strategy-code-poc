@@ -955,7 +955,7 @@ fn short_place(
 fn can_take_part(world: &WorldState, city: &City, i: usize, project: &CityProject) -> bool {
     let x = match project {
         CityProject::TearDown { building_id } => {
-            return building_index(world, &building_id).is_some()
+            return building_index(world, building_id).is_some()
         }
         CityProject::Build { building, x, y, material } => (*building, *x, *y, *material),
     };
@@ -976,7 +976,7 @@ fn can_take_part(world: &WorldState, city: &City, i: usize, project: &CityProjec
 /// Whether a city's project is finished, or can't go on (`projectDone`).
 pub fn project_done(world: &WorldState, project: &CityProject) -> bool {
     match project {
-        CityProject::TearDown { building_id } => !building_index(world, &building_id).is_some(),
+        CityProject::TearDown { building_id } => !building_index(world, building_id).is_some(),
         CityProject::Build { building, x, y, material } if is_stone(*building, *material) => {
             // Done once a finished stone one of its kind stands there, or something else does
             // (`CONTEXT.md`: Wood or stone); the wooden one it upgrades and its site go on.

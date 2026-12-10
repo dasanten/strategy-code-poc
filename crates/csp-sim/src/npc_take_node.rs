@@ -236,7 +236,7 @@ fn keep_taking(world: &mut WorldState, city: &City, size: i32) {
     let done = b.is_none() || targets.is_empty() || t.soldier_ids.is_empty();
     if done {
         for id in &t.soldier_ids {
-            if let Some(r) = resident_mut(world, &id) {
+            if let Some(r) = resident_mut(world, id) {
                 r.order = None;
             }
         }
@@ -326,7 +326,7 @@ fn keep_escort(world: &mut WorldState, city: &City, size: i32) {
     let site = far_node_site(world, city, size);
     if site.is_none() || ids.is_empty() {
         for id in &ids {
-            if let Some(r) = resident_mut(world, &id) {
+            if let Some(r) = resident_mut(world, id) {
                 r.order = None;
             }
         }

@@ -776,7 +776,7 @@ fn swap_here(
         None => place.clone(),
     };
     let (Some(place), Some(coin_place)) = (place, coin_place) else { return false };
-    let city = npc.as_ref().map(|(c, _)| city_index(world, &c).expect("a city"));
+    let city = npc.as_ref().map(|(c, _)| city_index(world, c).expect("a city"));
     // The place may have come to refuse the realm since the order was given.
     let refuses = |world: &WorldState| {
         realm.as_deref().is_some_and(|realm| match city {

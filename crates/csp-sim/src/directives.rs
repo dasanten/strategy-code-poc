@@ -528,7 +528,7 @@ pub fn step_directives(world: &mut WorldState) {
             .goals
             .iter()
             .map(|g| match g {
-                DirectiveGoal::City { city_id, met: false, .. } => city_by_id(world, &city_id)
+                DirectiveGoal::City { city_id, met: false, .. } => city_by_id(world, city_id)
                     .is_none_or(|c| !orgs.iter().any(|o| o == city_org(c))),
                 DirectiveGoal::City { met: true, .. } | DirectiveGoal::Soldiers { .. } => false,
             })

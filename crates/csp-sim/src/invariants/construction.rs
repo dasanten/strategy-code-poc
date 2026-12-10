@@ -64,7 +64,7 @@ pub fn build_orders_on_sites(world: &WorldState, _: &TerrainMap) -> Out {
     for r in &world.residents {
         let Some(ResidentOrder::Build(o)) = &r.order else { continue };
         let Some(site_id) = &o.site_id else { continue };
-        let site = building_by_id(world, &site_id);
+        let site = building_by_id(world, site_id);
         if site.is_some_and(|s| s.site.is_some() && at_building(r.x, r.y, s)) {
             continue;
         }
@@ -156,7 +156,7 @@ pub fn line_orders_sound(world: &WorldState, terrain: &TerrainMap) -> Out {
             continue;
         }
         let Some(site_id) = &o.site_id else { continue };
-        let site = building_by_id(world, &site_id);
+        let site = building_by_id(world, site_id);
         // A stone wall line builds a gate where it upgrades a wooden one (`CONTEXT.md`: Wood or
         // stone).
         let fits = |s: &csp_shared::world::Building| {

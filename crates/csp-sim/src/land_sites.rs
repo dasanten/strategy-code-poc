@@ -570,7 +570,7 @@ pub fn check_on_the_land(
     }
     for t in &world.traders {
         for stop in &t.r#loop {
-            let stands = city_by_id(world, &stop).and_then(hall);
+            let stands = city_by_id(world, stop).and_then(hall);
             if !stands.is_some_and(reaches) {
                 problem(
                     ROUTE_RULE,

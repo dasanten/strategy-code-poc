@@ -49,7 +49,7 @@ pub fn breed_problem(
     let Some(ids) = horse_ids.filter(|ids| ids.len() == 2 && ids[0] != ids[1]) else {
         return Some("pick two horses");
     };
-    let horses: Vec<Option<&Horse>> = ids.iter().map(|id| horse_by_id(world, &id)).collect();
+    let horses: Vec<Option<&Horse>> = ids.iter().map(|id| horse_by_id(world, id)).collect();
     let at = |h: &Horse| is_at((h.x as i32, h.y as i32), placed(stable), MAP_SIZE);
     if horses.iter().any(|h| !h.is_some_and(at)) {
         return Some("both horses must stand in the stable");

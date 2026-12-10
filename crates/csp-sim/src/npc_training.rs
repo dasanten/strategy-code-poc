@@ -319,7 +319,7 @@ pub fn npc_training_grounds_bounded(world: &WorldState, size: i32) -> Vec<Invari
         if building_at(world, *x as i32, *y as i32, MAP_SIZE).is_some() {
             continue;
         }
-        let Some(city) = city_by_id(world, &city_id) else {
+        let Some(city) = city_by_id(world, city_id) else {
             continue;
         };
         let problem = if city.trade_org.is_some() || !is_big_npc_city(world, city) {
@@ -363,7 +363,7 @@ pub fn npc_trains_its_soldiers(world: &WorldState) -> Vec<InvariantViolation> {
                 entity_ids,
             });
         };
-        if city_by_id(world, &city_id).is_some_and(|c| c.trade_org.is_some()) {
+        if city_by_id(world, city_id).is_some_and(|c| c.trade_org.is_some()) {
             report("is the Trade Organization\u{2019}s, and trains".into(), names.clone());
         }
         if teachers.len() != 1 {

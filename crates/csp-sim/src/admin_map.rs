@@ -197,7 +197,7 @@ fn admin_organization(world: &WorldState, id: &str, lookups: &dyn AdminLookups) 
 /// The Organization of the city `city_id` names, if it stands.
 fn city_org_of(world: &WorldState, city_id: Option<&String>) -> Option<String> {
     let id = city_id?;
-    city_index(world, &id).map(|i| &world.cities[i]).map(|c| city_organization(c).to_string())
+    city_index(world, id).map(|i| &world.cities[i]).map(|c| city_organization(c).to_string())
 }
 
 fn org_value(org: Option<String>) -> Value {
@@ -488,9 +488,8 @@ pub fn admin_inspection(
     lookups: &dyn AdminLookups,
 ) -> Option<Value> {
     let org = |o: Option<String>| o.map_or(Value::Null, |o| admin_organization(world, &o, lookups));
-    let city_by_id = |cid: Option<&String>| {
-        cid.and_then(|cid| city_index(world, &cid).map(|i| &world.cities[i]))
-    };
+    let city_by_id =
+        |cid: Option<&String>| cid.and_then(|cid| city_index(world, cid).map(|i| &world.cities[i]));
     let named = |x: Option<(&String, &String)>| {
         x.map_or(Value::Null, |(id, name)| json!({ "id": id, "name": name }))
     };
@@ -665,7 +664,7 @@ pub fn admin_inspection(
             let members: Vec<Value> = a
                 .member_ids
                 .iter()
-                .filter_map(|mid| resident_by_id(world, &mid))
+                .filter_map(|mid| resident_by_id(world, mid))
                 .map(|r| json!({ "id": r.id, "name": r.name, "x": r.x, "y": r.y }))
                 .collect();
             let mut m = base(org(Some(a.realm_id.clone())), "army");

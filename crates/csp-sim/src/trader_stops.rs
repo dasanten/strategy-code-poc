@@ -59,7 +59,7 @@ pub fn on_a_traders_loop(world: &WorldState, city: &City, size: i32) -> bool {
     let hall = town_hall_of(world, city).expect("takes stops");
     let at = middle_of(placed(hall), size);
     let place_of = |id: &String| {
-        let place = city_by_id(world, &id)?;
+        let place = city_by_id(world, id)?;
         town_hall_of(world, place).map(|h| middle_of(placed(h), size))
     };
     for trader in &world.traders {

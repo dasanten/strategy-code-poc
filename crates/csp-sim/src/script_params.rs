@@ -123,7 +123,7 @@ fn still_fits(
         },
         ParamType::Building | ParamType::Storage => match value {
             ScriptParamValue::Id(id) => {
-                building_index(world, &id).is_some() || world.carriages.iter().any(|k| &k.id == id)
+                building_index(world, id).is_some() || world.carriages.iter().any(|k| &k.id == id)
             }
             ScriptParamValue::Number(_) => false,
         },

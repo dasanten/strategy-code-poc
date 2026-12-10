@@ -4,7 +4,6 @@
 //! each tick the game gives its crew drive, pick-up, drop and walk orders, which request actions
 //! like a Player's do.
 
-use crate::awake;
 use crate::world_index::{
     building_of_city, city_by_id, city_mut, horse_by_id, resident_by_id, resident_index,
 };
@@ -216,9 +215,7 @@ fn end_caravan(world: &mut WorldState, ci: usize) {
 /// robberies are forgotten; deliveries and transfers waiting at its warehouse go over to the HQ's
 /// goods warehouse.
 pub fn leave_trade_org(world: &mut WorldState, post_id: &str) {
-    let Some(post) = city_mut(world, post_id) else {
-        return;
-    };
+    let Some(post) = city_mut(world, post_id) else { return };
     if post.trade_org != Some(TradeOrgCity::Post) {
         return;
     }
@@ -270,9 +267,7 @@ pub fn leave_trade_org(world: &mut WorldState, post_id: &str) {
 
 /// A lost post comes back to the Trade Organization (`rejoinTradeOrg`).
 pub fn rejoin_trade_org(world: &mut WorldState, post_id: &str, size: i32) {
-    let Some(post) = city_mut(world, post_id) else {
-        return;
-    };
+    let Some(post) = city_mut(world, post_id) else { return };
     post.trade_org = Some(TradeOrgCity::Post);
     // A Trade Org city has no layout (`CONTEXT.md`: City layout) and no temperament.
     post.layout = None;
@@ -288,9 +283,7 @@ pub fn join_trade_org(
     size: i32,
     terrain: Option<&TerrainMap>,
 ) {
-    let Some(city) = city_mut(world, city_id) else {
-        return;
-    };
+    let Some(city) = city_mut(world, city_id) else { return };
     city.trade_org = Some(TradeOrgCity::Post);
     city.layout = None;
     city.temperament = None;
@@ -567,10 +560,10 @@ pub fn crew_threats(
     size: i32,
 ) -> Vec<usize> {
     let k = &world.carriages[ki];
-    let near = (k.x as i32, k.y as i32);
-    let close = crate::crowd::held_near(world, near, CARAVAN_GUARD_RANGE.ceil() as i32 + 1, size);
+    let reach = CARAVAN_GUARD_RANGE.ceil() as i32 + 1;
+    let close = crate::crowd::held_near(world, (k.x as i32, k.y as i32), reach, size);
     // Whoever attacks or robs is awake.
-    let close = close.unwrap_or_else(|| awake::resident_indices(world).collect());
+    let close = close.unwrap_or_else(|| crate::awake::resident_indices(world).collect());
     close
         .into_iter()
         .filter(|&i| {
@@ -579,10 +572,8 @@ pub fn crew_threats(
             if !matches!(r.order, Some(ResidentOrder::Attack(_) | ResidentOrder::PickUp(_))) {
                 return false;
             }
-            if r.health <= 0.0 || crew.contains(&r.id) {
-                return false;
-            }
-            if dist(size, (r.x, r.y), (k.x, k.y)) > CARAVAN_GUARD_RANGE {
+            let far = || dist(size, (r.x, r.y), (k.x, k.y)) > CARAVAN_GUARD_RANGE;
+            if r.health <= 0.0 || crew.contains(&r.id) || far() {
                 return false;
             }
             match &r.order {

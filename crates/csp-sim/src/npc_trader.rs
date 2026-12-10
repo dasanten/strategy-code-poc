@@ -902,7 +902,7 @@ pub fn npc_traders_sound(world: &WorldState) -> Vec<InvariantViolation> {
             .collect();
         let runs = plan.traders.as_deref().unwrap_or(&[]);
         let on_run: HashSet<&String> = runs.iter().map(|t| &t.resident_id).collect();
-        let city = city_by_id(world, &city_id);
+        let city = city_by_id(world, city_id);
         let mut push = |message: String, ids: Vec<String>| {
             out.push(InvariantViolation {
                 invariant: "npc-traders-sound".into(),

@@ -228,10 +228,8 @@ pub fn building_pile<'w>(world: &'w WorldState, b: &Building) -> Option<&'w Pile
 }
 
 fn first_of_kind_at(world: &WorldState, x: i32, y: i32, kind: BuildingKind) -> Option<usize> {
-    building_indices_on(world, x, y, MAP_SIZE).into_iter().find(|&i| {
-        let b = &world.buildings[i];
-        b.x as i32 == x && b.y as i32 == y && b.kind == kind
-    })
+    let on = building_indices_on(world, x, y, MAP_SIZE);
+    on.into_iter().find(|&i| world.buildings[i].kind == kind)
 }
 
 /// Where in `world.buildings` the road or road site on a tile is (`roadAt`).
@@ -1069,10 +1067,8 @@ pub fn tear_down_problem(
     building_id: &str,
     terrain: Option<&TerrainMap>,
 ) -> Option<String> {
-    let b = building_by_id(world, building_id);
-    let Some(b) = b.filter(|b| covers(placed(b), x, y, MAP_SIZE)) else {
-        return Some("the resident is not at that building".into());
-    };
+    let b = building_by_id(world, building_id).filter(|b| covers(placed(b), x, y, MAP_SIZE));
+    let Some(b) = b else { return Some("the resident is not at that building".into()) };
     if !BUILDABLE.contains(&b.kind) {
         return Some(format!("a {} can’t be torn down yet", kind_name(b.kind)));
     }

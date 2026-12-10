@@ -236,7 +236,7 @@ pub(super) fn run_city_scripts(
             // An Alarm script going back to an outsider alarm hasn't ended: it keeps what it remembered.
             if end_script(world, id, Some(terrain.size)) {
                 if let Ok(kept) = keep_memory(&memory) {
-                    if let Some(s) = resident_mut(world, &id).and_then(|r| r.script.as_mut()) {
+                    if let Some(s) = resident_mut(world, id).and_then(|r| r.script.as_mut()) {
                         s.memory = kept;
                     }
                 }
@@ -250,7 +250,7 @@ pub(super) fn run_city_scripts(
             waiting.start(world, id, 0);
         }
         if let (Ok(kept), true) = (keep_memory(&memory), still) {
-            if let Some(s) = resident_mut(world, &id).and_then(|r| r.script.as_mut()) {
+            if let Some(s) = resident_mut(world, id).and_then(|r| r.script.as_mut()) {
                 s.memory = kept;
             }
         }

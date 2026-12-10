@@ -49,7 +49,7 @@ pub fn carriages_in_place(world: &WorldState, terrain: &TerrainMap) -> Out {
             fail(&k.id, m, &[]);
         }
         let Some(horse_id) = &k.horse_id else { continue };
-        let horse = horse_by_id(world, &horse_id);
+        let horse = horse_by_id(world, horse_id);
         match horse {
             None => fail(&k.id, format!("is hitched to {horse_id}, which doesn't exist"), &[]),
             Some(h) if h.x != k.x || h.y != k.y => {
@@ -98,7 +98,7 @@ pub fn siege_machines_in_place(world: &WorldState, terrain: &TerrainMap) -> Out 
                 out.push(violation(name, msg, &[&m.id, id]));
             }
             // A crew member is within reach of their machine: on its tile, of its realm.
-            let with_it = resident_by_id(world, &id).is_some_and(|r| {
+            let with_it = resident_by_id(world, id).is_some_and(|r| {
                 (r.x as i32, r.y as i32) == (m.x as i32, m.y as i32)
                     && r.owner.is_some()
                     && r.owner == m.realm_id

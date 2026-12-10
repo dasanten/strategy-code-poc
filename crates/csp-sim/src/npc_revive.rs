@@ -198,7 +198,7 @@ pub fn npc_revivers(world: &WorldState, size: i32) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     let tick = world.tick as f64;
     for (city_id, plan) in &world.city_plans {
-        let Some(city) = city_by_id(world, &city_id) else {
+        let Some(city) = city_by_id(world, city_id) else {
             continue;
         };
         if plan.planned_at != tick {

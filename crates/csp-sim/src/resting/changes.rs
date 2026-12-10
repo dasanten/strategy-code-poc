@@ -261,7 +261,7 @@ fn cities_of(world: &WorldState, id: &str, out: &mut BTreeSet<String>) {
         }
     } else if let Some(d) = world.demands.iter().find(|d| d.id == id) {
         for side in [&d.from_id, &d.to_id] {
-            if city_index(world, &side).is_some() {
+            if city_index(world, side).is_some() {
                 out.insert(side.clone());
             }
         }

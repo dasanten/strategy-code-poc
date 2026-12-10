@@ -234,7 +234,7 @@ pub fn marches_sound(world: &WorldState) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     for (city_id, plan) in &world.city_plans {
         let Some(m) = &plan.march else { continue };
-        let city = city_by_id(world, &city_id);
+        let city = city_by_id(world, city_id);
         let org = city.and_then(|c| c.retaliating.as_deref());
         let mut fail = |message: String| {
             out.push(InvariantViolation {

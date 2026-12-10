@@ -125,7 +125,7 @@ pub fn breed_orders_sound(world: &WorldState, _: &TerrainMap) -> Out {
             fail(format!("breeds horse {} with itself", o.horse_ids[0]), &[]);
         }
         for id in &o.horse_ids {
-            let h = horse_by_id(world, &id);
+            let h = horse_by_id(world, id);
             let inside = match (h, stable) {
                 (Some(h), Some(s)) => at_building(h.x, h.y, s),
                 _ => false,
@@ -171,7 +171,7 @@ pub fn kept_breedings_sound(world: &WorldState, _: &TerrainMap) -> Out {
                 fail(format!("keeps breeding progress for {a} and {c} twice"), &[a, c]);
             }
             pairs.insert(pair);
-            let horses: Vec<_> = k.horse_ids.iter().map(|id| horse_by_id(world, &id)).collect();
+            let horses: Vec<_> = k.horse_ids.iter().map(|id| horse_by_id(world, id)).collect();
             if horses.iter().any(|h| h.is_none_or(|h| !at_building(h.x, h.y, b))) {
                 fail(
                     format!("keeps breeding progress for {a} and {c}, not both alive in it"),
@@ -211,7 +211,7 @@ pub fn riders_on_horses(world: &WorldState, terrain: &TerrainMap) -> Out {
     let mut riders: HashMap<&str, &str> = HashMap::new();
     for r in &world.residents {
         let Some(riding) = &r.riding else { continue };
-        let Some(h) = horse_by_id(world, &riding) else {
+        let Some(h) = horse_by_id(world, riding) else {
             fail(&[&r.id], format!("resident {} rides {riding}, which doesn't exist", r.id));
             continue;
         };

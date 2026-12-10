@@ -7,6 +7,8 @@
 //! reach. It is broken by blows like a wall (`combat.rs`) and torn down by its realm
 //! (`teardown.rs`).
 
+mod hits;
+
 use crate::world_index::{building_index, resident_index};
 use csp_shared::balance::{
     carriage_can_enter, BROKEN_MATERIALS_RETURNED, CARRIAGE_SPEED, CATAPULT_BLOW, CATAPULT_REACH,
@@ -566,53 +568,7 @@ pub fn resolve_ram_strikes(
     broken
 }
 
-/// One hit of a machine at a wall, gate or tower (`CONTEXT.md`: Ram, Catapult): it raises the
-/// alarm as a blow at the wall does and does `blow` to it. One that has taken its strength falls,
-/// leaving `BROKEN_MATERIALS_RETURNED` of its materials, and breaking another Organization's is a
-/// crime of tearing down by `attacker_id`. Returns it if it fell.
-fn hit_wall(
-    world: &mut WorldState,
-    size: i32,
-    alarms: &mut dyn Alarms,
-    made: &mut GoodsMade,
-    attacker_id: &str,
-    target_id: &str,
-    blow: f64,
-) -> Option<Building> {
-    alarms.raise_wall_attacked(world, attacker_id, target_id, size);
-    let bi = building_index(world, target_id)?;
-    let b = &mut world.buildings[bi];
-    b.damage = Some(wall_strength(b).min(b.damage.unwrap_or(0.0) + blow));
-    if wall_strength_left(b) > 0.0 {
-        return None;
-    }
-    let against = CrimeAgainst {
-        victim_org: building_organization(world, &world.buildings[bi]),
-        building: Some(world.buildings[bi].kind),
-        ..CrimeAgainst::default()
-    };
-    commit_crime(world, size, CrimeKind::TearDown, attacker_id, against);
-    let b = world.buildings.remove(bi);
-    let returned = broken_returns(&b);
-    drop_goods(world, b.x, b.y, &returned, size);
-    made.note(&returned);
-    Some(b)
-}
-
-/// Orders at walls and gates that fell this tick end: ramming, throwing at or attacking them.
-fn end_orders_on(world: &mut WorldState, broken: &[Building]) {
-    if broken.is_empty() {
-        return;
-    }
-    let gone: Vec<&str> = broken.iter().map(|b| b.id.as_str()).collect();
-    for r in &mut world.residents {
-        let on_gone =
-            r.order.as_ref().and_then(|o| o.ties().falls_with).is_some_and(|id| gone.contains(&id));
-        if on_gone {
-            r.order = None;
-        }
-    }
-}
+use hits::{end_orders_on, hit_wall};
 
 /// Stone a catapult has at hand to throw (`CONTEXT.md`: Catapult): what its crew on its tile carry
 /// and what lies in the pile on its tile.

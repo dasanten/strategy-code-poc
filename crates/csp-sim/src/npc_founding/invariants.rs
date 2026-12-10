@@ -112,7 +112,7 @@ pub fn founding_party_sets_out_loaded(world: &WorldState, size: i32) -> Vec<Inva
             (0..world.residents.len()).filter(|&i| ids.contains(&world.residents[i].id)).collect()
         };
         let (Some(city), Some(home), Some(site)) = (
-            city_by_id(world, &city_id),
+            city_by_id(world, city_id),
             crate::npc_behaviour::npc_home(world, city_id),
             plan.founding_site,
         ) else {

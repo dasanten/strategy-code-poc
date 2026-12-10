@@ -208,7 +208,7 @@ pub fn npc_one_feeder(world: &WorldState) -> Vec<InvariantViolation> {
     }
     let mut out = Vec::new();
     for (city_id, ids) in by_city {
-        let trade_org = city_by_id(world, &city_id).and_then(|c| c.trade_org);
+        let trade_org = city_by_id(world, city_id).and_then(|c| c.trade_org);
         if ids.len() > 1 || trade_org.is_some() {
             let of = if trade_org.is_some() { ", of the Trade Organization," } else { "" };
             let names: Vec<&str> = ids.iter().map(|s| s.as_str()).collect();

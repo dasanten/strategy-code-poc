@@ -175,7 +175,7 @@ pub fn breeding_goes_on(world: &WorldState, ri: usize, size: i32) -> bool {
     }
     o.horse_ids
         .iter()
-        .all(|id| horse_by_id(world, &id).is_some_and(|h| at((h.x, h.y), stable, size)))
+        .all(|id| horse_by_id(world, id).is_some_and(|h| at((h.x, h.y), stable, size)))
 }
 
 /// Drops the breeding progress stables keep for pairs that broke up (`dropLostBreedings`).
@@ -285,7 +285,7 @@ pub fn resolve_breeding(world: &mut WorldState, actions: &[BreedAction], size: i
                 stable.breedings = None;
             }
         }
-        let find = |id: &String| horse_by_id(world, &id).expect("breeding goes on").clone();
+        let find = |id: &String| horse_by_id(world, id).expect("breeding goes on").clone();
         let (mother, father) = (find(&o.horse_ids[0]), find(&o.horse_ids[1]));
         let foal = new_foal(world, si, &mother, &father);
         let what = RealmEventWhat::Foaled {
