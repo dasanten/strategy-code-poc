@@ -246,8 +246,11 @@ impl Reaches {
     fn nearest(&self, b: &Building, only: Option<u32>) -> Option<u32> {
         let (x, y, s) = (b.x as i32, b.y as i32, side(b.kind));
         // A footprint is far smaller than a square, but may lie over the edge of one.
+        let end = |v: i32| if self.walk.square(v + s - 1) == self.walk.square(v) { 1 } else { 2 };
         let corners = [(x, y), (x + s - 1, y), (x, y + s - 1), (x + s - 1, y + s - 1)];
-        let near = corners.iter().flat_map(|&(cx, cy)| self.walk.at(cx, cy)).filter_map(|&at| {
+        let (across, down) = (end(x), end(y));
+        let squares = corners.iter().enumerate().filter(|(n, _)| n % 2 < across && n / 2 < down);
+        let near = squares.flat_map(|(_, &(cx, cy))| self.walk.at(cx, cy)).filter_map(|&at| {
             let p = &self.places[at as usize];
             let gap = along(p.x, p.side, x, s, self.size).max(along(p.y, p.side, y, s, self.size));
             (gap <= WALK && only.is_none_or(|c| c == p.city)).then_some((gap, p.city))
