@@ -2,8 +2,9 @@
 //! (`npc_test_world`).
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
-use csp_shared::balance::{NPC_NODE_GIVEN_UP_DAYS, NPC_NODE_REACH};
+use csp_shared::balance::{FINE_STEPS, NPC_NODE_GIVEN_UP_DAYS, NPC_NODE_REACH};
 use csp_shared::terrain::{tile_index, Terrain, TerrainMap};
 use csp_shared::time::{TICKS_PER_GAME_DAY, TICKS_PER_GAME_HOUR};
 use csp_shared::world::{
@@ -17,6 +18,8 @@ use crate::npc_behaviour::default_script;
 use crate::npc_roads::WayFinder;
 use crate::npc_test_world::{village, Runner, Village, FOREST};
 use crate::pathfinding::{PathResult, Point};
+use crate::tick::Scratch;
+use crate::walking::{Walking, PATH_BUDGET_MS};
 
 const HOUR: usize = TICKS_PER_GAME_HOUR as usize;
 
@@ -193,4 +196,58 @@ fn it_counts_on_the_node_again_after_some_days() {
     v.world.tick += 1;
     try_given_up_again(&mut v.world, &city);
     assert!(knows(&v));
+}
+
+/// Long lake columns between the village and the nearest forest, with gaps at alternate ends: a way
+/// there on the same land, past the detour limit, so only a long search says there is none.
+fn far_round_village() -> Village {
+    let mut v = cut_off_village();
+    let size = v.terrain.size;
+    let mut paint = |x: i32, y: i32, t: Terrain| {
+        let at = tile_index(size, x, y);
+        v.terrain.tiles[at] = t as u8;
+    };
+    for (nth, x) in (58..=76).step_by(3).enumerate() {
+        for (dx, y) in (0..3).flat_map(|dx| (0..size).map(move |y| (dx, y))) {
+            let (first, last) = (y == 1, y == size - 2);
+            let gap = if nth % 2 == 0 { last } else { first };
+            let lake = y == 0 || y == size - 1 || (dx == 0 && (x == 76 || !gap));
+            if x < 76 || dx == 0 {
+                paint(x + dx, y, if lake { Terrain::Lake } else { Terrain::Plains });
+            }
+        }
+    }
+    paint(FOREST.0, FOREST.1, Terrain::Forest);
+    v
+}
+
+#[test]
+fn it_gives_the_node_up_though_walls_elsewhere_change_while_the_way_is_looked_for() {
+    let mut v = far_round_village();
+    // A clock that lets one batch of a search run a fine step, so a long one takes several ticks, as
+    // on a busy server.
+    let mut now = 0.0;
+    let clock = move || {
+        now += 0.6 * PATH_BUDGET_MS / FINE_STEPS as f64;
+        now
+    };
+    let walking = Walking::with_clock(Arc::new(v.terrain.clone()), Box::new(clock));
+    let mut runner = Runner::with(walking, Scratch::default());
+    let wall = crate::test_support::building("elsewhere", BuildingKind::Wall, None, 150.0, 150.0);
+    let mut searched = 0;
+    for _ in 0..24 * HOUR {
+        let standing = v.world.buildings.len();
+        v.world.buildings.retain(|b| b.id != wall.id);
+        if v.world.buildings.len() == standing {
+            v.world.buildings.push(wall.clone());
+        }
+        runner.step(&mut v.world, &v.terrain);
+        searched += usize::from(runner.walking.waiting_for_a_way().next().is_some());
+        if v.city().scouted.as_ref().is_some_and(|s| s.no_way_nodes.is_some()) {
+            break;
+        }
+    }
+    assert!(searched > 2, "the search was over at once: {searched}");
+    let known = v.city().scouted.clone().and_then(|s| s.no_way_nodes).expect("a node given up");
+    assert!(known.contains_key("forest"), "{known:?}");
 }
