@@ -19,8 +19,10 @@ use super::goods::free_stock;
 use super::names::{held, held_in, placed, PRICED_GOODS};
 use super::residents::carry_capacity;
 use super::residents::{can_work, good_weight, stock_weight};
-use super::trade_org::{trade_org_hq, trade_org_refuses, NO_CARAVANS};
-use super::warehouse::{price_for, stock_floor, trade_coin_warehouse, warehouse_keeps};
+use super::trade_org::{trade_org_hq, trade_org_refuses, NO_CARAVANS, NO_TRADE_IN_THE_INNER_RING};
+use super::warehouse::{
+    in_hqs_inner_ring, price_for, stock_floor, trade_coin_warehouse, warehouse_keeps,
+};
 
 /// The Trade Org warehouse a resident on (x, y) can trade at (`tradingWarehouseAt`): a finished
 /// one covering the tile that prices goods and has its coins at hand.
@@ -30,6 +32,12 @@ pub fn trading_warehouse_at(world: &WorldState, x: f64, y: f64) -> Option<&Build
             && covers(placed(b), x as i32, y as i32, MAP_SIZE)
             && trade_coin_warehouse(world, b).is_some()
     })
+}
+
+/// The warehouse a resident on (x, y) trades at (`trading_warehouse_at`), but none inside the
+/// HQ's inner ring, which is no place to trade (`CONTEXT.md`: Warehouse; #1871).
+pub fn open_warehouse_at(world: &WorldState, x: f64, y: f64) -> Option<&Building> {
+    trading_warehouse_at(world, x, y).filter(|b| !in_hqs_inner_ring(world, b, MAP_SIZE))
 }
 
 /// What a trader trades with (`TradeHolder`): the goods in their hands or on their carriage, and
@@ -240,6 +248,9 @@ pub fn trade_problem(
     let Some(warehouse) = trading_warehouse_at(world, resident.x, resident.y) else {
         return Some("not at a Trade Org warehouse".into());
     };
+    if in_hqs_inner_ring(world, warehouse, MAP_SIZE) {
+        return Some(NO_TRADE_IN_THE_INNER_RING.into());
+    }
     let Some(good) = good_in(good, &PRICED_GOODS) else {
         return Some("not a good warehouses trade".into());
     };

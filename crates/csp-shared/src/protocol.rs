@@ -192,7 +192,8 @@ pub struct SeenResident {
 }
 
 /// A building as Players see it (`SeenBuilding`): its stock and a stable's breeding progress only
-/// when they see inside, a Trade Org warehouse's prices and a storage's offers either way.
+/// when they see inside, a Trade Org warehouse's prices and a storage's offers either way, and
+/// whether a warehouse stands in the HQ's inner ring.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SeenBuilding {
@@ -204,6 +205,11 @@ pub struct SeenBuilding {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub offers: Option<Vec<SeenOffer>>,
+    /// A Trade Org warehouse inside the HQ's inner ring, no place to trade (`CONTEXT.md`:
+    /// Warehouse; #1871).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "true")]
+    pub inner_ring: Option<bool>,
 }
 
 /// A city as Players see it (`SeenCity`): the fields of `City` but what its scouts brought home,
@@ -563,7 +569,7 @@ mod tests {
             "id": "b1", "kind": "storage", "cityId": "c1", "x": 3, "y": 4, "stock": { "food": 2 }
         }))
         .unwrap();
-        let mut seen = SeenBuilding { building: b, prices: None, offers: None };
+        let mut seen = SeenBuilding { building: b, prices: None, offers: None, inner_ring: None };
         seen.building.stock = None;
         let e = SeenEntity::Building(Box::new(seen));
         assert_eq!(

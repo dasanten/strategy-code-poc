@@ -41,7 +41,6 @@ import type {
   RealmLabel,
   Resident,
   SeenCity,
-  WarehousePrice,
   SeenResident,
   SeenCarriage,
   SeenTrader,
@@ -57,6 +56,9 @@ import { occupationTicksLeft } from './city.js'
 import type { Shown } from '../trade/protocol.js'
 import { TRADE_ORG, TRADE_ORG_NAME } from '@csp/shared-types'
 import { faresKnown, loadKnown } from '../residents/seen.js'
+import { warehousesInSight, type WarehouseView } from './warehouses-view.js'
+
+export { warehousesInSight, type WarehouseView }
 
 /** What the city inspector says about a city in sight, from what the Player sees of it. */
 export interface CityView {
@@ -187,35 +189,6 @@ export function describeBuying(
     coins: here.reduce((n, r) => n + (r.carried.coins ?? 0), 0),
     ...(here[0] ? { buyerId: here[0].id } : {}),
   }
-}
-
-/**
- * A Trade Org warehouse in sight and its prices (`CONTEXT.md`: Warehouse prices), or the like for
- * an NPC city's storage or a wandering trader at a stop.
- */
-export interface WarehouseView {
-  id: string
-  /** A warehouse, an NPC city’s storage or a trader’s carriage: its footprint is where traders stand. */
-  kind: BuildingKind
-  x: number
-  y: number
-  prices: Shown<WarehousePrice>[]
-}
-
-/**
- * The prices of a city's warehouses in sight, as the server names them: anyone with a resident in
- * sight of a warehouse sees its prices, and what it holds only when they see inside
- * (`CONTEXT.md`: Seeing inside a storage). Warehouses that price nothing (the HQ's coin warehouse)
- * are left out.
- */
-export function warehousesInSight(
-  city: City,
-  seen: { cities: City[]; buildings: SeenBuilding[] },
-): WarehouseView[] {
-  return seen.buildings
-    .filter((b) => b.kind === 'warehouse' && b.cityId === city.id)
-    .map((b) => ({ id: b.id, kind: b.kind, x: b.x, y: b.y, prices: b.prices ?? [] }))
-    .filter((w) => w.prices.length > 0)
 }
 
 /**

@@ -4,6 +4,7 @@
 mod common;
 
 use common::{assert_same_json, load_world, read_json};
+use csp_sim::queries::warehouse::in_hqs_inner_ring;
 use csp_sim::sight::{entities_in_sight, places_in_sight, SightCache};
 use csp_sim::world_index::WorldIndex;
 use serde_json::Value;
@@ -23,6 +24,7 @@ const FIXTURES: [(&str, Option<&str>); 8] = [
 #[test]
 fn every_side_sees_what_it_sees_in_typescript() {
     let mut compared = 0;
+    let mut inner_ring = 0;
     let mut kinds = std::collections::BTreeSet::new();
     for (world_file, sight_file) in FIXTURES {
         let (world, size, mut rest) = load_world(world_file);
@@ -37,6 +39,13 @@ fn every_side_sees_what_it_sees_in_typescript() {
         for (side, want) in sides {
             let what = format!("{world_file} as seen by {side}");
             let seen = entities_in_sight(&world, &index, Some(side), None);
+            for e in serde_json::to_value(&*seen).unwrap().as_array().unwrap() {
+                if e.get("innerRing").is_some() {
+                    let b = world.buildings.iter().find(|b| e["id"] == b.id.as_str()).unwrap();
+                    assert!(in_hqs_inner_ring(&world, b, size), "{what}: {}", b.id);
+                    inner_ring += 1;
+                }
+            }
             let as_now = |v: Value| without_wall_stone(&world, without_hire_spare(v));
             let mut want = as_now(want.clone());
             let seen_json = as_now(serde_json::to_value(&*seen).unwrap());
@@ -68,6 +77,7 @@ fn every_side_sees_what_it_sees_in_typescript() {
     }
     // Enough of each kind of thing to mean something.
     assert!(compared > 3000, "only {compared} entities compared");
+    assert!(inner_ring > 0, "no warehouse seen inside the HQ's inner ring");
     for kind in ["resident", "building", "city", "horse", "carriage", "pile"] {
         assert!(kinds.contains(kind), "no {kind} in any fixture");
     }
@@ -108,10 +118,12 @@ fn as_equipment_shows(want: &Value, seen: &Value) -> (Value, Value) {
     (strip(want, true), strip(seen, false))
 }
 
-/// Also without a city's temperament (T98.1) and stance (T98.4), which the frozen TypeScript knew
-/// nothing of; Rust tests check them instead.
+/// Also without a city's temperament (T98.1) and stance (T98.4), and a warehouse's `innerRing`
+/// (#1871), which the frozen TypeScript knew nothing of; Rust tests check them instead (the HQ's
+/// warehouses are checked above).
 fn without_hire_spare(mut v: Value) -> Value {
     for e in v.as_array_mut().into_iter().flatten() {
+        e.as_object_mut().map(|o| o.remove("innerRing"));
         if let Some(o) = e.as_object_mut().filter(|o| o.get("is").is_some_and(|i| i == "city")) {
             o.remove("temperament");
             o.remove("stance");

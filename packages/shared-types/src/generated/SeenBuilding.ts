@@ -9,9 +9,15 @@ import type { WallMaterial } from "./WallMaterial.js";
 
 /**
  * A building as Players see it (`SeenBuilding`): its stock and a stable's breeding progress only
- * when they see inside, a Trade Org warehouse's prices and a storage's offers either way.
+ * when they see inside, a Trade Org warehouse's prices and a storage's offers either way, and
+ * whether a warehouse stands in the HQ's inner ring.
  */
-export type SeenBuilding = { prices?: Array<ShownWarehousePrice>, offers?: Array<SeenOffer>, id: string, kind: BuildingKind, cityId: string | null, realmId?: string, x: number, y: number, stock?: { [key in Good]?: number }, site?: ConstructionSite, teardown?: number, closed?: true, damage?: number, breedings?: Array<KeptBreeding>, 
+export type SeenBuilding = { prices?: Array<ShownWarehousePrice>, offers?: Array<SeenOffer>, 
+/**
+ * A Trade Org warehouse inside the HQ's inner ring, no place to trade (`CONTEXT.md`:
+ * Warehouse; #1871).
+ */
+innerRing?: true, id: string, kind: BuildingKind, cityId: string | null, realmId?: string, x: number, y: number, stock?: { [key in Good]?: number }, site?: ConstructionSite, teardown?: number, closed?: true, damage?: number, breedings?: Array<KeptBreeding>, 
 /**
  * Share of its condition a finished building has lost to decay (`CONTEXT.md`: Decay), from 0
  * (good, as built) to 1 (nothing left). Left out of a save while it has lost none, so a

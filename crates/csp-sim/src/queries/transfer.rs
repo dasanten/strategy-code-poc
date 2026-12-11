@@ -11,8 +11,8 @@ use serde_json::Value;
 use super::command::commands_carriage;
 use super::names::{held, placed, ALL_GOODS};
 use super::residents::{can_work, good_weight};
-use super::trade_org::{trade_org_hq, trade_org_refuses, NO_CARAVANS};
-use super::warehouse::trade_coin_warehouse;
+use super::trade_org::{trade_org_hq, trade_org_refuses, NO_CARAVANS, NO_TRADE_IN_THE_INNER_RING};
+use super::warehouse::{in_hqs_inner_ring, trade_coin_warehouse};
 use super::warehouse_trade::{
     carriage_named, delivery_fee, delivery_storage, good_in, is_given, is_integer,
     trading_warehouse_at,
@@ -193,6 +193,9 @@ pub fn hand_in_problem(
     let Some(warehouse) = trading_warehouse_at(world, resident.x, resident.y) else {
         return Some("not at a Trade Org warehouse".into());
     };
+    if in_hqs_inner_ring(world, warehouse, MAP_SIZE) {
+        return Some(NO_TRADE_IN_THE_INNER_RING.into());
+    }
     let mut stock = &resident.carried;
     if is_given(carriage_id) {
         let k = carriage_named(world, carriage_id);

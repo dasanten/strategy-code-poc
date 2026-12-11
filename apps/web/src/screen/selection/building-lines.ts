@@ -274,14 +274,14 @@ const DRIFTER_WHY: Record<Extract<DrifterLine, { state: 'none' }>['why'], string
 /**
  * Whether the building is where the Player trades with a Trade Org warehouse or an NPC city
  * (`CONTEXT.md`: Warehouse prices, Trading with an NPC city, Trade section), with prices they are
- * shown: a warehouse, or a storage of an NPC city that doesn't refuse them (`npcCityRefuses`). Or
+ * shown: a warehouse but one inside the HQ's inner ring, or a storage of an NPC city that doesn't refuse them (`npcCityRefuses`). Or
  * its stable with horses it lists, or of the Player's standing in it (`CONTEXT.md`: Horse market).
  */
 export function tradesHere(
-  b: Pick<SeenBuilding, 'kind' | 'prices'> & { id?: string },
+  b: Pick<SeenBuilding, 'kind' | 'prices' | 'innerRing'> & { id?: string },
   city: TileThings['cities'][number],
 ): boolean {
-  if (b.kind === 'warehouse') return (b.prices?.length ?? 0) > 0
+  if (b.kind === 'warehouse') return (b.prices?.length ?? 0) > 0 && !b.innerRing
   if (b.kind === 'stable') {
     const here = (h: { stableId: string }) => h.stableId === b.id
     return !city.refuses && ((city.horses ?? []).some(here) || (city.horsesToSell ?? []).some(here))

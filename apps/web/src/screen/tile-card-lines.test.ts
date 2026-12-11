@@ -26,6 +26,7 @@ import { teardownWork } from '@csp/lang-wasm'
 import type { DrifterLine, Good, Pile, Resident, SeenBuilding } from '@csp/shared-types'
 import { describeTile, tileActions, tradesHere, type TileThings } from './selection-view.js'
 import { GOOD_LABELS } from '../residents/Residents.js'
+import { NO_TRADE_IN_THE_INNER_RING } from '../trade/warehouse.js'
 
 const building = (b: Partial<SeenBuilding> & Pick<SeenBuilding, 'kind'>): SeenBuilding => ({
   id: `b-${b.kind}`,
@@ -482,6 +483,26 @@ describe('buildings on a tile’s card', () => {
     expect(tradesHere(stable, mine)).toBe(true)
     expect(tradesHere({ id: 'st2', kind: 'stable' }, mine)).toBe(false)
     expect(tradesHere(stable, { ...mine, refuses: true })).toBe(false)
+  })
+
+  it('offers no Trade here on the HQ’s warehouse inside its inner ring, and says why (#1871)', () => {
+    const cities = [{ id: 'c-hq', name: 'Goldhall', realmId: null, tradeOrg: 'hq' as const }]
+    const hq = building({
+      kind: 'warehouse',
+      cityId: 'c-hq',
+      prices: [{ good: 'food' }] as SeenBuilding['prices'],
+      innerRing: true,
+    })
+    expect(tradesHere(hq, cities[0]!)).toBe(false)
+    const card = tile({ cities, buildings: [hq] })
+    expect(card.tradeHere).toBeUndefined()
+    expect(card.lines).toContain(NO_TRADE_IN_THE_INNER_RING)
+    // A trading post's warehouse still trades.
+    const post = { ...hq, cityId: 'c-post', innerRing: undefined }
+    const posts = [{ id: 'c-post', name: 'Saltgate', realmId: null, tradeOrg: 'post' as const }]
+    const there = tile({ cities: posts, buildings: [post] })
+    expect(there.tradeHere).toEqual({ cityId: 'c-post', buildingId: post.id })
+    expect(there.lines).not.toContain(NO_TRADE_IN_THE_INNER_RING)
   })
 
   it('offers no Trade here on a warehouse only remembered', () => {

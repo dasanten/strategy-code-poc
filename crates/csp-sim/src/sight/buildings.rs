@@ -1,7 +1,8 @@
 //! The buildings by square of the map, kept between ticks: every side looks only at those near its
-//! observers.
+//! observers; and a building as a side sees it.
 
 use super::*;
+use crate::queries::warehouse::in_hqs_inner_ring;
 
 /// Where each building stands, by square (`buildingsBySquare`): its place in `world.buildings`.
 type BySquare = HashMap<i32, Vec<usize>>;
@@ -57,4 +58,29 @@ pub fn buildings_around(
         near.iter().flat_map(|k| by_square.get(k).into_iter().flatten().copied()).collect();
     out.sort_unstable();
     out
+}
+
+/// A building as the side sees it (`seenBuilding`): its stock and a stable's breeding progress
+/// only when it sees inside, a Trade Org warehouse's prices (and whether it stands in the HQ's
+/// inner ring, no place to trade) and a storage's offers either way.
+pub(super) fn seen_building(world: &WorldState, insight: &Insight, b: &Building) -> SeenBuilding {
+    let inside = insight.inside_building(world, b);
+    let mut shown =
+        SeenBuilding { building: b.clone(), prices: None, offers: None, inner_ring: None };
+    if !inside {
+        shown.building.stock = None;
+        shown.building.breedings = None;
+    }
+    if b.kind == BuildingKind::Warehouse {
+        let prices = warehouse_prices(world, b);
+        if !prices.is_empty() {
+            shown.prices = Some(prices.iter().map(|p| p.shown(inside)).collect());
+            shown.inner_ring = in_hqs_inner_ring(world, b, insight.size).then_some(true);
+        }
+    }
+    let offers = if world.offers.is_empty() { Vec::new() } else { offers_at(world, &b.id) };
+    if !offers.is_empty() {
+        shown.offers = Some(offers.into_iter().map(seen_offer).collect());
+    }
+    shown
 }

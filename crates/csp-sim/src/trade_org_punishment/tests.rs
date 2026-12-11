@@ -32,6 +32,7 @@ use crate::test_world::add_city;
 use crate::tick::Scratch;
 use crate::trade_org::found_trade_org_hq;
 use crate::trading::refused_trade_nothing;
+use crate::trading_posts::found_trading_post;
 use crate::walking::Walking;
 use crate::world::{create_world, step_world};
 
@@ -216,10 +217,17 @@ fn punishment<'w>(world: &'w WorldState, id: &str) -> &'w Punishment {
 
 // the Trade Organization refusing trade
 
-/// A1 standing on the HQ's goods warehouse with coins to buy iron.
+/// A1 standing on a trading post's warehouse with coins to buy iron: nobody trades at the HQ's,
+/// inside its inner ring (#1871).
 fn at_warehouse() -> Setup {
     let mut s = default_setup();
-    let w = warehouse_for(&s.world, &s.hq, Good::Iron);
+    let mut m = Mulberry32::new(9.0);
+    let post = found_trading_post(&mut s.world, &s.terrain, MID - 200, MID, None, &mut || m.next());
+    let w = s.world.buildings.iter().position(|b| {
+        b.city_id.as_deref() == Some(post.as_str())
+            && warehouse_keeps(&s.world, b).contains(&Good::Iron)
+    });
+    let w = w.expect("the post's warehouse");
     let (x, y) = (s.world.buildings[w].x, s.world.buildings[w].y);
     let a1 = at_mut(&mut s.world, "a1");
     a1.x = x;
