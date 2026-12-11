@@ -279,7 +279,7 @@ walked and woke the resting cities they came to (`resting::visits::met`).
 ## The modules, by area
 
 **World and land.** `terrain_gen` (the map from a seed), `land` (mainland and islands), `regions`
-(heartlands, frontier), `region_map` (its invariant), `land_sites` (where the Trade Organization
+(heartlands, frontier; `regions::joining` keeps the mainland joined or refuses the seed), `region_map` (its invariant), `land_sites` (where the Trade Organization
 and NPC cities stand), `starting_sites` and `player_start` (where a new Player starts),
 `node_gen` (resource nodes at creation), `placing` (which tiles footprints cover), `random`
 (seeded numbers, bit for bit the TypeScript's), `names` (game-given names), `world` (creating
