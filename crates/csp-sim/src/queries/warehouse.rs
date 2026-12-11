@@ -13,6 +13,7 @@ use ts_rs::TS;
 use super::city::town_hall_of;
 use super::js_round;
 use super::names::{good_name, held_in, ALL_GOODS, PRICED_GOODS};
+use super::trade_org::in_inner_ring_around;
 use crate::world_index::{buildings_of_kinds, city_by_id, city_index};
 
 /// Where the HQ's coin warehouse stands from its town hall, north-west tile from north-west tile
@@ -150,8 +151,33 @@ pub fn trade_coin_warehouse<'w>(
     })
 }
 
-/// The nearest finished Trade Org warehouse within `NPC_TRADER_REACH` of `home` that prices `good`
-/// and has its coins at hand (`nearestWarehouse`).
+/// Whether a building of the HQ's stands inside its inner ring, which keeps everyone out: its
+/// warehouses there are no place to trade in person (`CONTEXT.md`: Trade Org HQ).
+pub fn in_hqs_inner_ring(world: &WorldState, b: &Building, size: i32) -> bool {
+    let city = b.city_id.as_deref().and_then(|id| city_by_id(world, id));
+    city.filter(|c| c.trade_org == Some(TradeOrgCity::Hq))
+        .and_then(|hq| town_hall_of(world, hq))
+        .is_some_and(|hall| in_inner_ring_around(hall, (b.x, b.y), size))
+}
+
+/// How far from `home` a warehouse lies that an NPC city's trader can go to (`CONTEXT.md`: NPC
+/// trader): a finished one within `NPC_TRADER_REACH`, not in the HQ's inner ring. None for any
+/// other.
+pub fn in_traders_reach(
+    world: &WorldState,
+    home: (i32, i32),
+    warehouse: &Building,
+    size: i32,
+) -> Option<f64> {
+    let d = wrap_distance(size, home, (warehouse.x as i32, warehouse.y as i32));
+    (d <= NPC_TRADER_REACH
+        && warehouse.site.is_none()
+        && !in_hqs_inner_ring(world, warehouse, size))
+    .then_some(d)
+}
+
+/// The nearest Trade Org warehouse in an NPC city's trader's reach of `home` (`in_traders_reach`)
+/// that prices `good` and has its coins at hand (`nearestWarehouse`).
 pub fn nearest_pricing(
     world: &WorldState,
     home: (i32, i32),
@@ -160,10 +186,8 @@ pub fn nearest_pricing(
 ) -> Option<usize> {
     let mut best: Option<(usize, f64)> = None;
     for (i, b) in buildings_of_kinds(world, &[BuildingKind::Warehouse]) {
-        let d = wrap_distance(size, home, (b.x as i32, b.y as i32));
-        if d <= NPC_TRADER_REACH
-            && best.is_none_or(|bb| d < bb.1)
-            && b.site.is_none()
+        let Some(d) = in_traders_reach(world, home, b, size) else { continue };
+        if best.is_none_or(|bb| d < bb.1)
             && stock_floor(world, b).contains_key(&good)
             && trade_coin_warehouse(world, b).is_some()
         {

@@ -6,8 +6,7 @@
 //! its escorts, how far off its gates shut, how much danger weighs on its jobs (Fortify); its
 //! surplus caps and traders (Trade); how long it waits full and how many scouts it sends (Expand).
 
-use csp_shared::balance::{NPC_PLAN_TICKS, NPC_STANCE, NPC_TRADER_REACH};
-use csp_shared::terrain::wrap_distance;
+use csp_shared::balance::{NPC_PLAN_TICKS, NPC_STANCE};
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{BuildingKind, City, Stance, Temperament, WorldState};
 
@@ -15,6 +14,7 @@ use crate::awake;
 use crate::npc_behaviour::npc_home;
 use crate::npc_plan::plan_due;
 use crate::queries::city::{for_sale, has_food_surplus};
+use crate::queries::warehouse::in_traders_reach;
 use crate::sight::InvariantViolation;
 
 /// What `city` is after for now: its stance, or Grow for one with none stored (also any city the
@@ -45,9 +45,7 @@ pub fn stance_needs(world: &WorldState, city: &City, size: i32) -> [(Stance, f64
         && npc_home(world, &city.id).is_some_and(|home| {
             let at = (home.x as i32, home.y as i32);
             world.buildings.iter().any(|b| {
-                b.kind == BuildingKind::Warehouse
-                    && b.site.is_none()
-                    && wrap_distance(size, at, (b.x as i32, b.y as i32)) <= NPC_TRADER_REACH
+                b.kind == BuildingKind::Warehouse && in_traders_reach(world, at, b, size).is_some()
             })
         });
     let project = world.city_plans.get(&city.id).and_then(|p| p.project.as_ref());
