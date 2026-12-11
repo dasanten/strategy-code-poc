@@ -483,6 +483,7 @@ pub struct Walking {
     searching: HashMap<String, String>,
     /// The order the searches were asked for in, as the TypeScript `Map` keeps it.
     searching_order: Vec<String>,
+    told: NoWayTold,
     /// The wall map and the `walls_fingerprint` it was built at.
     walls: Option<(u64, Arc<WallMap>)>,
     roads: Option<Rc<HashSet<usize>>>,
@@ -497,21 +498,11 @@ impl Walking {
             terrain,
             searching: HashMap::new(),
             searching_order: Vec::new(),
+            told: NoWayTold::default(),
             walls: None,
             roads: None,
             clock: None,
         }
-    }
-
-    /// With `clock` (milliseconds) for the pathfinder's budget instead of the wall clock.
-    pub fn with_clock(terrain: Arc<TerrainMap>, clock: Box<dyn FnMut() -> f64>) -> Walking {
-        Walking { clock: Some(clock), ..Walking::new(terrain) }
-    }
-
-    /// With a clock that stands still, so every search settles in the tick it is asked for however
-    /// busy the machine is (bug #1609), as tests count on.
-    pub fn without_budget(terrain: Arc<TerrainMap>) -> Walking {
-        Walking::with_clock(terrain, Box::new(|| 0.0))
     }
 
     /// The walls and gates on the map, built again only when they change (`wallsOf`).
@@ -772,6 +763,7 @@ impl Walking {
 
     /// Finds paths for new moving orders; drops orders whose target can't be reached (`plan`).
     fn plan(&mut self, world: &mut WorldState, budget_ms: f64, holding: &HashSet<String>) {
+        self.told.turn(world.tick);
         for r in crate::awake::residents(world) {
             let Some(going) = moving(r.order.as_ref()) else { continue };
             if going.path.is_some() || holding.contains(&r.id) {
@@ -804,6 +796,7 @@ impl Walking {
                 let options = options_of(r, walking, near);
                 let from = (r.x as i32, r.y as i32);
                 let to = (target.0 as i32, target.1 as i32);
+                self.told.asks(&r.id, to);
                 self.finder.request(&r.id, from, to, costs, options);
                 if self.searching.insert(r.id.clone(), key).is_none() {
                     self.searching_order.push(r.id.clone());
@@ -838,7 +831,12 @@ impl Walking {
                     *going.path =
                         Some(path.into_iter().map(|(x, y)| (f64::from(x), f64::from(y))).collect());
                 }
-                PathResult::Unreachable => end_order(world, i, Some("no way".into())),
+                PathResult::Unreachable => {
+                    if let (By::Foot, Some((x, y))) = (going.by, target_of(world, going.to)) {
+                        self.told.add(r, (x as i32, y as i32));
+                    }
+                    end_order(world, i, Some("no way".into()));
+                }
                 PathResult::Searching => unreachable!("a search still running is skipped above"),
             }
         }
@@ -1060,7 +1058,7 @@ mod pushing;
 mod searches;
 use pushing::push_on;
 mod ways;
-use ways::options_of;
+use ways::{options_of, NoWayTold};
 
 #[cfg(test)]
 mod tests;

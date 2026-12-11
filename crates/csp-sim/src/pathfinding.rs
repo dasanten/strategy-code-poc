@@ -757,13 +757,8 @@ impl PathFinder {
     }
 
     /// Whether this ask found no way since the roads or walls last changed (`NoWays`).
-    pub fn found_none(
-        &self,
-        from: Point,
-        to: Point,
-        costs: &TerrainCosts,
-        o: &PathOptions,
-    ) -> bool {
+    #[cfg(test)]
+    fn found_none(&self, from: Point, to: Point, costs: &TerrainCosts, o: &PathOptions) -> bool {
         let table = self.tables.iter().position(|t| t.costs == *costs);
         table.is_some_and(|t| self.no_ways.has(Ask::of(from, to, t, o).as_ref()))
     }
