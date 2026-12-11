@@ -8,8 +8,8 @@ use csp_shared::balance::{
     ticks_for_age, ADULT_AGE, CARRYING_TICKS, REST_DAYS_MAX, WALK_TICKS_PER_TILE,
 };
 use csp_shared::world::{
-    BuildingKind, Carrying, ConstructionSite, GatheredLoad, Good, KeptBreeding, Pile, SkillName,
-    StatRecord, Stock, VeinStock, WallMaterial, WorldState,
+    BuildingKind, Carrying, ConstructionSite, GatheredLoad, Good, KeptBreeding, Pile, ResourceKind,
+    SkillName, StatRecord, Stock, Tile, VeinStock, WallMaterial, WorldState,
 };
 use serde_json::Value as Json;
 
@@ -19,6 +19,8 @@ use super::*;
 use crate::awake::VISITED;
 use crate::breeding::STABLE_BREED_TICKS;
 use crate::invariants::check_all;
+use crate::npc_chain::Shortage;
+use crate::npc_plan::next_for;
 use crate::npc_test_world::{village, Runner, Village};
 use crate::queries::names::held;
 use crate::queries::reach::Reaches;
@@ -668,7 +670,8 @@ fn a_load_in_somebodys_hands_comes_home_while_the_city_rests() {
     carried(&mut v, &who);
     let rest = rest_mut(&mut v).clone();
     // The plan's look ahead counts it.
-    let by = |v: &Village, days: f64| held(&loads::home_by(&v.world, &rest, &id, days), Good::Stone);
+    let by =
+        |v: &Village, days: f64| held(&loads::home_by(&v.world, &rest, &id, days), Good::Stone);
     assert_eq!((by(&v, 0.0), by(&v, 1.0)), (0.0, 8.0));
     let began = held(v.world.buildings[storage].stock.as_ref().unwrap(), Good::Stone);
     let lies = |v: &Village| held(v.world.buildings[storage].stock.as_ref().unwrap(), Good::Stone);
@@ -690,10 +693,9 @@ fn a_city_wakes_once_its_next_spare_hand_would_go_for_another_good() {
     let (x, y) = (v.home.x, v.home.y + 9.0);
     let next = |v: &Village, short: &[Shortage]| next_for(&v.world, &city, short, v.terrain.size);
     assert_eq!(next(&v, &short(0.5, 1.0)), Some(Good::Wood), "it has no quarry");
-    let mut quarry = building("quarry", BuildingKind::Quarry, None, x, y);
-    quarry.realm_id = None;
+    let quarry = building("quarry", BuildingKind::Quarry, Some(&v.city), x, y);
     let mut node = v.world.nodes[0].clone();
-    (node.id, node.kind, node.x, node.y) = ("rock".into(), NodeKind::Stone, x, y);
+    (node.id, node.kind, node.x, node.y) = ("rock".into(), ResourceKind::Stone, x, y);
     v.world.nodes.push(node);
     v.world.buildings.push(quarry);
     assert_eq!(next(&v, &short(0.5, 1.0)), Some(Good::Stone));
