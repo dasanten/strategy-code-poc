@@ -139,6 +139,7 @@ pub fn rest_city(world: &mut WorldState, city: &str, residents: &[String]) {
             adds: Default::default(),
             least: Default::default(),
             food_peak: 0.0,
+            loads: Vec::new(),
             standing: 0,
             sites: 0,
             stood: residents.iter().map(at).collect(),

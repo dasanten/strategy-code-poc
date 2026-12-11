@@ -45,6 +45,7 @@ fn rest(world: &mut WorldState) {
         adds: CityCount::default(),
         least: Default::default(),
         food_peak: 0.0,
+        loads: Vec::new(),
         standing: 0,
         sites: 0,
         stood: Default::default(),

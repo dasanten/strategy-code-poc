@@ -4,10 +4,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
-use csp_shared::balance::{ticks_for_age, ADULT_AGE, CARRYING_TICKS, REST_DAYS_MAX};
+use csp_shared::balance::{
+    ticks_for_age, ADULT_AGE, CARRYING_TICKS, REST_DAYS_MAX, WALK_TICKS_PER_TILE,
+};
 use csp_shared::world::{
-    BuildingKind, Carrying, ConstructionSite, Good, KeptBreeding, Pile, SkillName, StatRecord,
-    Stock, VeinStock, WallMaterial, WorldState,
+    BuildingKind, Carrying, ConstructionSite, GatheredLoad, Good, KeptBreeding, Pile, ResourceKind,
+    SkillName, StatRecord, Stock, Tile, VeinStock, WallMaterial, WorldState,
 };
 use serde_json::Value as Json;
 
@@ -17,7 +19,10 @@ use super::*;
 use crate::awake::VISITED;
 use crate::breeding::STABLE_BREED_TICKS;
 use crate::invariants::check_all;
+use crate::npc_chain::Shortage;
+use crate::npc_plan::next_for;
 use crate::npc_test_world::{village, Runner, Village};
+use crate::queries::names::held;
 use crate::queries::reach::Reaches;
 use crate::queries::residents::{age_in_years, can_work};
 use crate::test_support::building;
@@ -54,6 +59,7 @@ fn on_a_day(v: &mut Village, change: impl FnOnce(&mut MeasuredDay)) -> bool {
     let mut day = rest_mut(v).day.clone();
     day.adds = CityCount::default();
     day.least.clear();
+    day.loads.clear();
     change(&mut day);
     v.world.city_rests.clear();
     v.world.rest_changes += 1;
@@ -540,6 +546,195 @@ fn many_visits_neither_lose_nor_make_goods() {
     }
 }
 
+/// #1837: what a day's average counted as come home was in the storage at once, so a town woke with
+/// Wood that still lay at its camp, and planned by it.
+#[test]
+fn a_load_a_crew_still_gathers_lies_at_its_workplace_as_a_city_wakes() {
+    let mut v = resting_village();
+    let storage = v.storage();
+    let id = v.world.buildings[storage].id.clone();
+    let (x, y) = (v.home.x, v.home.y + 9.0);
+    v.world.buildings.push(building("quarry", BuildingKind::Quarry, None, x, y));
+    let goods = Stock::from([(Good::Stone, 19.0)]);
+    v.world.piles.push(Pile { id: "camp".into(), x, y, goods });
+    v.world.buildings[storage].stock.as_mut().unwrap().insert(Good::Stone, 33.0);
+    let load = GatheredLoad {
+        workplace: "quarry".into(),
+        good: Good::Stone,
+        a_day: 10.0,
+        full: 27.0,
+        storage: id,
+    };
+    let change = adds(&v, Good::Stone, 10.0);
+    assert!(on_a_day(&mut v, |day| {
+        change(day);
+        day.loads = vec![load];
+    }));
+    let rest = rest_mut(&mut v).clone();
+    let lies = |v: &Village| {
+        let stock = v.world.buildings[storage].stock.as_ref().unwrap();
+        let pile = v.world.piles.iter().find(|p| p.id == "camp").expect("the pile");
+        (held(stock, Good::Stone), held(&pile.goods, Good::Stone))
+    };
+    let quarry = v.world.buildings.iter().position(|b| b.id == "quarry").expect("the quarry");
+    // A full load is home once somebody walked there with it, from near the storage or from three
+    // tenths of a day away.
+    let far = 0.3 * TICKS_PER_GAME_DAY / WALK_TICKS_PER_TILE;
+    let near = [(60.0, 2.0), (60.0, 12.0), (60.0, 22.0), (87.0, 5.0), (87.0, 15.0)];
+    let from_afar = [(33.0, 29.0), (60.0, 12.0), (60.0, 22.0), (87.0, 5.0), (87.0, 15.0)];
+    let begun = v.world.clone();
+    for (tiles, course) in [(5.0, near), (far, from_afar)] {
+        v.world = begun.clone();
+        let x = v.world.buildings[storage].x + tiles.round();
+        let y = v.world.buildings[storage].y;
+        let pile = v.world.piles.iter_mut().find(|p| p.id == "camp").expect("the pile");
+        (pile.x, pile.y) = (x, y);
+        (v.world.buildings[quarry].x, v.world.buildings[quarry].y) = (x, y);
+        for (day, is) in course.into_iter().enumerate() {
+            let from = day as f64;
+            days::add(&mut v.world, &rest, (from, from + 1.0), &mut Default::default());
+            assert_eq!(lies(&v), is, "after {} days, {tiles} tiles away", day + 1);
+        }
+    }
+    // With the storage drawn down by others, no more lies there than there is.
+    v.world.buildings[storage].stock.as_mut().unwrap().insert(Good::Stone, 0.0);
+    days::add(&mut v.world, &rest, (5.0, 5.5), &mut Default::default());
+    assert_eq!(lies(&v), (0.0, 20.0));
+    // Where the last load left nothing, the next begins a new pile.
+    v.world.piles.retain(|p| p.id != "camp");
+    v.world.buildings[storage].stock.as_mut().unwrap().insert(Good::Stone, 33.0);
+    days::add(&mut v.world, &rest, (6.0, 7.0), &mut Default::default());
+    let (x, y) = (v.world.buildings[quarry].x, v.world.buildings[quarry].y);
+    let new = v.world.piles.iter().find(|p| (p.x, p.y) == (x, y)).expect("a new pile");
+    assert_eq!(new.goods, Stock::from([(Good::Stone, 10.0)]));
+}
+
+/// #1837: a village's miners had just carried off all that lay at their mine as its day ended. What
+/// they dug while it rested was in the storage, the mine empty, and they dug half as much again.
+#[test]
+fn a_measured_day_knows_a_load_that_was_just_carried_off() {
+    let mut v = resting_village();
+    let camp = rest_mut(&mut v).day.loads[1].clone();
+    assert_eq!(camp.good, Good::Wood);
+    let place = v.world.buildings.iter().position(|b| b.id == camp.workplace).expect("the camp");
+    let (x, y) = (v.world.buildings[place].x, v.world.buildings[place].y);
+    let reaches = Reaches::of(&v.world, v.terrain.size);
+    let one = BTreeSet::from([v.city.clone()]);
+    let start = measure::count_cities(&v.world, &reaches, &one).shift_remove(&v.city).unwrap();
+    let pile = v.world.piles.iter().position(|p| (p.x, p.y) == (x, y)).expect("its pile");
+    let lay = held(&v.world.piles.remove(pile).goods, Good::Wood);
+    let a_day = |v: &Village, start: &CityCount| {
+        let now = measure::count_cities(&v.world, &reaches, &one).shift_remove(&v.city).unwrap();
+        let home = |_| Some(camp.storage.clone());
+        let loads = loads::loads_of(&v.world, (start, &now), &IndexMap::new(), home);
+        loads.into_iter().find(|l| l.workplace == camp.workplace).map(|l| l.a_day)
+    };
+    // The day put on it what was missing to a load.
+    assert_eq!(a_day(&v, &start), Some(camp.full - lay));
+    // Of a vein its stock says it, also where nothing lay at the mine as the day began.
+    let covers = |n: &&mut csp_shared::world::ResourceNode| (n.x, n.y) == (x, y);
+    let vein = v.world.nodes.iter_mut().find(covers).expect("what the camp stands on");
+    vein.stock = Some(VeinStock { first: 90.0, left: 84.0, made: 6.0 });
+    let mut began = start;
+    began.piles.shift_remove(&pile_id(&began, lay));
+    began.nodes.insert(vein.id.clone(), 90.0);
+    assert_eq!(a_day(&v, &began), Some(6.0));
+}
+
+/// #1837: a village whose miners were on their way home with the Coal it lacked rested on without it,
+/// and dug on for days after it woke.
+#[test]
+fn a_load_in_somebodys_hands_comes_home_while_the_city_rests() {
+    let mut v = resting_village();
+    let storage = v.storage();
+    let id = v.world.buildings[storage].id.clone();
+    let load = GatheredLoad {
+        workplace: "quarry".into(),
+        good: Good::Stone,
+        a_day: 2.0,
+        full: 27.0,
+        storage: id.clone(),
+    };
+    assert!(on_a_day(&mut v, |day| day.loads = vec![load]));
+    // Half a day's walk from the storage.
+    let who = rest_mut(&mut v).day.stood.keys().next().expect("one").clone();
+    let (x, y) = (v.world.buildings[storage].x, v.world.buildings[storage].y);
+    let far = (0.5 * TICKS_PER_GAME_DAY / WALK_TICKS_PER_TILE).round();
+    rest_mut(&mut v).day.stood[&who] = Tile { x: x + far, y };
+    let carried = |v: &mut Village, who: &str| {
+        let r = v.world.residents.iter_mut().find(|r| r.id == who).expect("who carries it");
+        let n = held(&r.carried, Good::Stone);
+        r.carried.insert(Good::Stone, 8.0);
+        n
+    };
+    carried(&mut v, &who);
+    let rest = rest_mut(&mut v).clone();
+    // The plan's look ahead counts it.
+    let by =
+        |v: &Village, days: f64| held(&loads::home_by(&v.world, &rest, &id, days), Good::Stone);
+    assert_eq!((by(&v, 0.0), by(&v, 1.0)), (0.0, 8.0));
+    let began = held(v.world.buildings[storage].stock.as_ref().unwrap(), Good::Stone);
+    let lies = |v: &Village| held(v.world.buildings[storage].stock.as_ref().unwrap(), Good::Stone);
+    loads::come_home(&mut v.world, &rest, (0.0, 0.4));
+    assert_eq!(lies(&v), began, "still on their way");
+    loads::come_home(&mut v.world, &rest, (0.4, 1.0));
+    assert_eq!((lies(&v), carried(&mut v, &who)), (began + 8.0, 0.0));
+}
+
+/// #1837: short of nearly everything, it was short of the same goods with the load home, but its next
+/// spare hand no longer went for that good.
+#[test]
+fn a_city_wakes_once_its_next_spare_hand_would_go_for_another_good() {
+    let mut v = resting_village();
+    let city = v.world.cities.iter().find(|c| c.id == v.city).expect("the village").clone();
+    let short = |wood: f64, stone: f64| {
+        [(Good::Wood, wood), (Good::Stone, stone)].map(|(good, share)| Shortage { good, share })
+    };
+    let (x, y) = (v.home.x, v.home.y + 9.0);
+    let next = |v: &Village, short: &[Shortage]| next_for(&v.world, &city, short, v.terrain.size);
+    assert_eq!(next(&v, &short(0.5, 1.0)), Some(Good::Wood), "it has no quarry");
+    let quarry = building("quarry", BuildingKind::Quarry, Some(&v.city), x, y);
+    let mut node = v.world.nodes[0].clone();
+    (node.id, node.kind, node.x, node.y) = ("rock".into(), ResourceKind::Stone, x, y);
+    v.world.nodes.push(node);
+    v.world.buildings.push(quarry);
+    assert_eq!(next(&v, &short(0.5, 1.0)), Some(Good::Stone));
+    assert_eq!(next(&v, &short(1.0, 0.2)), Some(Good::Wood));
+}
+
+/// The pile with so much Wood on it.
+fn pile_id(c: &CityCount, wood: f64) -> String {
+    c.piles.iter().find(|(_, goods)| held(goods, Good::Wood) == wood).expect("a pile").0.clone()
+}
+
+/// The day says itself what its crews gather, and how fast.
+#[test]
+fn a_measured_day_knows_the_loads_its_crews_gather() {
+    let mut v = resting_village();
+    // Its farm's and its lumber camp's.
+    let piles = |v: &Village| {
+        [Good::Food, Good::Wood].map(|good| {
+            let of = |p: &&Pile| held(&p.goods, good) > 0.0;
+            held(&v.world.piles.iter().find(of).expect("a pile").goods, good)
+        })
+    };
+    let began = piles(&v);
+    let loads = rest_mut(&mut v).day.loads.clone();
+    let [food, wood] = &loads[..] else { panic!("{loads:?}") };
+    assert_eq!((food.good, wood.good), (Good::Food, Good::Wood));
+    for (load, lies) in loads.iter().zip(began) {
+        assert!(load.a_day > 0.0 && load.a_day < load.full && lies < load.full, "{load:?}");
+    }
+    let rest = rest_mut(&mut v).clone();
+    let wood_in_all = |v: &Village| crate::goods_made::tally_goods(&v.world)[&Good::Wood];
+    let (had, a_day) = (wood_in_all(&v), rest.day.adds.buildings[&wood.storage].stock[&Good::Wood]);
+    days::add(&mut v.world, &rest, (0.0, 1.0), &mut Default::default());
+    let [food_now, wood_now] = piles(&v);
+    assert!(food_now > began[0] && wood_now > began[1], "{food_now} Food, {wood_now} Wood");
+    // It only lies elsewhere.
+    assert!((wood_in_all(&v) - had - a_day).abs() < 1.0, "{a_day} a day");
+}
+
 #[test]
 fn a_city_building_at_a_site_wakes_before_it_has_more_than_it_needs() {
     // Of stone, less than the same wall of wood would take.
@@ -632,6 +827,8 @@ fn one_of_a_resting_citys_people_out_in_the_land_is_not_forgotten() {
         let who = rest_mut(v).day.stood.keys().next_back().expect("one").clone();
         let day = &mut rest_mut(v).day;
         day.stood.shift_remove(&who);
+        // The next load of Food would change its plan by the time they are home.
+        day.loads.clear();
         day.adds.residents.shift_remove(&who);
         day.adds.wear.shift_remove(&who);
         rest_mut(v).until = u64::MAX;
