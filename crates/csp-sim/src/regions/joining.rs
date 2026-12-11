@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, HashMap, VecDeque};
 
 use csp_shared::terrain::{Terrain, TerrainMap};
 
-use super::{drivable, NONE};
+use super::{drivable, refuse_narrow_ways, Layout, NONE};
 use crate::terrain_gen::neighbours;
 
 /// Smaller groups of tiles a carriage can't leave are made Mountain rather than joined.
@@ -24,9 +24,10 @@ pub(crate) struct CutOff {
     pub regions: BTreeSet<u8>,
 }
 
-/// `join_for_carriages` on the map of `seed`; panics, naming the land, where some stays cut off:
-/// a world is never made with mainland no carriage reaches (#1845).
-pub(crate) fn join_or_refuse(seed: f64, map: &mut TerrainMap, cells: &[u8]) {
+/// `join_for_carriages` on the map of `layout`; panics, naming the land, where some stays cut off:
+/// a world is never made with mainland no carriage reaches (#1845), nor with a way narrower than a
+/// way must be (`refuse_narrow_ways`).
+pub(crate) fn join_or_refuse(layout: &Layout, map: &mut TerrainMap, cells: &[u8]) {
     let cut_off = join_for_carriages(map, cells);
     let places: Vec<String> = cut_off
         .iter()
@@ -34,12 +35,14 @@ pub(crate) fn join_or_refuse(seed: f64, map: &mut TerrainMap, cells: &[u8]) {
         .collect();
     assert!(
         places.is_empty(),
-        "seed {seed} at {} tiles makes no world: a carriage can't reach all of the mainland. Sea, \
+        "seed {} at {} tiles makes no world: a carriage can't reach all of the mainland. Sea, \
          Lake or a border between regions shuts off {}, with no way out inside their own regions. \
          Try another seed or size",
+        layout.seed,
         map.size,
         places.join("; ")
     );
+    refuse_narrow_ways(map, layout, cells);
 }
 
 /// Which Mountain a way out may be cut through.
