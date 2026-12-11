@@ -28,11 +28,12 @@ pub fn where_is<'a>(reaches: &'a Reaches, r: &Resident) -> Option<&'a str> {
 }
 
 /// Who is at home (`CONTEXT.md`: Home routine): in the reach of their own city, or crossing the
-/// land between it and its workplaces. Whoever was sent out is a traveller on that land already.
+/// land between it and its workplaces. Whoever was sent out is a traveller from that moment on,
+/// still in the reach or not.
 pub struct AtHome<'w> {
     world: &'w WorldState,
     reaches: &'w Reaches,
-    /// Worked out once somebody on that land asks for it.
+    /// Worked out once somebody asks for it.
     under_way: OnceCell<HashSet<String>>,
 }
 
@@ -48,21 +49,22 @@ impl<'w> AtHome<'w> {
     /// The city a resident is at home in. None for a traveller.
     pub fn city(&self, r: &Resident) -> Option<&'w str> {
         let city = where_is(self.reaches, r).filter(|c| Some(*c) == r.city_id.as_deref())?;
-        (!self.crosses_away(r)).then_some(city)
+        (!self.travels(r)).then_some(city)
     }
 
-    /// Whether the resident is out on nobody's reach and not on their way between their city and a
-    /// workplace: sent out, coming home to a city that rests without them, or Down there.
-    fn crosses_away(&self, r: &Resident) -> bool {
-        if self.reaches.city_at(r.x as i32, r.y as i32).is_some() {
-            return false;
+    /// Whether the resident, where only those at home and those who travel are, travels: sent out,
+    /// aboard a vessel, or coming home to a city that rests without them. One who is Down was sent
+    /// nowhere; they lie at home in the reach, and out in the land beyond it.
+    fn travels(&self, r: &Resident) -> bool {
+        if is_down(r.down_until) {
+            return self.reaches.city_at(r.x as i32, r.y as i32).is_none();
         }
         let rests = || {
             let rest = r.city_id.as_ref().and_then(|c| self.world.city_rests.get(c));
             matches!(rest, Some(CityRest::Resting(rest)) if !rest.day.stood.contains_key(&r.id))
         };
-        is_down(r.down_until)
-            || rests()
+        rests()
+            || vessel_aboard(self.world, r).is_some()
             || set_to_leave(self.world, self.reaches, r)
             || self.under_way().contains(&r.id)
     }
@@ -103,7 +105,7 @@ fn gone_for(world: &WorldState) -> HashSet<&str> {
 
 /// Whether a tile is in the reach of the resident's own city. The land between the city and its
 /// workplaces is not: whoever crosses it is at home, but not who has something to do on it.
-fn in_own_reach(reaches: &Reaches, r: &Resident, at: (f64, f64)) -> bool {
+pub fn in_own_reach(reaches: &Reaches, r: &Resident, at: (f64, f64)) -> bool {
     let home = r.city_id.as_deref();
     home.is_some() && reaches.city_at(at.0 as i32, at.1 as i32) == home
 }
@@ -193,10 +195,14 @@ fn sent_out(plan: &CityPlan) -> Vec<String> {
     out
 }
 
-/// What somebody under way and still at home is about to go for, for a run that reports it.
-fn errand_of(world: &WorldState, r: &Resident) -> &'static str {
+/// What somebody sent out and still in the reach of their city is about to go for, for a run that
+/// reports it.
+pub fn errand_of(world: &WorldState, r: &Resident) -> &'static str {
+    if vessel_aboard(world, r).is_some() {
+        return "somebody aboard";
+    }
     let plan = r.city_id.as_ref().and_then(|c| world.city_plans.get(c));
-    let Some(plan) = plan else { return "one of its own away on business" };
+    let Some(plan) = plan else { return away_to(r) };
     let job = plan.jobs.get(&r.id).map(|j| j.kind);
     let trades = |t: &CityTrader| t.resident_id == r.id || t.escort_ids.contains(&r.id);
     match job {
@@ -206,7 +212,7 @@ fn errand_of(world: &WorldState, r: &Resident) -> &'static str {
         _ if plan.traders.iter().flatten().any(trades) => "a trader or their escort at home",
         _ if plan.scouts.iter().any(|s| s.contains_key(&r.id)) => "a scout at home",
         _ if sent_out(plan).contains(&r.id) => "soldiers about to go",
-        _ => "one of its own away on business",
+        _ => away_to(r),
     }
 }
 
@@ -283,8 +289,9 @@ fn at_war(world: &WorldState, c: &City) -> bool {
 
 /// The cities awake, each with what keeps it from being left alone, or nothing (`CONTEXT.md`:
 /// Awake): left alone, nobody watches or attacks it, no alarm runs, nobody in its reach is Down, nor
-/// anybody on the way to one of its people Down elsewhere, and no traveller is in its reach, nor
-/// anyone set to leave it. Whoever was sent out and has left the reach keeps nothing awake.
+/// anybody on the way to one of its people Down elsewhere, and no stranger is in its reach. Its own
+/// people sent out keep it from resting while they are in its reach (`visits::visited`), but not from
+/// measuring its day, which goes on without them.
 pub fn kept_up(
     world: &WorldState,
     reaches: &Reaches,
@@ -312,16 +319,12 @@ pub fn kept_up(
         }
         let Some(city) = where_is(reaches, r) else { continue };
         let Some(kept @ None) = kept.get_mut(city) else { continue };
-        if home.crosses_away(r) {
-            continue;
-        }
         *kept = match r {
             _ if r.city_id.as_deref() != Some(city) => Some("a visitor"),
-            _ if vessel_aboard(world, r).is_some() => Some("somebody aboard"),
-            _ if home.under_way().contains(&r.id) => Some(errand_of(world, r)),
             _ if is_down(r.down_until) => Some("somebody Down"),
-            _ if in_arms(r) => Some("somebody in arms"),
-            _ if set_to_leave(world, reaches, r) => Some(away_to(r)),
+            _ if in_arms(r) && (in_own_reach(reaches, r, (r.x, r.y)) || home.city(r).is_some()) => {
+                Some("somebody in arms")
+            }
             _ => None,
         };
     }
@@ -330,7 +333,7 @@ pub fn kept_up(
 
 /// Whether the resident, awake, is of the home routine the city is measured by. In a resting city
 /// nobody of it is awake.
-fn of_routine(rest: &CityRest, id: &str) -> bool {
+pub fn of_routine(rest: &CityRest, id: &str) -> bool {
     match rest {
         CityRest::Measuring(m) => m.start.residents.contains_key(id),
         CityRest::Measured(day) => day.stood.contains_key(id),
@@ -348,32 +351,17 @@ fn measured_till(rest: &CityRest) -> u64 {
     }
 }
 
-/// How many of the home routine the city is measured by are awake.
-fn routine_len(rest: &CityRest) -> usize {
-    match rest {
-        CityRest::Measuring(m) => m.start.residents.len(),
-        CityRest::Measured(day) => day.stood.len(),
-        CityRest::Resting(_) => 0,
-    }
-}
-
 /// The cities resting, measuring or measured that something came up in (`CONTEXT.md`: Waking), and
-/// why. A visitor leaves a measured day true. Someone come to live there (born, or home from the
-/// land), one of the routine gone, dead or sent out, one of its people gone Down elsewhere since,
-/// and an attack do not; nor does anything of it a day being measured.
+/// why. A visitor leaves a measured day true, but not a day being measured. One of its people gone
+/// Down elsewhere since and an attack leave neither. What its own people do to it as they set out and
+/// come home, and who was born there or died, is asked in `goings`.
 /// Goes through those awake; a resting city nobody is in or near is asked nothing.
 pub fn stirred(world: &WorldState, reaches: &Reaches) -> Vec<(String, Why)> {
     if world.city_rests.is_empty() {
         return Vec::new();
     }
-    let business = on_business(world, reaches);
-    let mut at_home: HashMap<&str, usize> = HashMap::new();
     let mut changed: HashSet<&str> = HashSet::new();
     let mut visited: HashSet<&str> = HashSet::new();
-    // Sent out while their city rested: from here on they are played.
-    for r in business.iter().filter(|id| awake::rests(world, id)) {
-        changed.extend(resident_by_id(world, r).and_then(|r| r.city_id.as_deref()));
-    }
     let comes = super::visits::Comes::new(world, reaches);
     for r in awake::residents(world) {
         // One of its people gone Down out there: the city, played in full for a day, may send
@@ -396,15 +384,9 @@ pub fn stirred(world: &WorldState, reaches: &Reaches) -> Vec<(String, Why)> {
         }
         let (Some(city), Some(rest)) = (city, rest) else { continue };
         let own = r.city_id.as_deref() == Some(city);
-        if of_routine {
-            *at_home.entry(city).or_default() += 1;
-        }
         match rest {
             CityRest::Resting(_) => _ = visited.insert(city),
-            CityRest::Measuring(_) if !of_routine || in_arms(r) => _ = changed.insert(city),
-            CityRest::Measured(_) if own && !of_routine && !business.contains(&r.id) => {
-                changed.insert(city);
-            }
+            CityRest::Measuring(_) if !own || in_arms(r) => _ = changed.insert(city),
             CityRest::Measuring(_) | CityRest::Measured(_) => (),
         }
     }
@@ -417,9 +399,8 @@ pub fn stirred(world: &WorldState, reaches: &Reaches) -> Vec<(String, Why)> {
             // Nobody can have done anything to it without being near it.
             return visited.contains(id).then_some(Why::Traveller);
         }
-        let others = at_home.get(id).copied().unwrap_or(0) != routine_len(rest)
-            || city_index(world, id).is_none_or(|i| under_attack(world, &world.cities[i]));
-        others.then_some(Why::Changed)
+        let attacked = city_index(world, id).is_none_or(|i| under_attack(world, &world.cities[i]));
+        attacked.then_some(Why::Changed)
     };
     let rests = world.city_rests.iter();
     rests.filter_map(|(id, rest)| Some((id.clone(), why(id, rest)?))).collect()

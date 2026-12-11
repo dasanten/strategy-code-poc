@@ -76,7 +76,7 @@ pub struct MeasuredDay {
     #[serde(default, skip_serializing_if = "is_zero")]
     #[ts(optional, as = "Option<f64>")]
     pub food_peak: f64,
-    /// The finished buildings and the sites and repairs it had.
+    /// The finished buildings, one of stone counted twice, and the sites and repairs it had.
     pub standing: i64,
     pub sites: i64,
     /// How many of an NPC city's residents did each job of its plan at its end.
@@ -94,7 +94,7 @@ pub struct MeasuredDay {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CityCount {
-    /// Finished buildings that stand.
+    /// Finished buildings that stand, one of stone counted twice.
     pub standing: i64,
     /// Construction sites and repairs begun.
     pub sites: i64,
@@ -109,7 +109,7 @@ pub struct CityCount {
     pub nodes: IndexMap<String, f64>,
     /// What was gathered from the patches and has not grown back (`CONTEXT.md`: Patch), by `x,y`.
     pub patches: IndexMap<String, f64>,
-    /// Its home routine: those at home who were not set to leave.
+    /// Its home routine: those at home who were not sent out.
     pub residents: IndexMap<String, ResidentCount>,
     pub horses: IndexMap<String, HorseCount>,
     /// How worn the used gear is (`CONTEXT.md`: Wear): of each good, the worn shares of every
