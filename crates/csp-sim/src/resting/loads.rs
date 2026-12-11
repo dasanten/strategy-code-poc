@@ -197,9 +197,10 @@ pub fn gather(world: &mut WorldState, loads: &[GatheredLoad], (from, to): (f64, 
     }
 }
 
-/// Loads of the crews that were in somebody's hands as the city went to rest, each with who has it,
-/// how much of what, for which storage, and after how many days they are there. Of Food nobody knows
-/// what is a load and what are their meals.
+/// Loads of the crews that were in the hands of one of them as the city went to rest, each with who
+/// has it, how much of what, for which storage, and after how many days they are there. Of Food
+/// nobody knows what is a load and what are their meals; what they have equipped is theirs (#1870: a
+/// town's soldiers' Bows went home with its smithy's load).
 fn in_hands<'w, 'r>(
     world: &'w WorldState,
     rest: &'r Resting,
@@ -207,14 +208,24 @@ fn in_hands<'w, 'r>(
     let loads = || rest.day.loads.iter().enumerate().filter(|(_, l)| l.good != Good::Food);
     // Two workplaces of one good: it is one load in their hands all the same.
     let first = move |i: usize, good: Good| loads().all(|(j, l)| j >= i || l.good != good);
+    let of_crew = move |r: &Resident, good: Good| {
+        works_at(r).is_some_and(|(at, _)| loads().any(|(_, l)| l.good == good && l.workplace == at))
+    };
     loads().filter(move |(i, l)| first(*i, l.good)).flat_map(move |(_, l)| {
         let home = building_by_id(world, &l.storage).map(|b| (b.x as i32, b.y as i32));
         rest.day.stood.iter().filter_map(move |(id, at)| {
-            let has = held(&resident_by_id(world, id)?.carried, l.good);
+            let r = resident_by_id(world, id).filter(|r| of_crew(r, l.good))?;
+            let has = held(&r.carried, l.good) - equipped(r, l.good);
             let tiles = wrap_distance(MAP_SIZE, (at.x as i32, at.y as i32), home?);
             (has > 0.0).then_some((id, l, has, tiles * WALK_TICKS_PER_TILE / TICKS_PER_GAME_DAY))
         })
     })
+}
+
+/// How many of a good a resident has equipped.
+fn equipped(r: &Resident, good: Good) -> f64 {
+    let e = &r.equipped;
+    [e.weapon, e.shield, e.armour].into_iter().filter(|g| *g == Some(good)).count() as f64
 }
 
 /// Whoever had a load in their hands as the city went to rest is home with it once they had the time

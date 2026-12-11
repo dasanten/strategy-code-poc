@@ -641,6 +641,18 @@ fn a_measured_day_knows_a_load_that_was_just_carried_off() {
     assert_eq!(a_day(&v, &began), Some(6.0));
 }
 
+/// One who stood in the resting village and runs its Work default, of the crew of `workplace` by it.
+fn of_crew(v: &mut Village, workplace: &str) -> String {
+    let stood = rest_mut(v).day.stood.clone();
+    let r = v.world.residents.iter_mut().filter(|r| stood.contains_key(&r.id));
+    let mut r = r.filter(|r| r.script.is_some() && r.equipped.is_empty());
+    let r = r.next().expect("one who works");
+    let memory = &mut r.script.as_mut().expect("the Work default").memory;
+    memory.insert("workplaceId".into(), Json::from(workplace));
+    r.order = None;
+    r.id.clone()
+}
+
 /// #1837: a village whose miners were on their way home with the Coal it lacked rested on without it,
 /// and dug on for days after it woke.
 #[test]
@@ -656,8 +668,8 @@ fn a_load_in_somebodys_hands_comes_home_while_the_city_rests() {
         storage: id.clone(),
     };
     assert!(on_a_day(&mut v, |day| day.loads = vec![load]));
-    // Half a day's walk from the storage.
-    let who = rest_mut(&mut v).day.stood.keys().next().expect("one").clone();
+    // One of the quarry's crew, half a day's walk from the storage.
+    let who = of_crew(&mut v, "quarry");
     let (x, y) = (v.world.buildings[storage].x, v.world.buildings[storage].y);
     let far = (0.5 * TICKS_PER_GAME_DAY / WALK_TICKS_PER_TILE).round();
     rest_mut(&mut v).day.stood[&who] = Tile { x: x + far, y };
@@ -1140,4 +1152,41 @@ fn a_measured_day_knows_a_load_its_crew_is_carrying_home() {
     let load = loads.into_iter().find(|l| l.workplace == camp.workplace).expect("the camp's load");
     // As much as with the load still at the camp.
     assert_eq!((load.a_day, load.full), (camp.full - lay, camp.full));
+}
+
+/// #1870: a town rested on a day its smithy's Bows were a load, and its soldiers' Bows went home with
+/// it, still equipped. Only the crew's load goes home, and none of what they have equipped.
+#[test]
+fn a_load_comes_home_from_its_crew_and_never_what_anyone_has_equipped() {
+    let mut v = resting_village();
+    let storage = v.storage();
+    let id = v.world.buildings[storage].id.clone();
+    let load = GatheredLoad {
+        workplace: "smithy".into(),
+        good: Good::Bow,
+        a_day: 1.0,
+        full: 9.0,
+        storage: id,
+    };
+    assert!(on_a_day(&mut v, |day| day.loads = vec![load]));
+    let smith = of_crew(&mut v, "smithy");
+    let stood = rest_mut(&mut v).day.stood.clone();
+    let soldier = stood.keys().find(|r| **r != smith).expect("a soldier").clone();
+    let mut arm = |who: &str, bows: f64| {
+        let r = v.world.residents.iter_mut().find(|r| r.id == who).expect("who");
+        r.carried.insert(Good::Bow, bows);
+        r.equipped.weapon = Some(Good::Bow);
+    };
+    // The smith carries three, one their own; the soldier carries their own.
+    arm(&smith, 3.0);
+    arm(&soldier, 1.0);
+    let rest = rest_mut(&mut v).clone();
+    loads::come_home(&mut v.world, &rest, (0.0, 1.0));
+    let bows = |v: &Village, who: &str| {
+        held(&v.world.residents.iter().find(|r| r.id == who).expect("who").carried, Good::Bow)
+    };
+    let home = held(v.world.buildings[storage].stock.as_ref().unwrap(), Good::Bow);
+    assert_eq!((bows(&v, &smith), bows(&v, &soldier)), (1.0, 1.0), "{home} home");
+    let broken = check_all(&v.world, &v.terrain);
+    assert!(broken.iter().all(|b| b.invariant != "equipment-sound"), "{broken:?}");
 }
