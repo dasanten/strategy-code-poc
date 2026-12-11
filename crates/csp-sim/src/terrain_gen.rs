@@ -335,7 +335,7 @@ impl MainlandShape {
 /// small for a haven becomes water too. The mainland is cut into regions (`regions`, `CONTEXT.md`:
 /// Region): heartlands lie low and grow less forest; a Mountain range or an arm of the Sea runs
 /// along each border between two, with a few passes and land bridges through it, and the mainland
-/// stays joined for a carriage: panics on the rare seed and size where it can't be.
+/// stays joined for a carriage: panics on the rare seed and size where it can't be or a way is too narrow.
 pub fn generate_terrain_timed(seed: i64, size: i32, timer: &mut StageTimer<'_>) -> TerrainMap {
     let n = (size as usize) * (size as usize);
     let sz = f64::from(size);
@@ -543,7 +543,7 @@ pub fn generate_terrain_timed(seed: i64, size: i32, timer: &mut StageTimer<'_>) 
         }
         raise_borders(&mut map, &layout, &cells);
         join_land(&mut map);
-        join_or_refuse(seed, &mut map, &cells);
+        join_or_refuse(&layout, &mut map, &cells);
     });
     map
 }

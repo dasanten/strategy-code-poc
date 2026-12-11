@@ -584,10 +584,10 @@ pub fn fetching_elsewhere(world: &WorldState, i: usize) -> Option<&str> {
 
 /// Ends the fetches of an NPC city's residents from its mother's storage once she no longer
 /// supplies it (`mother_fetch`): the daughter lacks nothing more of the party's load, or its storage
-/// stands. They would take what isn't theirs (#1379: a Food fetch under way as the last load went
-/// home).
-pub fn end_stale_mother_fetches(world: &mut WorldState, people: &[usize]) {
-    for &i in people {
+/// stands. They would take what isn't theirs (#1379). Twice a tick: once every city has planned, and
+/// once the tick's building is done (#1860: a fetch under way as the storage was finished).
+pub fn end_stale_mother_fetches(world: &mut WorldState) {
+    for i in crate::awake::resident_indices(world).collect::<Vec<usize>>() {
         let stale = fetching_elsewhere(world, i).is_some_and(|storage_id| {
             mother_fetch(world, world.residents[i].city_id.as_deref(), storage_id).is_none()
         });

@@ -379,6 +379,9 @@ fn step_rest(
     let outsiders_ms = outsiders_from.elapsed().as_secs_f64() * 1000.0;
     // Workplace settings of buildings and realms that went this tick go with them.
     step_workplace_settings(world, scratch);
+    // A daughter's storage finished this tick ends its builders' fetches from its mother's, as does
+    // a town hall of hers that fell (`CONTEXT.md`: Founding).
+    crate::npc_founding::end_stale_mother_fetches(world);
     // Offers follow what this tick took from their storages, or the storages themselves.
     step_offers(world, scratch);
     // NPC cities weigh who outweighs them at their planning pass, once nothing else changes this

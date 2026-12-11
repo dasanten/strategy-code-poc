@@ -272,7 +272,9 @@ walked and woke the resting cities they came to (`resting::visits::met`).
 41. `drifters::step_drifters`: drifters join or set out. Needs: births, captures and ruins.
 42. `step_outsiders`: who came into a City area. Needs: everyone moved, nobody changes sides
     after.
-43. `step_workplace_settings`: settings of buildings and realms that went are dropped.
+43. `step_workplace_settings`, `npc_founding::end_stale_mother_fetches`: settings of buildings and
+    realms that went are dropped; a daughter's builders stop fetching from a mother who no longer
+    supplies it. Needs: buildings finished, captures and ruins.
 44. `step_offers`: offers follow what this tick took from their storages.
 45. `persuasion::step_outweighed`: who outweighs each NPC city. Needs: nothing else changes after
     (ADR 0033).
@@ -285,7 +287,7 @@ walked and woke the resting cities they came to (`resting::visits::met`).
 ## The modules, by area
 
 **World and land.** `terrain_gen` (the map from a seed), `land` (mainland and islands), `regions`
-(heartlands, frontier; `regions::joining` keeps the mainland joined or refuses the seed), `region_map` (its invariant), `land_sites` (where the Trade Organization
+(heartlands, frontier; `regions::gaps` opens the ways between them, `regions::joining` keeps the mainland joined or refuses the seed), `region_map` (its invariant), `land_sites` (where the Trade Organization
 and NPC cities stand), `starting_sites` and `player_start` (where a new Player starts),
 `node_gen` (resource nodes at creation), `placing` (which tiles footprints cover), `random`
 (seeded numbers, bit for bit the TypeScript's), `names` (game-given names), `world` (creating
