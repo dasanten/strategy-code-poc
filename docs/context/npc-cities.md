@@ -55,7 +55,7 @@
   for sale (Trading with an NPC city); whatever is below is short and drives what it works and
   builds next (NPC city). Coins below the war chest count as short only for a city with a way to
   earn them: gold or a mint of its own (a mint or gold mine, finished or begun, Gold ore in its
-  storages, or a gold node it knows of), or trade in reach (a Trade Org warehouse within its NPC
+  storages, or a gold node it knows of), or trade in reach (a trading post's warehouse within its NPC
   trader's reach of its home, or a wandering trader whose loop passes close enough to stop at it,
   Trader stop). A Player's offer doesn't count: offers come and go. A city with none of these keeps
   its war chest for everything else (its prices, what it sells and buys, what its traders take
@@ -150,11 +150,13 @@
   knows its limit: once a scout finds nothing left they can get to, on their Food. Nothing protects
   them on the way.
 - **NPC trader:** an NPC city's own trade run. Once a good's surplus makes a full load and a
-  Trade Org warehouse (HQ or trading post) lies within a set reach, one of its spare hands,
-  never a soldier, carries the load there, sells it, buys the good shortest of the reserve that
+  trading post's warehouse lies within a set reach (the nearest one that prices the good; never
+  one in the HQ's inner ring, which keeps everyone out: Daniel, 2026-12-11, #1856), one of its
+  spare hands, never a soldier, carries the load there, sells it, buys the good shortest of the reserve that
   the city has no node for, as far as its coins and their arms allow, and walks home to the
   storage. A village sends one trader at a time, a bigger city more by its size (a balance number),
-  each on their own run; they spread over the goods with surplus, and only with no other good to
+  each on their own run; with no trading post in reach it sends none and keeps its surplus (Daniel
+  to confirm). They spread over the goods with surplus, and only with no other good to
   sell does one take a second load of a good already on the road. Nothing protects them on the way but what they carry and their escort.
 - **Escort** (Epic 97): soldiers an NPC city sends along with its own people on the road. A town's
   trader takes one soldier per run (a village's goes alone); a founding party takes soldiers in

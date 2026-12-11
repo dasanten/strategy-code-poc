@@ -93,8 +93,10 @@ export function TradeSection() {
   return (
     <>
       <p>
-        A Trade Org warehouse, at the HQ or a trading post, trades in person with whoever stands on
-        it: a Player's resident or carriage, or an NPC city's trader.
+        A trading post's warehouse trades in person with whoever stands on it: a Player's resident
+        or carriage, or an NPC city's trader. The HQ's warehouses are no place to trade, for anyone:
+        they stand in its inner ring, which its soldiers keep everyone out of. Its caravans and
+        wandering traders bring its goods out instead.
       </p>
       <p>
         Each warehouse prices every good from its own stock. At {num(PRICE_REFERENCE_FLOORS)} times
@@ -187,12 +189,12 @@ export function TradeSection() {
         that knows of a coal node keeps the steel gear instead, under Coal); and{' '}
         {num(NPC_WAR_CHEST_PER_RESIDENT)} coins a resident as its war chest. Coins below the war
         chest count as short only for a city that can earn them: one with a mint or gold mine, Gold
-        ore in its storage, a gold node it knows of, a Trade Org warehouse within{' '}
-        {num(NPC_TRADER_REACH)} tiles, or a wandering trader passing within {num(TRADER_STOP_REACH)}{' '}
-        tiles on its loop. A city with none of these still keeps its war chest out of what it sells,
-        but never waits on Coins it can't earn. A stable is wanted once it has a horse, or with none
-        once nothing else is short, and what the stable lacks of {days(STABLE_FEED_DAYS)} of Food
-        for its horses is in the reserve too; what the stable holds counts.
+        ore in its storage, a gold node it knows of, a trading post within {num(NPC_TRADER_REACH)}{' '}
+        tiles, or a wandering trader passing within {num(TRADER_STOP_REACH)} tiles on its loop. A
+        city with none of these still keeps its war chest out of what it sells, but never waits on
+        Coins it can't earn. A stable is wanted once it has a horse, or with none once nothing else
+        is short, and what the stable lacks of {days(STABLE_FEED_DAYS)} of Food for its horses is in
+        the reserve too; what the stable holds counts.
       </p>
       <p>
         A city with a smithy of its own, finished or begun, also keeps a set of{' '}
@@ -444,14 +446,15 @@ export function TradeSection() {
       </p>
       <p>
         Once one good's surplus makes a full load for one of its spare hands (beside the Food for
-        the walk) and a Trade Org warehouse lies within {num(NPC_TRADER_REACH)} tiles, an NPC city
-        sends that spare hand, never a soldier, as its trader: they carry the load and the coins
-        above its war chest there, sell the load, buy the good shortest of its reserve that it has
-        no node for (never Food or a weapon) as far as their coins and arms allow, and walk home to
-        the storage. A city has one trader out for each {num(NPC_RESIDENTS_PER_TRADER)} of its
-        residents, and a village keeps one; they spread over the goods with surplus, and only with
-        no other good to sell does one take a second load of a good already on the road. None go
-        while Food runs short or armed outsiders stand in its area. A city of{' '}
+        the walk) and a trading post that prices it lies within {num(NPC_TRADER_REACH)} tiles, an
+        NPC city sends that spare hand, never a soldier, as its trader to the nearest one: they
+        carry the load and the coins above its war chest there, sell the load, buy the good shortest
+        of its reserve that it has no node for (never Food or a weapon) as far as their coins and
+        arms allow, and walk home to the storage. A city has one trader out for each{' '}
+        {num(NPC_RESIDENTS_PER_TRADER)} of its residents, and a village keeps one; they spread over
+        the goods with surplus, and only with no other good to sell does one take a second load of a
+        good already on the road. With no trading post that near it keeps its surplus. None go while
+        Food runs short or armed outsiders stand in its area. A city of{' '}
         {num(NPC_ESCORT_TOWN_RESIDENTS)} residents or more, a town, sends {num(NPC_TRADER_ESCORTS)}{' '}
         soldier with each trader as their escort, of the soldiers beyond those on its town hall and
         at its gates; a village's trader goes alone. The escort keeps pace with the trader: the

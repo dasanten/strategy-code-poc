@@ -24,7 +24,8 @@
   traders carry its goods.
 - **Warehouse:** a Trade Org building that keeps goods like a storage, a city building of the
   storage kind. The HQ keeps its coins in one and its other goods in another, inside the inner
-  ring.
+  ring, so neither is a place to trade in person: nobody but its own people gets to them (Daniel,
+  2026-12-11, #1856). Its caravans and wandering traders still carry goods from and to them.
 - **Trading post:** a small Trade Org city in a region, with a warehouse, so Players can trade
   nearby. Goods move between posts and HQ by caravan. Its few spare hands work and build the
   chain for what is short of its warehouse's floor, like the HQ, but it never grows in people,

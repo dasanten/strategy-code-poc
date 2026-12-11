@@ -12,15 +12,19 @@ use csp_shared::balance::{
     NpcCitySize, NPC_RESIDENTS_PER_TRADER, NPC_TOWN, NPC_TRADER_GIVE_UP_DAYS, NPC_VILLAGE, OWN_FOOD,
 };
 use csp_shared::footprint::is_at;
-use csp_shared::terrain::TerrainMap;
+use csp_shared::terrain::{tile_index, wrap_distance, Terrain, TerrainMap};
 use csp_shared::time::{TICKS_PER_GAME_DAY, TICKS_PER_GAME_HOUR};
-use csp_shared::world::{Building, BuildingKind, CityJobKind, CityTrader, Good, Stock, WorldState};
+use csp_shared::world::{
+    Building, BuildingKind, CityJobKind, CityTrader, Good, Stance, Stock, WorldState,
+};
 
 use super::{npc_traders_sound, traders_wanted};
 use crate::invariants::check_all;
 use crate::npc_behaviour::npc_home;
 use crate::npc_cities::found_npc_city;
+use crate::npc_coins::earns_coins;
 use crate::npc_plan::plan_city;
+use crate::npc_stance::stance_needs;
 use crate::npc_test_world::{plains, Runner};
 use crate::queries::city::city_residents;
 use crate::queries::names::{held, placed};
@@ -277,26 +281,83 @@ fn a_village_selling_food_takes_its_load_and_keeps_what_the_walk_home_eats() {
     assert!(at_storage(&f, &trader), "home again");
 }
 
-/// The village of `village_and_post` with the Trade Org HQ 500 tiles east of it in place of the
-/// post: its warehouse stands inside the inner ring, whose gates stay closed.
-fn village_and_hq() -> Fixture {
-    let mut f = village_and_post(false);
-    let hall = f.world.buildings[f.building(&f.warehouse)].city_id.clone().expect("the post");
-    f.world.cities.retain(|c| c.id != hall);
-    f.world.buildings.retain(|b| b.city_id.as_ref() != Some(&hall));
-    f.world.residents.retain(|r| r.city_id.as_ref() != Some(&hall));
+/// Founds the Trade Org HQ nearer the village than its trading post, and gives the id of its goods
+/// warehouse, which stands inside the inner ring, whose gates stay closed.
+fn add_hq(f: &mut Fixture) -> String {
     let mut m = Mulberry32::new(3.0);
-    let hq = found_trade_org_hq(&mut f.world, &f.terrain, 520, 520, &mut || m.next());
+    let hq = found_trade_org_hq(&mut f.world, &f.terrain, 220, 320, &mut || m.next());
     let goods = |b: &&Building| {
         b.city_id.as_ref() == Some(&hq) && stock_floor(&f.world, b).contains_key(&Good::Wood)
     };
-    f.warehouse = f.world.buildings.iter().find(goods).expect("its warehouse").id.clone();
-    f
+    f.world.buildings.iter().find(goods).expect("its warehouse").id.clone()
+}
+
+#[test]
+fn passes_by_the_hqs_warehouse_and_sells_at_the_nearest_trading_post() {
+    let mut f = village_and_post(true);
+    let hq = add_hq(&mut f);
+    let size = f.terrain.size;
+    let at = |id: &str| {
+        let b = &f.world.buildings[f.building(id)];
+        (b.x as i32, b.y as i32)
+    };
+    let tiles = |id: &str| wrap_distance(size, at(&f.storage), at(id));
+    assert!(tiles(&hq) < tiles(&f.warehouse), "the HQ is the nearer one");
+    let (wood, at_hq) = (f.held(&f.warehouse, Good::Wood), f.held(&hq, Good::Wood));
+    f.plan();
+    assert_eq!(f.runs()[0].warehouse_id.as_ref(), Some(&f.warehouse));
+    let (trader, _) = follow_run(&mut f);
+    assert!(trader.is_some() && f.runs().is_empty());
+    assert!(f.held(&f.warehouse, Good::Wood) > wood, "sold at the post");
+    assert!(f.held(&hq, Good::Wood) <= at_hq, "and nothing at the HQ");
+    assert!(f.held(&f.storage, Good::Iron) > 0.0);
+}
+
+#[test]
+fn keeps_its_surplus_with_no_warehouse_in_reach_but_the_hqs() {
+    let mut f = village_and_post(false);
+    let hq = add_hq(&mut f);
+    let post = f.world.buildings[f.building(&f.warehouse)].city_id.clone();
+    f.world.cities.retain(|c| Some(&c.id) != post.as_ref());
+    f.world.buildings.retain(|b| b.city_id != post);
+    f.world.residents.retain(|r| r.city_id != post);
+    let wood = f.held(&f.storage, Good::Wood);
+    f.plan();
+    assert!(f.runs().is_empty() && f.traders().is_empty());
+    assert_eq!(f.held(&f.storage, Good::Wood), wood);
+    // Nor does it wait on Coins it can't earn, or think itself in trade's reach.
+    assert!(!earns_coins(&f.world, f.city(), f.terrain.size));
+    assert_eq!(stance_needs(&f.world, f.city(), f.terrain.size)[1], (Stance::Trade, 0.0));
+    // A run there all the same is what the invariant finds.
+    assert_eq!(npc_traders_sound(&f.world, f.terrain.size), []);
+    let mut other = village_and_post(false);
+    other.plan();
+    let mut run = other.runs()[0].clone();
+    run.warehouse_id = Some(hq.clone());
+    let job = other.world.city_plans[&other.city].jobs[&run.resident_id].clone();
+    f.world.city_plans.get_mut(&f.city).unwrap().jobs.insert(run.resident_id.clone(), job);
+    f.runs_mut().push(run);
+    let found = npc_traders_sound(&f.world, f.terrain.size);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].entity_ids.contains(&hq));
+}
+
+/// Lays a ring of lake round the trading post, so nobody gets to it on foot.
+fn cut_off_the_post(f: &mut Fixture) {
+    let size = f.terrain.size;
+    let b = &f.world.buildings[f.building(&f.warehouse)];
+    let (x, y) = (b.x as i32, b.y as i32);
+    for d in -60..=60 {
+        for at in [(x + d, y - 60), (x + d, y + 60), (x - 60, y + d), (x + 60, y + d)] {
+            f.terrain.tiles[tile_index(size, at.0, at.1)] = Terrain::Lake as u8;
+        }
+    }
 }
 
 #[test]
 fn a_trader_who_finds_no_way_to_the_warehouse_goes_home_and_their_run_is_over() {
-    let mut f = village_and_hq();
+    let mut f = village_and_post(false);
+    cut_off_the_post(&mut f);
     let wood = f.held(&f.storage, Good::Wood);
     let mut runner = Runner::new(&f.terrain);
     let (mut trader, mut loaded_for) = (None, 0);
@@ -421,7 +482,7 @@ fn a_village_with_goods_for_several_still_sends_one() {
     // And keeps to one on the next pass.
     f.plan();
     assert_eq!(f.runs().len(), 1);
-    assert_eq!(npc_traders_sound(&f.world), []);
+    assert_eq!(npc_traders_sound(&f.world, f.terrain.size), []);
 }
 
 #[test]
@@ -440,7 +501,7 @@ fn a_big_city_sends_as_many_as_the_number_each_with_their_own_load_of_their_own_
     let goods: HashSet<Good> = out.iter().flat_map(|t| t.sells.keys().copied()).collect();
     assert_eq!(goods.len(), 3);
     assert!(out.iter().all(|t| t.warehouse_id.as_deref() == Some(f.warehouse.as_str())));
-    assert_eq!(npc_traders_sound(&f.world), []);
+    assert_eq!(npc_traders_sound(&f.world, f.terrain.size), []);
     // The next pass keeps them and sends nobody more.
     f.plan();
     let again: Vec<String> = f.runs().iter().map(|t| t.resident_id.clone()).collect();
@@ -591,7 +652,7 @@ fn staged() -> Fixture {
     let over = [(Good::Wood, 500.0), (Good::Stone, 500.0)];
     let mut f = city_and_post(2.0 * NPC_RESIDENTS_PER_TRADER, &over, 500.0);
     f.plan();
-    assert_eq!(npc_traders_sound(&f.world), []);
+    assert_eq!(npc_traders_sound(&f.world, f.terrain.size), []);
     f
 }
 
@@ -599,7 +660,7 @@ fn staged() -> Fixture {
 fn flags_a_trade_job_with_no_run() {
     let mut f = staged();
     f.runs_mut().pop();
-    assert_eq!(npc_traders_sound(&f.world).len(), 1);
+    assert_eq!(npc_traders_sound(&f.world, f.terrain.size).len(), 1);
 }
 
 #[test]
@@ -607,7 +668,7 @@ fn flags_one_resident_on_two_runs() {
     let mut f = staged();
     let id = f.runs()[0].resident_id.clone();
     f.runs_mut()[1].resident_id = id;
-    assert!(!npc_traders_sound(&f.world).is_empty());
+    assert!(!npc_traders_sound(&f.world, f.terrain.size).is_empty());
 }
 
 #[test]
@@ -625,10 +686,10 @@ fn flags_more_sent_than_its_size_allows_past_one_for_a_death() {
         |f: &Fixture, id: &str| CityTrader { resident_id: id.into(), ..f.runs()[0].clone() };
     let one = extra(&f, &others[0]);
     f.runs_mut().push(one);
-    assert_eq!(npc_traders_sound(&f.world), []);
+    assert_eq!(npc_traders_sound(&f.world, f.terrain.size), []);
     let two = extra(&f, &others[1]);
     f.runs_mut().push(two);
-    assert!(!npc_traders_sound(&f.world).is_empty());
+    assert!(!npc_traders_sound(&f.world, f.terrain.size).is_empty());
 }
 
 #[test]
@@ -640,5 +701,5 @@ fn does_not_flag_more_out_than_its_size_allows_now_sent_before_it_shrank() {
         .residents
         .retain(|r| r.city_id.as_deref() != Some(city.as_str()) || kept.contains(&r.id));
     f.world.tick += 1;
-    assert_eq!(npc_traders_sound(&f.world), []);
+    assert_eq!(npc_traders_sound(&f.world, f.terrain.size), []);
 }
