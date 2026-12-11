@@ -45,7 +45,8 @@ impl Walking {
             up: None,
         };
         self.finder.request(&id, from, to, &WALKING_COSTS, options);
-        PathResult::Searching
+        // One known to have no way is settled at once.
+        self.finder.result(&id).unwrap_or(PathResult::Searching)
     }
 
     /// Whether a walk from where a resident stands to `to` was asked for and found no way, as the

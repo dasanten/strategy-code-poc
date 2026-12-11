@@ -324,6 +324,13 @@ export function TradeSection() {
         once more.
       </p>
       <p>
+        Short of a good with none of it in store, a city also sends somebody to fetch what lies on a
+        pile within {num(NPC_NODE_REACH)} tiles or at one of its workplaces, the nearest it finds a
+        way to first. It leaves what lies on another city's ground or at anyone else's building, and
+        what a workplace's own workers use there. Out of Food, it fetches and eats even the fodder
+        lying by its horses.
+      </p>
+      <p>
         The others stay at or go to one of the city's workplaces and work for surplus, past its
         reserve, the good furthest below its cap first. Each step of its needs caps it at{' '}
         {num(NPC_SURPLUS_CAP.food ?? 0)} Food, {num(NPC_SURPLUS_CAP.wood ?? 0)} Wood,{' '}
