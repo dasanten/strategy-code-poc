@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use csp_shared::world::{CityRest, Good, Resident, ResidentOrder, Stock, WorldState};
 
 use super::goings::Goings;
-use super::home::{errand_of, on_business, AtHome};
+use super::home::{errand_of, in_own_reach, on_business, AtHome};
 use super::{wake, Why};
 use crate::awake;
 use crate::combat::StrikeAction;
@@ -242,17 +242,26 @@ fn city_of<'w>(world: &'w WorldState, id: &str) -> Option<&'w str> {
 }
 
 /// Ends the measured day of whoever is struck, before the blows fall: on the way to a workplace
-/// somebody at rest may stand further from everything than anyone near wakes them.
-pub fn struck(world: &mut WorldState, scratch: &mut Scratch, strikes: &[StrikeAction]) {
+/// somebody at rest may stand further from everything than anyone near wakes them. Not of one out in
+/// the land, who is none of the routine, until they go Down or die (`goings`, `home`).
+pub fn struck(world: &mut WorldState, scratch: &mut Scratch, strikes: &[StrikeAction], size: i32) {
     if world.city_rests.is_empty() {
         return;
     }
-    let cities: BTreeSet<String> = strikes
-        .iter()
-        .filter_map(|s| city_of(world, &s.target_id))
-        .filter(|c| !matches!(world.city_rests.get(*c), None | Some(CityRest::Measuring(_))))
-        .map(str::to_string)
-        .collect();
+    let mut cities: BTreeSet<String> = BTreeSet::new();
+    for id in strikes.iter().map(|s| &s.target_id) {
+        let Some(city) = city_of(world, id) else { continue };
+        if matches!(world.city_rests.get(city), None | Some(CityRest::Measuring(_))) {
+            continue;
+        }
+        let far = resident_by_id(world, id).is_some_and(|r| {
+            let reaches = super::reaches::kept(world, size);
+            !in_own_reach(&reaches, r, (r.x, r.y)) && AtHome::new(world, &reaches).city(r).is_none()
+        });
+        if !far {
+            cities.insert(city.to_string());
+        }
+    }
     for id in cities {
         wake(world, scratch, &id, Why::Changed);
     }

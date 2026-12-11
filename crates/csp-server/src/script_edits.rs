@@ -2,18 +2,18 @@
 //! on the HTTP side, so the game is told here of every write that went through.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use axum::extract::{Request, State};
 use axum::middleware::Next;
 use axum::response::Response;
 use csp_shared::world::WorldState;
-use csp_sim::resting::changes::script_edited;
+use csp_sim::resting::changes::{script_edited, Edited};
 use csp_sim::tick::Scratch;
 use rusqlite::Connection;
 
 use crate::app::{with_game, GameHandle};
-use crate::scripts::{sync_default_scripts, Defaults};
+use crate::scripts::{runnable_script, sync_default_scripts, Defaults};
 
 /// The script whose active version a library write may change, by the path written to: not for a
 /// new name, nor for an old version thrown away, which nobody runs.
@@ -23,17 +23,35 @@ fn script_changed(path: &str) -> Option<u64> {
     matches!(what, "" | "versions" | "active" | "reset").then(|| id.parse().ok())?
 }
 
+/// The database the library is in.
+type Library = Arc<Mutex<Connection>>;
+
+/// The script as it is now, with whose default for what task it is.
+fn edited(conn: &Connection, id: u64) -> rusqlite::Result<Edited> {
+    let script = runnable_script(conn, id as i64)?;
+    let default_of = script.and_then(|s| Some((s.user_id as u64, s.task?)));
+    Ok(Edited { script_id: id, default_of })
+}
+
 /// After a write to a script that went through, wakes the cities it runs in, so the next tick runs
 /// them by its new version. For the routes of all the library's writes.
 pub async fn wake_where_it_runs(
-    State(game): State<Option<Arc<dyn GameHandle>>>,
+    State((game, db)): State<(Option<Arc<dyn GameHandle>>, Library)>,
     req: Request,
     next: Next,
 ) -> Response {
     let script = script_changed(req.uri().path());
     let answer = next.run(req).await;
     if let (Some(game), Some(id), true) = (game, script, answer.status().is_success()) {
-        with_game(game.as_ref(), move |g| script_edited(g.world, g.scratch, id)).await;
+        let read = tokio::task::spawn_blocking(move || {
+            edited(&db.lock().unwrap_or_else(|e| e.into_inner()), id)
+        });
+        // Not read, it is still the script that was written to.
+        let edited = match read.await {
+            Ok(Ok(edited)) => edited,
+            Ok(Err(_)) | Err(_) => Edited { script_id: id, default_of: None },
+        };
+        with_game(game.as_ref(), move |g| script_edited(g.world, g.scratch, edited)).await;
     }
     answer
 }
@@ -49,7 +67,7 @@ pub fn sync_defaults_and_wake(
     sync_default_scripts(conn, defaults)?;
     for (id, version) in active_versions(conn)? {
         if before.get(&id) != Some(&version) {
-            script_edited(world, &mut Scratch::default(), id);
+            script_edited(world, &mut Scratch::default(), edited(conn, id)?);
         }
     }
     Ok(())

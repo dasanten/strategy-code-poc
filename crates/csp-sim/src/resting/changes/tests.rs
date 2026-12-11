@@ -136,8 +136,39 @@ fn a_new_version_of_a_script_wakes_the_cities_it_runs_in() {
         let settings = game.world.workplace_settings.entry(realm.clone()).or_default();
         let picked = csp_shared::world::WorkplaceSettings { script_id: Some(987), params: None };
         settings.insert(farm.clone(), picked);
+        let edited = Edited { script_id: edited, default_of: None };
         script_edited(&mut game.world, &mut game.scratch, edited);
-        assert_eq!(rest_of(&game.world, &city).is_none(), wakes, "script {edited}");
+        assert_eq!(rest_of(&game.world, &city).is_none(), wakes, "{edited:?}");
+    }
+}
+
+/// A queue comes to its later steps by itself, however deep in its blocks they lie, and starts a
+/// Task default by the task's name.
+#[test]
+fn a_new_version_of_a_script_a_queue_comes_to_wakes_the_city() {
+    let step = |id: u32, order: serde_json::Value| json!({ "id": id, "order": order });
+    let wait = step(1, json!({ "kind": "stop" }));
+    let runs = step(3, json!({ "kind": "runScript", "scriptId": 987 }));
+    let block = json!({ "id": 2, "repeat": "forever", "items": [runs.clone()] });
+    let task = step(2, json!({ "kind": "task", "task": "gather", "good": "wood" }));
+    for (later, script_id, default_of, wakes) in [
+        (runs.clone(), 987, None, true),
+        (block, 987, None, true),
+        (runs, 988, None, false),
+        (task.clone(), 988, Some((1, Task::Gather)), true),
+        (task.clone(), 988, Some((1, Task::Explore)), false),
+        (task.clone(), 988, Some((2, Task::Gather)), false),
+        (task, 988, None, false),
+    ] {
+        let (mut game, city) = resting_city();
+        game.world.residents[2].queue = serde_json::from_value(json!({
+            "realmId": game.world.realms[0].id, "items": [wait, later], "current": 1,
+            "startedAt": null, "loop": true, "nextStepId": 4
+        }))
+        .expect("a queue");
+        let edited = Edited { script_id, default_of };
+        script_edited(&mut game.world, &mut game.scratch, edited);
+        assert_eq!(rest_of(&game.world, &city).is_none(), wakes, "{edited:?}: {later}");
     }
 }
 

@@ -286,8 +286,40 @@ fn a_blow_at_one_who_rests_out_of_reach_wakes_their_city_first() {
     };
     let blow = StrikeAction { attacker_id: "a".into(), target_id: someone, fine: 0 };
     let mut scratch = std::mem::take(&mut v.game.scratch);
-    struck(&mut v.game.world, &mut scratch, &[blow]);
+    let size = v.game.terrain.size;
+    struck(&mut v.game.world, &mut scratch, &[blow], size);
     assert!(!v.rests() && v.day().is_none());
+}
+
+/// An admin puts somebody down beside a resting city: nobody walked up to it.
+#[test]
+fn whoever_is_put_down_near_a_resting_city_wakes_it_first() {
+    for (off, rests) in [(0.0, false), (FAR, true)] {
+        let mut v = visit(&["a"], false);
+        let (size, at) = (v.game.terrain.size, (v.at.0 + off, v.at.1));
+        let mut scratch = std::mem::take(&mut v.game.scratch);
+        crate::resting::changes::put_at(&mut v.game.world, &mut scratch, size, at);
+        assert_eq!((v.rests(), v.day().is_some()), (rests, rests), "{off} tiles off");
+    }
+}
+
+/// One out in the land is none of the routine: what befalls them there is not their city's, but for
+/// their going Down or dying.
+#[test]
+fn a_blow_at_one_far_away_leaves_their_city_at_rest() {
+    let mut v = visit(&["a"], false);
+    let mut soldier = resident("soldier");
+    (soldier.x, soldier.y) = (v.at.0 + FAR, v.at.1);
+    soldier.city_id = Some(v.city.clone());
+    v.game.world.residents.push(soldier);
+    let blow = StrikeAction { attacker_id: "a".into(), target_id: "soldier".into(), fine: 0 };
+    let mut scratch = std::mem::take(&mut v.game.scratch);
+    let size = v.game.terrain.size;
+    struck(&mut v.game.world, &mut scratch, std::slice::from_ref(&blow), size);
+    assert!(v.rests());
+    v.game.world.residents.last_mut().unwrap().x = v.at.0;
+    struck(&mut v.game.world, &mut scratch, &[blow], size);
+    assert!(!v.rests() && v.day().is_none(), "a fight in the city");
 }
 
 /// One of a resting city sent out, as the Trade Organization sends a driver, walks from where they

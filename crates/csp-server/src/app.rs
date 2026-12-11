@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
-use axum::middleware::{self, Next};
+use axum::middleware::{from_fn_with_state, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router};
@@ -1617,7 +1617,7 @@ pub fn build_app(opts: AppOptions) -> Router {
     let auth = Router::new()
         .route("/api/signup", post(signup))
         .route("/api/login", post(login))
-        .route_layer(middleware::from_fn_with_state(Arc::clone(&state), limit_auth));
+        .route_layer(from_fn_with_state(Arc::clone(&state), limit_auth));
 
     // The writes share one rate limit per Player (`CONTEXT.md`: Library cap).
     let script_writes = Router::new()
@@ -1629,8 +1629,8 @@ pub fn build_app(opts: AppOptions) -> Router {
         .route("/api/scripts/{id}/versions/{version}", delete(scripts_delete_version))
         .route("/api/scripts/{id}/delete-older", post(scripts_delete_older))
         .route("/api/scripts/{id}", delete(scripts_delete))
-        .route_layer(middleware::from_fn_with_state(state.game.clone(), wake_where_it_runs))
-        .route_layer(middleware::from_fn_with_state(Arc::clone(&state), limit_script_writes));
+        .route_layer(from_fn_with_state((state.game.clone(), state.db.clone()), wake_where_it_runs))
+        .route_layer(from_fn_with_state(Arc::clone(&state), limit_script_writes));
 
     let mut api = Router::new()
         .route("/api/health", get(health))
@@ -1714,7 +1714,7 @@ pub fn build_app(opts: AppOptions) -> Router {
         }
         None => app.fallback(no_route),
     };
-    app.layer(middleware::from_fn_with_state(Arc::clone(&state), find_user)).with_state(state)
+    app.layer(from_fn_with_state(Arc::clone(&state), find_user)).with_state(state)
 }
 
 #[cfg(test)]

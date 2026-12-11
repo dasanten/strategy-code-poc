@@ -1,8 +1,6 @@
 //! Daniel, 2026-12-10 (#1832): whoever is sent out is none of the home routine from that moment on.
 //! Their setting out and coming home ends no measured day; what they take or bring does.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use csp_shared::balance::HUNGER_DAYS;
 use csp_shared::world::{Good, ResidentOrder, Stock, Tile, WalkOrder};
 
@@ -11,12 +9,9 @@ use super::*;
 use crate::npc_test_world::{village, Village};
 use crate::test_support::plains;
 
-/// The village at the turn of a day on a wider map, its day just begun. A test plays several, and one
-/// may come to lie where the last one lay: counting down, none is taken for another (`awake::resting`).
+/// The village at the turn of a day on a wider map, its day just begun.
 fn begun() -> (Village, Scratch) {
-    static CHANGES: AtomicU64 = AtomicU64::new(1 << 40);
     let mut v = village(None);
-    v.world.rest_changes = CHANGES.fetch_sub(1000, Ordering::Relaxed);
     v.terrain = plains(600);
     v.world.tick = DAY;
     for r in &mut v.world.residents {
