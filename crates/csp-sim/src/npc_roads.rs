@@ -10,9 +10,9 @@ use std::collections::HashSet;
 
 use csp_shared::balance::{
     road_crew_food, set_out_food, CITY_AREA_MARGIN, NPC_ROAD_CREW, NPC_ROAD_LONGEST,
-    NPC_TRADER_REACH, TRADE_ORG_HQ, WALK_TICKS_PER_TILE,
+    NPC_TRADER_REACH, WALK_TICKS_PER_TILE,
 };
-use csp_shared::footprint::{footprint_tiles, is_at, middle_of};
+use csp_shared::footprint::{footprint_tiles, is_at};
 use csp_shared::terrain::{tile_index, wrap_delta, wrap_distance, TerrainMap};
 use csp_shared::world::{
     Building, BuildingKind, City, CityJobKind, CityRoad, Good, GoodsSpot, PickUpOrder,
