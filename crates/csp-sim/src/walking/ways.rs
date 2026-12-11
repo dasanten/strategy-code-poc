@@ -1,8 +1,9 @@
 //! What others ask `Walking` about ways: one for a road crew (`way`), and whether a resident's own
 //! walk found none (`no_way`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
+use csp_shared::time::TICKS_PER_GAME_HOUR;
 use csp_shared::world::Resident;
 
 use super::Walking;
@@ -18,6 +19,51 @@ pub(super) fn options_of(r: &Resident, walking: bool, near: bool) -> PathOptions
         near,
         area: None,
         up: r.up.filter(|_| walking),
+    }
+}
+
+/// Who was told there is no way, from where, to where and when (bug #1839). Each resident's own:
+/// the pathfinder's memory of failed asks (`NoWays`) is wiped by any gate that opens anywhere, often
+/// before a long search ends. Scratch memory, as the searches are: lost on a restart, they ask anew.
+#[derive(Default)]
+pub(super) struct NoWayTold {
+    tick: u64,
+    told: HashMap<String, Vec<Told>>,
+}
+
+struct Told {
+    from: Point,
+    to: Point,
+    tick: u64,
+}
+
+impl NoWayTold {
+    /// A tick's planning begins: what is older than a game hour no longer counts.
+    pub(super) fn turn(&mut self, tick: u64) {
+        if tick != self.tick {
+            self.tick = tick;
+            self.told.retain(|_, told| {
+                told.retain(|t| tick.saturating_sub(t.tick) < TICKS_PER_GAME_HOUR as u64);
+                !told.is_empty()
+            });
+        }
+    }
+
+    /// A resident asks for a way: what they were told of it before no longer counts.
+    pub(super) fn asks(&mut self, id: &str, to: Point) {
+        if let Some(told) = self.told.get_mut(id) {
+            told.retain(|t| t.to != to);
+        }
+    }
+
+    /// A walk of theirs on foot ended with no way.
+    pub(super) fn add(&mut self, r: &Resident, to: Point) {
+        let told = Told { from: (r.x as i32, r.y as i32), to, tick: self.tick };
+        self.told.entry(r.id.clone()).or_default().push(told);
+    }
+
+    fn has(&self, id: &str, from: Point, to: Point) -> bool {
+        self.told.get(id).is_some_and(|told| told.iter().any(|t| (t.from, t.to) == (from, to)))
     }
 }
 
@@ -48,11 +94,9 @@ impl Walking {
         PathResult::Searching
     }
 
-    /// Whether a walk from where a resident stands to `to` was asked for and found no way, as the
-    /// roads and walls stand now. False for one nobody asked for yet.
+    /// Whether a resident's own last walk on foot from where they stand to `to` ended with no way,
+    /// within the last game hour.
     pub fn no_way(&self, r: &Resident, to: Point) -> bool {
-        let from = (r.x as i32, r.y as i32);
-        r.riding.is_none()
-            && self.finder.found_none(from, to, &WALKING_COSTS, &options_of(r, true, false))
+        r.riding.is_none() && self.told.has(&r.id, (r.x as i32, r.y as i32), to)
     }
 }
