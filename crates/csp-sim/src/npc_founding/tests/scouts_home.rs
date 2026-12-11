@@ -151,6 +151,33 @@ fn a_scout_not_back_yet_is_called_home_from_the_road_crew_but_one_at_home_is_not
 }
 
 #[test]
+fn a_scout_called_home_may_name_its_citys_storage_but_nobody_works_there() {
+    let (mut t, scouts) = with_its_scouts_out();
+    let id = t.world.residents[scouts[0]].id.clone();
+    let city = t.city.clone();
+    let storage = t
+        .world
+        .buildings
+        .iter()
+        .find(|b| b.kind == BuildingKind::Storage && b.city_id.as_ref() == Some(&city))
+        .expect("a storage")
+        .id
+        .clone();
+    let hall = t.city().town_hall_id.clone();
+    for home in [&storage, &hall] {
+        t.plan_mut().jobs.insert(id.clone(), job_of(CityJobKind::Idle, Some(home)));
+        assert_eq!(crate::npc_plan::city_plans_sound(&t.world), []);
+    }
+    t.plan_mut().jobs.insert(id.clone(), job_of(CityJobKind::Work, Some(&storage)));
+    assert_eq!(crate::npc_plan::city_plans_sound(&t.world).len(), 1);
+    // Nor is it home while it is a site.
+    t.plan_mut().jobs.insert(id, job_of(CityJobKind::Idle, Some(&storage)));
+    let b = t.world.buildings.iter_mut().find(|b| b.id == storage).expect("the storage");
+    b.site = Some(csp_shared::world::ConstructionSite { delivered: Default::default(), work: 0.0 });
+    assert_eq!(crate::npc_plan::city_plans_sound(&t.world).len(), 1);
+}
+
+#[test]
 fn a_scout_sent_or_still_exploring_while_hands_are_called_home_breaks_the_invariants() {
     let (mut t, scouts) = with_its_scouts_out();
     let id = |t: &Town, n: usize| t.world.residents[scouts[n]].id.clone();
