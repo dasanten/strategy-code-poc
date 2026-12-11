@@ -40,6 +40,7 @@ mod scripts;
 mod trade;
 mod vessels;
 pub mod warehouse;
+mod which;
 pub mod world_format;
 
 use std::collections::BTreeMap;
@@ -69,6 +70,7 @@ pub use resting::*;
 pub use scripts::*;
 pub use trade::*;
 pub use vessels::*;
+pub use which::WhichWorld;
 pub use world_format::{parse_save, SaveError, WORLD_FORMAT_VERSION};
 
 /// Everything in the world that changes, saved as snapshots (ADR 0006).
@@ -185,6 +187,10 @@ pub struct WorldState {
     #[serde(default, skip_serializing_if = "is_none_yet")]
     #[ts(optional, as = "Option<f64>")]
     pub rest_changes: u64,
+    /// Which world this is, for what is kept of it beside it. Never saved.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub which: WhichWorld,
 }
 
 fn is_none_yet(n: &u64) -> bool {

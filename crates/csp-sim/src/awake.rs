@@ -125,9 +125,9 @@ impl Resting {
     }
 }
 
-/// What the kept [`Resting`] was read from: the world (where its cities are) and how often a city
-/// went to rest or woke in it.
-type Read = (usize, u64);
+/// What the kept [`Resting`] was read from: which world and how often a city went to rest or woke in
+/// it.
+type Read = (u64, u64);
 
 /// What rests as last read.
 struct KeptResting {
@@ -148,7 +148,7 @@ fn resting(world: &WorldState) -> Option<(u64, Rc<Resting>)> {
     if world.rest_changes == 0 || world.city_rests.is_empty() {
         return None;
     }
-    let read = (world.cities.as_ptr() as usize, world.rest_changes);
+    let read = (world.which.number(), world.rest_changes);
     let (change, resting) = RESTING.with(|kept| {
         let mut kept = kept.borrow_mut();
         // A change or a few from the same world: only what stirred is read.
@@ -273,7 +273,7 @@ fn positions<T>(
     by_id: Option<ById>,
 ) -> Positions {
     let Some((change, resting)) = resting(world) else { return Positions(At::All(0..list.len())) };
-    let stamp = (list_stamp(list, |x, h| id_of(x).hash(h)), change);
+    let stamp = (list_stamp(world, list, |x, h| id_of(x).hash(h)), change);
     let awake = |x: &T| !ids(&resting).contains_key(id_of(x));
     let at = kept.with(|k| {
         let mut k = k.borrow_mut();
@@ -281,7 +281,8 @@ fn positions<T>(
             Some((s, at, _)) if *s == stamp => at.clone(),
             _ => {
                 // Few came or went and only some cities stirred: those of theirs move in or out.
-                let brought = k.as_mut().and_then(|((was, change), at, follower)| {
+                let same_world = k.as_mut().filter(|((was, _), ..)| was.same_world(&stamp.0));
+                let brought = same_world.and_then(|((was, change), at, follower)| {
                     let mut at = at.clone();
                     if *was != stamp.0 {
                         let changes = follower.changes(list, |x, h| id_of(x).hash(h))?;
@@ -387,16 +388,36 @@ pub fn rests(world: &WorldState, id: &str) -> bool {
     })
 }
 
+/// Whether the resident, building or pile with this id rests and is still in the world: the city of
+/// one that is gone wakes only at the end of the tick.
+pub fn rests_and_is_there(world: &WorldState, id: &str) -> bool {
+    resting(world).is_some_and(|(_, r)| {
+        (r.residents.contains_key(id) && resident_index(world, id).is_some())
+            || (r.buildings.contains_key(id) && building_index(world, id).is_some())
+            || (r.piles.contains_key(id) && crate::world_index::pile_index(world, id).is_some())
+    })
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::npc_test_world::{village, Runner};
     use csp_shared::time::TICKS_PER_GAME_DAY;
     use csp_shared::world::Good;
 
-    /// The world's city rests with these residents and all its buildings, horses and piles, on a
-    /// day that adds nothing.
+    /// The world's first city rests with these residents and all the world's buildings, horses and
+    /// piles, on a day that adds nothing.
     fn rest(world: &mut WorldState, residents: &[String]) {
+        let city = world.cities[0].id.clone();
+        rest_city(world, &city, residents);
+        let Some(CityRest::Resting(rest)) = world.city_rests.get_mut(&city) else { return };
+        rest.buildings = world.buildings.iter().map(|b| b.id.clone()).collect();
+        rest.piles = world.piles.iter().map(|p| p.id.clone()).collect();
+        rest.horses = world.horses.iter().map(|h| h.id.clone()).collect();
+    }
+
+    /// The city rests with these residents and its buildings, on a day that adds nothing.
+    pub(crate) fn rest_city(world: &mut WorldState, city: &str, residents: &[String]) {
         let at = |id: &String| {
             let r = world.residents.iter().find(|r| r.id == *id).expect("a resident");
             (id.clone(), csp_shared::world::Tile { x: r.x, y: r.y })
@@ -417,12 +438,14 @@ mod tests {
                 sites: 0,
                 stood: residents.iter().map(at).collect(),
             },
-            buildings: world.buildings.iter().map(|b| b.id.clone()).collect(),
-            piles: world.piles.iter().map(|p| p.id.clone()).collect(),
-            horses: world.horses.iter().map(|h| h.id.clone()).collect(),
+            buildings: crate::world_index::city_buildings(world, city)
+                .map(|b| b.id.clone())
+                .collect(),
+            piles: Vec::new(),
+            horses: Vec::new(),
             carriages: Vec::new(),
         };
-        world.city_rests.insert(world.cities[0].id.clone(), CityRest::Resting(rest));
+        world.city_rests.insert(city.to_string(), CityRest::Resting(rest));
         world.rest_changes += 1;
     }
 
@@ -453,6 +476,25 @@ mod tests {
         left.remove(0);
         assert_eq!(rested(world), left);
         assert!(residents_at(world).all(|(i, r)| world.residents[i].id == r.id));
+    }
+
+    /// Another world in the place of the last one, with as many rests and wakings behind it, is asked
+    /// what rests in it.
+    #[test]
+    fn another_worlds_rest_is_not_taken_for_this_ones() {
+        let mut last = village(None).world;
+        let mut other = last.clone();
+        let ids: Vec<String> = last.residents.iter().map(|r| r.id.clone()).collect();
+        rest(&mut last, &ids[1..2]);
+        assert!(rests(&last, &ids[1]) && residents(&last).count() == ids.len() - 1);
+        other.cities = std::mem::take(&mut last.cities);
+        other.residents = std::mem::take(&mut last.residents);
+        drop(last);
+        rest(&mut other, &ids[2..4]);
+        assert!(!rests(&other, &ids[1]) && rests(&other, &ids[2]));
+        assert!(residents(&other)
+            .map(|r| &r.id)
+            .eq(ids.iter().filter(|id| !ids[2..4].contains(id))));
     }
 
     /// No step plays what rests: a village that rests as a whole stays as it is, over the turn of

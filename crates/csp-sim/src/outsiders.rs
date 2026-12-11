@@ -4,7 +4,7 @@
 //! it again. Each resident looks only at the areas near them (ADR 0016), which the reaches kept
 //! between ticks tell (`resting::reaches`).
 
-use crate::world_index::{buildings_of_city, city_index, resident_by_id};
+use crate::world_index::{buildings_of_city, city_index, resident_by_id, resident_index};
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::CITY_AREA_MARGIN;
@@ -106,6 +106,11 @@ fn outsiders_by_city(world: &WorldState, size: i32) -> HashMap<usize, Vec<String
 pub fn step_outsiders(world: &mut WorldState, size: i32) {
     step_outsiders_of_resting(world, size);
     let mut inside = outsiders_by_city(world, size);
+    for (ci, at_rest) in listed_at_rest(world, size) {
+        let list = inside.entry(ci).or_default();
+        list.extend(at_rest);
+        list.sort_by_cached_key(|id| resident_index(world, id));
+    }
     for ci in awake::city_indices(world) {
         let now = inside.remove(&ci);
         let city = &mut world.cities[ci];
@@ -140,18 +145,46 @@ fn step_outsiders_of_resting(world: &mut WorldState, size: i32) {
     }
     let crew = caravan_crew(world);
     for ci in resting {
-        let city = &world.cities[ci];
-        let area = area_of(world, city);
-        let still = |id: &&String| {
-            resident_by_id(world, id).is_some_and(|r| {
+        let left = still_listed(world, &world.cities[ci], &crew, |_| true, size);
+        world.cities[ci].outsiders = (!left.is_empty()).then_some(left);
+    }
+}
+
+/// Those on the lists of the cities awake whose own city rests, by city index: where two areas
+/// overlap, one at home in the other city may stand in this one's. They have not left it, nor come
+/// in again when their city wakes, though nobody goes through them meanwhile.
+fn listed_at_rest(world: &WorldState, size: i32) -> Vec<(usize, Vec<String>)> {
+    let rests = |id: &String| awake::rests(world, id);
+    let listing = awake::cities_at(world)
+        .filter(|(_, c)| c.outsiders.iter().flatten().any(rests))
+        .collect::<Vec<_>>();
+    if listing.is_empty() {
+        return Vec::new();
+    }
+    let crew = caravan_crew(world);
+    let listed =
+        listing.into_iter().map(|(ci, c)| (ci, still_listed(world, c, &crew, rests, size)));
+    listed.filter(|(_, ids)| !ids.is_empty()).collect()
+}
+
+/// Who of those on the city's list that `which` picks is still an outsider in its area.
+fn still_listed(
+    world: &WorldState,
+    city: &City,
+    crew: &HashSet<String>,
+    which: impl Fn(&String) -> bool,
+    size: i32,
+) -> Vec<String> {
+    let area = area_of(world, city);
+    let still = |id: &&String| {
+        which(id)
+            && resident_by_id(world, id).is_some_and(|r| {
                 outsider_to(world, city, r)
                     && !crew.contains(&r.id)
                     && in_area(world, &area, r, size)
             })
-        };
-        let left: Vec<String> = city.outsiders.iter().flatten().filter(still).cloned().collect();
-        world.cities[ci].outsiders = (!left.is_empty()).then_some(left);
-    }
+    };
+    city.outsiders.iter().flatten().filter(still).cloned().collect()
 }
 
 /// Those standing in each city's area right now, as if they had always been there

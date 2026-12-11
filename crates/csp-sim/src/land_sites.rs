@@ -357,8 +357,8 @@ fn square_of(b: Box) -> Square {
 /// Places the NPC cities (`place_npc_cities` on the land): `NPC_TOWNS_PER_FRONTIER` towns in each
 /// frontier region, then `NPC_VILLAGES_PER_FRONTIER` villages in each, then
 /// `NPC_VILLAGES_PER_HEARTLAND` in each heartland, each on a site `find_npc_city_site_in` picks
-/// and with its first horses. Fewer where a region has no room left: once a search found none
-/// there, it is not searched again for that kind. Returns their ids.
+/// and with its first horses. Fewer where a region has no room left: once two searches in a row
+/// found none there, it is not searched again for that kind. Returns their ids.
 pub fn place_npc_cities_on(
     world: &mut WorldState,
     terrain: &TerrainMap,
@@ -377,24 +377,50 @@ pub fn place_npc_cities_on(
     add(NPC_TOWN, NPC_TOWNS_PER_FRONTIER, &frontier);
     add(NPC_VILLAGE, NPC_VILLAGES_PER_FRONTIER, &frontier);
     add(NPC_VILLAGE, NPC_VILLAGES_PER_HEARTLAND, &heartlands);
-    let mut placed = Vec::new();
-    // The regions with no room left for a city of that side.
-    let mut full: HashSet<(RegionId, i32)> = HashSet::new();
-    for (kind, id) in &plan {
-        if full.contains(&(*id, kind.size as i32)) {
-            continue;
-        }
-        match find_npc_city_site_in(world, terrain, land, kind, *id, &mut rand) {
-            Some((x, y)) => {
-                placed.push(found_npc_city(world, terrain, kind, x, y, &mut rand, None));
-            }
-            None => {
-                full.insert((*id, kind.size as i32));
-            }
-        }
-    }
+    let placed = place_planned(world, terrain, land, &plan, &mut rand);
     for id in &placed {
         give_npc_horses(world, terrain, id);
+    }
+    placed
+}
+
+/// Places the cities of `plan`, each in its region, as far as there is room; returns their ids.
+fn place_planned(
+    world: &mut WorldState,
+    terrain: &TerrainMap,
+    land: &LandSites,
+    plan: &[(NpcCitySize, RegionId)],
+    rand: &mut Rand,
+) -> Vec<String> {
+    let mut placed = Vec::new();
+    // A search may miss the room an oddly shaped region has, so one that found none is
+    // followed by a second, and so are those for the region's later cities. These draw their own
+    // numbers: what the others find is as it would be without them.
+    let mut m = Mulberry32::new((world.seed * 104_729 + 37) as f64);
+    let mut again = || m.next();
+    let mut missed: HashSet<(RegionId, i32)> = HashSet::new();
+    // The regions with no room left for a city of that side.
+    let mut full: HashSet<(RegionId, i32)> = HashSet::new();
+    for (kind, id) in plan {
+        let here = (*id, kind.size as i32);
+        if full.contains(&here) {
+            continue;
+        }
+        let mut search = |rand: &mut Rand| {
+            let (x, y) = find_npc_city_site_in(world, terrain, land, kind, *id, rand)?;
+            Some(found_npc_city(world, terrain, kind, x, y, rand, None))
+        };
+        let first = if missed.contains(&here) { None } else { search(&mut *rand) };
+        let city = first.or_else(|| {
+            missed.insert(here);
+            search(&mut again)
+        });
+        match city {
+            Some(city) => placed.push(city),
+            None => {
+                full.insert(here);
+            }
+        }
     }
     placed
 }

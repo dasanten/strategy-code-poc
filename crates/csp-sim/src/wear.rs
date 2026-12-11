@@ -231,14 +231,14 @@ pub fn settle_wear(world: &mut WorldState) {
     if world.wear.is_empty() {
         return;
     }
-    let mut left = std::mem::take(&mut world.wear);
-    let mut kept: IndexMap<String, Wear> = IndexMap::new();
+    let mut wear = std::mem::take(&mut world.wear);
+    // Which of them somebody still holds. The list stays in its order, which the save keeps: what
+    // rests goes to no other place in it.
+    let mut held = vec![false; wear.len()];
     let mut settle = |id: &str, stock: &Stock| {
-        if let Some(mut w) = left.swap_remove(id) {
-            within(&mut w, stock);
-            if !w.is_empty() {
-                kept.insert(id.to_string(), w);
-            }
+        if let Some((i, _, w)) = wear.get_full_mut(id) {
+            within(w, stock);
+            held[i] = !w.is_empty();
         }
     };
     let empty = Stock::new();
@@ -258,9 +258,9 @@ pub fn settle_wear(world: &mut WorldState) {
         settle(&p.id, &p.goods);
     }
     // What a resting holder keeps wears only when its day is added.
-    left.retain(|id, _| awake::rests(world, id));
-    kept.extend(left);
-    world.wear = kept;
+    let mut held = held.into_iter();
+    wear.retain(|id, _| held.next() == Some(true) || awake::rests_and_is_there(world, id));
+    world.wear = wear;
 }
 
 /// What breaks the Wear rules, if anything (ADR 0004): every holder kept wear for is in the

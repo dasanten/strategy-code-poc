@@ -146,6 +146,7 @@ impl OrderKind for Row {
         let r = &mut world.residents[i];
         r.aboard = Some(vid.clone());
         (r.x, r.y) = (vx, vy);
+        crate::crowd::moved();
         r.order = Some(ResidentOrder::Row(RowOrder {
             vessel_id: vid,
             target: Tile { x: f64::from(x), y: f64::from(y) },

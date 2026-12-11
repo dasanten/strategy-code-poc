@@ -65,7 +65,9 @@ walls while it plans; a change that reaches all it is about (a capture, an heir)
 
 A building or resident changes far less often than it is asked about, so what is worked out from the
 world's lists is kept in thread-local lookups until it changes (T134.8). They are never saved, and hold
-places in the lists, never the world. Ask them instead of going through a list:
+places in the lists, never the world. Each says which world it was read from: `WorldState::which` is
+another number for every world created, loaded or cloned, and is in every `list_stamp`, so a lookup is
+never told of another world and nothing has to be cleared on a restore. Ask them instead of going through a list:
 
 | Asked for                                                         | Where                                                                                                               |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -86,6 +88,7 @@ table; debug builds compare every kept answer with the list and panic with the n
 | A building's city, place or kind                                            | `world_index::forget_building_lookups` |
 | What a building is to a reach: finished, ruined, rebuilt, on a city's books | `resting::reaches::places_changed`     |
 | A resident's city or realm                                                  | `world_index::residents_moved`         |
+| Where somebody stands, by an order given while `crowd::hold` lasts          | `crowd::moved`                         |
 
 What is larger than a lookup is brought up to date around what changed, not worked out again:
 the cities' shapes (`cities::update_city_membership`: the buildings chained to the one that came or
