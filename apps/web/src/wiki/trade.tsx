@@ -309,8 +309,9 @@ export function TradeSection() {
         only while that Food comes from above the city's reserve. A city knows every node within{' '}
         {num(NPC_NODE_REACH)} tiles; what a scout saw, out to {num(NPC_SCOUT_LIMIT)} tiles, it knows
         only once they step back into its area alive. A scout killed on the way brings nothing, and
-        nothing protects them. What is short calls them home, with what they saw. Once a city knows
-        its limit it stops scouting.
+        nothing protects them. What is short calls them home, with what they saw, and so does a
+        founding party with too few at hand to set out: until it has gone, the city sends no scout.
+        Once a city knows its limit it stops scouting.
       </p>
       <p>
         What a scout brought home it can build on. Short of a good it knows no nearer node of, it
@@ -322,6 +323,13 @@ export function TradeSection() {
         water, and builds on the next nearest or leaves the good to its trader. After{' '}
         {num(NPC_NODE_GIVEN_UP_DAYS)} game days it counts on that node again and may try the way
         once more.
+      </p>
+      <p>
+        Short of a good with none of it in store, a city also sends somebody to fetch what lies on a
+        pile within {num(NPC_NODE_REACH)} tiles or at one of its workplaces, the nearest it finds a
+        way to first. It leaves what lies on another city's ground or at anyone else's building, and
+        what a workplace's own workers use there. Out of Food, it fetches and eats even the fodder
+        lying by its horses.
       </p>
       <p>
         The others stay at or go to one of the city's workplaces and work for surplus, past its
@@ -496,23 +504,23 @@ export function TradeSection() {
         {num(HOUSING_ROOM.house ?? 1)} members past {num(NPC_VILLAGE.residents)}, and Food for twice
         the walk and {days(NPC_FOUND_FOOD_DAYS)} there, with as many more adults as it takes to
         carry all of it. They come from its spare hands and its workers near home first, then from
-        its farmers beyond those who feed it; while too few are at hand, its workers far out come
-        home to set out and wait there. With too few hands to carry all of it, the party sets out
-        once it holds the town hall's materials and its Food, and the city sends a second wave of
-        carriers after it with the rest, as hands come free: while the town hall is going up they
-        join the party, and once the daughter stands they carry what it still lacks to it, until its
-        storage stands. Until then the daughter's own builders also fetch what it lacks from the
-        mother's storage, with Food for the way, and that is no theft. Like the party, they stay as
-        the daughter's residents. Hands sent back from far workplaces leave them, and none of them
-        goes back to work there while called home. One too full for their own Food puts down what
-        crowds it out at the storage first, so nobody sets out without it. The party builds the town
-        hall, which founds the daughter: an NPC city of its own with a name from the game. It then
-        builds its storage, a farm and a house, and once its storage holds the Wood of its reserve,
-        its first wall, a ring {num(Math.floor(NPC_VILLAGE.size / 2))} tiles round its home. Mother
-        and daughter start at a standing of {num(NPC_FOUND_STANDING)} toward each other, which fades
-        like any other, and share nothing. A party whose town hall doesn't stand after{' '}
-        {days(NPC_FOUND_GIVE_UP_DAYS)} gives up and walks home. Trading posts and the Trade
-        Organization's HQ never found cities.
+        its farmers beyond those who feed it; while too few are at hand, its workers far out and its
+        scouts come home to set out and wait there, and no new scout goes. With too few hands to
+        carry all of it, the party sets out once it holds the town hall's materials and its Food,
+        and the city sends a second wave of carriers after it with the rest, as hands come free:
+        while the town hall is going up they join the party, and once the daughter stands they carry
+        what it still lacks to it, until its storage stands. Until then the daughter's own builders
+        also fetch what it lacks from the mother's storage, with Food for the way, and that is no
+        theft. Like the party, they stay as the daughter's residents. Hands sent back from far
+        workplaces leave them, and none of them goes back to work there while called home. One too
+        full for their own Food puts down what crowds it out at the storage first, so nobody sets
+        out without it. The party builds the town hall, which founds the daughter: an NPC city of
+        its own with a name from the game. It then builds its storage, a farm and a house, and once
+        its storage holds the Wood of its reserve, its first wall, a ring{' '}
+        {num(Math.floor(NPC_VILLAGE.size / 2))} tiles round its home. Mother and daughter start at a
+        standing of {num(NPC_FOUND_STANDING)} toward each other, which fades like any other, and
+        share nothing. A party whose town hall doesn't stand after {days(NPC_FOUND_GIVE_UP_DAYS)}{' '}
+        gives up and walks home. Trading posts and the Trade Organization's HQ never found cities.
       </p>
       <TradeNpcTemperPart />
     </>

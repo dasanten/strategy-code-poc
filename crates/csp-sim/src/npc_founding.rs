@@ -484,47 +484,14 @@ pub fn plan_founding(
     let Some(chosen) =
         pick_party(world, city, people.adults, people.unneeded, &near, jobs, (walk, site_at))
     else {
-        // Too few at hand: its workers far out come home to set out (Daniel, 2026-11-18, #1379).
-        call_home(world, people.adults, jobs, home_at, terrain.size);
+        // Too few at hand: its workers far out and its scouts come home to set out (Daniel,
+        // 2026-11-18, #1379, and 2026-12-11, #1843).
+        call_home(world, city, people.adults, jobs, home, terrain.size);
         return;
     };
     send_with_party(world, jobs, chosen);
     // From now on `fullSince` is when the party set out.
     world.city_plans.get_mut(&city.id).expect("a plan").full_since = Some(tick);
-}
-
-/// Whether a job is that of a hand called home to set out with its city's founding party: idle,
-/// naming the workplace it was called from (`CONTEXT.md`: Founding; Daniel, 2026-11-18, #1379).
-/// They stand at home like the idle, but don't count as idle hands to give work to.
-pub fn called_home(job: &CityJob) -> bool {
-    job.kind == CityJobKind::Idle && job.building_id.is_some()
-}
-
-/// Calls home a full city's workers far out while its founding party can't be picked
-/// (`CONTEXT.md`: Founding; Daniel, 2026-11-18, #1379: Millbrook held all its party took, but
-/// five of its seven workers were at workplaces far out, so it never had a party to send): each
-/// whose workplace or who themself is further from home than `far_out`.
-fn call_home(
-    world: &WorldState,
-    adults: &[usize],
-    jobs: &mut Jobs,
-    home_at: (i32, i32),
-    size: i32,
-) {
-    for &i in adults {
-        let r = &world.residents[i];
-        let Some(planned) = jobs.get(&r.id) else { continue };
-        if planned.kind != CityJobKind::Work {
-            continue;
-        }
-        let Some(at) = planned.building_id.clone() else { continue };
-        let place = building_by_id(world, &at);
-        let far = far_out((r.x as i32, r.y as i32), home_at, size)
-            || place.is_some_and(|b| far_out((b.x as i32, b.y as i32), home_at, size));
-        if far {
-            jobs.insert(r.id.clone(), CityJob { building_id: Some(at), ..job(CityJobKind::Idle) });
-        }
-    }
 }
 
 /// Whether this pass is a city's first of a game day (`dailyPass`).
@@ -1325,8 +1292,11 @@ pub fn npc_cities_have_halls(world: &WorldState) -> Vec<InvariantViolation> {
         .collect()
 }
 
+mod calling_home;
 mod invariants;
 mod joining;
+use calling_home::call_home;
+pub use calling_home::{called_home, waits_for_hands, wake_for_scouts_home};
 pub use invariants::{
     founding_parties_sound, founding_party_sets_out_loaded, founding_site_clear,
     founding_wave_sound, full_wait_sound, mother_fetch_sound,
