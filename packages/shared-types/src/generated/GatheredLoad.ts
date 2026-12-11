@@ -2,11 +2,11 @@
 import type { Good } from "./Good.js";
 
 /**
- * A pile at a workplace that its crew carries off once it holds a full load.
+ * What the crew of a workplace gathers on its pile and carries off once it is a full load.
  */
-export type GatheredLoad = { pile: string, good: Good, 
+export type GatheredLoad = { workplace: string, good: Good, 
 /**
- * How much a day puts on it.
+ * How much a day puts on the pile.
  */
 aDay: number, 
 /**

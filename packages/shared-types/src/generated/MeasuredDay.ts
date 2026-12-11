@@ -37,7 +37,7 @@ standing: number, sites: number,
  */
 jobs?: { [key in string]: number }, 
 /**
- * The piles its crews gather a load on (`CONTEXT.md`: Carrying the output).
+ * The loads its crews gather at their workplaces (`CONTEXT.md`: Carrying the output).
  */
 loads?: Array<GatheredLoad>, 
 /**

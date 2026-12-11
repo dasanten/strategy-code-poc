@@ -5,7 +5,7 @@ use csp_shared::balance::{trained_cap, FOOD_SPOIL_PER_DAY, MAX_HEALTH, PATCH_SIZ
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{CityRest, Good, Patch, ResidentOrder, Resting, Stock, WorldState};
 
-use super::loads::gather;
+use super::loads::{come_home, gather, home_by};
 use super::measure::pair_of;
 use crate::breeding::STABLE_BREED_TICKS;
 use crate::equipment::settle_equipment;
@@ -47,6 +47,7 @@ pub fn add(
 ) -> bool {
     let adds = &rest.day.adds;
     let share = to - from;
+    come_home(world, rest, (from, to));
     let since = rest.since as f64 / TICKS_PER_GAME_DAY;
     let (from, to) = (since + from, since + to);
     for (id, a) in &adds.buildings {
@@ -205,8 +206,14 @@ pub fn in_days<T>(
     let n = days as f64;
     for id in &rest.buildings {
         let Some(i) = building_index(world, id) else { continue };
+        let from_hands = home_by(world, rest, id, n);
         let b = &mut world.buildings[i];
         kept.push((i, b.stock.clone(), b.decay, b.site.clone(), b.repair.clone()));
+        if let Some(stock) = b.stock.as_mut().filter(|_| !from_hands.is_empty()) {
+            from_hands
+                .iter()
+                .for_each(|(good, n)| add_goods(stock, *good, *n, &mut GoodsMade::default()));
+        }
         if let Some(a) = rest.day.adds.buildings.get(id) {
             let mut made = GoodsMade::default();
             if let Some(stock) = &mut b.stock {

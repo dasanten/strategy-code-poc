@@ -442,9 +442,7 @@ fn adds(world: &WorldState, start: &CityCount, now: &CityCount) -> (CityCount, V
         some.max_by(|a, b| key(a).partial_cmp(&key(b)).unwrap_or(std::cmp::Ordering::Equal))
             .cloned()
     };
-    let loads = loads_of(world, (start, now), |good| comes_home(&day, good));
-    // One that grows every day is none of them.
-    let loads = loads.into_iter().filter(|l| !day.piles.contains_key(&l.pile)).collect();
+    let loads = loads_of(world, (start, now), &day.piles, |good| comes_home(&day, good));
     for (good, n) in on_its_way {
         if n == 0.0 {
             continue;

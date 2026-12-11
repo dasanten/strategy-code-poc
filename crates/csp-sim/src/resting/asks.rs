@@ -13,7 +13,7 @@ use crate::npc_chain::{
 };
 use crate::npc_founding::{founding_lacks, holds_food_first, is_full};
 use crate::npc_growth::{city_grows, city_project, farms_full, no_farm};
-use crate::npc_plan::{farmers_wanted, food_short};
+use crate::npc_plan::{farmers_wanted, food_short, next_for};
 use crate::npc_repair::repair_due;
 use crate::npc_roads::spares_for_a_road;
 use crate::queries::building::materials_needed;
@@ -43,6 +43,8 @@ struct PlanAsks {
     /// The goods it is short of, the shortest first apart.
     shortest: Option<Good>,
     short: Vec<Good>,
+    /// What the next spare hand would work for.
+    next: Option<Good>,
     /// Of those it lacks, the ones a workplace of its own can process now: it has a batch of what they
     /// are made of.
     processes: Vec<Good>,
@@ -202,6 +204,7 @@ fn plan_asks(world: &WorldState, terrain: &TerrainMap, city: &City) -> Option<Pl
         food: food_asks(world, city),
         shortest: short.first().map(|s| s.good),
         short: set(short.iter().map(|s| s.good)),
+        next: next_for(world, city, &short, size),
         processes,
         founding: set(founding.into_iter()),
         founds: (holds_food_first(world, city), is_full(world, city, plan)),

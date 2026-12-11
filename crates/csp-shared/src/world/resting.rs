@@ -82,7 +82,7 @@ pub struct MeasuredDay {
     /// How many of an NPC city's residents did each job of its plan at its end.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub jobs: IndexMap<String, i64>,
-    /// The piles its crews gather a load on (`CONTEXT.md`: Carrying the output).
+    /// The loads its crews gather at their workplaces (`CONTEXT.md`: Carrying the output).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<GatheredLoad>>")]
     pub loads: Vec<GatheredLoad>,
@@ -93,13 +93,13 @@ pub struct MeasuredDay {
     pub stood: IndexMap<String, Tile>,
 }
 
-/// A pile at a workplace that its crew carries off once it holds a full load.
+/// What the crew of a workplace gathers on its pile and carries off once it is a full load.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GatheredLoad {
-    pub pile: String,
+    pub workplace: String,
     pub good: Good,
-    /// How much a day puts on it.
+    /// How much a day puts on the pile.
     pub a_day: f64,
     /// What makes a full load.
     pub full: f64,

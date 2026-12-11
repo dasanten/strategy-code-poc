@@ -8,8 +8,8 @@ use crate::world_index::{building_by_id, building_index, city_by_id};
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
-    FOOD_PER_DAY, MAP_SIZE, NPC_FOOD_REFILL_DAYS, NPC_FOOD_SHORT_DAYS, NPC_PLAN_TICKS,
-    WORK_OUTPUT_PER_DAY,
+    NpcJobWeights, FOOD_PER_DAY, MAP_SIZE, NPC_FOOD_REFILL_DAYS, NPC_FOOD_SHORT_DAYS,
+    NPC_PLAN_TICKS, WORK_OUTPUT_PER_DAY,
 };
 use csp_shared::terrain::{wrap_distance, TerrainMap};
 use csp_shared::world::{
@@ -20,7 +20,7 @@ use indexmap::IndexMap;
 
 use crate::npc_behaviour::{npc_home, workplace_of, Jobs};
 use crate::npc_chain::{
-    chain_good, chain_input, chain_store_index, holds_batch, shortages, SurplusWork,
+    chain_good, chain_input, chain_store_index, holds_batch, shortages, Shortage, SurplusWork,
 };
 use crate::npc_founding::{founding_lacks, founding_party, plan_founding, FoundingPeople};
 use crate::npc_growth::{
@@ -440,6 +440,91 @@ enum Offer {
     Surplus(usize),
 }
 
+/// What weighs on a job at a workplace besides what it is for (`CONTEXT.md`: Stance; ADR 0039): the
+/// way from the storage, the danger places by it, and the crew already there.
+struct Weighs<'a> {
+    city: &'a City,
+    weights: NpcJobWeights,
+    /// Where its storage stands.
+    from: Option<(f64, f64)>,
+    /// How much the city lacks of each good it is short of.
+    share_of: HashMap<Good, f64>,
+    size: i32,
+}
+
+impl<'a> Weighs<'a> {
+    fn of(world: &WorldState, city: &'a City, short: &[Shortage], size: i32) -> Self {
+        let store = chain_store_index(world, city);
+        Weighs {
+            city,
+            weights: job_weights(city),
+            from: store.map(|s| (world.buildings[s].x, world.buildings[s].y)),
+            share_of: short.iter().map(|s| (s.good, s.share)).collect(),
+            size,
+        }
+    }
+
+    /// `mine` when the one weighing it is of the crew there.
+    fn at(&self, world: &WorldState, held: &Places, b: usize, mine: bool) -> Considerations {
+        let place = &world.buildings[b];
+        let Some(from) = self.from else { return Considerations::default() };
+        let tile = |(x, y): (f64, f64)| (x as i32, y as i32);
+        let to = (place.x, place.y);
+        Considerations {
+            distance: wrap_distance(self.size, tile(from), tile(to)),
+            danger: crate::npc_threat::danger_by_way(self.city, from, to, self.size),
+            crew: (held.taken(place) - i64::from(mine)) as f64,
+        }
+    }
+
+    fn cost(&self, world: &WorldState, held: &Places, b: usize) -> f64 {
+        place_cost(self.at(world, held, b, false), &self.weights)
+    }
+
+    /// What a job at the workplace `place` is worth to who holds it: what its good lacks, less what
+    /// the place costs, or only going back.
+    fn held(&self, world: &WorldState, held: &Places, place: Option<usize>) -> f64 {
+        let place = place.filter(|&b| world.buildings[b].kind != BuildingKind::Farm);
+        let good = place.and_then(|b| chain_good(world, &world.buildings[b]));
+        let (Some(place), Some(good)) = (place, good) else {
+            return job_score(ScoredJob::Short { share: 0.0 });
+        };
+        let Some(&share) = self.share_of.get(&good) else { return job_score(ScoredJob::Back) };
+        let at = self.at(world, held, place, true);
+        blended_score(ScoredJob::Short { share }, at, &self.weights)
+    }
+}
+
+/// What the next spare hand of the city would work for, of all that leads to what it is `short` of:
+/// what the place that scores highest makes (`share_out`). Only asked, as a city goes to rest
+/// (`resting::asks`).
+pub fn next_for(world: &WorldState, city: &City, short: &[Shortage], size: i32) -> Option<Good> {
+    let plan = world.city_plans.get(&city.id)?;
+    let own: Vec<usize> = crate::npc_chain::own_workplace_indices(world, city)
+        .into_iter()
+        .filter(|&b| {
+            world.buildings[b].site.is_none()
+                && !crate::npc_growth::on_dry_node(world, &world.buildings[b])
+        })
+        .collect();
+    let place_of = |job: &CityJob| {
+        own.iter().copied().find(|&b| Some(&world.buildings[b].id) == job.building_id.as_ref())
+    };
+    let mut held = Places::new(world, &[]);
+    plan.jobs.values().filter_map(place_of).for_each(|b| held.take(&world.buildings[b]));
+    let weighs = Weighs::of(world, city, short, size);
+    let cost = |world: &WorldState, held: &Places, b: usize| weighs.cost(world, held, b);
+    let storage = chain_store_index(world, city);
+    let best = short.iter().filter_map(|s| {
+        let b = short_place(world, city, s.good, &own, &held, storage, &cost)?;
+        let job = ScoredJob::Short { share: s.share };
+        Some((blended_score(job, weighs.at(world, &held, b, false), &weighs.weights), b))
+    });
+    // The first of equals, as it ranks its offers.
+    let best = best.reduce(|best, next| if next.0 > best.0 { next } else { best });
+    chain_good(world, &world.buildings[best?.1])
+}
+
 /// How an NPC city shares out its adults beyond its soldiers and those carrying a child
 /// (`shareOut`, `CONTEXT.md`: NPC city, NPC reserve; ADR 0029): each goes to the job that scores
 /// highest with room, the spare hands first, then any worker whose job it beats by the margin.
@@ -481,43 +566,16 @@ fn share_out(
     // Lacking nothing else, its founding party's materials (`CONTEXT.md`: Full city). Those who
     // gather them keep their places by going back to them, as with surplus work.
     let founding_short = founding_lacks(world, city, roads.0, size);
-    let share_of: HashMap<Good, f64> = short.iter().map(|s| (s.good, s.share)).collect();
-    // What weighs on a job at a workplace besides what it is for (`CONTEXT.md`: Stance; ADR 0039):
-    // the way from the storage, the danger places by it, and the crew already there. `mine` when
-    // the one weighing it is of that crew.
-    let weights = job_weights(city);
-    let from = chain_store_index(world, city).map(|s| (world.buildings[s].x, world.buildings[s].y));
+    let weighs = Weighs::of(world, city, &short, size);
+    let weights = weighs.weights;
     let at = |world: &WorldState, held: &Places, b: usize, mine: bool| -> Considerations {
-        let place = &world.buildings[b];
-        let Some(from) = from else { return Considerations::default() };
-        Considerations {
-            distance: wrap_distance(
-                size,
-                (from.0 as i32, from.1 as i32),
-                (place.x as i32, place.y as i32),
-            ),
-            danger: crate::npc_threat::danger_by_way(city, from, (place.x, place.y), size),
-            crew: (held.taken(place) - i64::from(mine)) as f64,
-        }
+        weighs.at(world, held, b, mine)
     };
-    let cost = |world: &WorldState, held: &Places, b: usize| -> f64 {
-        place_cost(at(world, held, b, false), &weights)
-    };
+    let cost = |world: &WorldState, held: &Places, b: usize| -> f64 { weighs.cost(world, held, b) };
     // What a resident's job at a workplace is worth to them: what its good lacks, less what the
     // place costs, or only going back.
     let held_score = |world: &WorldState, jobs: &Jobs, held: &Places, i: usize| -> f64 {
-        let place =
-            place_of(world, jobs, i).filter(|&b| world.buildings[b].kind != BuildingKind::Farm);
-        let good = place.and_then(|b| chain_good(world, &world.buildings[b]));
-        let (Some(place), Some(good)) = (place, good) else {
-            return job_score(ScoredJob::Short { share: 0.0 });
-        };
-        match share_of.get(&good) {
-            None => job_score(ScoredJob::Back),
-            Some(&share) => {
-                blended_score(ScoredJob::Short { share }, at(world, held, place, true), &weights)
-            }
-        }
+        weighs.held(world, held, place_of(world, jobs, i))
     };
     let give = |world: &WorldState,
                 jobs: &mut Jobs,
