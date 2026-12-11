@@ -65,6 +65,12 @@ impl NoWayTold {
     fn has(&self, id: &str, from: Point, to: Point) -> bool {
         self.told.get(id).is_some_and(|told| told.iter().any(|t| (t.from, t.to) == (from, to)))
     }
+
+    /// As `has`, told in the last tick moved.
+    fn has_just(&self, id: &str, from: Point, to: Point) -> bool {
+        let just = |t: &Told| t.tick == self.tick && (t.from, t.to) == (from, to);
+        self.told.get(id).is_some_and(|told| told.iter().any(just))
+    }
 }
 
 impl Walking {
@@ -99,5 +105,11 @@ impl Walking {
     /// within the last game hour.
     pub fn no_way(&self, r: &Resident, to: Point) -> bool {
         r.riding.is_none() && self.told.has(&r.id, (r.x as i32, r.y as i32), to)
+    }
+
+    /// As `no_way`, told in the last tick. For what is looked at each tick: an answer kept longer is
+    /// lost on a restart, and the world would go on otherwise than without one (#1856).
+    pub fn just_no_way(&self, r: &Resident, to: Point) -> bool {
+        r.riding.is_none() && self.told.has_just(&r.id, (r.x as i32, r.y as i32), to)
     }
 }

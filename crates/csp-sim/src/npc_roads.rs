@@ -51,6 +51,11 @@ pub trait WayFinder {
 
     /// Whether a resident's walk from where they stand to `to` found no way (`Walking::no_way`).
     fn no_way(&self, r: &csp_shared::world::Resident, to: Point) -> bool;
+
+    /// Whether it ended so in the last tick (`Walking::just_no_way`).
+    fn just_no_way(&self, r: &csp_shared::world::Resident, to: Point) -> bool {
+        self.no_way(r, to)
+    }
 }
 
 /// The way finder for one call, borrowed again from an optional one (as `tick::reborrow`).
@@ -75,6 +80,10 @@ impl WayFinder for Walking {
 
     fn no_way(&self, r: &csp_shared::world::Resident, to: Point) -> bool {
         Walking::no_way(self, r, to)
+    }
+
+    fn just_no_way(&self, r: &csp_shared::world::Resident, to: Point) -> bool {
+        Walking::just_no_way(self, r, to)
     }
 }
 

@@ -772,14 +772,14 @@ fn run_visit(
     world.residents[i].order = Some(trade(TradeSide::Buy, buy, wanted));
 }
 
-/// Whether a trader's own last walk to `to` from where they stand found no way (#1856).
+/// Whether a trader's walk to `to` from where they stand just found no way (#1856).
 fn found_no_way(
     world: &WorldState,
     i: usize,
     to: (f64, f64),
     ways: Option<&dyn WayFinder>,
 ) -> bool {
-    ways.is_some_and(|w| w.no_way(&world.residents[i], (to.0 as i32, to.1 as i32)))
+    ways.is_some_and(|w| w.just_no_way(&world.residents[i], (to.0 as i32, to.1 as i32)))
 }
 
 /// A trader who can't get to whom they trade with has nothing more to sell or buy on this run, and
