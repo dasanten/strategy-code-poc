@@ -286,8 +286,8 @@ fn what_is_kept_is_the_territory_worked_out_whole() {
     assert!(step(&mut world).expect("what changed") > 0);
 }
 
-/// A resting city's people away may die, and one out there may come to live in it: its land is as
-/// large as they are many, rest or not.
+/// Somebody may come to live in a resting city, or home to it, and it rests on: its land is as large
+/// as its people are many, rest or not.
 #[test]
 fn a_resting_city_holds_as_much_as_its_people_are_many() {
     let mut world = setup();
@@ -298,7 +298,7 @@ fn a_resting_city_holds_as_much_as_its_people_are_many() {
         person(&mut world, None, Some("r1"), 300.0, 300.0, Some("c1"), false);
     }
     let home = world.residents[home].id.clone();
-    crate::awake::tests::rest_city(&mut world, "c1", &[home]);
+    crate::test_support::rest_city(&mut world, "c1", &[home]);
     let mut tracker = TerritoryTracker::default();
     let mut step = |world: &mut WorldState| {
         world.tick += TICKS_PER_GAME_HOUR as u64;

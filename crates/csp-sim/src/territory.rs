@@ -23,8 +23,8 @@ struct Kept {
 
 /// Keeps the world's territory (`TerritoryTracker`). After the first time only the land around what
 /// changed is worked out again. Of a city at rest since the last time only the people are counted: its
-/// buildings stand as they did, but those of its people who are away may die, and others may come to
-/// live in it (ADR 0049).
+/// buildings stand as they did, but somebody may come to live in it, or home, while it rests on
+/// (ADR 0049).
 #[derive(Debug, Clone, Default)]
 pub struct TerritoryTracker {
     pub current: Option<Territory>,

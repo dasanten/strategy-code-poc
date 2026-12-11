@@ -399,9 +399,10 @@ pub fn rests_and_is_there(world: &WorldState, id: &str) -> bool {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
     use crate::npc_test_world::{village, Runner};
+    use crate::test_support::rest_city;
     use csp_shared::time::TICKS_PER_GAME_DAY;
     use csp_shared::world::Good;
 
@@ -414,39 +415,6 @@ pub(crate) mod tests {
         rest.buildings = world.buildings.iter().map(|b| b.id.clone()).collect();
         rest.piles = world.piles.iter().map(|p| p.id.clone()).collect();
         rest.horses = world.horses.iter().map(|h| h.id.clone()).collect();
-    }
-
-    /// The city rests with these residents and its buildings, on a day that adds nothing.
-    pub(crate) fn rest_city(world: &mut WorldState, city: &str, residents: &[String]) {
-        let at = |id: &String| {
-            let r = world.residents.iter().find(|r| r.id == *id).expect("a resident");
-            (id.clone(), csp_shared::world::Tile { x: r.x, y: r.y })
-        };
-        let rest = csp_shared::world::Resting {
-            since: world.tick,
-            days: 0,
-            until: u64::MAX,
-            day: csp_shared::world::MeasuredDay {
-                jobs: Default::default(),
-                until: 0,
-                from: 0,
-                to: TICKS_PER_GAME_DAY as u64,
-                adds: Default::default(),
-                least: Default::default(),
-                food_peak: 0.0,
-                standing: 0,
-                sites: 0,
-                stood: residents.iter().map(at).collect(),
-            },
-            buildings: crate::world_index::city_buildings(world, city)
-                .map(|b| b.id.clone())
-                .collect(),
-            piles: Vec::new(),
-            horses: Vec::new(),
-            carriages: Vec::new(),
-        };
-        world.city_rests.insert(city.to_string(), CityRest::Resting(rest));
-        world.rest_changes += 1;
     }
 
     #[test]

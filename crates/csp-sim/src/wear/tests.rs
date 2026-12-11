@@ -222,7 +222,7 @@ fn rest_does_not_reorder_the_wear_nor_keep_what_is_nobodys() {
     let order = |w: &WorldState| w.wear.keys().cloned().collect::<Vec<_>>();
     let resting = ["b".to_string(), "c".into(), "e".into()];
     for _ in 0..2 {
-        crate::awake::tests::rest_city(&mut world, "c1", &resting);
+        crate::test_support::rest_city(&mut world, "c1", &resting);
         for _ in 0..3 {
             settle_wear(&mut world);
             assert_eq!(order(&world), all);
@@ -232,7 +232,7 @@ fn rest_does_not_reorder_the_wear_nor_keep_what_is_nobodys() {
         settle_wear(&mut world);
         assert_eq!(order(&world), all);
     }
-    crate::awake::tests::rest_city(&mut world, "c1", &resting);
+    crate::test_support::rest_city(&mut world, "c1", &resting);
     world.residents.retain(|r| r.id != "c" && r.id != "d");
     settle_wear(&mut world);
     assert_eq!(order(&world), ["a", "b", "e", "f"]);

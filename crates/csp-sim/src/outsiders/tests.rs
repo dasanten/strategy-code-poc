@@ -364,7 +364,7 @@ fn somebody_of_a_resting_neighbour_stays_on_the_list_and_rings_once() {
     assert!(alarm_of(&world, "w1").is_some());
     alarm_ends(&mut world, "w1");
     for _ in 0..2 {
-        crate::awake::tests::rest_city(&mut world, "c2", &["x1".into()]);
+        crate::test_support::rest_city(&mut world, "c2", &["x1".into()]);
         step_outsiders(&mut world, SIZE);
         assert_eq!(outsiders(&world, "c1"), ids(&["x1"]));
         assert_eq!(outsiders_sound(&world, SIZE), vec![]);
@@ -375,7 +375,7 @@ fn somebody_of_a_resting_neighbour_stays_on_the_list_and_rings_once() {
         assert_eq!(alarm_of(&world, "w1"), None);
     }
     // Gone while it rests: off the list, as anyone.
-    crate::awake::tests::rest_city(&mut world, "c2", &["x1".into()]);
+    crate::test_support::rest_city(&mut world, "c2", &["x1".into()]);
     leave(&mut world, "x1");
     step_outsiders(&mut world, SIZE);
     assert_eq!(outsiders(&world, "c1"), None);
