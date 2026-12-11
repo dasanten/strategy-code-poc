@@ -84,8 +84,11 @@ fn built_on(world: &WorldState, size: i32) -> Rc<Covered> {
     let stamp = lookup_stamp(world, size);
     BUILT.with(|kept| {
         let mut kept = kept.borrow_mut();
-        // The size and the changes made in place are as they were: only the list is another.
-        let same = |b: &Built| (b.stamp.1, b.stamp.2) == (stamp.1, stamp.2);
+        // The world, its size and the changes made in place are as they were: only the list is
+        // another.
+        let same = |b: &Built| {
+            b.stamp.0.same_world(&stamp.0) && (b.stamp.1, b.stamp.2) == (stamp.1, stamp.2)
+        };
         let followed = kept.take().filter(same).and_then(|mut b| {
             let right = b.stamp == stamp || b.follow(world, size);
             right.then_some(b)

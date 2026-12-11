@@ -1366,7 +1366,7 @@ impl SightTracker {
         // While nobody came, went or changed sides, whoever rests stands where they looked around
         // from (`CONTEXT.md`: Sight of a resting city): only the awake can see more.
         let whom = (
-            list_stamp(&world.residents, |r, h| r.id.hash(h)),
+            list_stamp(world, &world.residents, |r, h| r.id.hash(h)),
             residents_moves(),
             world.rest_changes,
             viewers_of,

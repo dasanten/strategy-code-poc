@@ -27,7 +27,7 @@ use crate::queries::names::placed;
 
 pub use kept::*;
 
-/// What an index was built from (`revisionOf`): the tick, the length of each list it reads, and
+/// What an index was built from (`revisionOf`): which world, the tick, the length of each list it reads, and
 /// each alliance's leader and army and each contract's hirer, residents and start. The
 /// TypeScript also notices a list replaced by one of the same length (by identity); a step that
 /// filters a list here and pushes to it within the same tick builds the index again itself.
@@ -38,6 +38,7 @@ impl Revision {
     /// The world's revision now.
     pub fn of(world: &WorldState) -> Self {
         let mut h = DefaultHasher::new();
+        world.which.number().hash(&mut h);
         world.tick.hash(&mut h);
         for n in [
             world.residents.len(),
@@ -245,6 +246,7 @@ thread_local! {
 /// `nextId`), so the item at a remembered position with the id is the first with it.
 fn position_by_id<T>(
     positions: &'static std::thread::LocalKey<RefCell<Positions>>,
+    world: &WorldState,
     list: &[T],
     id: &str,
     id_of: impl Fn(&T) -> &str,
@@ -273,14 +275,16 @@ fn position_by_id<T>(
             p.at.insert(key, j as u32);
             return Some(j);
         }
-        let stamp = list_stamp(list, |x, h| id_of(x).hash(h));
+        let stamp = list_stamp(world, list, |x, h| id_of(x).hash(h));
         if p.whole != Some(stamp) && p.scanned < SCANS_MOST {
             p.scanned += 1;
             let i = list.iter().position(|x| id_of(x) == id)?;
             p.at.insert(key, i as u32);
             return Some(i);
         }
-        if p.whole != Some(stamp) {
+        // One remembered after the whole list was read and not there any more: the list changed in
+        // place, which nothing is meant to do.
+        if p.whole != Some(stamp) || p.at.contains_key(&key) {
             p.at.clear();
             p.at.extend(list.iter().enumerate().rev().map(|(i, x)| (hash_of(id_of(x)), i as u32)));
             p.whole = Some(stamp);
@@ -298,7 +302,7 @@ fn position_by_id<T>(
 /// Where the building with this id is in `world.buildings`, as scanning for it would find it,
 /// without comparing every building's id each time.
 pub fn building_index(world: &WorldState, id: &str) -> Option<usize> {
-    position_by_id(&BUILDING_POSITIONS, &world.buildings, id, |b| &b.id)
+    position_by_id(&BUILDING_POSITIONS, world, &world.buildings, id, |b| &b.id)
 }
 
 /// The building with this id, as `world.buildings.iter().find(|b| b.id == id)` finds it.
@@ -308,27 +312,27 @@ pub fn building_by_id<'w>(world: &'w WorldState, id: &str) -> Option<&'w Buildin
 
 /// Where the resident with this id is in `world.residents`, as scanning for them would find it.
 pub fn resident_index(world: &WorldState, id: &str) -> Option<usize> {
-    position_by_id(&RESIDENT_POSITIONS, &world.residents, id, |r| &r.id)
+    position_by_id(&RESIDENT_POSITIONS, world, &world.residents, id, |r| &r.id)
 }
 
 /// Where the city with this id is in `world.cities`.
 pub fn city_index(world: &WorldState, id: &str) -> Option<usize> {
-    position_by_id(&CITY_POSITIONS, &world.cities, id, |c| &c.id)
+    position_by_id(&CITY_POSITIONS, world, &world.cities, id, |c| &c.id)
 }
 
 /// Where the pile with this id is in `world.piles`.
 pub fn pile_index(world: &WorldState, id: &str) -> Option<usize> {
-    position_by_id(&PILE_POSITIONS, &world.piles, id, |p| &p.id)
+    position_by_id(&PILE_POSITIONS, world, &world.piles, id, |p| &p.id)
 }
 
 /// Where the node with this id is in `world.nodes`.
 pub fn node_index(world: &WorldState, id: &str) -> Option<usize> {
-    position_by_id(&NODE_POSITIONS, &world.nodes, id, |n| &n.id)
+    position_by_id(&NODE_POSITIONS, world, &world.nodes, id, |n| &n.id)
 }
 
 /// Where the horse with this id is in `world.horses`.
 pub fn horse_index(world: &WorldState, id: &str) -> Option<usize> {
-    position_by_id(&HORSE_POSITIONS, &world.horses, id, |h| &h.id)
+    position_by_id(&HORSE_POSITIONS, world, &world.horses, id, |h| &h.id)
 }
 
 /// The resident with this id, as `world.residents.iter().find(|r| r.id == id)` finds them.

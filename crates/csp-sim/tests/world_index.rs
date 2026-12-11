@@ -275,3 +275,54 @@ fn building_lookups_follow_buildings_added_removed_and_changing_city() {
     forget_building_lookups();
     lookups_agree_with_scans(&world, size, 5);
 }
+
+/// A world loaded or restored may lie where the one before it lay, with the same items at the ends
+/// of its lists: what was kept of the one is not told of the other.
+#[test]
+fn another_world_in_the_place_of_the_last_one_is_read_anew() {
+    use csp_sim::world_index::{building_indices_covering, buildings_of_city, residents_of, sites};
+    let (mut last, size) = busy_world(WORLDS[1], 13.0);
+    let at = last.buildings.iter().position(|b| b.city_id.is_some()).expect("a city's").max(1);
+    let city = last.buildings[at].city_id.clone().expect("its city");
+    let (x, y) = (last.buildings[at].x as i32, last.buildings[at].y as i32);
+    let who = last.residents[1].id.clone();
+    let home = last.residents[1].city_id.clone().expect("their city");
+    let here = |w: &WorldState| building_indices_covering(w, x, y, size).contains(&at);
+    let lives =
+        |w: &WorldState| residents_of(w, &home).iter().any(|&i| w.residents[i as usize].id == who);
+    let is_site = |w: &WorldState| sites(w).any(|b| b.id == w.buildings[at].id);
+    assert!(buildings_of_city(&last, &city).any(|(i, _)| i == at));
+    assert!(here(&last) && lives(&last) && !is_site(&last));
+    // The memory of the last world's lists holds another's now.
+    let mut world = last.clone();
+    world.buildings = std::mem::take(&mut last.buildings);
+    world.residents = std::mem::take(&mut last.residents);
+    drop(last);
+    let b = &mut world.buildings[at];
+    (b.city_id, b.x) = (None, f64::from((x + size / 2) % size));
+    b.site = Some(ConstructionSite { delivered: Default::default(), work: 0.0 });
+    world.residents[1].city_id = None;
+    assert!(buildings_of_city(&world, &city).all(|(i, _)| i != at));
+    assert!(!here(&world) && !lives(&world) && is_site(&world));
+}
+
+/// Nothing is meant to reorder the world's lists; what does costs a reading, never a wrong answer.
+#[test]
+fn somebody_who_changed_places_in_the_list_is_still_found() {
+    use csp_sim::world_index::resident_index;
+    let (mut world, _) = busy_world(WORLDS[1], 14.0);
+    for i in 0..400 {
+        let r = new_resident(&world, &format!("more{i}"), "realm0", 0.0, 0.0);
+        world.residents.push(r);
+    }
+    // Enough asked for, each far from the last one, to have the whole list read.
+    for i in (0..20).map(|n| n * 15) {
+        assert!(resident_index(&world, &format!("more{i}")).is_some());
+    }
+    let place = |w: &WorldState, id: &str| w.residents.iter().position(|r| r.id == id);
+    let (a, b) = (place(&world, "more20").unwrap(), place(&world, "more250").unwrap());
+    world.residents.swap(a, b);
+    assert_eq!(resident_index(&world, "more20"), Some(b));
+    assert_eq!(resident_index(&world, "more250"), Some(a));
+    assert_eq!(resident_index(&world, "nobody"), None);
+}

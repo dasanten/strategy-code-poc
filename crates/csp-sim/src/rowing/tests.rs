@@ -308,3 +308,26 @@ fn the_rower_rows_and_their_order_says_so() {
     row(&mut game, "w1", 6, 4);
     assert!(matches!(&game.r("w1").order, Some(ResidentOrder::Row(o)) if o.vessel_id == "v1"));
 }
+
+/// An NPC's script may have them row off or get off in the very step in which nobody walks: whoever
+/// asks who is near after that finds them where they are now.
+#[test]
+fn one_who_boards_or_gets_off_is_near_where_they_went_at_once() {
+    let mut map = crate::movement_test_world::plains(160);
+    for (x, y) in (2..=8).flat_map(|y| (32..=45).map(move |x| (x, y))) {
+        map.tiles[tile_index(160, x, y)] = Terrain::Lake as u8;
+    }
+    // The boat lies in another square of the map than the shore they stand on.
+    let mut game = game_on(map, (31.0, 4.0), (32.0, 4.0));
+    let held = crate::crowd::hold(160);
+    let near = |game: &Game, x: i32| {
+        let found = crate::crowd::held_near(&game.world, (x, 4), 2, 160).expect("it is held");
+        found.iter().any(|&i| game.world.residents[i].id == "w1")
+    };
+    assert!(near(&game, 20) && !near(&game, 44));
+    assert_eq!(row(&mut game, "w1", 40, 4), "ack");
+    assert!(!near(&game, 20) && near(&game, 44));
+    assert_eq!(game.order(7, json!({"kind": "getOff", "residentId": "w1"})), "ack");
+    assert!(near(&game, 20) && !near(&game, 44));
+    drop(held);
+}

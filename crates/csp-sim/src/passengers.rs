@@ -96,6 +96,7 @@ impl OrderKind for Board {
             r.aboard = Some(id);
             (r.x, r.y) = (x, y);
             r.order = None;
+            crate::crowd::moved();
             return;
         }
         if as_crew(order) {
@@ -354,6 +355,7 @@ fn land(world: &mut WorldState, i: usize, tile: (i32, i32), size: i32) {
     r.aboard = None;
     r.x = f64::from(csp_shared::terrain::wrap(tile.0, size));
     r.y = f64::from(csp_shared::terrain::wrap(tile.1, size));
+    crate::crowd::moved();
 }
 
 /// Gets the passenger at `i` off the vessel they are aboard onto the free land tile beside it
