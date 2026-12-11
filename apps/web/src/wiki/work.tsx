@@ -78,7 +78,7 @@ export function WorkSection() {
         stand idle, and their Doing line says what is missing ("Idle: no coal").
       </p>
       <p>
-        A smith can also <strong>mend</strong> (Mend on their card, or <code>workAt("mend")</code>
+        A smith can also <strong>mend</strong> (Mend on their card, or <code>workAt("mend")</code>{' '}
         in a script): they put the most worn weapon, piece of armour or set of Tools at the smithy
         back to good, from what its workers carry, its pile and what anyone of their realm standing
         on it carries. Mending a piece takes {pct(MEND_RECIPE_SHARE)} of its recipe, rounded, and at

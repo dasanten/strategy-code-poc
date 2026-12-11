@@ -410,6 +410,25 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
   `REST_DAYS_MAX` days since the day was measured, the first three don't: 46 and 49 % against 49 to 51 %.
   What keeps posts awake is visitors.
 
+### A load comes home when it would (2026-12-11, #1837)
+
+- **What a crew gathers at its workplace stays on the pile there while the city rests,** and a full load
+  comes home as one. The day's average had put it in the storage unit by unit: a town woke with 10 Wood
+  more in store than played in full, where they lay at the camp, began its workshop a day early and
+  turned its woodcutters to other work a load early. The total was right, its place was not.
+- **The measured day knows each such workplace** (`MeasuredDay::loads`): the good, how much a day puts on
+  its pile and what makes a full load. Of a mine or quarry its vein says how much, also when the pile was
+  just carried off; elsewhere the pile does, and if it shrank, a load went.
+- **Whoever had such a load in their hands as the city went to rest is home with it** once they had the
+  time to walk there. A village's miners stood at rest for two days with the Coal it lacked, and it dug
+  on for Coal after it woke: 27 against 16 and 17 played in full. Of Food this is not done: a load of it
+  and a meal look the same.
+- **A day ends once the next spare hand would work for another good.** Short of nearly everything, that
+  village was short of the same goods with the Coal home, the shortest the same, so its plan seemed
+  unchanged. But the next hand free went to the lumber camp. It is the plan's own ranking that is asked
+  (`npc_plan::next_for`).
+- Nothing is made or lost by any of this. The tolerance is what it was.
+
 ## Measurements
 
 ### T134.1: a large world, before anything rests (2026-12-09)

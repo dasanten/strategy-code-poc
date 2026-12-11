@@ -362,6 +362,7 @@ pub fn rest_all(world: &mut WorldState, size: i32) {
             adds: CityCount::default(),
             least: Default::default(),
             food_peak: 0.0,
+            loads: Vec::new(),
             standing: parts.standing,
             sites: parts.sites,
             stood: parts.stood,

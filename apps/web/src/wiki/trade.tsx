@@ -176,9 +176,9 @@ export function TradeSection() {
         sea, and as far from the starting sites.
       </p>
       <p>
-        An NPC city thinks over what its people do once a game hour ({realTimeOf(NPC_PLAN_TICKS)}
-        of real time) and keeps to that plan in between: a worker stays where the city put them
-        until it moves them, and a builder picks up the next piece of a project as soon as one is
+        An NPC city thinks over what its people do once a game hour ({realTimeOf(NPC_PLAN_TICKS)} of
+        real time) and keeps to that plan in between: a worker stays where the city put them until
+        it moves them, and a builder picks up the next piece of a project as soon as one is
         finished. Only its defence acts at once.
       </p>
       <p>

@@ -22,6 +22,7 @@ pub mod changes;
 pub mod days;
 pub mod goings;
 pub mod home;
+pub mod loads;
 pub mod measure;
 pub mod reaches;
 mod sells;
