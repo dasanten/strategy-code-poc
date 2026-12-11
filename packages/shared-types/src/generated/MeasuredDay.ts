@@ -28,7 +28,7 @@ least: { [key in string]: { [key in Good]?: number } },
  */
 foodPeak?: number, 
 /**
- * The finished buildings and the sites and repairs it had.
+ * The finished buildings, one of stone counted twice, and the sites and repairs it had.
  */
 standing: number, sites: number, 
 /**

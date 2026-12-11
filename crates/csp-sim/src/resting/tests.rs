@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
     Alarm, AlarmKind, Building, BuildingKind, Caravan, CaravanStop, CityJobKind, Good, HaulOrder,
-    HaulPhase, HaulStop, Heading, MeasuredDay, ResidentOrder, Stock, Tile, WalkOrder,
+    HaulPhase, HaulStop, Heading, MeasuredDay, ResidentOrder, Stock, Tile, WalkOrder, WallMaterial,
 };
 
 use super::*;
@@ -216,12 +216,12 @@ fn a_caravan_in_reach_keeps_a_city_awake_and_one_passing_far_off_does_not() {
 }
 
 #[test]
-fn the_crew_of_a_caravan_keeps_its_own_city_awake() {
+fn the_crew_of_a_caravan_is_none_of_its_own_citys_routine() {
     let crew = |v: &mut Village, _: &mut Scratch| {
         caravan(v, (v.home.x + 90.0, v.home.y + 90.0));
         v.world.caravans[0].escort_ids.push(v.world.residents[0].id.clone());
     };
-    assert!(!begins(crew), "its escort waits at home to set out");
+    assert_eq!(both(crew), (true, true), "its escort waits at home to set out");
 }
 
 #[test]
@@ -271,7 +271,7 @@ fn a_watched_city_does_not_begin_its_day() {
 }
 
 #[test]
-fn whoever_is_sent_beyond_reach_keeps_the_city_awake_and_wakes_it_as_they_leave() {
+fn whoever_is_sent_beyond_reach_keeps_the_city_from_no_measured_day() {
     let walk = |to: (f64, f64)| {
         move |v: &mut Village, _: &mut Scratch| {
             v.world.residents[0].order = Some(ResidentOrder::WalkTo(WalkOrder {
@@ -287,8 +287,7 @@ fn whoever_is_sent_beyond_reach_keeps_the_city_awake_and_wakes_it_as_they_leave(
         v.terrain = crate::test_support::plains(600);
         walk((334.0, 334.0))(v, s);
     };
-    // Set out but still at home: the day goes on until they leave the reach.
-    assert_eq!(both(far), (false, true));
+    assert_eq!(both(far), (true, true));
     assert_eq!(both(walk((44.0, 44.0))), (true, true), "a short walk off");
     let haul = |v: &mut Village, _: &mut Scratch| {
         let (here, there) = ((v.home.x, v.home.y), (v.home.x + 99.0, v.home.y + 99.0));
@@ -307,12 +306,12 @@ fn whoever_is_sent_beyond_reach_keeps_the_city_awake_and_wakes_it_as_they_leave(
             moving: None,
         }));
     };
-    assert_eq!(both(haul), (false, true));
+    assert_eq!(both(haul), (true, true));
     let gone = |v: &mut Village, _: &mut Scratch| {
         v.terrain = crate::test_support::plains(600);
         (v.world.residents[0].x, v.world.residents[0].y) = (334.0, 334.0);
     };
-    assert!(!goes_on(gone));
+    assert!(goes_on(gone));
 }
 
 /// Stands the first resident on the land between the village and its workplaces, on a wider map,
@@ -341,10 +340,10 @@ fn plan(v: &mut Village, jobs: serde_json::Value) {
     v.world.city_plans.insert(v.city.clone(), serde_json::from_value(plan).expect("a plan"));
 }
 
-/// Daniel, 2026-12-10 (#1826): past the reach they are a traveller, and the city is measured on the
-/// days that go on without them.
+/// Daniel, 2026-12-10 (#1826, #1832): from the moment they are sent they are a traveller, and the city
+/// is measured on the days that go on without them.
 #[test]
-fn whoever_was_sent_out_keeps_the_city_awake_only_in_its_reach() {
+fn whoever_was_sent_out_is_not_measured_with_the_city() {
     let counted = |v: &Village| match &v.world.city_rests[&v.city] {
         CityRest::Measuring(m) => m.start.residents.contains_key(&v.world.residents[0].id),
         CityRest::Measured(_) | CityRest::Resting(_) => panic!("not measuring"),
@@ -468,6 +467,23 @@ fn a_day_in_which_a_building_is_finished_does_not_count() {
         let (x, y) = (v.home.x, v.home.y + 3.0);
         v.world.buildings.push(building("new", BuildingKind::House, Some(&v.city), x, y));
     }));
+}
+
+/// Found by a town rested for a month: it built its wall up in stone, two stretches a day, rested on
+/// such a day, and its wall and the Stone for it stood still for two.
+#[test]
+fn a_day_in_which_a_wooden_wall_was_built_up_in_stone_does_not_count() {
+    let walled = |material: WallMaterial| {
+        let (mut v, mut scratch) = at_a_turn();
+        let (x, y) = (v.home.x, v.home.y + 3.0);
+        v.world.buildings.push(building("wall", BuildingKind::Wall, Some(&v.city), x, y));
+        turn(&mut v, &mut scratch);
+        v.world.buildings.last_mut().unwrap().material = Some(material);
+        v.world.tick += DAY;
+        turn(&mut v, &mut scratch);
+        !measuring(&v.world, &v.city)
+    };
+    assert!(walled(WallMaterial::Wood) && !walled(WallMaterial::Stone));
 }
 
 /// Found by the game year: a daughter city with a town hall and no storage yet rested, and as what is

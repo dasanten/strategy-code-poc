@@ -308,7 +308,7 @@ fn one_sent_out_of_a_resting_city_is_played_from_where_they_stood() {
     v.game.world.caravans.push(serde_json::from_value(caravan).expect("a caravan"));
     let Game { world, terrain, scratch, .. } = &mut v.game;
     crate::resting::step_resting(world, terrain, scratch);
-    assert!(!v.rests() && v.day().is_none());
+    assert!(!v.rests() && v.day().is_some_and(|day| !day.stood.contains_key(who)));
     let r = v.game.r(who);
     assert_eq!((r.x, r.y), (at.x, at.y));
 }
