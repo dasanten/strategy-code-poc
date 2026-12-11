@@ -14,7 +14,7 @@ use crate::npc_chain::{
 };
 use crate::npc_founding::{founding_lacks, holds_food_first, is_full};
 use crate::npc_growth::{city_grows, city_project, farms_full, no_farm};
-use crate::npc_plan::{farmers_wanted, food_short, next_for, passes_between};
+use crate::npc_plan::{farmers_wanted, food_short, next_for};
 use crate::npc_repair::repair_due;
 use crate::npc_retaliate::turns_on;
 use crate::npc_roads::spares_for_a_road;
@@ -26,6 +26,7 @@ use crate::queries::city::for_sale;
 use crate::queries::city_area::{free_housing, has_food_surplus};
 use crate::queries::names::held;
 use crate::queries::residents::{can_work, is_down};
+use crate::random::hash_str;
 use crate::repair::{repair_materials_needed, worn_of_city};
 use crate::world_index::{building_by_id, city_by_id, city_mut};
 
@@ -111,6 +112,12 @@ pub fn asks_at_peak(
     let piles = world.piles.iter().filter(|p| next && rest.piles.contains(&p.id));
     let peak = piles.map(|p| held(&p.goods, Good::Food)).fold(rest.day.food_peak, f64::max);
     with_food(world, &city, peak)
+}
+
+/// How many of a city's planning passes (`npc_plan::plan_due`) fall after tick `from` up to tick `to`.
+fn passes_between(city: &str, from: u64, to: u64) -> f64 {
+    let at = |tick: u64| ((tick as f64 + f64::from(hash_str(city))) / NPC_PLAN_TICKS).floor();
+    (at(to) - at(from)).max(0.0)
 }
 
 /// The game days of the planning passes a city at rest since `since` did not hold by now: its threats
