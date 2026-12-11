@@ -153,17 +153,20 @@ fn scouted(city: &mut City) -> &mut CityScouted {
 /// Those of a city's spare hands who scout for it next (`pickScouts`), up to `scouts_wanted`:
 /// while it doesn't know its limit and Food isn't short, of `unneeded`, first those already out,
 /// then those with no workplace to go back to, then the rest; a new one only while the Food they
-/// set out with fits above the reserve.
+/// set out with fits above the reserve. None while its founding party waits for hands
+/// (`waits_for_hands`; Daniel, 2026-12-11, #1843).
 pub fn pick_scouts(
     world: &WorldState,
     city: &City,
     unneeded: &[usize],
     has_place: &dyn Fn(usize) -> bool,
     food_short: bool,
+    size: i32,
 ) -> Vec<usize> {
     if city.trade_org.is_some()
         || city.scouted.as_ref().is_some_and(|s| s.done == Some(true))
         || food_short
+        || crate::npc_founding::waits_for_hands(world, city, size)
     {
         return Vec::new();
     }

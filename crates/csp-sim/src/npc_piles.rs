@@ -16,6 +16,8 @@ use csp_shared::world::{
 
 use crate::npc_behaviour::{haul, npc_home, stop_work, walk_to};
 use crate::npc_chain::{chain_good, own_workplace_indices, short_goods};
+use crate::npc_roads::WayFinder;
+use crate::pathfinding::PathResult;
 use crate::queries::building::{
     building_index_at, max_workers, pile_tile, recipe_for, recipe_input, workers_of,
 };
@@ -43,6 +45,8 @@ fn wanted(world: &WorldState, city: &City, size: i32) -> Vec<Good> {
 struct Reached<'w> {
     pile: &'w Pile,
     on: Option<&'w Building>,
+    /// Tiles from the city's home.
+    far: f64,
 }
 
 /// The pile, if it is in the city's reach: within its set reach of its `home` or at one of its
@@ -56,9 +60,10 @@ fn reached<'w>(
     size: i32,
 ) -> Option<Reached<'w>> {
     let at = (pile.x as i32, pile.y as i32);
+    let far = wrap_distance(size, home, at);
     let on = building_index_at(world, at.0, at.1, size);
     if !on.is_some_and(|b| own.contains(&b)) {
-        if wrap_distance(size, home, at) > NPC_NODE_REACH {
+        if far > NPC_NODE_REACH {
             return None;
         }
         let others =
@@ -70,11 +75,12 @@ fn reached<'w>(
             return None;
         }
     }
-    Some(Reached { pile, on: on.map(|b| &world.buildings[b]) })
+    Some(Reached { pile, on: on.map(|b| &world.buildings[b]), far })
 }
 
 /// Whole units of `good` to fetch from the pile. At a workplace not what its workers use there:
 /// its input, its crew's Food (`CONTEXT.md`: Crew food), and the Food a farm keeps for refills.
+/// Its horses' fodder it may take: a city out of Food eats it (Daniel, 2026-12-11).
 fn to_fetch(world: &WorldState, p: Reached, good: Good) -> f64 {
     let place = p.on.filter(|b| max_workers(b.kind).is_some());
     let mut keeps = 0.0;
@@ -191,14 +197,53 @@ fn rank(world: &WorldState, city: &City, r: &Resident, worked: bool) -> Option<u
     }
 }
 
+/// Who of `adults` goes to the pile, and whether they lack the Food for the way: one who
+/// has it first, then by `rank`, then the nearest. One who lacks it can go only where they find it,
+/// in the storage (`in_store`) or on the pile itself.
+fn whom(
+    world: &WorldState,
+    city: &City,
+    adults: &[usize],
+    p: Reached,
+    wanted: &[Good],
+    in_store: f64,
+    size: i32,
+) -> Option<(usize, bool)> {
+    let at = (p.pile.x as i32, p.pile.y as i32);
+    let worked = p.on.is_some_and(|b| !workers_of(world, b).is_empty());
+    let feeds = wanted.contains(&Good::Food) && to_fetch(world, p, Good::Food) >= 1.0;
+    adults
+        .iter()
+        .filter_map(|&i| {
+            let r = &world.residents[i];
+            let rank = rank(world, city, r, worked)?;
+            if load_of(world, r, p, wanted).is_empty() {
+                return None;
+            }
+            let tiles = wrap_distance(size, (r.x as i32, r.y as i32), at);
+            let days = (tiles + p.far) * WALK_TICKS_PER_TILE / TICKS_PER_GAME_DAY;
+            let food = days * FOOD_PER_DAY + HOME_FOOD_LOW;
+            let has = carried_food(r);
+            let lacks = has < food;
+            // Further than their own Food lasts, only one who has it on them.
+            let finds = food <= OWN_FOOD && (has + in_store >= food || feeds);
+            (!lacks || finds).then_some((lacks, rank, tiles, i))
+        })
+        .min_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)).then(a.2.total_cmp(&b.2)))
+        .map(|(lacks, _, _, i)| (i, lacks))
+}
+
 /// At a planning pass, sends one of `adults` for goods on a pile that the city is short of and has
-/// none of in its stores, the nearest to its home first; nobody while one is on the way. One with
-/// too little Food for the way takes it from the `storage` first.
+/// none of in its stores, the nearest to its home first; nobody while one is on the way. It passes
+/// over a pile with no way to it from its home, which the way finder remembers until a road or wall
+/// changes (`pathfinding::no_ways`). One with too little Food for the way takes it from the
+/// `storage` first.
 pub fn send_for_piles(
     world: &mut WorldState,
     city: &City,
     adults: &[usize],
     storage: Option<usize>,
+    mut ways: Option<&mut dyn WayFinder>,
     size: i32,
 ) {
     let Some(home) = npc_home(world, &city.id).map(|h| (h.x as i32, h.y as i32)) else { return };
@@ -217,30 +262,25 @@ pub fn send_for_piles(
     {
         return;
     }
-    let far = |p: &Reached| wrap_distance(size, home, (p.pile.x as i32, p.pile.y as i32));
-    piles.sort_by(|a, b| far(a).total_cmp(&far(b)));
+    piles.sort_by(|a, b| a.far.total_cmp(&b.far));
     let store = &world.buildings[storage];
     let in_store = held_in(store.stock.as_ref(), Good::Food).floor();
     for p in piles {
         let at = (p.pile.x as i32, p.pile.y as i32);
-        let worked = p.on.is_some_and(|b| !workers_of(world, b).is_empty());
-        let best = adults
-            .iter()
-            .filter_map(|&i| {
-                let r = &world.residents[i];
-                let rank = rank(world, city, r, worked)?;
-                if load_of(world, r, p, &wanted).is_empty() {
-                    return None;
-                }
-                let tiles = wrap_distance(size, (r.x as i32, r.y as i32), at);
-                let days = (tiles + far(&p)) * WALK_TICKS_PER_TILE / TICKS_PER_GAME_DAY;
-                let food = days * FOOD_PER_DAY + HOME_FOOD_LOW;
-                let lacks = carried_food(r) < food;
-                // Further than their own Food lasts, only one who has it on them.
-                (!lacks || food <= OWN_FOOD).then_some((lacks, rank, tiles, i))
-            })
-            .min_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)).then(a.2.total_cmp(&b.2)));
-        let Some((lacks, _, _, i)) = best else { continue };
+        // Not one who found no way to it from where they stand.
+        let no_way = |i: usize| ways.as_ref().is_some_and(|w| w.no_way(&world.residents[i], at));
+        let can: Vec<usize> = adults.iter().copied().filter(|&i| !no_way(i)).collect();
+        let one = whom(world, city, &can, p, &wanted, in_store, size);
+        let Some((i, lacks)) = one else { continue };
+        if let Some(ways) = &mut ways {
+            let key = format!("pile:{}:{}", city.id, p.pile.id);
+            match ways.way(&key, home, at, Some(&city.id), None) {
+                // Settled by the next pass.
+                PathResult::Searching => return,
+                PathResult::Unreachable => continue,
+                PathResult::Found { .. } => {}
+            }
+        }
         let to = (p.pile.x, p.pile.y);
         let from = GoodsPlace::Storage { storage_id: store.id.clone() };
         let r = &mut world.residents[i];

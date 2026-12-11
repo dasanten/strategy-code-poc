@@ -752,7 +752,7 @@ fn share_out(
                             .and_then(|k| k.building_id.as_ref())
                             .is_some_and(|b| by_id.contains_key(b))
                     };
-                    let scouts = pick_scouts(world, city, &takers, &has_place, food_short);
+                    let scouts = pick_scouts(world, city, &takers, &has_place, food_short, size);
                     for &i in &scouts {
                         give(world, jobs, held, i, job_at(CityJobKind::Scout, None), None);
                     }

@@ -222,6 +222,7 @@ pub fn step_world(
         step_caravans(world, size, scratch);
         step_traders(world, size, terrain, scratch);
         crate::npc_founding::wake_founding_mothers(world, scratch);
+        crate::npc_founding::wake_for_scouts_home(world, scratch, size);
         step_npc_defence(world, size, scratch);
         crate::npc_hunts::step_npc_hunts(world, size);
         crate::npc_take_node::step_npc_take_nodes(world, terrain);

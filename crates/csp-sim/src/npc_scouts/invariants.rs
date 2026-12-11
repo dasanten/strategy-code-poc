@@ -52,7 +52,8 @@ fn given_up_at(city: &City, node: &ResourceNode) -> Option<f64> {
 /// Invariant `npc-scouts-sound` (`CONTEXT.md`: Scout): a city knows only sectors on the map, its
 /// scouts saw only those; the Trade Organization sends none; a plan made this tick sends at most
 /// one more than it wants and builds on a node only once it knows of it, and never on one the city
-/// gave up before (`given_up`); no node was given up in a tick to come.
+/// gave up before (`given_up`); no node was given up in a tick to come; a plan that calls hands home
+/// for its founding party (`called_home`) sends none (Daniel, 2026-12-11, #1843).
 pub fn npc_scouts_sound(world: &WorldState, terrain: &TerrainMap) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     let sectors = f64::from(sectors_across(terrain.size)).powi(2);
@@ -84,6 +85,9 @@ pub fn npc_scouts_sound(world: &WorldState, terrain: &TerrainMap) -> Vec<Invaria
         let wanted = scouts_wanted(world, city);
         if plan.planned_at == tick && scouts > wanted + 1 {
             fail(&city.id, &format!("plans {scouts} scouts of {wanted}"));
+        }
+        if scouts > 0 && plan.jobs.values().any(crate::npc_founding::called_home) {
+            fail(&city.id, "plans scouts while it calls hands home for its founding party");
         }
         if plan.planned_at == tick && !plans_on_known(world, city, plan, terrain.size) {
             fail(&city.id, "plans a workplace on a node it has not heard of");

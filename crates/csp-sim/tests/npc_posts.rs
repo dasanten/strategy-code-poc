@@ -6,7 +6,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use csp_shared::balance::{
-    NpcCitySize, NPC_SOLDIERS_ON_HALL, NPC_VILLAGE, OWN_FOOD, WALK_TICKS_PER_TILE, WALL_WALK_TICKS,
+    NpcCitySize, NPC_ARCHER_ARROWS, NPC_SOLDIERS_ON_HALL, NPC_VILLAGE, OWN_FOOD,
+    WALK_TICKS_PER_TILE, WALL_WALK_TICKS,
 };
 use csp_shared::footprint::{covers, is_at};
 use csp_shared::terrain::{wrap_delta, Terrain, TerrainMap};
@@ -214,6 +215,71 @@ fn with_few_soldiers_holds_the_hall_before_anything_else() {
     s.pass();
     let first = s.soldier_ids()[0].clone();
     assert!(s.on_hall(s.target(&first)));
+}
+
+/// Gives each of `ids` a Bow and Arrows for their Spear.
+fn make_archers(s: &mut Staged, ids: &[String]) {
+    for id in ids {
+        let r = s.r_mut(id);
+        r.carried.shift_remove(&Good::Spear);
+        r.carried.insert(Good::Bow, 1.0);
+        r.carried.insert(Good::Arrows, NPC_ARCHER_ARROWS);
+    }
+}
+
+/// #1848: a village whose only free soldiers were archers had nobody on its hall, pass after pass.
+#[test]
+fn with_only_archers_the_first_of_them_hold_the_hall_and_the_rest_the_wall() {
+    let on_hall = NPC_SOLDIERS_ON_HALL as usize;
+    for armed in [1, on_hall, on_hall + 3] {
+        let mut s = staged(armed, 16.0);
+        let ids = s.soldier_ids();
+        make_archers(&mut s, &ids);
+        s.pass();
+        let walls = s.walls();
+        for (n, id) in ids.iter().enumerate() {
+            let at = s.target(id);
+            assert_eq!(s.on_hall(at), n < on_hall, "{id}, number {n} of {armed}, to {at:?}");
+            assert_eq!(walls.contains(&at), n >= on_hall, "{id}, number {n} of {armed}");
+        }
+        s.world.tick += 1;
+        assert_eq!(npc_soldiers_on_posts(&s.world, &s.terrain), vec![]);
+    }
+}
+
+#[test]
+fn archers_take_the_hall_when_the_others_go_and_leave_it_to_them_again() {
+    let mut s = staged(5, 16.0);
+    let ids = s.soldier_ids();
+    // The last by id are no archers: they hold the hall all the same, and the archers the wall.
+    let (archers, others) = ids.split_at(3);
+    make_archers(&mut s, archers);
+    s.pass();
+    s.arrive();
+    let walls = s.walls();
+    assert!(others.iter().all(|id| s.on_hall(s.tile_of(id))));
+    assert!(archers.iter().all(|id| walls.contains(&s.tile_of(id))));
+
+    // The others stand down: the first archers come down to the hall, the last stays up.
+    for id in others {
+        s.r_mut(id).carried.shift_remove(&Good::Spear);
+    }
+    s.pass();
+    assert!(archers[..2].iter().all(|id| s.on_hall(s.target(id))));
+    s.arrive();
+    assert!(walls.contains(&s.tile_of(&archers[2])));
+    s.world.tick += 1;
+    assert_eq!(npc_soldiers_on_posts(&s.world, &s.terrain), vec![]);
+
+    // Armed again, they take the hall back, even one of them alone.
+    let (x, y) = (s.b(&s.storage).x, s.b(&s.storage).y);
+    let back = s.r_mut(&others[0]);
+    back.carried.insert(Good::Spear, 1.0);
+    (back.x, back.y) = (x, y);
+    (back.order, back.script) = (None, None);
+    s.pass();
+    assert!(s.on_hall(s.target(&others[0])));
+    assert!(archers[..2].iter().all(|id| walls.contains(&s.target(id))));
 }
 
 #[test]
