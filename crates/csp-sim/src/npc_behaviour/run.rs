@@ -306,7 +306,7 @@ fn run_city(
     let city = if gave_up { city_by_id(world, city_id).cloned().unwrap_or(city) } else { city };
 
     if passed {
-        send_for_piles(world, &city, &adults, store, size);
+        send_for_piles(world, &city, &adults, store, ways, size);
     }
     let home = npc_home(world, city_id).cloned();
     let mut places = Places::new(world, &people);

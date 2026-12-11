@@ -2,6 +2,7 @@
 //! one of its residents for what lies on a pile in its reach.
 
 use csp_shared::balance::OWN_FOOD;
+use csp_shared::terrain::{tile_index, Terrain};
 use csp_shared::time::TICKS_PER_GAME_DAY;
 
 use super::*;
@@ -46,7 +47,7 @@ fn send(v: &mut Village) -> usize {
     let city = v.city().clone();
     let adults: Vec<usize> = (0..v.world.residents.len()).collect();
     let storage = Some(v.storage());
-    send_for_piles(&mut v.world, &city, &adults, storage, v.terrain.size);
+    send_for_piles(&mut v.world, &city, &adults, storage, None, v.terrain.size);
     let to = (v.world.piles[0].x, v.world.piles[0].y);
     let goes = |r: &Resident| matches!(&r.order, Some(ResidentOrder::WalkTo(o)) if (o.target.x, o.target.y) == to);
     adults.into_iter().filter(|&i| goes(&v.world.residents[i])).count()
@@ -91,7 +92,8 @@ fn what_a_workplace_uses_and_its_crews_food_stay_there() {
     v.world.buildings[s].stock = Some(Stock::new());
     let short = wanted(&v.world, v.city(), v.terrain.size);
     assert!(short.contains(&Good::Food), "{short:?}");
-    let p = Reached { pile: &v.world.piles[0], on: v.world.buildings.last() };
+    let on = v.world.buildings.last();
+    let p = Reached { pile: &v.world.piles[0], on, far: OUT };
     assert_eq!(to_fetch(&v.world, p, Good::IronOre), 0.0);
     assert_eq!(to_fetch(&v.world, p, Good::Food), 0.0);
     assert_eq!(sent(&mut v), 0);
@@ -116,6 +118,106 @@ fn only_what_lies_in_its_reach_and_on_nobody_elses_building() {
         reached(&v.world, v.city(), home, &[], &pile, 1000).is_some()
     };
     assert!(far(0) && !far(NPC_NODE_REACH as i32));
+}
+
+/// A pile with no way to it keeps nobody from the next one.
+#[test]
+fn a_pile_with_no_way_to_it_is_passed_over_for_the_next() {
+    let mut v = with_pile(&[(Good::Iron, 3.0)]);
+    let (x, y) = (v.home.x, v.home.y + 35.0);
+    let goods = Stock::from([(Good::Iron, 3.0)]);
+    v.world.piles.insert(0, Pile { id: "p0".into(), x, y, goods });
+    for dy in -2..=2_i32 {
+        for dx in -2..=2_i32 {
+            if dx.abs().max(dy.abs()) == 2 {
+                let t = tile_index(v.terrain.size, x as i32 + dx, y as i32 + dy);
+                v.terrain.tiles[t] = Terrain::Sea as u8;
+            }
+        }
+    }
+    let mut runner = Runner::new(&v.terrain);
+    for _ in 0..TICKS_PER_GAME_DAY as usize {
+        runner.step(&mut v.world, &v.terrain);
+    }
+    assert_eq!(stored(&v, Good::Iron), 3.0);
+}
+
+/// Ways of which the one to this tile is none.
+struct NoWayTo((i32, i32));
+
+impl WayFinder for NoWayTo {
+    fn way(
+        &mut self,
+        _key: &str,
+        _from: (i32, i32),
+        to: (i32, i32),
+        _side: Option<&str>,
+        _area: Option<std::collections::HashSet<usize>>,
+    ) -> PathResult {
+        if to == self.0 {
+            return PathResult::Unreachable;
+        }
+        PathResult::Found { path: Vec::new(), cost: 0.0 }
+    }
+
+    fn no_way(&self, _r: &Resident, _to: (i32, i32)) -> bool {
+        false
+    }
+}
+
+/// Nobody leaves what they do for a pile its city finds no way to.
+#[test]
+fn nobody_sets_out_for_a_pile_with_no_way_to_it() {
+    for cut_off in [false, true] {
+        let mut v = with_pile(&[(Good::Iron, 3.0)]);
+        plan_city(&mut v.world, &v.city, Some(&v.terrain), None, None);
+        let city = v.city().clone();
+        let adults: Vec<usize> = (0..v.world.residents.len()).collect();
+        let pile = (v.world.piles[0].x as i32, v.world.piles[0].y as i32);
+        let mut ways = NoWayTo(if cut_off { pile } else { (0, 0) });
+        let (storage, size) = (Some(v.storage()), v.terrain.size);
+        send_for_piles(&mut v.world, &city, &adults, storage, Some(&mut ways), size);
+        let goes = v.world.residents.iter().any(|r| {
+            matches!(&r.order, Some(ResidentOrder::WalkTo(o)) if (o.target.x as i32, o.target.y as i32) == pile)
+        });
+        assert_eq!(goes, !cut_off);
+    }
+}
+
+/// A city out of Food fetches its horses' fodder and eats it (Daniel, 2026-12-11), but not while it
+/// has some in store.
+#[test]
+fn a_city_out_of_food_fetches_its_horses_fodder() {
+    for (stored, goes) in [(300.0, 0), (0.0, 1)] {
+        let mut v = with_pile(&[]);
+        v.world.piles.clear();
+        v.world.horses.clear();
+        let city = v.city.clone();
+        crate::npc_cities::give_npc_horses(&mut v.world, &v.terrain, &city);
+        let (pile, horse) = (&v.world.piles[0], &v.world.horses[0]);
+        assert_eq!((pile.x, pile.y), (horse.x, horse.y), "the fodder lies by them");
+        let s = v.storage();
+        v.world.buildings[s].stock.as_mut().unwrap().insert(Good::Food, stored);
+        assert_eq!(sent(&mut v), goes, "{stored} Food in store");
+    }
+}
+
+/// With no Food on them and none in the storage nobody sets out, but for a pile with Food.
+#[test]
+fn nobody_sets_out_hungry_with_no_food_to_take() {
+    for (stored, on_pile, goes) in [(0.0, 0.0, 0), (1.0, 0.0, 0), (0.0, 5.0, 1)] {
+        let mut v = with_pile(&[(Good::Iron, 3.0), (Good::Food, on_pile)]);
+        v.world.piles[0].x += 6.0;
+        v.world.horses.clear();
+        let s = v.storage();
+        v.world.buildings[s].stock.as_mut().unwrap().insert(Good::Food, stored);
+        for r in &mut v.world.residents {
+            r.carried.clear();
+        }
+        assert_eq!(sent(&mut v), goes, "{stored} in store, {on_pile} on the pile");
+        let fetches = |r: &Resident| matches!(r.order, Some(ResidentOrder::Fetch(_)));
+        assert!(!v.world.residents.iter().any(fetches));
+    }
 }
 
 /// With every hand at work one leaves their work for it, but not while the pile's own workers are
