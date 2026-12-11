@@ -582,6 +582,28 @@ took 2.2 s already at 1,000 cities. Now it is 92, 145 and 232 ms. In a large wor
 goes through 20 sources of control and `cities-from-buildings` through a part of the cities (300 at
 most) each time, the next part ten ticks later, so all of it is still checked, in turn.
 
+### T134.8 again: is a tick still what it was? (2026-12-11)
+
+The commit of T134.8 and `dev` with the whole epic, every city awake (`large-*`, 30 ticks), in turns on
+the same saved worlds (those of T134.8), the machine nearly idle. To compare with are the 263 and 612 ms
+of "every city awake" above; the 132 ms in the table there is the world at rest.
+
+| ms a tick, mean (p95), mean of the runs | T134.8    | `dev`     | with the fix |
+| --------------------------------------- | --------: | --------: | -----------: |
+| 1,000 cities, the whole tick (4 runs)   | 264 (317) | 280 (330) |    265 (304) |
+| 1,000 cities, npc                       | 179 (209) | 193 (230) |    180 (211) |
+| 3,000 cities, the whole tick (3 runs)   | 627 (732) | 728 (795) |    649 (751) |
+| 3,000 cities, npc                       | 443 (529) | 546 (608) |    465 (573) |
+
+**One thing had become slower**: at each planning pass a city asked of every pile in the world what
+building it lies on, before asking how far off it is (#1836). That was 14 ms a tick at 1,000 cities and
+105 at 3,000; asked the other way round it is 4 and 24. With that a tick takes what it took, but for about
+20 ms at 3,000 cities, most of it the rest of that look at the piles. The scene hardly counts: the code of
+T134.8 takes 256 ms on its own `large-1000` and on the one of `dev`.
+
+**The machine counts for more than any of this**: earlier the same day, beside other sessions' builds, the
+same program on the same world took 365 to 400 ms, not 264. So compare only runs taken in turns.
+
 ### #1795: the generated land, played for a game week (2026-12-10)
 
 The epic's last measurement: no bench scene but the world a new game starts with (seed 1, 5,760 tiles

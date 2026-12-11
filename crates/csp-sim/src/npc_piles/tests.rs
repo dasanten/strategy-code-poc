@@ -118,6 +118,16 @@ fn only_what_lies_in_its_reach_and_on_nobody_elses_building() {
         reached(&v.world, v.city(), home, &[], &pile, 1000).is_some()
     };
     assert!(far(0) && !far(NPC_NODE_REACH as i32));
+    // However far off, on any tile of one of its own workplaces.
+    let home = (v.home.x as i32 - NPC_NODE_REACH as i32 - 50, v.home.y as i32);
+    let own = own_workplace_indices(&v.world, v.city());
+    for by in [0.0, 1.0] {
+        let mut pile = v.world.piles[0].clone();
+        (pile.x, pile.y) = (pile.x + by, pile.y + by);
+        let at = |own: &[usize]| reached(&v.world, v.city(), home, own, &pile, 1000);
+        assert!(at(&own).is_some_and(|p| p.far > NPC_NODE_REACH && p.on.is_some()));
+        assert!(at(&[]).is_none());
+    }
 }
 
 /// A pile with no way to it keeps nobody from the next one.
