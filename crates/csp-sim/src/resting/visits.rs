@@ -2,13 +2,15 @@
 //! `REST_WAKE_MARGIN` tiles of a resting city's reach wakes it in the fine step they come, before
 //! they can see or touch anything in it ([`met`]), and so does a blow at anyone or anything of it
 //! ([`struck`]). What its visitors hold is noted tick by tick ([`Visits::touched`]), so that a
-//! city nobody brought or took anything goes back to rest on the same measured day.
+//! city nobody brought or took anything goes back to rest on the same measured day. Its own people
+//! who set out and come home are followed in `goings`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use csp_shared::world::{CityRest, Good, Resident, ResidentOrder, Stock, WorldState};
 
-use super::home::{on_business, AtHome};
+use super::goings::Goings;
+use super::home::{errand_of, on_business, AtHome};
 use super::{wake, Why};
 use crate::awake;
 use crate::combat::StrikeAction;
@@ -38,6 +40,8 @@ pub struct Visits {
     /// The horses and carriages that went along with them.
     taken: Vec<String>,
     parties: BTreeMap<String, Party>,
+    /// The people of the cities whose day is measured or kept.
+    pub goings: Goings,
 }
 
 impl Visits {
@@ -123,8 +127,8 @@ fn parties(world: &WorldState, reaches: &Reaches) -> BTreeMap<String, Party> {
             continue;
         }
         let inside = reaches.city_at(r.x as i32, r.y as i32);
-        // Of their own city, whoever was sent out is no visitor near it.
-        let own = r.city_id.as_deref().filter(|c| inside != Some(*c));
+        // Whoever was sent out is no visitor of their own city (`goings`).
+        let own = r.city_id.as_deref();
         for city in near.into_iter().filter(|c| own != Some(*c)) {
             put(city, &r.id, r.carried.clone(), Some(r.hunger), inside == Some(city));
         }
@@ -264,13 +268,20 @@ pub fn besieged(world: &WorldState) -> HashSet<&str> {
     awake::residents(world).filter_map(at_a_wall).collect()
 }
 
-/// The cities someone who is no resident at home there is in or near, so that they stay awake.
-pub fn visited(world: &WorldState, reaches: &Reaches) -> HashSet<String> {
+/// The cities someone who is no resident at home there is in or near, so that they stay awake, and
+/// who it is, for a run that reports it: a stranger, or one of its own sent out who has not left yet.
+pub fn visited(world: &WorldState, reaches: &Reaches) -> HashMap<String, &'static str> {
     let comes = Comes::new(world, reaches);
-    let away = awake::residents(world).filter(|r| {
-        reaches.city_at(r.x as i32, r.y as i32).is_none_or(|c| r.city_id.as_deref() != Some(c))
-    });
-    away.flat_map(|r| comes.to(r)).map(str::to_string).collect()
+    let mut out = HashMap::new();
+    for r in awake::residents(world) {
+        let here = reaches.city_at(r.x as i32, r.y as i32);
+        if here.is_none() || r.city_id.as_deref() != here {
+            out.extend(comes.to(r).into_iter().map(|c| (c.to_string(), "somebody near")));
+        } else if let Some(city) = here.filter(|_| comes.home.city(r).is_none()) {
+            out.entry(city.to_string()).or_insert_with(|| errand_of(world, r));
+        }
+    }
+    out
 }
 
 #[cfg(test)]

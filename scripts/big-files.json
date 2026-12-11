@@ -24,7 +24,7 @@
   "crates/csp-sim/src/offers.rs": 1236,
   "crates/csp-sim/src/pathfinding.rs": 1119,
   "crates/csp-sim/src/queries/building.rs": 1181,
-  "crates/csp-sim/src/regions.rs": 1154,
+  "crates/csp-sim/src/regions.rs": 1023,
   "crates/csp-sim/src/siege.rs": 802,
   "crates/csp-sim/src/sight.rs": 1414,
   "crates/csp-sim/src/survival.rs": 804,
