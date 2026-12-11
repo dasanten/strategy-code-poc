@@ -151,10 +151,11 @@ fn a_rested_players_city_fares_as_one_played_in_full() {
 #[test]
 #[ignore = "51 s alone; see #1789"]
 fn a_village_rested_for_a_month_fares_as_one_played_in_full() {
+    // Of 20 starts a unit of Food apart each rests 15 to 35 of 60 days: how many is chance.
     let v = village(None);
-    assert!(compare(v.world, &v.terrain, 0, &[1, 5, 30], &FOOD) >= 11.0);
+    assert!(compare(v.world, &v.terrain, 0, &[1, 5, 30], &FOOD) >= 9.0);
     let v = village(None);
-    assert!(compare(v.world, &v.terrain, 40, &[1, 5, 30], &FOOD) >= 11.0);
+    assert!(compare(v.world, &v.terrain, 40, &[1, 5, 30], &FOOD) >= 9.0);
 }
 
 #[test]

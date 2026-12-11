@@ -418,8 +418,7 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
   turned its woodcutters to other work a load early. The total was right, its place was not.
 - **The measured day knows each such pile** (`MeasuredDay::loads`): the good, how much a day puts on it
   and what makes a full load. If a load went during the day, the pile shrank, and the day put on it what
-  it shrank by less than a load. A full load counts as home with the days after the one that filled it,
-  as somebody has to walk there with it. Nothing is made or lost: it only lies elsewhere.
+  it shrank by less than a load. A full load is home once somebody had the time to walk there with it. Nothing is made or lost: it only lies elsewhere.
 - **Goods in hands and on carriages are still counted as come home.** How far their bearers would be is
   not kept, and neither case needed it. The tolerance is what it was.
 

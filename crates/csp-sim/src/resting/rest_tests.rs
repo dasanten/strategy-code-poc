@@ -4,7 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
-use csp_shared::balance::{ticks_for_age, ADULT_AGE, CARRYING_TICKS, REST_DAYS_MAX};
+use csp_shared::balance::{
+    ticks_for_age, ADULT_AGE, CARRYING_TICKS, REST_DAYS_MAX, WALK_TICKS_PER_TILE,
+};
 use csp_shared::world::{
     BuildingKind, Carrying, ConstructionSite, GatheredLoad, Good, KeptBreeding, Pile, SkillName,
     StatRecord, Stock, VeinStock, WallMaterial, WorldState,
@@ -572,14 +574,23 @@ fn a_load_a_crew_still_gathers_lies_at_its_workplace_as_a_city_wakes() {
         let pile = v.world.piles.iter().find(|p| p.id == "camp").expect("the pile");
         (held(stock, Good::Stone), held(&pile.goods, Good::Stone))
     };
-    // A full load is home with the day after.
-    for (day, is) in [(33.0, 29.0), (60.0, 12.0), (60.0, 22.0), (60.0, 32.0), (87.0, 15.0)]
-        .into_iter()
-        .enumerate()
-    {
-        let from = day as f64;
-        days::add(&mut v.world, &rest, (from, from + 1.0), &mut Default::default());
-        assert_eq!(lies(&v), is, "after {} days", day + 1);
+    // A full load is home once somebody walked there with it, from next to the storage or from three
+    // tenths of a day away.
+    let far = 0.3 * TICKS_PER_GAME_DAY / WALK_TICKS_PER_TILE;
+    let near = [(60.0, 2.0), (60.0, 12.0), (60.0, 22.0), (87.0, 5.0), (87.0, 15.0)];
+    let from_afar = [(33.0, 29.0), (60.0, 12.0), (60.0, 22.0), (87.0, 5.0), (87.0, 15.0)];
+    let begun = v.world.clone();
+    for (tiles, course) in [(1.0, near), (far, from_afar)] {
+        v.world = begun.clone();
+        let x = v.world.buildings[storage].x + tiles.round();
+        let y = v.world.buildings[storage].y;
+        let pile = v.world.piles.iter_mut().find(|p| p.id == "camp").expect("the pile");
+        (pile.x, pile.y) = (x, y);
+        for (day, is) in course.into_iter().enumerate() {
+            let from = day as f64;
+            days::add(&mut v.world, &rest, (from, from + 1.0), &mut Default::default());
+            assert_eq!(lies(&v), is, "after {} days, {tiles} tiles away", day + 1);
+        }
     }
     // With the storage drawn down by others, no more lies there than there is.
     v.world.buildings[storage].stock.as_mut().unwrap().insert(Good::Stone, 0.0);

@@ -4,8 +4,10 @@
 //! at a camp with few hands, and the city's plan goes by its storage. So as the days go by, what would
 //! still lie there does ([`gather`], #1837).
 
-use csp_shared::balance::{MAP_SIZE, WORK_FOOD_KEPT};
+use csp_shared::balance::{MAP_SIZE, WALK_TICKS_PER_TILE, WORK_FOOD_KEPT};
 use csp_shared::footprint::covers;
+use csp_shared::terrain::wrap_distance;
+use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{
     Building, CityCount, GatheredLoad, Good, Resident, ResidentOrder, Stock, WorldState,
 };
@@ -91,21 +93,24 @@ pub fn loads_of(
 }
 
 /// What the days from `from` to `to` counted as come home lies on the piles of the crews instead, for
-/// as long as it is no full load. A full one is home only with the next days: somebody has to walk
-/// there with it.
+/// as long as it is no full load. A full one is home once somebody had the time to walk there with it.
 pub fn gather(world: &mut WorldState, loads: &[GatheredLoad], (from, to): (f64, f64)) {
     for l in loads {
         // all: one pile, looked up as a day is added.
-        let Some(lies) = pile_by_id(world, &l.pile).map(|p| held(&p.goods, l.good)) else {
-            continue;
-        };
+        let Some(pile) = pile_by_id(world, &l.pile) else { continue };
         let Some(b) = building_index(world, &l.storage) else { continue };
+        let lies = held(&pile.goods, l.good);
+        let home = (world.buildings[b].x as i32, world.buildings[b].y as i32);
+        let tiles = wrap_distance(MAP_SIZE, (pile.x as i32, pile.y as i32), home);
+        // In days, as the crow flies.
+        let walk = tiles * WALK_TICKS_PER_TILE / TICKS_PER_GAME_DAY;
         let Some(stock) = &mut world.buildings[b].stock else { continue };
         // Never more than there is: the city used the rest.
         let gathers = whole(l.a_day, from, to).min(held(stock, l.good).floor());
-        // The last unit stays, as the pile does.
-        let goes = l.full.min(lies + gathers - 1.0).max(0.0);
-        let goes = if lies >= l.full + keeps(l.good) { goes } else { 0.0 };
+        // The loads that were full a walk ago, of which the last unit stays, as the pile does.
+        let was = lies + l.a_day * (to - from - walk);
+        let loads = ((was - keeps(l.good)) / l.full + 1e-9).floor().max(0.0);
+        let goes = (loads * l.full).min(lies + gathers - 1.0).max(0.0);
         add(stock, l.good, goes - gathers);
         add(&mut pile_mut(world, &l.pile).expect("the pile").goods, l.good, gathers - goes);
         settle_holder(world, &l.pile);
