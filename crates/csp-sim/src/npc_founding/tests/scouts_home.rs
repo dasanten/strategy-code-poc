@@ -171,3 +171,38 @@ fn a_scout_sent_or_still_exploring_while_hands_are_called_home_breaks_the_invari
     t.plan_mut().jobs.insert(other, job_of(CityJobKind::Scout, None));
     assert_eq!(npc_scouts_sound(&t.world, &t.terrain).len(), 1);
 }
+
+#[test]
+fn a_town_resting_as_its_scouts_come_home_wakes_and_sends_its_party() {
+    let (mut t, scouts) = with_its_scouts_out();
+    t.plan_city();
+    assert!(t.party().is_empty());
+    let home = t.home();
+    // Nearly back, with no more on them than their own Food; the others at home, with nothing to do.
+    for i in 0..t.world.residents.len() {
+        let out = scouts.contains(&i);
+        let r = &mut t.world.residents[i];
+        (r.script, r.order) = (None, None);
+        (r.x, r.y) = (home.x + if out { 60.0 } else { 1.0 }, home.y + 1.0);
+        r.carried.insert(Good::Food, 2.0);
+    }
+    // Between two planning passes.
+    t.world.tick = 4;
+    let mut runner = Runner::new(&t.terrain);
+    assert_eq!(
+        crate::resting::rest_left_alone(&mut t.world, &t.terrain, &mut runner.scratch),
+        1,
+        "it rests"
+    );
+    for _ in 0..(0.5 * DAY) as usize {
+        runner.step(&mut t.world, &t.terrain);
+        if party_out(&t.world, &t.city) {
+            break;
+        }
+    }
+    assert!(
+        party_out(&t.world, &t.city),
+        "it rests on: {}",
+        crate::awake::rests(&t.world, &t.city)
+    );
+}

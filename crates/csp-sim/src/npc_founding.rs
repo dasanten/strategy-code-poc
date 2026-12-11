@@ -1296,7 +1296,7 @@ mod calling_home;
 mod invariants;
 mod joining;
 use calling_home::call_home;
-pub use calling_home::{called_home, waits_for_hands};
+pub use calling_home::{called_home, waits_for_hands, wake_for_scouts_home};
 pub use invariants::{
     founding_parties_sound, founding_party_sets_out_loaded, founding_site_clear,
     founding_wave_sound, full_wait_sound, mother_fetch_sound,

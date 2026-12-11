@@ -6,7 +6,10 @@ use csp_shared::world::{Building, City, CityJob, CityJobKind, WorldState};
 
 use super::{far_out, founding_lacks, job, saving_to_found};
 use crate::npc_behaviour::{npc_home, Jobs};
-use crate::world_index::building_by_id;
+use crate::queries::city::in_city_area;
+use crate::resting::changes::changed;
+use crate::tick::Scratch;
+use crate::world_index::{building_by_id, resident_by_id};
 
 /// Whether a job is that of a hand called home to set out with its city's founding party: idle,
 /// naming the workplace it was called from, or for a scout the city's home (`CONTEXT.md`: Founding;
@@ -62,5 +65,24 @@ pub(super) fn call_home(
         if from.is_some() {
             jobs.insert(r.id.clone(), CityJob { building_id: from, ..job(CityJobKind::Idle) });
         }
+    }
+}
+
+/// Wakes the cities a scout called home for their founding party comes back to in this tick
+/// (`CONTEXT.md`: Waking, Founding): somebody coming home leaves a measured day true, so a city could
+/// rest on before a planning pass sends the party. Once for each, before `step_scouts` ends the trip.
+pub fn wake_for_scouts_home(world: &mut WorldState, scratch: &mut Scratch, size: i32) {
+    let comes_home = |city: &String| {
+        let Some(plan) = world.city_plans.get(city) else { return false };
+        plan.scouts.iter().flat_map(|s| s.keys()).any(|id| {
+            plan.jobs.get(id).is_some_and(called_home)
+                && resident_by_id(world, id)
+                    .is_some_and(|r| in_city_area(world, city, r.x as i32, r.y as i32, size))
+        })
+    };
+    let cities: Vec<String> =
+        world.city_rests.keys().filter(|id| comes_home(id)).cloned().collect();
+    for id in cities {
+        changed(world, scratch, &[&id]);
     }
 }
