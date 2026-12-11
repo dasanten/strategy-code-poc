@@ -8,11 +8,12 @@ use super::traders_wanted;
 use crate::queries::city::city_residents;
 use crate::queries::names::good_name;
 use crate::queries::residents::is_armed;
+use crate::queries::warehouse::in_hqs_inner_ring;
 use crate::sight::InvariantViolation;
-use crate::world_index::{city_by_id, resident_by_id};
+use crate::world_index::{building_by_id, city_by_id, resident_by_id};
 
-/// Invariant `npc-traders-sound` (`CONTEXT.md`: NPC trader; ADR 0004).
-pub fn npc_traders_sound(world: &WorldState) -> Vec<InvariantViolation> {
+/// Invariant `npc-traders-sound` (`CONTEXT.md`: NPC trader; ADR 0004), on a map of `size` tiles.
+pub fn npc_traders_sound(world: &WorldState, size: i32) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     let tick = world.tick as f64;
     for (city_id, plan) in &world.city_plans {
@@ -75,6 +76,13 @@ pub fn npc_traders_sound(world: &WorldState) -> Vec<InvariantViolation> {
                         vec![city_id.clone(), t.resident_id.clone(), o.offer_id.clone()],
                     );
                 }
+            }
+            let to = t.warehouse_id.as_ref().and_then(|id| building_by_id(world, id));
+            if let Some(b) = to.filter(|b| in_hqs_inner_ring(world, b, size)) {
+                push(
+                    format!("{city_id}'s trader goes to {}, inside the HQ's inner ring", b.id),
+                    vec![city_id.clone(), t.resident_id.clone(), b.id.clone()],
+                );
             }
             if city.is_some_and(|c| c.trade_org.is_some()) {
                 push(

@@ -21,8 +21,9 @@ export function HowToTradeSection() {
     <>
       <p>
         Trade happens in person: one of your residents, or a carriage of yours, stands on the tile
-        of a Trade Org warehouse (at its HQ or a trading post) or of an NPC city's storage. Click
-        the warehouse or storage on the map and press <strong>Trade here</strong>, or open its city
+        of a trading post's warehouse or of an NPC city's storage. The warehouses of the Trade Org
+        HQ are no place to trade: they stand in its inner ring, which keeps everyone out. Click the
+        warehouse or storage on the map and press <strong>Trade here</strong>, or open its city
         under Cities in sight. Its trade section lists what you <strong>can buy</strong> there and
         what you <strong>can sell</strong>, with the units and the price of each. Anyone with a
         resident in sight of it sees its prices.

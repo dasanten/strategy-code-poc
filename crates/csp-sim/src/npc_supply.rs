@@ -7,20 +7,18 @@
 //! A good can come when the city holds enough of it, when a finished workplace of its own makes it
 //! (and what that is made from can come), when it could build the workplace that makes it from
 //! inputs that can come, when it knows of a node of it (`knows_node`), or when a Trade Org
-//! warehouse within `NPC_TRADER_REACH` prices it, where its trader could buy it (`NPC trader`).
+//! warehouse in its trader's reach prices it, where its trader could buy it (`NPC trader`).
 
 use crate::world_index::{buildings_of_kinds, city_buildings};
 use std::collections::HashSet;
 
-use csp_shared::balance::NPC_TRADER_REACH;
-use csp_shared::terrain::wrap_distance;
 use csp_shared::world::{Building, BuildingKind, City, Good, Stock, WallMaterial, WorldState};
 
 use crate::npc_chain::{chain_good, chain_input, own_workplaces};
 use crate::npc_scouts::{gave_up_site, knows_node_of};
 use crate::queries::building::{build_materials_of, materials_needed};
 use crate::queries::names::held;
-use crate::queries::warehouse::stock_floor;
+use crate::queries::warehouse::{in_traders_reach, stock_floor};
 
 /// What an NPC city has towards a building's materials: its finished storage's stock, or with no
 /// storage yet (a daughter) what its people carry and what its supplying mother's storages hold,
@@ -83,11 +81,10 @@ fn can_come_seen(
     made || knows_node_of(world, city, home, good, size)
 }
 
-/// Whether a finished Trade Org warehouse within `NPC_TRADER_REACH` of `home` prices `good`.
+/// Whether a Trade Org warehouse in a trader's reach of `home` (`in_traders_reach`) prices `good`.
 fn warehouse_in_reach_prices(world: &WorldState, home: (i32, i32), good: Good, size: i32) -> bool {
     buildings_of_kinds(world, &[BuildingKind::Warehouse]).any(|(_, b)| {
-        b.site.is_none()
-            && wrap_distance(size, home, (b.x as i32, b.y as i32)) <= NPC_TRADER_REACH
+        in_traders_reach(world, home, b, size).is_some()
             && stock_floor(world, b).contains_key(&good)
     })
 }

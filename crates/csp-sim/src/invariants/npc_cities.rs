@@ -40,7 +40,7 @@ pub(super) const INVARIANTS: &[Invariant] = &[
     }),
     invariant("npc-takings-sound", |w, _t| crate::npc_take_node::npc_takings_sound(w)),
     invariant("npc-leaves-dry-workplaces", |w, _t| crate::npc_plan::npc_leaves_dry_workplaces(w)),
-    invariant("npc-traders-sound", |w, _t| crate::npc_trader::npc_traders_sound(w)),
+    invariant("npc-traders-sound", |w, t| crate::npc_trader::npc_traders_sound(w, t.size)),
 ];
 
 /// An NPC city does nothing a Player's residents couldn't (`npcOrdersAllowed`).

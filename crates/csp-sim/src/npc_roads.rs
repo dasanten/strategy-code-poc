@@ -10,13 +10,13 @@ use std::collections::HashSet;
 
 use csp_shared::balance::{
     road_crew_food, set_out_food, CITY_AREA_MARGIN, NPC_ROAD_CREW, NPC_ROAD_LONGEST,
-    NPC_TRADER_REACH, TRADE_ORG_HQ, WALK_TICKS_PER_TILE,
+    NPC_TRADER_REACH, WALK_TICKS_PER_TILE,
 };
-use csp_shared::footprint::{footprint_tiles, is_at, middle_of};
+use csp_shared::footprint::{footprint_tiles, is_at};
 use csp_shared::terrain::{tile_index, wrap_delta, wrap_distance, TerrainMap};
 use csp_shared::world::{
     Building, BuildingKind, City, CityJobKind, CityRoad, Good, GoodsSpot, PickUpOrder,
-    ResidentOrder, Stock, Task, TradeOrgCity, WorldState,
+    ResidentOrder, Stock, Task, WorldState,
 };
 use serde_json::json;
 
@@ -32,8 +32,8 @@ use crate::queries::goods::carried_food;
 use crate::queries::names::{held, held_in, placed};
 use crate::queries::npc_trade::{is_big_npc_city, npc_needs_scale, npc_reserve};
 use crate::queries::residents::{carry_capacity, stock_weight};
+use crate::queries::warehouse::in_hqs_inner_ring;
 use crate::sight::InvariantViolation;
-use crate::terrain_gen::js_hypot;
 use crate::walking::Walking;
 
 /// What a road crew asks for a way (`WayFinder`): `Walking` in the game, a found path a little at
@@ -204,30 +204,14 @@ fn area_tiles(world: &WorldState, city_id: &str, size: i32) -> HashSet<usize> {
     tiles
 }
 
-/// Whether a tile lies in the HQ's inner ring round its hall (`inInnerRingAround`).
-fn in_inner_ring_around(hall: &Building, at: (i32, i32), size: i32) -> bool {
-    let c = middle_of(placed(hall), size);
-    let d =
-        js_hypot(f64::from(wrap_delta(c.0, at.0, size)), f64::from(wrap_delta(c.1, at.1, size)));
-    d <= TRADE_ORG_HQ.inner_radius + 0.5
-}
-
 /// Whether a building is a finished Trade Org warehouse a road can lead to (`isPost`): not one in
 /// the HQ's inner ring.
 fn is_post(world: &WorldState, b: &Building, size: i32) -> bool {
     if b.kind != BuildingKind::Warehouse || b.site.is_some() {
         return false;
     }
-    let Some(owner) = b.city_id.as_deref().and_then(|id| city_by_id(world, id)) else {
-        return false;
-    };
-    let Some(trade_org) = owner.trade_org else { return false };
-    let hall = if trade_org == TradeOrgCity::Hq {
-        building_by_id(world, &owner.town_hall_id)
-    } else {
-        None
-    };
-    hall.is_none_or(|h| !in_inner_ring_around(h, (b.x as i32, b.y as i32), size))
+    let owner = b.city_id.as_deref().and_then(|id| city_by_id(world, id));
+    owner.is_some_and(|c| c.trade_org.is_some()) && !in_hqs_inner_ring(world, b, size)
 }
 
 /// A place a road goes on to past its workplaces (`RoadOn`).
