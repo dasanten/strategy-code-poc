@@ -136,7 +136,7 @@ fn fight(
     crate::equipment::settle_all(world);
     let strikes = request_strikes(world, size, fine);
     out.actions += strikes.len();
-    crate::resting::visits::struck(world, scratch, &strikes);
+    crate::resting::visits::struck(world, scratch, &strikes, size);
     let mut combat = resolve_strikes(world, &strikes, size, &mut GameAlarms, &mut scratch.made);
     // Crewed rams strike the walls and gates next to them (`CONTEXT.md`: Ram).
     let rammed = crate::siege::resolve_ram_strikes(world, size, &mut GameAlarms, &mut scratch.made);

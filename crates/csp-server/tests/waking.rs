@@ -88,8 +88,12 @@ async fn a_write_to_a_script_a_creative_action_or_a_directive_wakes_the_city() {
     let (mut world, terrain) = world();
     let (city, leader) = (world.cities[0].id.clone(), world.realms[0].leader_id.clone());
     world.residents.iter_mut().for_each(|r| r.health = 50.0);
+    let mut stranger = world.residents[1].clone();
+    (stranger.id, stranger.city_id, stranger.owner) = ("stranger".into(), None, None);
+    world.residents.push(stranger);
     let realm = world.realms[0].id.clone();
     let storage = world.buildings.iter().find(|b| b.stock.is_some()).unwrap().id.clone();
+    let at = world.buildings.iter().find(|b| b.id == storage).map(|b| (b.x, b.y)).unwrap();
     let farm = world.buildings.iter().find(|b| b.kind == csp_shared::world::BuildingKind::Farm);
     let farm = farm.unwrap().id.clone();
     let explored = ExploredTerrain::new(terrain, &world.nodes);
@@ -131,6 +135,13 @@ async fn a_write_to_a_script_a_creative_action_or_a_directive_wakes_the_city() {
         ("one that runs nowhere", "POST", script(1, "/versions"), source, false),
         ("goods given", "POST", act.clone(), give("giveGoods"), true),
         ("goods taken", "POST", act.clone(), give("takeGoods"), true),
+        (
+            "a stranger put down in it",
+            "POST",
+            act.clone(),
+            json!({ "action": "moveResidents", "residentIds": ["stranger"], "x": at.0, "y": at.1 }),
+            true,
+        ),
         ("one healed", "POST", act, json!({ "action": "heal", "residentId": leader }), true),
         ("a directive", "POST", "/api/admin/directives".into(), war, true),
     ];

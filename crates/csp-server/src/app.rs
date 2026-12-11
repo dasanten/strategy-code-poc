@@ -1629,7 +1629,10 @@ pub fn build_app(opts: AppOptions) -> Router {
         .route("/api/scripts/{id}/versions/{version}", delete(scripts_delete_version))
         .route("/api/scripts/{id}/delete-older", post(scripts_delete_older))
         .route("/api/scripts/{id}", delete(scripts_delete))
-        .route_layer(middleware::from_fn_with_state(state.game.clone(), wake_where_it_runs))
+        .route_layer(middleware::from_fn_with_state(
+            (state.game.clone(), Arc::clone(&state.db)),
+            wake_where_it_runs,
+        ))
         .route_layer(middleware::from_fn_with_state(Arc::clone(&state), limit_script_writes));
 
     let mut api = Router::new()

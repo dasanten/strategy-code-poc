@@ -352,6 +352,22 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
   1,458 days. Nearly half of those days have nothing but the Food of workers, farmers and builders in
   it; the proposal for that is #1849.
 
+### Found by the review of Epic 134 (2026-12-11, #1785)
+
+- **A measured day is over `REST_DAYS_MAX` days after it was measured,** however often its city woke for
+  a visit since. It was counted from each return to rest, so a city on a trade road could rest on one
+  day for good.
+- **What an NPC city plans by now goes before what it planned before a visit.** Of the tick its day was
+  to hold until before, only the part of a day beyond the whole days asked anew is kept, and nothing
+  once the next load of Food changes its plan already.
+- **An edited script wakes the cities whose people come to it in their queue,** by a step that runs it or
+  one that gives the task it is the Player's default for. The defence and Alarm scripts somebody picked
+  wake nobody: they are read as a blow or an alarm starts them, and that wakes the city.
+- **Whoever an admin puts down in or near a resting city wakes it first,** and its day is over: no
+  visitor walked up to it.
+- **A blow at somebody out in the land leaves their city at rest.** They are none of its routine; their
+  going Down or dying there wakes it, as before.
+
 ## Measurements
 
 ### T134.1: a large world, before anything rests (2026-12-09)

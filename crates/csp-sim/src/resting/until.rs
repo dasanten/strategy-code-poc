@@ -29,7 +29,8 @@ use crate::world_index::{building_by_id, node_by_id, pile_by_id, resident_by_id}
 const AHEAD: f64 = 2.0;
 
 /// The tick the city's day holds until if it goes to rest now: no later than `REST_DAYS_MAX` days
-/// from now, and what ends it. Now, or less than a day away, it is not worth resting.
+/// after it was measured, however often the city woke for a visit since, and what ends it. Now, or
+/// less than a day away, it is not worth resting.
 pub fn holds_until(
     world: &mut WorldState,
     terrain: &TerrainMap,
@@ -38,9 +39,11 @@ pub fn holds_until(
 ) -> (u64, &'static str) {
     let now = world.tick;
     let after = |days: u64| now + days * DAY;
-    // Whole days from now on; what it was to hold for before a visit holds after it.
-    let plan = after(plan_days(world, terrain, city, rest)).max(rest.day.until);
-    let most = (after(REST_DAYS_MAX as u64), "it rested the most it may");
+    // Whole days from now on; the part of a day it was to hold for beyond them before a visit holds
+    // after it.
+    let plan = plan_days(world, terrain, city, rest)
+        .map_or(now, |days| after(days).max(rest.day.until.min(after(days + 1))));
+    let most = (rest.day.to + REST_DAYS_MAX as u64 * DAY, "it rested the most it may");
     let ends = [
         (after(days_ahead(world, rest)), "a stock, node or site ends"),
         (plan, "it plans otherwise"),
@@ -152,8 +155,14 @@ fn days_ahead(world: &WorldState, rest: &Resting) -> u64 {
 }
 
 /// How many days go by before the city would decide otherwise than now (`asks`): looked for further
-/// and further ahead, then between the last day it would not and the first it would.
-fn plan_days(world: &mut WorldState, terrain: &TerrainMap, city: &str, rest: &Resting) -> u64 {
+/// and further ahead, then between the last day it would not and the first it would. None when the
+/// next load of Food changes its mind already.
+fn plan_days(
+    world: &mut WorldState,
+    terrain: &TerrainMap,
+    city: &str,
+    rest: &Resting,
+) -> Option<u64> {
     let most = REST_DAYS_MAX as u64;
     let now = asks(world, terrain, city, rest);
     let at_peak = asks_at_peak(world, city, rest, false);
@@ -164,12 +173,12 @@ fn plan_days(world: &mut WorldState, terrain: &TerrainMap, city: &str, rest: &Re
     };
     let (mut still, mut otherwise) = (0, 1);
     if !same(0) {
-        return 0;
+        return None;
     }
     while same(otherwise) {
         still = otherwise;
         if still == most {
-            return most;
+            return Some(most);
         }
         otherwise = (2 * otherwise).min(most);
     }
@@ -181,5 +190,5 @@ fn plan_days(world: &mut WorldState, terrain: &TerrainMap, city: &str, rest: &Re
             otherwise = between;
         }
     }
-    still
+    Some(still)
 }

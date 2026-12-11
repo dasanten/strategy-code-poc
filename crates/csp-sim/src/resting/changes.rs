@@ -16,7 +16,7 @@
 
 use std::collections::BTreeSet;
 
-use csp_shared::world::{CityRest, OrderRequest, WorldState};
+use csp_shared::world::{CityRest, OrderRequest, Resident, Task, WorldState};
 use serde_json::Value;
 
 use super::{wake, Why};
@@ -163,6 +163,18 @@ pub fn changed(world: &mut WorldState, scratch: &mut Scratch, ids: &[&str]) {
     }
 }
 
+/// Wakes the cities somebody or something is about to be put down in or near, by an admin: no visitor
+/// walking up tells of them.
+pub fn put_at(world: &mut WorldState, scratch: &mut Scratch, size: i32, (x, y): (f64, f64)) {
+    if world.city_rests.is_empty() {
+        return;
+    }
+    let reaches = super::reaches::kept(world, size);
+    for id in reaches.cities_near(x as i32, y as i32) {
+        wake(world, scratch, id, Why::Changed);
+    }
+}
+
 /// Wakes the cities whose storages a week of a mercenary contract is paid from or into in this
 /// tick: an NPC city and the Trade Organization pay straight from theirs, with nobody on the way.
 pub fn weeks_paid(world: &mut WorldState, scratch: &mut Scratch) {
@@ -207,14 +219,44 @@ pub fn child_on_the_way(world: &mut WorldState, scratch: &mut Scratch, births: &
     }
 }
 
-/// Wakes the cities where someone runs the Player's script `script_id` or works by it: it has
-/// another version now, or is gone (`CONTEXT.md`: Running a script).
-pub fn script_edited(world: &mut WorldState, scratch: &mut Scratch, script_id: u64) {
+/// A script that has another version now, or is gone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Edited {
+    pub script_id: u64,
+    /// The Player whose default for a task it is, and the task.
+    pub default_of: Option<(u64, Task)>,
+}
+
+impl Edited {
+    /// Whether the resident's queue comes to it by itself: a step runs it, or gives the task it is
+    /// the default for.
+    fn queued(&self, world: &WorldState, r: &Resident) -> bool {
+        let Some(queue) = &r.queue else { return false };
+        let task = self.default_of.and_then(|(user, task)| {
+            let realm = realm_of(world, user).filter(|realm| realm.id == queue.realm_id);
+            realm.and_then(|_| serde_json::to_value(task).ok())
+        });
+        queue.steps().into_iter().any(|s| match s.order.kind.as_str() {
+            "runScript" => {
+                s.order.fields.get("scriptId").and_then(Value::as_u64) == Some(self.script_id)
+            }
+            "task" => task.is_some() && s.order.fields.get("task") == task.as_ref(),
+            _ => false,
+        })
+    }
+}
+
+/// Wakes the cities where someone runs the edited script, comes to it in their queue or
+/// works by it: it has another version now, or is gone (`CONTEXT.md`: Running a script). The defence
+/// and Alarm scripts they picked are read as a blow or an alarm starts them, which wakes the city.
+pub fn script_edited(world: &mut WorldState, scratch: &mut Scratch, edited: Edited) {
+    let script_id = edited.script_id;
     let mut cities = BTreeSet::new();
     // all: those at rest are the ones asked for.
     for r in &world.residents {
         let waits = r.interrupted.as_ref().and_then(|i| i.script.as_ref());
-        if r.script.iter().chain(waits).any(|s| s.script_id == script_id) {
+        let runs = r.script.iter().chain(waits).any(|s| s.script_id == script_id);
+        if runs || edited.queued(world, r) {
             cities.extend(r.city_id.clone());
         }
     }

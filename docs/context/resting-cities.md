@@ -50,7 +50,7 @@ the game works out each tick: it works out only what is awake.
     dies, at home or out in the land, its NPC plan picks something new.
 - **Back to rest:** a city that wakes only for a visit, with nothing changed, goes back to rest on
   the same measured day when the visitor has left. One whose routine changed is measured again
-  first.
+  first, and so is one whose measured day is as old as a city rests on one (a balance number).
 - **Watching:** a Player in a city's city view (Control: the screen). The city is awake while
   anyone watches it. A Player watches one city at a time.
 - **Sight of a resting city:** its residents see from where they stood when it went to rest, so a

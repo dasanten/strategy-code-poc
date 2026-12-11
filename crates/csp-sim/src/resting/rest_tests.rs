@@ -243,7 +243,13 @@ fn a_city_does_not_rest_when_the_next_load_of_food_changes_its_plan() {
     let measured_at =
         |peak: f64| move |day: &mut MeasuredDay| (day.until, day.food_peak) = (0, peak);
     assert!(on_a_day(&mut v, measured_at(18.0)), "a load came in on that day too");
+    let resting = v.world.clone();
     assert!(!on_a_day(&mut v, measured_at(0.0)), "none did on that day");
+    // Nor because it was to hold for longer before a visit.
+    v.world = resting;
+    let before = v.world.tick + 5 * DAY;
+    let held = move |day: &mut MeasuredDay| (day.until, day.food_peak) = (before, 0.0);
+    assert!(!on_a_day(&mut v, held), "it plans otherwise by now");
 }
 
 /// Found by comparing the villages of a game year: at rest one went on quarrying, played in full its
@@ -453,6 +459,43 @@ fn a_watched_city_is_awake_and_rests_again_on_its_day_when_nobody_watches() {
     let rest = days::rest_of(&v.world, &city).expect("it rests again");
     assert_eq!((rest.since, &rest.day.adds), (v.world.tick, &day.adds));
     assert_eq!(runner.scratch.rest.wakes, Wakes { watched: 1, ..Wakes::default() });
+}
+
+/// Puts the watched village back to rest `days` after its measured day ended; the days it rests then,
+/// if it does.
+fn back_after(days: u64, change: impl FnOnce(&mut Village)) -> Option<f64> {
+    let mut v = resting_village();
+    let city = v.city.clone();
+    let since = rest_mut(&mut v).since;
+    let one = BTreeSet::from([city.clone()]);
+    let mut day = rest_mut(&mut v).day.clone();
+    v.world.city_rests.clear();
+    v.world.rest_changes += 1;
+    change(&mut v);
+    // Nothing of the day adds up to anything: only its age ends it.
+    (day.adds, day.until) = (CityCount::default(), 0);
+    day.least.clear();
+    let ahead = days * DAY;
+    v.world.tick = since + ahead;
+    for r in &mut v.world.residents {
+        r.born_at += ahead as f64;
+    }
+    let reaches = Reaches::of(&v.world, v.terrain.size);
+    let parts = measure::parts_of(&v.world, &reaches, &one).remove(&city).expect("its parts");
+    let mut scratch = RestScratch::default();
+    let rests = rest(&mut v.world, &v.terrain, &city, day, parts, (1, &mut scratch));
+    rests.then(|| (rest_mut(&mut v).until - v.world.tick) as f64 / DAY as f64)
+}
+
+/// Found by review: a city on a trade road would have rested on the day it measured on its first.
+#[test]
+fn a_measured_day_is_over_once_it_is_as_old_as_a_city_rests_on_one() {
+    let first = back_after(0, |_| ()).expect("just measured");
+    assert!(first > 1.0, "{first}");
+    let most = REST_DAYS_MAX as u64;
+    assert_eq!(back_after(most - 1, |_| ()), Some(1.0));
+    assert_eq!(back_after(most, |_| ()), None);
+    assert_eq!(back_after(10 * most, |_| ()), None);
 }
 
 /// Found by the game year: back at rest they would never go Down, nor be fed.
