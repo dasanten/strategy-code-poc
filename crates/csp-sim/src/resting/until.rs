@@ -23,7 +23,7 @@ use crate::gathering::patch_left;
 use crate::queries::building::work_of;
 use crate::queries::names::held;
 use crate::repair::{decay_days, decays, repair_work_of};
-use crate::world_index::{building_by_id, node_by_id, pile_by_id, resident_by_id};
+use crate::world_index::{building_by_id, city_by_id, node_by_id, pile_by_id, resident_by_id};
 
 /// How long before what comes at its own tick a city wakes, so it is played as it comes.
 const AHEAD: f64 = 2.0;
@@ -165,6 +165,9 @@ fn plan_days(
 ) -> Option<u64> {
     let most = REST_DAYS_MAX as u64;
     let now = asks(world, terrain, city, rest);
+    if city_by_id(world, city).is_some_and(|c| now.picks_another_stance(c)) {
+        return None;
+    }
     let at_peak = asks_at_peak(world, city, rest, false);
     let mut same = |days: u64| {
         in_days(world, rest, days, |w| {

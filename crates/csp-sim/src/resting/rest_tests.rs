@@ -641,6 +641,18 @@ fn a_measured_day_knows_a_load_that_was_just_carried_off() {
     assert_eq!(a_day(&v, &began), Some(6.0));
 }
 
+/// One who stood in the resting village and runs its Work default, of the crew of `workplace` by it.
+fn of_crew(v: &mut Village, workplace: &str) -> String {
+    let stood = rest_mut(v).day.stood.clone();
+    let r = v.world.residents.iter_mut().filter(|r| stood.contains_key(&r.id));
+    let mut r = r.filter(|r| r.script.is_some() && r.equipped.is_empty());
+    let r = r.next().expect("one who works");
+    let memory = &mut r.script.as_mut().expect("the Work default").memory;
+    memory.insert("workplaceId".into(), Json::from(workplace));
+    r.order = None;
+    r.id.clone()
+}
+
 /// #1837: a village whose miners were on their way home with the Coal it lacked rested on without it,
 /// and dug on for days after it woke.
 #[test]
@@ -656,8 +668,8 @@ fn a_load_in_somebodys_hands_comes_home_while_the_city_rests() {
         storage: id.clone(),
     };
     assert!(on_a_day(&mut v, |day| day.loads = vec![load]));
-    // Half a day's walk from the storage.
-    let who = rest_mut(&mut v).day.stood.keys().next().expect("one").clone();
+    // One of the quarry's crew, half a day's walk from the storage.
+    let who = of_crew(&mut v, "quarry");
     let (x, y) = (v.world.buildings[storage].x, v.world.buildings[storage].y);
     let far = (0.5 * TICKS_PER_GAME_DAY / WALK_TICKS_PER_TILE).round();
     rest_mut(&mut v).day.stood[&who] = Tile { x: x + far, y };
@@ -1055,4 +1067,126 @@ fn a_resting_city_sends_nothing_but_its_day() {
         }
         before = now;
     }
+}
+
+/// The village's city in the world, to change.
+fn the_village(v: &mut Village) -> &mut csp_shared::world::City {
+    let city = v.city.clone();
+    v.world.cities.iter_mut().find(|c| c.id == city).expect("the village")
+}
+
+/// #1870: a village went to rest as a trader while its next first planning pass of a day would arm
+/// it against the Organization it feared. Played in full it armed, kept a greater reserve, stopped
+/// saving for its founding party and built a smelter for its Iron ore; at rest it did none of that.
+#[test]
+fn a_city_does_not_rest_when_its_next_planning_pass_picks_another_stance() {
+    let mut v = resting_village();
+    let resting = v.world.clone();
+    let rests = |v: &mut Village| on_a_day(v, |day| day.until = 0);
+    let days = |v: &Village| {
+        let rest = days::rest_of(&v.world, &v.city).expect("at rest");
+        (rest.until - rest.since) as f64 / TICKS_PER_GAME_DAY
+    };
+    assert!(rests(&mut v), "as it is");
+    let as_is = days(&v);
+    // Feared enough to arm, it would.
+    v.world = resting;
+    let c = the_village(&mut v);
+    c.temperament = Some(csp_shared::world::Temperament::Militarist);
+    c.threats = Some(IndexMap::from([("trade-org".to_string(), 30.0)]));
+    let feared = v.world.clone();
+    assert!(!rests(&mut v), "it arms at its next pass");
+    // Armed already, it rests until its threat has faded below what it arms for: 30 fades to half
+    // every 3 days, below the 35 Fortify takes, tilted by its temperament, after some 2.3.
+    v.world = feared;
+    the_village(&mut v).stance = Some(csp_shared::world::Stance::Fortify);
+    assert!(rests(&mut v), "armed already");
+    assert!(days(&v) <= 1.1 && days(&v) < as_is, "rests {} days, {as_is} as it is", days(&v));
+}
+
+/// #1870: a city that rested wakes with its threats faded as its planning passes would have let them
+/// fade meanwhile.
+#[test]
+fn a_city_wakes_with_its_threats_faded_by_the_days_it_rested() {
+    let mut v = resting_village();
+    the_village(&mut v).threats = Some(IndexMap::from([("trade-org".to_string(), 40.0)]));
+    let since = days::rest_of(&v.world, &v.city).expect("at rest").since;
+    // Three days on, the half life of a threat.
+    v.world.tick = since + 3 * DAY;
+    let city = v.city.clone();
+    wake(&mut v.world, &mut crate::tick::Scratch::default(), &city, Why::Changed);
+    let threat = the_village(&mut v).threats.as_ref().expect("threats")["trade-org"];
+    assert!((threat - 20.0).abs() < 0.5, "{threat}");
+}
+
+/// #1870: a town's lone woodcutter was on the way home with a load as its day ended. The day knew no
+/// crew at the camp, counted its Wood as come home every day, and the town woke with more Wood in
+/// its storage than played in full, where it still lay at the camp.
+#[test]
+fn a_measured_day_knows_a_load_its_crew_is_carrying_home() {
+    let mut v = resting_village();
+    let camp = rest_mut(&mut v).day.loads[1].clone();
+    assert_eq!(camp.good, Good::Wood);
+    let place = v.world.buildings.iter().position(|b| b.id == camp.workplace).expect("the camp");
+    let (x, y) = (v.world.buildings[place].x, v.world.buildings[place].y);
+    let reaches = Reaches::of(&v.world, v.terrain.size);
+    let one = BTreeSet::from([v.city.clone()]);
+    let start = measure::count_cities(&v.world, &reaches, &one).shift_remove(&v.city).unwrap();
+    let pile = v.world.piles.iter().position(|p| (p.x, p.y) == (x, y)).expect("its pile");
+    let lay = held(&v.world.piles.remove(pile).goods, Good::Wood);
+    // Its crew is off the camp, by its Work default still of it, and one of them has the load.
+    let crew = |r: &csp_shared::world::Resident| matches!(&r.order, Some(csp_shared::world::ResidentOrder::WorkAt(o)) if o.building_id == camp.workplace);
+    let mut has = true;
+    for r in v.world.residents.iter_mut().filter(|r| crew(r)) {
+        r.order = None;
+        let script = r.script.as_mut().expect("the Work default");
+        script.memory.insert("workplaceId".into(), Json::from(camp.workplace.clone()));
+        if std::mem::take(&mut has) {
+            r.carried.insert(Good::Wood, lay);
+        }
+    }
+    assert!(!has, "the camp had a crew");
+    let now = measure::count_cities(&v.world, &reaches, &one).shift_remove(&v.city).unwrap();
+    let home = |_| Some(camp.storage.clone());
+    let loads = loads::loads_of(&v.world, (&start, &now), &IndexMap::new(), home);
+    let load = loads.into_iter().find(|l| l.workplace == camp.workplace).expect("the camp's load");
+    // As much as with the load still at the camp.
+    assert_eq!((load.a_day, load.full), (camp.full - lay, camp.full));
+}
+
+/// #1870: a town rested on a day its smithy's Bows were a load, and its soldiers' Bows went home with
+/// it, still equipped. Only the crew's load goes home, and none of what they have equipped.
+#[test]
+fn a_load_comes_home_from_its_crew_and_never_what_anyone_has_equipped() {
+    let mut v = resting_village();
+    let storage = v.storage();
+    let id = v.world.buildings[storage].id.clone();
+    let load = GatheredLoad {
+        workplace: "smithy".into(),
+        good: Good::Bow,
+        a_day: 1.0,
+        full: 9.0,
+        storage: id,
+    };
+    assert!(on_a_day(&mut v, |day| day.loads = vec![load]));
+    let smith = of_crew(&mut v, "smithy");
+    let stood = rest_mut(&mut v).day.stood.clone();
+    let soldier = stood.keys().find(|r| **r != smith).expect("a soldier").clone();
+    let mut arm = |who: &str, bows: f64| {
+        let r = v.world.residents.iter_mut().find(|r| r.id == who).expect("who");
+        r.carried.insert(Good::Bow, bows);
+        r.equipped.weapon = Some(Good::Bow);
+    };
+    // The smith carries three, one their own; the soldier carries their own.
+    arm(&smith, 3.0);
+    arm(&soldier, 1.0);
+    let rest = rest_mut(&mut v).clone();
+    loads::come_home(&mut v.world, &rest, (0.0, 1.0));
+    let bows = |v: &Village, who: &str| {
+        held(&v.world.residents.iter().find(|r| r.id == who).expect("who").carried, Good::Bow)
+    };
+    let home = held(v.world.buildings[storage].stock.as_ref().unwrap(), Good::Bow);
+    assert_eq!((bows(&v, &smith), bows(&v, &soldier)), (1.0, 1.0), "{home} home");
+    let broken = check_all(&v.world, &v.terrain);
+    assert!(broken.iter().all(|b| b.invariant != "equipment-sound"), "{broken:?}");
 }

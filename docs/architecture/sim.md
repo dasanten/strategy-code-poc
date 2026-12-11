@@ -129,7 +129,10 @@ A day that nothing was otherwise in (`measure::otherwise`) sends its city to res
 that leaves the measured day true (`Why::keeps_the_day`) keeps it (`CityRest::Measured`), and
 `back_to_rest` sends the city to rest on it again once it is left alone; after any other the city is
 measured anew. What rests is listed in `Resting` and gone from the awake index; each game day
-`resting::days::add` adds the day's result, and on waking the part of a day gone by.
+`resting::days::add` adds the day's result, and on waking the part of a day gone by; what fades at
+its planning passes (threats, danger places) fades on waking for the passes it missed
+(`asks::fade_while_resting`), and the stance its next first pass of a day would pick is among what
+it `asks`.
 `resting::until` works out, as a city goes to rest, the tick its day holds until; it looks at the
 days ahead with the result added (`days::in_days`) and asks `resting::asks` whether the city would
 decide otherwise then. **A new rule that makes an NPC city decide something new, or a resident stop
