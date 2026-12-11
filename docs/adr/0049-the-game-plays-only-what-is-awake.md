@@ -381,6 +381,33 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
   652 with all awake. The spread is the load's; a small difference would not show. The two villages more
   shift the traders of `resting-1000`: about 540 of its cities rest after the day instead of 655.
 
+### The Food for their way is their own (2026-12-11, #1849)
+
+- **Food in the hands of somebody on their way out or home ends no measured day** (Daniel). What they
+  take along stays in the day's count of the city's Food as if they had never drawn it, and what they
+  have on them when they come home is theirs until they put it in a storage. Other goods end the day as
+  before, and so does Food that one on their way loads on a carriage from the storage: that is cargo.
+- **What it brings**, over a game year on the old land from the same day 30, with and without it on
+  otherwise the same code (share of city-days at rest):
+
+  | | #1827 | #1838 | #1832 | without #1849 | with #1849 |
+  |---|---|---|---|---|---|
+  | Player's HQ | 41 % | 56 % | 58 % | 59 % | 60 % |
+  | trading posts | 51 % | 49 % | 50 % | 46 % | 49 % |
+  | NPC villages | 12 % | 15 % | 15 % | 13 % | 18 % |
+  | NPC towns | 3 % | 8 % | 5 % | 4 % | 9 % |
+  | big NPC towns | 0 % | 1 % | 2 % | 2 % | 2 % |
+  | all | 19 % | 21 % | 21 % | 20 % | 23 % |
+
+  Two runs of a year part early and grow other cities, so a few points between two columns are chance.
+- **Big towns still don't rest.** Goods taken or brought end 436 of their 1,516 days instead of 817 of
+  1,423, but most of the days won end for another reason: somebody Down 193, a building finished or
+  fallen 164, plans otherwise 140, a stock, node or site that runs out 129, somebody born, dead or
+  joined 99, hands shared out anew 90. No one rule would change that.
+- **A day that grows old costs trading posts little.** The last two columns have the limit of
+  `REST_DAYS_MAX` days since the day was measured, the first three don't: 46 and 49 % against 49 to 51 %.
+  What keeps posts awake is visitors.
+
 ## Measurements
 
 ### T134.1: a large world, before anything rests (2026-12-09)
