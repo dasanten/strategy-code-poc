@@ -112,6 +112,7 @@ pub fn posts_to_hold(world: &WorldState, city: &City) -> f64 {
 /// id hashes to. A city with too little wall for them adds the ground around its hall to it. Its
 /// archers (`is_npc_archer`, `CONTEXT.md`: Ranged combat) take wall posts first: with a wall they
 /// can get up to, they all stand on it, never on the hall, at a gate or on the ground beside it.
+/// Only with nobody but archers among `soldiers` do the first of them hold the hall (#1848).
 pub fn soldier_posts(
     world: &WorldState,
     city: &City,
@@ -138,15 +139,19 @@ pub fn soldier_posts(
         .map(|r| &r.id)
         .collect();
     let (gates, walls) = reachable_walls(world, city, size);
-    // With a wall to stand on, its archers go there and leave the hall and the gates to the others.
+    let on_hall_n = NPC_SOLDIERS_ON_HALL as usize;
+    // With a wall to stand on, its archers go there and leave the hall and the gates to the others;
+    // with no others, the first of them hold the hall.
     let (mut ranked, to_wall): (Vec<&String>, Vec<&String>) = if walls.is_empty() {
         (ranked, Vec::new())
+    } else if archers.len() == ranked.len() {
+        let to_wall = ranked.split_off(on_hall_n.min(ranked.len()));
+        (ranked, to_wall)
     } else {
         ranked.into_iter().partition(|id| !archers.contains(id))
     };
     let pick = |list: &[(i32, i32)], id: &str| list[hash_str(id) as usize % list.len()];
 
-    let on_hall_n = NPC_SOLDIERS_ON_HALL as usize;
     for id in ranked.iter().take(on_hall_n) {
         posts.insert(
             id.to_string(),
