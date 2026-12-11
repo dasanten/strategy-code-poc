@@ -20,7 +20,7 @@ use crate::queries::names::{held, placed};
 use crate::survival::drop_goods;
 use crate::wear::settle_holder;
 use crate::world_index::{
-    building_by_id, building_index, pile_by_id, resident_by_id, resident_mut,
+    building_by_id, building_index, pile_by_id, pile_mut, resident_by_id, resident_mut,
 };
 
 /// Whether the crew of a workplace carries the pile `id`, which grew by `goods`, off once it holds
@@ -142,6 +142,7 @@ pub fn gather(world: &mut WorldState, loads: &[GatheredLoad], (from, to): (f64, 
         // all: one pile, looked up as a day is added.
         let pile = building_pile(world, place);
         let lies = pile.map_or(0.0, |p| held(&p.goods, l.good));
+        let pile = pile.map(|p| p.id.clone());
         let home = (world.buildings[b].x as i32, world.buildings[b].y as i32);
         let tiles = wrap_distance(MAP_SIZE, (at.0 as i32, at.1 as i32), home);
         // In days, as the crow flies.
@@ -158,9 +159,8 @@ pub fn gather(world: &mut WorldState, loads: &[GatheredLoad], (from, to): (f64, 
         if gathers >= goes {
             let more = Stock::from([(l.good, gathers - goes)]);
             drop_goods(world, at.0, at.1, &more, MAP_SIZE);
-        } else if let Some(i) = world.piles.iter().position(|p| (p.x, p.y) == at) {
-            add(&mut world.piles[i].goods, l.good, gathers - goes);
-            let id = world.piles[i].id.clone();
+        } else if let Some(id) = pile {
+            add(&mut pile_mut(world, &id).expect("the pile").goods, l.good, gathers - goes);
             settle_holder(world, &id);
         }
     }
