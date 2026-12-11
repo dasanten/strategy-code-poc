@@ -493,7 +493,7 @@ describe('buildings on a tile’s card', () => {
       prices: [{ good: 'food' }] as SeenBuilding['prices'],
       innerRing: true,
     })
-    expect(tradesHere(hq, cities[0])).toBe(false)
+    expect(tradesHere(hq, cities[0]!)).toBe(false)
     const card = tile({ cities, buildings: [hq] })
     expect(card.tradeHere).toBeUndefined()
     expect(card.lines).toContain(NO_TRADE_IN_THE_INNER_RING)

@@ -34,6 +34,12 @@ pub fn trading_warehouse_at(world: &WorldState, x: f64, y: f64) -> Option<&Build
     })
 }
 
+/// The warehouse a resident on (x, y) trades at (`trading_warehouse_at`), but none inside the
+/// HQ's inner ring, which is no place to trade (`CONTEXT.md`: Warehouse; #1871).
+pub fn open_warehouse_at(world: &WorldState, x: f64, y: f64) -> Option<&Building> {
+    trading_warehouse_at(world, x, y).filter(|b| !in_hqs_inner_ring(world, b, MAP_SIZE))
+}
+
 /// What a trader trades with (`TradeHolder`): the goods in their hands or on their carriage, and
 /// the room left, in kg.
 #[derive(Debug, Clone, Copy, TS)]

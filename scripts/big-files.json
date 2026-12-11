@@ -1,5 +1,5 @@
 {
-  "apps/web/src/city/city-view.ts": 907,
+  "apps/web/src/city/city-view.ts": 880,
   "apps/web/src/queue/plan-step.ts": 858,
   "apps/web/src/realm/realm-log.ts": 1184,
   "apps/web/src/residents/group-orders.ts": 1112,
@@ -26,7 +26,7 @@
   "crates/csp-sim/src/queries/building.rs": 1181,
   "crates/csp-sim/src/regions.rs": 901,
   "crates/csp-sim/src/siege.rs": 802,
-  "crates/csp-sim/src/sight.rs": 1414,
+  "crates/csp-sim/src/sight.rs": 1392,
   "crates/csp-sim/src/survival.rs": 804,
   "crates/csp-sim/src/terrain_gen.rs": 1065,
   "crates/csp-sim/src/trade_org_punishment.rs": 1230,
