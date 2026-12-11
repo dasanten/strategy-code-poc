@@ -23,6 +23,11 @@ pub(crate) fn loading(world: &WorldState) -> Vec<String> {
 
 /// The next handful of each of `drivers` in another fine step of the tick. One with none left to
 /// move, or who goes on, drops out until the next tick.
+///
+/// It needs none of `step_crew`'s gates (the escort armed, the driver fit to work and at the
+/// carriage): `loading` lists only drivers who passed them this tick. The call that moves nothing
+/// takes the route one stop on at most and gives no drive there, so the next tick's gates come
+/// before the convoy leaves.
 pub(crate) fn load_on(
     world: &mut WorldState,
     drivers: &mut Vec<String>,
