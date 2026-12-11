@@ -30,7 +30,7 @@
   Alarm defaults have an archer shoot from where they stand rather than walk into contact. Scripts
   see each weapon's reach and the Arrows a resident carries. NPC cities with a smithy arm some of
   their soldiers with bows and keep Arrows in their reserve; their archers take wall and tower
-  posts first.
+  posts first, but for those holding the town hall when there is nobody else to (Soldier posts).
 - **Wear** (Epic 97): weapons, armour and Tools don't last for ever. A weapon wears with each blow
   it strikes or shot it looses, a shield or armour with each blow it takes, and all of them a
   little in training; Tools with each day's work (Tools). Worn out, a piece **breaks** and is gone. It fights as well as new until then. Its
@@ -95,7 +95,7 @@
     within a long reach, beyond a bow's from a wall. It hits buildings only, not people. Its crew
     stands in the open. The Stone it throws is what its crew on its tile carry, then what lies in
     the pile on its tile (the machine itself holds no goods); out of Stone it stops. It is aimed
-    at a building or at a tile of one. *(Decided overnight, Daniel to confirm.)*
+    at a building or at a tile of one. _(Decided overnight, Daniel to confirm.)_
   - **Ramming and throwing attack:** swinging a ram or throwing with a catapult at a city's wall,
     gate or tower strikes its owner, as a blow or a climb does: striking its crew there is no
     aggression, an NPC city counts them as attackers, and residents lent by an NPC city never ram
