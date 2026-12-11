@@ -39,13 +39,14 @@ thread_local! {
 /// save.
 pub fn kept(world: &WorldState, size: i32) -> Rc<Reaches> {
     // all: which cities there are.
-    let cities = list_stamp(&world.cities, |c, h| c.id.hash(h));
+    let cities = list_stamp(world, &world.cities, |c, h| c.id.hash(h));
     let stamp = (lookup_stamp(world, size), places_changes(), cities);
     let reaches = KEPT.with(|kept| {
         let mut kept = kept.borrow_mut();
         let was = kept.take();
-        let same_size = was.filter(|((list, _, _), _)| list.2 == size);
-        let mut reaches = same_size.unwrap_or_else(|| (stamp, Rc::new(Reaches::of(world, size))));
+        let same_map =
+            was.filter(|((list, _, _), _)| list.2 == size && list.0.same_world(&stamp.0 .0));
+        let mut reaches = same_map.unwrap_or_else(|| (stamp, Rc::new(Reaches::of(world, size))));
         if reaches.0 != stamp {
             if !Rc::make_mut(&mut reaches.1).follow(world) {
                 reaches.1 = Rc::new(Reaches::of(world, size));

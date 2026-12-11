@@ -120,3 +120,34 @@ pub fn as_numbers(v: &serde_json::Value) -> serde_json::Value {
 pub fn same_json<T: serde::Serialize>(rust: &T, typescript: &serde_json::Value) -> bool {
     as_numbers(&serde_json::to_value(rust).expect("serialisable")) == as_numbers(typescript)
 }
+
+/// The city rests with these residents and its buildings, on a day that adds nothing.
+pub fn rest_city(world: &mut WorldState, city: &str, residents: &[String]) {
+    let at = |id: &String| {
+        let r = world.residents.iter().find(|r| r.id == *id).expect("a resident");
+        (id.clone(), csp_shared::world::Tile { x: r.x, y: r.y })
+    };
+    let rest = csp_shared::world::Resting {
+        since: world.tick,
+        days: 0,
+        until: u64::MAX,
+        day: csp_shared::world::MeasuredDay {
+            jobs: Default::default(),
+            until: 0,
+            from: 0,
+            to: csp_shared::time::TICKS_PER_GAME_DAY as u64,
+            adds: Default::default(),
+            least: Default::default(),
+            food_peak: 0.0,
+            standing: 0,
+            sites: 0,
+            stood: residents.iter().map(at).collect(),
+        },
+        buildings: crate::world_index::city_buildings(world, city).map(|b| b.id.clone()).collect(),
+        piles: Vec::new(),
+        horses: Vec::new(),
+        carriages: Vec::new(),
+    };
+    world.city_rests.insert(city.to_string(), csp_shared::world::CityRest::Resting(rest));
+    world.rest_changes += 1;
+}

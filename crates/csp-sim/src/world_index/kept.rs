@@ -23,22 +23,45 @@ use super::*;
 pub type LookupStamp = (ListStamp, u64, i32);
 
 /// Which list this is, as far as one that only has items taken out and new ones put at its end can
-/// tell: where it is, how long, and its first and last item. One added takes a new id.
-pub type ListStamp = (usize, usize, u64);
+/// tell: which world's, where it is, how long, and its first and last item. One added takes a new id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ListStamp {
+    world: u64,
+    at: usize,
+    len: usize,
+    ends: u64,
+}
 
-/// The stamp of a list; `hash` feeds in what tells its items apart.
-pub fn list_stamp<T>(list: &[T], hash: impl Fn(&T, &mut FxHasher)) -> ListStamp {
+impl ListStamp {
+    /// Whether both are of the same world. What was kept of another is read anew, never followed: in
+    /// between it may differ where nobody looks.
+    pub fn same_world(&self, other: &ListStamp) -> bool {
+        self.world == other.world
+    }
+}
+
+/// The stamp of one of the world's lists; `hash` feeds in what tells its items apart.
+pub fn list_stamp<T>(
+    world: &WorldState,
+    list: &[T],
+    hash: impl Fn(&T, &mut FxHasher),
+) -> ListStamp {
     let mut h = FxHasher::default();
     for x in list.first().into_iter().chain(list.last()) {
         hash(x, &mut h);
     }
-    (list.as_ptr() as usize, list.len(), h.finish())
+    ListStamp {
+        world: world.which.number(),
+        at: list.as_ptr() as usize,
+        len: list.len(),
+        ends: h.finish(),
+    }
 }
 
 /// What the lookups of the world's buildings go by: the same while none is added, removed or
 /// changes city, place or kind ([`forget_building_lookups`]).
 pub fn lookup_stamp(world: &WorldState, size: i32) -> LookupStamp {
-    let list = list_stamp(&world.buildings, |b, h| {
+    let list = list_stamp(world, &world.buildings, |b, h| {
         (&b.id, b.x.to_bits(), b.y.to_bits()).hash(h);
     });
     (list, FORGOTTEN.with(std::cell::Cell::get), size)
@@ -162,7 +185,7 @@ pub fn nodes_of_good(
         static NODES: RefCell<NodesByGood> = RefCell::default();
     }
     let yields = |n: &csp_shared::world::ResourceNode| crate::queries::building::node_good(n.kind);
-    let stamp = list_stamp(&world.nodes, |n, h| n.id.hash(h));
+    let stamp = list_stamp(world, &world.nodes, |n, h| n.id.hash(h));
     let at = NODES.with(|l| {
         let mut l = l.borrow_mut();
         if l.stamp != Some(stamp) {
@@ -284,7 +307,7 @@ pub fn residents_moves() -> u64 {
 /// Where the residents whose city or realm this is stand in `world.residents`, in the world's
 /// order, without going through everyone else.
 pub fn residents_of(world: &WorldState, org: &str) -> Rc<[u32]> {
-    let stamp = (list_stamp(&world.residents, |r, h| r.id.hash(h)), residents_moves());
+    let stamp = (list_stamp(world, &world.residents, |r, h| r.id.hash(h)), residents_moves());
     let positions: Rc<[u32]> = RESIDENTS_BY_ORG.with(|l| {
         let mut l = l.borrow_mut();
         if l.stamp != Some(stamp) {

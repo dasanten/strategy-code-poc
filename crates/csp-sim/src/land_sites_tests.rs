@@ -182,3 +182,32 @@ fn a_small_test_world_places_its_cities_nearer_together_and_others_keep_the_full
         }
     }
 }
+
+/// The random search may miss what room an oddly shaped region has: the region is not given up for
+/// the cities after it at once.
+#[test]
+fn a_region_is_not_full_after_one_search_that_missed_its_room() {
+    let (terrain, whole, land) = &generated()[0];
+    let mut world = create_world(terrain, whole.seed);
+    let mut m = Mulberry32::new(5.0);
+    let ids = [land.ids_of(RegionKind::Frontier), land.ids_of(RegionKind::Heartland)].concat();
+    let mut room = |id: &RegionId| {
+        let rand = &mut || m.next();
+        find_npc_city_site_in(&world, terrain, land, &NPC_VILLAGE, *id, rand).is_some()
+    };
+    let id = ids.into_iter().find(|id| room(id)).expect("a region with room");
+    let mut m = Mulberry32::new(5.0);
+    let mut drawn = 0;
+    // The whole first search draws the corner of the region's box, which is not in the region.
+    let mut rand = || {
+        drawn += 1;
+        if drawn <= 6_000 {
+            0.0
+        } else {
+            m.next()
+        }
+    };
+    let plan = [(NPC_VILLAGE, id), (NPC_VILLAGE, id)];
+    let placed = place_planned(&mut world, terrain, land, &plan, &mut rand);
+    assert!(!placed.is_empty());
+}

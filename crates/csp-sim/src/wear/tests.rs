@@ -206,3 +206,35 @@ fn a_world_saved_before_wear_has_all_gear_in_good_condition() {
     let a = live(&world, "a1").unwrap();
     assert_eq!(gear_condition(&world, a).weapon, Some(PieceCondition::Good));
 }
+
+/// A city going to rest or waking leaves the order of what is worn, and with it the save, as it was;
+/// nothing is kept for a holder that is gone, though they rested.
+#[test]
+fn rest_does_not_reorder_the_wear_nor_keep_what_is_nobodys() {
+    let mut world = empty_world();
+    crate::test_world::add_city(&mut world, "c1", None, 9.0, 3.0, None);
+    let all = ["a", "b", "c", "d", "e", "f"];
+    for id in all {
+        resident(&mut world, id, None, 10.0, 10.0);
+        live_mut(&mut world, id).carried = stock(&[(Good::Sword, 1.0)]);
+        world.wear.insert(id.into(), Wear::from_iter([(Good::Sword, vec![0.5])]));
+    }
+    let order = |w: &WorldState| w.wear.keys().cloned().collect::<Vec<_>>();
+    let resting = ["b".to_string(), "c".into(), "e".into()];
+    for _ in 0..2 {
+        crate::test_support::rest_city(&mut world, "c1", &resting);
+        for _ in 0..3 {
+            settle_wear(&mut world);
+            assert_eq!(order(&world), all);
+        }
+        world.city_rests.clear();
+        world.rest_changes += 1;
+        settle_wear(&mut world);
+        assert_eq!(order(&world), all);
+    }
+    crate::test_support::rest_city(&mut world, "c1", &resting);
+    world.residents.retain(|r| r.id != "c" && r.id != "d");
+    settle_wear(&mut world);
+    assert_eq!(order(&world), ["a", "b", "e", "f"]);
+    assert_eq!(wear_problems(&world), vec![]);
+}

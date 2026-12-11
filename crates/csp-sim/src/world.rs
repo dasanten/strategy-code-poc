@@ -104,6 +104,7 @@ pub fn create_world(terrain: &TerrainMap, seed: i64) -> WorldState {
         zeal: Default::default(),
         city_rests: Default::default(),
         rest_changes: 0,
+        which: Default::default(),
     }
 }
 

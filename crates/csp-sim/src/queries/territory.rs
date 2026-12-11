@@ -155,6 +155,12 @@ pub fn city_source(world: &WorldState, city: &City, size: i32) -> Option<Control
     if tiles.is_empty() {
         return None;
     }
+    Some(source(&city.id, city_organization(city), city_strength(world, city, size), tiles))
+}
+
+/// How strong the control a city projects is: by its residents, wherever they are, and its armed
+/// ones in its area.
+pub fn city_strength(world: &WorldState, city: &City, size: i32) -> f64 {
     let mut strength = TERRITORY_CITY_BASE;
     for r in city_residents(world, &city.id) {
         strength += TERRITORY_PER_RESIDENT;
@@ -162,7 +168,7 @@ pub fn city_source(world: &WorldState, city: &City, size: i32) -> Option<Control
             strength += TERRITORY_PER_ARMED;
         }
     }
-    Some(source(&city.id, city_organization(city), strength, tiles))
+    strength
 }
 
 /// What guarded workplaces project control for their holders: only those next to an armed resident

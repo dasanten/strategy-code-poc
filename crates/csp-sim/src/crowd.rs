@@ -2,8 +2,9 @@
 //!
 //! The NPC steps ask for each city awake who stands in its area, at its gates or in sight of it.
 //! Until what [`hold`] returns is dropped, where everyone stands is noted once by square, and
-//! [`near`] hands out those around a place instead of everybody. Only a step in which nobody walks,
-//! boards or gets off may hold it; a debug build checks that nobody did.
+//! [`near`] hands out those around a place instead of everybody. Only a step in which nobody walks
+//! may hold it; whoever boards or gets off by an order given in it says so ([`moved`]). A debug build
+//! checks that nobody else did.
 
 use std::cell::RefCell;
 
@@ -62,7 +63,7 @@ fn square(v: i32, size: i32, across: i32) -> i32 {
 // all: which list it is, not who is in it.
 fn stamp(world: &WorldState) -> ListStamp {
     use std::hash::Hash;
-    list_stamp(&world.residents, |r, h| r.id.hash(h))
+    list_stamp(world, &world.residents, |r, h| r.id.hash(h))
 }
 
 thread_local! {
@@ -85,6 +86,16 @@ impl Drop for Held {
 pub fn hold(size: i32) -> Held {
     HELD.with(|h| *h.borrow_mut() = Some((size, None)));
     Held(())
+}
+
+/// Somebody stands elsewhere by an order just given (they boarded, took the oars or got off): where
+/// everyone stands is read again when somebody next asks.
+pub fn moved() {
+    HELD.with(|h| {
+        if let Some((_, kept)) = &mut *h.borrow_mut() {
+            *kept = None;
+        }
+    });
 }
 
 /// Where in `world.residents`, in its order, everyone is who stands at most `tiles` from (x, y) in

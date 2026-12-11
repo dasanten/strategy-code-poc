@@ -8,8 +8,8 @@ use csp_shared::time::TICKS_PER_GAME_HOUR;
 use csp_shared::world::{CityRest, WorldState};
 
 use crate::queries::territory::{
-    city_organization, city_source, guarded_workplaces, territory_from, ControlSource, Spread,
-    Territory,
+    city_organization, city_source, city_strength, guarded_workplaces, territory_from,
+    ControlSource, Spread, Territory,
 };
 
 /// What a source projected when territory was last worked out.
@@ -22,8 +22,9 @@ struct Kept {
 }
 
 /// Keeps the world's territory (`TerritoryTracker`). After the first time only the land around what
-/// changed is worked out again, and a city at rest since the last time is not even looked at: what
-/// it projects can't have changed (ADR 0049).
+/// changed is worked out again. Of a city at rest since the last time only the people are counted: its
+/// buildings stand as they did, but somebody may come to live in it, or home, while it rests on
+/// (ADR 0049).
 #[derive(Debug, Clone, Default)]
 pub struct TerritoryTracker {
     pub current: Option<Territory>,
@@ -47,7 +48,7 @@ impl TerritoryTracker {
         let mut gone: Vec<ControlSource> = Vec::new();
         // What was looked at again: the source now, since when its city rests, and what was kept.
         let mut looked_at: Vec<(ControlSource, Option<u64>, Option<Kept>)> = Vec::new();
-        // all: a city holds its land, resting or not; one that rests is only passed over.
+        // all: a city holds its land, resting or not; of one that rests only the people are counted.
         for city in &world.cities {
             let key = (city.id.clone(), city_organization(city).to_string());
             let rested = match world.city_rests.get(&city.id) {
@@ -55,7 +56,11 @@ impl TerritoryTracker {
                 Some(CityRest::Measuring(_) | CityRest::Measured(_)) | None => None,
             };
             match before.remove(&key) {
-                Some(k) if rested.is_some() && k.rested == rested => {
+                Some(k)
+                    if rested.is_some()
+                        && k.rested == rested
+                        && k.source.strength == city_strength(world, city, size) =>
+                {
                     self.kept.insert(key, k);
                 }
                 was => match city_source(world, city, size) {

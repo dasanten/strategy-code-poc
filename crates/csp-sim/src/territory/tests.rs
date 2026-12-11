@@ -285,3 +285,34 @@ fn what_is_kept_is_the_territory_worked_out_whole() {
     world.buildings.retain(|b| b.city_id.as_deref() != Some("c2"));
     assert!(step(&mut world).expect("what changed") > 0);
 }
+
+/// Somebody may come to live in a resting city, or home to it, and it rests on: its land is as large
+/// as its people are many, rest or not.
+#[test]
+fn a_resting_city_holds_as_much_as_its_people_are_many() {
+    let mut world = setup();
+    let terrain = terrain();
+    add_city(&mut world, "c1", Some("r1"), 120.0, 120.0, "Ashford");
+    let home = person(&mut world, None, Some("r1"), 121.0, 124.0, Some("c1"), false);
+    for _ in 0..30 {
+        person(&mut world, None, Some("r1"), 300.0, 300.0, Some("c1"), false);
+    }
+    let home = world.residents[home].id.clone();
+    crate::test_support::rest_city(&mut world, "c1", &[home]);
+    let mut tracker = TerritoryTracker::default();
+    let mut step = |world: &mut WorldState| {
+        world.tick += TICKS_PER_GAME_HOUR as u64;
+        assert!(tracker.update(world, &terrain));
+        let kept = tracker.current.as_ref().expect("worked out");
+        assert_eq!(holders(kept), holders(&compute_territory(world, SIZE)));
+        holders(kept).len()
+    };
+    let many = step(&mut world);
+    assert_eq!(step(&mut world), many);
+    world.residents.truncate(world.residents.len() - 25);
+    let few = step(&mut world);
+    assert!(few < many, "{few} of {many}");
+    // One of its soldiers is back in its area, and awake until the day turns.
+    person(&mut world, None, Some("r1"), 121.0, 125.0, Some("c1"), true);
+    assert!(step(&mut world) > few);
+}
