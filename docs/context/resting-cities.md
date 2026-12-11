@@ -35,8 +35,9 @@ the game works out each tick: it works out only what is awake.
   what each storage, pile and workplace gained and lost, what each resident ate, learned and
   wore out, what its nodes gave. A measured day holds for as long as the next day would go the
   same way. One of its own people setting out or coming home does not end it: it goes on without or
-  with them. What they take from the city or bring to it does end it; their own food and gear is
-  neither.
+  with them. What they take from the city or bring to it does end it, but for their own gear and the
+  Food they take along for their way or still have when they come home (Daniel, 2026-12-11): that
+  is their own, and the city's Food is put right for it, as for what they ate.
 - **Waking:** a resting city wakes, with every resident where they stood when it went to rest and
   its goods as the days since have left them, when
   - a Player enters its city view (Watching);
