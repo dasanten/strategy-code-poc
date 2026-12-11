@@ -404,6 +404,8 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
   1,423, but most of the days won end for another reason: somebody Down 193, a building finished or
   fallen 164, plans otherwise 140, a stock, node or site that runs out 129, somebody born, dead or
   joined 99, hands shared out anew 90. No one rule would change that.
+- **Rest still goes as full play does.** All 53 cities at rest at the year's 13 checkpoints, played five
+  days on both ways, are within the tolerance; the worst is at 0.74 of it.
 - **A day that grows old costs trading posts little.** The last two columns have the limit of
   `REST_DAYS_MAX` days since the day was measured, the first three don't: 46 and 49 % against 49 to 51 %.
   What keeps posts awake is visitors.
