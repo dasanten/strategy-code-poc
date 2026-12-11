@@ -1,7 +1,7 @@
 //! A city's own people who set out and come home while its day is measured or kept (`CONTEXT.md`:
 //! Awake, Measured day). Neither ends the day: from then on it is one without or with them, as if they
 //! had been gone, or at home, since it began ([`Goings::step`]). What they take from the city or
-//! bring to it still ends it ([`Goings::traded`]).
+//! bring to it still ends it ([`Goings::traded`]), but for their Food for the way: the city's is put right for it.
 
 use std::collections::{HashMap, HashSet};
 
@@ -92,18 +92,41 @@ pub fn look(world: &WorldState, reaches: &Reaches) -> Goings {
     out
 }
 
-/// Whether somebody who sets out or comes home has more on them than their own, what they use and the
-/// Food they eat: they take it from the city or bring it.
+/// Whether somebody who sets out or comes home has more on them than their own, what they use and their
+/// Food: they take it from the city or bring it.
 fn has_goods(holds: &Stock) -> bool {
-    holds.iter().any(
-        |(g, n)| {
-            if *g == Good::Food {
-                *n > OWN_FOOD
-            } else {
-                *n > 0.0 && lasts(*g).is_none()
-            }
-        },
-    )
+    holds.iter().any(|(g, n)| *g != Good::Food && *n > 0.0 && lasts(*g).is_none())
+}
+
+/// What the people a city sent out and its carriages hold more of than at the last look.
+#[derive(Debug, Default)]
+struct Moved {
+    /// But for Food, all of them together.
+    goods: HashMap<Good, f64>,
+    /// Food on the carriages, and in the people's hands with what they ate.
+    loaded: f64,
+    in_hands: f64,
+    /// That of those who were and are on their way: who sets out or comes home goes by all they have
+    /// (`leaves`, `comes`).
+    on_the_way: f64,
+}
+
+impl Moved {
+    /// Whether the city lost or got anything but the Food for their way.
+    fn trades(&self) -> bool {
+        let some = |n: f64| n.abs() > 1e-9;
+        self.goods.values().any(|n| some(*n))
+            || (some(self.loaded) && some(self.loaded + self.in_hands))
+    }
+
+    /// The Food those on their way took from the city since.
+    fn for_the_way(&self) -> f64 {
+        if self.loaded == 0.0 {
+            self.on_the_way
+        } else {
+            0.0
+        }
+    }
 }
 
 impl Goings {
@@ -166,25 +189,46 @@ impl Goings {
             || (self.cities.contains(city) && now.people.iter().any(comes))
     }
 
-    fn traded(&self, city: &str, rest: &CityRest, now: &Goings) -> bool {
-        let mut more: HashMap<Good, f64> = HashMap::new();
-        let before = self.people.iter().chain(&self.carriages);
-        for (id, was) in before.filter(|(_, was)| was.city == city) {
-            let Some(is) = now.people.get(id).or_else(|| now.carriages.get(id)) else {
-                // Died in it: what they had lies there now.
+    /// What its people sent out and its carriages took in its reach since the last look. None when one
+    /// of them died in it: what they had lies there now.
+    fn moved(&self, city: &str, now: &Goings) -> Option<Moved> {
+        let mut out = Moved::default();
+        let people = self.people.iter().map(|(id, was)| (was, now.people.get(id), true));
+        let carriages = self.carriages.iter().map(|(id, was)| (was, now.carriages.get(id), false));
+        for (was, is, person) in people.chain(carriages).filter(|(was, ..)| was.city == city) {
+            let Some(is) = is else {
                 if was.inside && !was.home {
-                    return true;
+                    return None;
                 }
                 continue;
             };
             if (was.home && is.home) || !(was.inside || is.inside) {
                 continue;
             }
-            is.holds.iter().for_each(|(good, n)| *more.entry(*good).or_default() += n);
-            was.holds.iter().for_each(|(good, n)| *more.entry(*good).or_default() -= n);
-            if is.hunger > was.hunger {
-                *more.entry(Good::Food).or_default() += 1.0;
+            for (holds, sign) in [(&is.holds, 1.0), (&was.holds, -1.0)] {
+                for (good, n) in holds.iter().filter(|(g, _)| **g != Good::Food) {
+                    *out.goods.entry(*good).or_default() += sign * n;
+                }
             }
+            let mut food = held(&is.holds, Good::Food) - held(&was.holds, Good::Food);
+            if !person {
+                out.loaded += food;
+                continue;
+            }
+            if is.hunger > was.hunger {
+                food += 1.0;
+            }
+            out.in_hands += food;
+            if !was.home && !is.home {
+                out.on_the_way += food;
+            }
+        }
+        Some(out)
+    }
+
+    fn traded(&self, city: &str, rest: &CityRest, now: &Goings) -> bool {
+        if self.moved(city, now).is_none_or(|moved| moved.trades()) {
+            return true;
         }
         // Whoever sets out with what they took while at home, or comes home with a load.
         let carried = |(id, is): (&String, &Seen)| {
@@ -193,17 +237,22 @@ impl Goings {
         let driven = |(id, is): (&String, &Seen)| {
             is.city == city
                 && self.was_home(&self.carriages, id, city).is_some_and(|was| was != is.home)
-                && has_goods(&is.holds)
+                && (has_goods(&is.holds) || held(&is.holds, Good::Food) > OWN_FOOD)
         };
-        more.values().any(|n| n.abs() > 1e-9)
-            || now.people.iter().any(carried)
-            || now.carriages.iter().any(driven)
+        now.people.iter().any(carried) || now.carriages.iter().any(driven)
     }
 
     /// Has the day of each city go on without whom it sent out and with whoever came home since the
     /// last look.
     pub fn step(&mut self, world: &mut WorldState, now: Goings) {
         let mut rests = std::mem::take(&mut world.city_rests);
+        for (city, rest) in &mut rests {
+            let CityRest::Measuring(m) = rest else { continue };
+            let took = self.moved(city, &now).map_or(0.0, |moved| moved.for_the_way());
+            if took != 0.0 {
+                more(m, Good::Food, -took);
+            }
+        }
         for (id, is) in &now.people {
             let Some(rest) = rests.get_mut(&is.city) else { continue };
             if of_routine(rest, id) == is.home {
@@ -296,13 +345,13 @@ fn comes(world: &WorldState, m: &mut Measuring, r: &Resident) {
 }
 
 /// `r` was sent out: the day goes on as if they had been gone since it began. What they had in their
-/// hands then was the city's, and what they ate since and take along stays in it.
+/// hands then was the city's, and what they ate since and take along for their way stays in it.
 fn leaves(world: &WorldState, m: &mut Measuring, r: &Resident) {
     m.start.wear.shift_remove(&r.id);
     let Some(was) = m.start.residents.shift_remove(&r.id) else { return };
     let ran_down = gone_by(world, m.since) * runs_down(world, r);
     let ate = (r.hunger - was.hunger + ran_down).max(0.0) / FILL_PER_FOOD;
-    let takes = held(&r.carried, Good::Food).min(OWN_FOOD);
+    let takes = held(&r.carried, Good::Food);
     more(m, Good::Food, -ate - takes);
     let hands = was.carried.iter().chain(&was.half_made);
     for (good, n) in hands.filter(|(g, _)| lasts(**g).is_none()) {
