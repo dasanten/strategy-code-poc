@@ -66,8 +66,8 @@ pub struct MeasuredDay {
     pub to: u64,
     /// What each further day like it adds: what the city held at its end less what it held at its
     /// start, with what was only on its way (in hands, half made, eaten early) counted as if it had
-    /// arrived (but see `loads`), and without the Food that spoils and the condition that decays, which go on by the
-    /// day. What does not change is left out.
+    /// arrived (but see `loads`), and without the Food that spoils and the condition that decays,
+    /// which go on by the day. What does not change is left out.
     pub adds: CityCount,
     /// How far below what it began with each good in each building sank during the day: 0 or less,
     /// left out where it never did.

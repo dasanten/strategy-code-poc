@@ -2,7 +2,7 @@
 //! Carrying the output). A measured day counts what they made as if it had come home
 //! (`measure::adds`). Played in full it lies on the pile until there is a full load of it, for days
 //! at a camp with few hands, and the city's plan goes by its storage. So as the days go by, what would
-//! still lie there does ([`gather`], #1837).
+//! still lie there does ([`gather`]), and what was in somebody's hands comes home ([`come_home`], #1837).
 
 use csp_shared::balance::{MAP_SIZE, WALK_TICKS_PER_TILE, WORK_FOOD_KEPT};
 use csp_shared::footprint::covers;

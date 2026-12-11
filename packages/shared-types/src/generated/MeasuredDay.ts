@@ -15,8 +15,8 @@ from: number, to: number,
 /**
  * What each further day like it adds: what the city held at its end less what it held at its
  * start, with what was only on its way (in hands, half made, eaten early) counted as if it had
- * arrived (but see `loads`), and without the Food that spoils and the condition that decays, which go on by the
- * day. What does not change is left out.
+ * arrived (but see `loads`), and without the Food that spoils and the condition that decays,
+ * which go on by the day. What does not change is left out.
  */
 adds: CityCount, 
 /**
