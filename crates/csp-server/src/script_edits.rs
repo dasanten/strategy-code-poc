@@ -23,6 +23,9 @@ fn script_changed(path: &str) -> Option<u64> {
     matches!(what, "" | "versions" | "active" | "reset").then(|| id.parse().ok())?
 }
 
+/// The database the library is in.
+type Library = Arc<Mutex<Connection>>;
+
 /// The script as it is now, with whose default for what task it is.
 fn edited(conn: &Connection, id: u64) -> rusqlite::Result<Edited> {
     let script = runnable_script(conn, id as i64)?;
@@ -33,7 +36,7 @@ fn edited(conn: &Connection, id: u64) -> rusqlite::Result<Edited> {
 /// After a write to a script that went through, wakes the cities it runs in, so the next tick runs
 /// them by its new version. For the routes of all the library's writes.
 pub async fn wake_where_it_runs(
-    State((game, db)): State<(Option<Arc<dyn GameHandle>>, Arc<Mutex<Connection>>)>,
+    State((game, db)): State<(Option<Arc<dyn GameHandle>>, Library)>,
     req: Request,
     next: Next,
 ) -> Response {
