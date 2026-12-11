@@ -151,7 +151,7 @@ fn what_somebody_sent_out_takes_or_brings_ends_the_day() {
     assert!(is(&v, "awake"));
     // Brought home; the Food for the way that is left is their own.
     for (good, n, ends) in
-        [(Good::Wood, 5.0, true), (Good::Food, 2.0, false), (Good::Food, 9.0, true)]
+        [(Good::Wood, 5.0, true), (Good::Food, 2.0, false), (Good::Food, 9.0, false)]
     {
         let (mut v, mut scratch) = begun();
         stand(&mut v, true);
@@ -162,6 +162,81 @@ fn what_somebody_sent_out_takes_or_brings_ends_the_day() {
         stand(&mut v, false);
         pass(&mut v, &mut scratch, 1);
         assert_eq!(is(&v, "awake"), ends, "{n} {good:?}");
+    }
+}
+
+/// Daniel, 2026-12-11 (#1849): the Food for their way is their own, and the city's is put right for it.
+#[test]
+fn the_food_somebody_takes_along_for_their_way_is_none_of_the_day() {
+    let takes = |v: &mut Village, n: f64| {
+        store(v, Good::Food, -n);
+        *v.world.residents[0].carried.entry(Good::Food).or_default() += n;
+    };
+    // Before they are sent, and once more while still in the reach.
+    let (mut v, mut scratch) = begun();
+    pass(&mut v, &mut scratch, 1);
+    takes(&mut v, 7.0);
+    pass(&mut v, &mut scratch, 1);
+    send(&mut v, true);
+    pass(&mut v, &mut scratch, 1);
+    assert!(is(&v, "measuring"));
+    takes(&mut v, 2.0);
+    pass(&mut v, &mut scratch, 1);
+    // A bite on the way is none of the city's.
+    *v.world.residents[0].carried.get_mut(&Good::Food).unwrap() -= 1.0;
+    v.world.residents[0].hunger += crate::survival::FILL_PER_FOOD;
+    pass(&mut v, &mut scratch, 1);
+    assert!(is(&v, "measuring"));
+    stand(&mut v, true);
+    pass(&mut v, &mut scratch, DAY - 5);
+    same(rests_on(&v), all_day(true));
+}
+
+#[test]
+fn the_food_somebody_still_has_when_they_come_home_is_none_of_the_day() {
+    for puts in [0.0, 7.0] {
+        let (mut v, mut scratch) = begun();
+        stand(&mut v, true);
+        pass(&mut v, &mut scratch, 1);
+        *v.world.residents[0].carried.entry(Good::Food).or_default() += 9.0;
+        pass(&mut v, &mut scratch, DAY / 2);
+        stand(&mut v, false);
+        pass(&mut v, &mut scratch, 1);
+        assert!(is(&v, "measuring"));
+        store(&mut v, Good::Food, puts);
+        *v.world.residents[0].carried.get_mut(&Good::Food).unwrap() -= puts;
+        pass(&mut v, &mut scratch, DAY / 2 - 2);
+        same(rests_on(&v), all_day(false));
+    }
+}
+
+/// Food they load on a carriage is cargo, as it was.
+#[test]
+fn food_put_on_a_carriage_by_one_sent_out_is_no_food_for_their_way() {
+    for (from_storage, ends) in [(true, true), (false, false)] {
+        let mut v = begun().0;
+        let (city, x, y) = (v.city.clone(), v.home.x, v.home.y);
+        let carriage = serde_json::json!({
+            "id": "k", "realmId": null, "cityId": city, "x": x, "y": y, "load": {}
+        });
+        v.world.carriages.push(serde_json::from_value(carriage).expect("a carriage"));
+        v.world.city_rests.clear();
+        v.world.tick += DAY;
+        v.world.residents[0].carried.insert(Good::Food, 2.0);
+        let mut scratch = Scratch::default();
+        step_resting(&mut v.world, &v.terrain, &mut scratch);
+        v.world.residents[0].aboard = Some("k".into());
+        send(&mut v, true);
+        pass(&mut v, &mut scratch, 1);
+        assert!(is(&v, "measuring"));
+        if from_storage {
+            store(&mut v, Good::Food, -2.0);
+        } else {
+            v.world.residents[0].carried.shift_remove(&Good::Food);
+        }
+        v.world.carriages[0].load.insert(Good::Food, 2.0);
+        pass(&mut v, &mut scratch, 1);
+        assert_eq!(is(&v, "awake"), ends, "from the storage: {from_storage}");
     }
 }
 

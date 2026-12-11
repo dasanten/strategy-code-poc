@@ -67,8 +67,7 @@ pub fn step_npc_cities(
         }
     }
     // Once every city has planned, so a mother that stopped supplying this tick counts.
-    let all: Vec<usize> = crate::awake::resident_indices(world).collect();
-    crate::npc_founding::end_stale_mother_fetches(world, &all);
+    crate::npc_founding::end_stale_mother_fetches(world);
     plan_ms
 }
 

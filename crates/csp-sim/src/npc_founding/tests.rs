@@ -45,6 +45,7 @@ use crate::world::create_world;
 const DAY: f64 = TICKS_PER_GAME_DAY;
 
 mod far_daughter;
+mod mother_fetch;
 mod resting_mother;
 mod scouts_home;
 mod town;
@@ -1545,8 +1546,7 @@ fn a_daughter_whose_storage_doesnt_stand_fetches_what_it_lacks_from_its_mother_w
     assert_eq!(super::mother_fetch_sound(&t.world).len(), 1);
     assert!(!super::mother_holds(&t.world, Some(&daughter), &need));
     // Its NPC step ends that fetch, so they take nothing that isn't theirs.
-    let all: Vec<usize> = (0..t.world.residents.len()).collect();
-    super::end_stale_mother_fetches(&mut t.world, &all);
+    super::end_stale_mother_fetches(&mut t.world);
     assert_eq!(t.world.residents[i].order, None);
     assert_eq!(super::mother_fetch_sound(&t.world), []);
 }
