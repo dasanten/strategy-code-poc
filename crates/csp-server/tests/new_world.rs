@@ -107,3 +107,15 @@ fn refuses_a_world_without_room_and_writes_nothing() {
     assert!(refused.contains("the Trade Org HQ"), "{refused}");
     assert!(!db.exists());
 }
+
+/// #1845: a map with mainland no carriage reaches was made into a world without a word.
+#[test]
+fn makes_no_world_with_mainland_no_carriage_reaches_and_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("none.db");
+    let order = NewWorld { db: db.clone(), size: MIN_SIZE, seed: 15 };
+    let refused = std::panic::catch_unwind(|| new_world(&order)).unwrap_err();
+    let said = refused.downcast_ref::<String>().expect("a message");
+    assert!(said.contains("a carriage can't reach all of the mainland"), "{said}");
+    assert!(!db.exists());
+}

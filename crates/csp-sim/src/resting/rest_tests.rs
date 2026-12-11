@@ -20,6 +20,7 @@ use crate::invariants::check_all;
 use crate::npc_test_world::{village, Runner, Village};
 use crate::queries::reach::Reaches;
 use crate::queries::residents::{age_in_years, can_work};
+use crate::test_support::building;
 use crate::world_index::building_by_id;
 
 /// A generated NPC village at the turn of a day, just gone to rest.
@@ -272,6 +273,35 @@ fn a_city_wakes_once_it_has_stone_to_spare_for_a_road() {
     };
     let without = rests_for(0.0);
     assert!(rests_for(0.4) < without, "{without} days as it is");
+}
+
+/// Found by the game year: a town at rest went on digging coal, played in full one of its hands left
+/// for the smelter as soon as there was enough for a batch of the Steel it lacked.
+#[test]
+fn a_city_wakes_once_it_can_process_what_it_lacks() {
+    let mut v = resting_village();
+    let storage = v.storage();
+    let (x, y) = (v.home.x, v.home.y + 4.0);
+    v.world.buildings.push(building("smithy", BuildingKind::Smithy, Some(&v.city), x, y));
+    let iron = |v: &mut Village, n: f64| {
+        let stock = v.world.buildings[storage].stock.as_mut().unwrap();
+        stock.extend([(Good::Iron, n), (Good::Wood, 90.0)]);
+        stock.shift_remove(&Good::Spear);
+    };
+    // Its soldiers have no spears, so it lacks several, and the Iron for them.
+    for r in &mut v.world.residents {
+        (r.equipped, r.carried) = Default::default();
+        (r.pair, r.carrying) = (None, None);
+        (r.born_at, r.lifespan) = (v.world.tick as f64 - ticks_for_age(30.0), 90.0);
+    }
+    let mut rests_with = |a_day: f64| {
+        iron(&mut v, 0.0);
+        rest_mut(&mut v).day.until = 0;
+        let change = adds(&v, Good::Iron, a_day);
+        on_a_day(&mut v, change)
+    };
+    // A spear takes one Iron, which the first day brings.
+    assert!(rests_with(0.0) && !rests_with(0.7));
 }
 
 #[test]
@@ -549,7 +579,7 @@ fn the_invariants_find_a_rest_that_is_not_sound() {
 }
 
 /// The land is always real: the city's people out in it are steered while it rests, so one left
-/// with nothing to do comes home, and wakes it.
+/// with nothing to do comes home, and wakes it: from then on its days go on with them.
 #[test]
 fn one_of_a_resting_citys_people_out_in_the_land_is_not_forgotten() {
     let out = |v: &mut Village| {
@@ -586,13 +616,16 @@ fn one_of_a_resting_citys_people_out_in_the_land_is_not_forgotten() {
         let r = &world.residents[i];
         reaches.city_at(r.x as i32, r.y as i32).is_some()
     };
-    while days::rest_of(&v.world, &v.city).is_some() {
+    while runner.scratch.rest.wakes == Wakes::default() {
         assert!(!in_reach(&v.world), "the land round it is not the city yet");
         runner.step(&mut v.world, &v.terrain);
         assert!(v.world.tick < 30 * DAY, "they never come home");
     }
     assert!(in_reach(&v.world));
     assert_eq!(runner.scratch.rest.wakes, Wakes { traveller: 1, ..Wakes::default() });
+    let who = &v.world.residents[i].id;
+    let rest = days::rest_of(&v.world, &v.city).expect("they brought nothing");
+    assert!(rest.day.stood.contains_key(who));
     assert!(v.world.residents[i].down_until.is_none());
 
     // Gone Down out there, somebody may go for them: their city has a day for it.

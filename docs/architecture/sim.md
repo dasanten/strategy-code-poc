@@ -101,12 +101,21 @@ that it comes to the same as from the start.
 
 `resting` (`src/resting.rs`, ADR 0049) keeps in `WorldState::city_rests` which cities measure a game
 day and which have a measured day to rest on; a city in no entry is awake. `resting::home` says who
-is at home (`AtHome`) and who travels (`under_way`, `set_to_leave`; on the land between a city and its
-workplaces whoever was sent out does, with the horse and carriage they take along), which cities are left alone
+is at home (`AtHome`) and who travels (`under_way`, `set_to_leave`: whoever was sent out does from that
+moment, with the horse and carriage they take along, in the reach or not), which cities are left alone
 (`kept_up`, asked at the turn of a day, which says why another is kept awake) and which something
 came up in (`stirred`, each tick). One of a city's people going Down out of its reach ends its day, so
 that it has one in full to send somebody; after that they keep it awake only while somebody is on the
 way to them.
+
+Nobody who sets out or comes home ends the day. `resting::goings` looks at the people, horses and
+carriages of the cities whose day is measured or kept at the end of each tick (`look`) and has the day go
+on as if whoever left had been gone, or whoever came had been there, since it began (`Goings::step`): the
+Food they ate, or would have eaten, is put right. `Goings::ended` finds what does end it: goods a traveller
+takes from the city or brings to it, and somebody born, dead or joined. `Goings::lost` finds the resting cities that lost one of their people
+out in the land (dead, or another city's now), and they wake (#1842). A city whose day is over while
+one of its own is still on their way out waits for them on it (`visits::visited`).
+
 `resting::measure` counts what a city holds (`CityCount`) at both ends of the day; the difference is
 the day's result (`MeasuredDay`). `Scratch::reaches`
 keeps the cities' reaches: a step that changes in place what a building is to them (finished, ruined,
@@ -144,7 +153,7 @@ wakes the resting cities (`Why::Traveller`) that one of them is in or within `RE
 (`Reaches::cities_near`), so before they strike or touch anything. Whoever got there otherwise is
 found at the tick's end (`home::stirred`). A visit leaves the measured day true until a visitor's
 goods change other than by a meal of their own (`Visits::touched`), a blow falls (`struck`), or the
-city's people do (`stirred`); on the way back to rest `measure::still_holds` asks for the same
+city's people do (`goings`); on the way back to rest `measure::still_holds` asks for the same
 buildings, people and jobs. **Something new a visitor does that moves no goods of theirs and strikes
 no blow has to wake the city with `Why::Changed` itself.**
 
@@ -273,7 +282,7 @@ walked and woke the resting cities they came to (`resting::visits::met`).
 ## The modules, by area
 
 **World and land.** `terrain_gen` (the map from a seed), `land` (mainland and islands), `regions`
-(heartlands, frontier), `region_map` (its invariant), `land_sites` (where the Trade Organization
+(heartlands, frontier; `regions::joining` keeps the mainland joined or refuses the seed), `region_map` (its invariant), `land_sites` (where the Trade Organization
 and NPC cities stand), `starting_sites` and `player_start` (where a new Player starts),
 `node_gen` (resource nodes at creation), `placing` (which tiles footprints cover), `random`
 (seeded numbers, bit for bit the TypeScript's), `names` (game-given names), `world` (creating

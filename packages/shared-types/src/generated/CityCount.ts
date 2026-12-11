@@ -10,7 +10,7 @@ import type { ResidentCount } from "./ResidentCount.js";
  */
 export type CityCount = { 
 /**
- * Finished buildings that stand.
+ * Finished buildings that stand, one of stone counted twice.
  */
 standing: number, 
 /**
@@ -34,7 +34,7 @@ nodes: { [key in string]: number },
  */
 patches: { [key in string]: number }, 
 /**
- * Its home routine: those at home who were not set to leave.
+ * Its home routine: those at home who were not sent out.
  */
 residents: { [key in string]: ResidentCount }, horses: { [key in string]: HorseCount }, 
 /**
