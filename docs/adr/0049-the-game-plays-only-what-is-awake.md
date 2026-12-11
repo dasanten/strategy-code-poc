@@ -360,10 +360,10 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
 - **A region is searched twice for a city of one size before it counts as full.** Of 3,000 random tiles
   none may hit the room an oddly shaped region has. The second search draws its own numbers, so on
   seed 1 the 61 NPC cities of #1795 stand where they did and two villages join them (63).
-- **The lookups cost what they did**: at 1,000 cities, side by side with the commit before on a busy
-  machine, 288 and 471 ms a tick against 323 and 284 with most at rest, 492 and 867 against 510 and 652
-  with all awake. Only the two villages more show in `resting-*`: they shift that scene's traders, and
-  about 540 of its 1,000 cities rest after the day instead of 655.
+- **No clear slowdown, measured on a busy machine.** At 1,000 cities, in turns with the commit before and
+  twice each: 288 and 471 ms a tick against 323 and 284 with most at rest, 492 and 867 against 510 and
+  652 with all awake. The spread is the load's; a small difference would not show. The two villages more
+  shift the traders of `resting-1000`: about 540 of its cities rest after the day instead of 655.
 
 ## Measurements
 
