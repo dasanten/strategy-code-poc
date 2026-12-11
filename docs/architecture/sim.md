@@ -271,9 +271,9 @@ walked and woke the resting cities they came to (`resting::visits::met`).
 41. `drifters::step_drifters`: drifters join or set out. Needs: births, captures and ruins.
 42. `step_outsiders`: who came into a City area. Needs: everyone moved, nobody changes sides
     after.
-43. `step_workplace_settings`: settings of buildings and realms that went are dropped.
-    `npc_founding::end_stale_mother_fetches`: a daughter's builders stop fetching from a mother who
-    no longer supplies it. Needs: buildings finished, captures and ruins.
+43. `step_workplace_settings`, `npc_founding::end_stale_mother_fetches`: settings of buildings and
+    realms that went are dropped; a daughter's builders stop fetching from a mother who no longer
+    supplies it. Needs: buildings finished, captures and ruins.
 44. `step_offers`: offers follow what this tick took from their storages.
 45. `persuasion::step_outweighed`: who outweighs each NPC city. Needs: nothing else changes after
     (ADR 0033).
