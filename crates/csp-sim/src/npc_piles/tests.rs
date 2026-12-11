@@ -120,7 +120,7 @@ fn only_what_lies_in_its_reach_and_on_nobody_elses_building() {
     assert!(far(0) && !far(NPC_NODE_REACH as i32));
 }
 
-/// A pile with no way to it keeps nobody from the next one, and nobody sets out for it.
+/// A pile with no way to it keeps nobody from the next one.
 #[test]
 fn a_pile_with_no_way_to_it_is_passed_over_for_the_next() {
     let mut v = with_pile(&[(Good::Iron, 3.0)]);
@@ -136,15 +136,52 @@ fn a_pile_with_no_way_to_it_is_passed_over_for_the_next() {
         }
     }
     let mut runner = Runner::new(&v.terrain);
-    let mut set_out = false;
     for _ in 0..TICKS_PER_GAME_DAY as usize {
         runner.step(&mut v.world, &v.terrain);
-        // A walk with no way ends in the tick it was given.
-        let ended = v.world.residents.iter().filter_map(|r| r.order_ended.as_ref());
-        set_out |= ended.filter_map(|e| e.reason.as_deref()).any(|why| why == "no way");
     }
-    assert!(!set_out, "somebody set out for the pile across the water");
     assert_eq!(stored(&v, Good::Iron), 3.0);
+}
+
+/// Ways of which the one to this tile is none.
+struct NoWayTo((i32, i32));
+
+impl WayFinder for NoWayTo {
+    fn way(
+        &mut self,
+        _key: &str,
+        _from: (i32, i32),
+        to: (i32, i32),
+        _side: Option<&str>,
+        _area: Option<std::collections::HashSet<usize>>,
+    ) -> PathResult {
+        if to == self.0 {
+            return PathResult::Unreachable;
+        }
+        PathResult::Found { path: Vec::new(), cost: 0.0 }
+    }
+
+    fn no_way(&self, _r: &Resident, _to: (i32, i32)) -> bool {
+        false
+    }
+}
+
+/// Nobody leaves what they do for a pile its city finds no way to.
+#[test]
+fn nobody_sets_out_for_a_pile_with_no_way_to_it() {
+    for cut_off in [false, true] {
+        let mut v = with_pile(&[(Good::Iron, 3.0)]);
+        plan_city(&mut v.world, &v.city, Some(&v.terrain), None, None);
+        let city = v.city().clone();
+        let adults: Vec<usize> = (0..v.world.residents.len()).collect();
+        let pile = (v.world.piles[0].x as i32, v.world.piles[0].y as i32);
+        let mut ways = NoWayTo(if cut_off { pile } else { (0, 0) });
+        let (storage, size) = (Some(v.storage()), v.terrain.size);
+        send_for_piles(&mut v.world, &city, &adults, storage, Some(&mut ways), size);
+        let goes = v.world.residents.iter().any(|r| {
+            matches!(&r.order, Some(ResidentOrder::WalkTo(o)) if (o.target.x as i32, o.target.y as i32) == pile)
+        });
+        assert_eq!(goes, !cut_off);
+    }
 }
 
 /// A city out of Food fetches its horses' fodder and eats it (Daniel, 2026-12-11), but not while it
