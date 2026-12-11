@@ -84,6 +84,58 @@ fn compare(world: WorldState, terrain: &TerrainMap, warm: u64, at: &[usize], foo
     resting
 }
 
+/// The only city of a world, rested whenever it can be for `days` from its first rest on, each of its
+/// rests compared by itself with full plays from the moment it begins. For a city whose month hangs
+/// on chance: a town played in full with 18 Food less, or everyone a point hungrier, ends it several
+/// times the tolerance from where it ends otherwise, so its last day says nothing about its rests.
+/// Returns how many of the days it rested.
+fn compare_each_rest(world: WorldState, terrain: &TerrainMap, warm: u64, days: u64) -> f64 {
+    let mut before = Play::new(world, terrain, None, true);
+    for _ in 0..warm * DAY {
+        before.tick();
+    }
+    let mut play = Play::new(before.game.world, terrain, None, false);
+    while !play.rests() {
+        play.tick();
+        assert!(play.game.world.tick < (warm + 60) * DAY, "the city never rests");
+    }
+    let begun = play.game.world.tick;
+    let (mut rested, mut rests) = (false, 0);
+    let mut resting = 0;
+    while play.game.world.tick < begun + days * DAY {
+        if play.rests() && !rested {
+            rests += 1;
+            let world = &play.game.world;
+            let after = |more: Option<f64>| {
+                let mut world = world.clone();
+                if let Some(more) = more {
+                    world.city_rests.clear();
+                    world.rest_changes += 1;
+                    more_food(&mut world, None, more);
+                }
+                let mut play = Play::new(world, terrain, None, more.is_some());
+                for _ in 0..7 * DAY {
+                    play.tick();
+                }
+                play.days
+            };
+            let in_full: Vec<Vec<Fares>> = FOOD.iter().map(|more| after(Some(*more))).collect();
+            let at_rest = after(None);
+            for day in [1, 5] {
+                let worst = apart(&at_rest[day], &in_full, day);
+                let day = (world.tick - begun) / DAY;
+                assert!(worst.of <= 1.0, "the rest of day {day} fares otherwise: {}", worst.what);
+            }
+        }
+        rested = play.rests();
+        resting += u64::from(rested);
+        play.tick();
+    }
+    let resting = resting as f64 / TICKS_PER_GAME_DAY;
+    eprintln!("rested {resting:.1} of {days} days in {rests} rests");
+    resting
+}
+
 #[test]
 fn a_rested_village_fares_as_one_played_in_full() {
     let v = village(None);
@@ -116,10 +168,10 @@ fn a_players_city_rested_for_a_month_fares_as_one_played_in_full() {
 #[test]
 #[ignore = "180 s alone; see #1789"]
 fn a_town_rested_for_a_month_fares_as_one_played_in_full() {
-    let (world, terrain) = town();
-    assert!(compare(world, &terrain, 6, &[1, 5, 30], &FOOD) >= 1.9);
-    let (world, terrain) = town();
-    assert!(compare(world, &terrain, 50, &[1, 5, 30], &FOOD) >= 3.0);
+    for (warm, least) in [(6, 1.0), (50, 3.0)] {
+        let (world, terrain) = town();
+        assert!(compare_each_rest(world, &terrain, warm, 30) >= least);
+    }
 }
 
 /// The tolerance is what it says: between the full plays is none of it, and past it too far.

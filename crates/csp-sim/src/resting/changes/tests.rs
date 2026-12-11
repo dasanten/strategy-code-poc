@@ -12,7 +12,7 @@ use super::*;
 use crate::game_test_world::{player, run_script, Game};
 use crate::order_meta::ORDER_METAS;
 use crate::resting::days::rest_of;
-use crate::resting::DAY;
+use crate::resting::{Wakes, DAY};
 
 /// Player 1's starting city, at rest.
 fn resting_city() -> (Game, String) {
@@ -193,8 +193,10 @@ fn one_sent_out_with_a_caravan_wakes_the_city() {
         "holding": null, "job": null, "transfer": null });
     w.caravans.push(serde_json::from_value(caravan).expect("a caravan"));
     crate::resting::step_resting(&mut game.world, &game.terrain, &mut game.scratch);
-    assert!(rest_of(&game.world, &city).is_none());
-    assert_eq!(game.scratch.rest.wakes.changed, 1);
+    // Their city's day goes on without them, once they have left it.
+    assert_eq!(game.scratch.rest.wakes, Wakes { traveller: 1, ..Wakes::default() });
+    let Some(CityRest::Measured(day)) = game.world.city_rests.get(&city) else { panic!("no day") };
+    assert!(crew.iter().all(|id| !day.stood.contains_key(id)), "{:?}", day.stood);
 }
 
 /// What someone does by their own script is their day; what it changes of another city is not that

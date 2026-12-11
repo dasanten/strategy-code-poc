@@ -326,6 +326,32 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
 - **The size is chosen from cities awake, not resting:** in the week played below only 7 to 15 of 82
   cities rested at the turn of a day.
 
+### T134.11: whoever is sent out leaves the routine at once (2026-12-10, #1832)
+
+- **Decided by Daniel:** one of a city's people sent out beyond its reach is no part of its home
+  routine from the moment they are sent. The measured day begins and goes on without them; the city
+  waits only with going to rest until they have left its reach. Setting out and coming home end no
+  measured day, what they take from the city or bring to it does.
+- **The day goes on because the leaver is taken out of it** (`resting/goings.rs`): what they did and
+  ate so far stays in the day, what they carry goes with them, and who comes home counts from then
+  on. Their own gear and up to `OWN_FOOD` Food are theirs; more than that, or any other good, counts
+  as taken or brought. Somebody home with empty hands lets the city rest on with them in it.
+- **What the runs found, each fixed with a test:** a city rested on though it now had the goods for a
+  first batch of something it lacks; and a day in which a wooden wall was built up in stone counted as
+  measured, as no more buildings stood than before, and the town came out with more than in full.
+- **A resting city wakes when one of its people is lost out in the land** (#1842): dead, or another
+  city's now. `Goings::lost` looks once a tick, whichever rule did it, as those out there are no part
+  of what rest looks after.
+- **The month test of a town compares each rest by itself,** one and five days after it began, against
+  full plays from that moment. The tolerance is unchanged. Compared over the whole month it failed by
+  chance: without any rest, full plays with everyone a point hungrier end up to 8 times the tolerance
+  apart by day 30.
+- **What it brought: little.** Over a game year the HQ rests 58 % of its days (56 % before), NPC
+  villages 15 % (15 %), towns 5 % (8 %), big towns 2 % (1 %), trading posts 50 % (49 %). The reason
+  moved: people setting out no longer keep a big town awake, the goods they take along do, on 940 of
+  1,458 days. Nearly half of those days have nothing but the Food of workers, farmers and builders in
+  it; the proposal for that is #1849.
+
 ## Measurements
 
 ### T134.1: a large world, before anything rests (2026-12-09)
