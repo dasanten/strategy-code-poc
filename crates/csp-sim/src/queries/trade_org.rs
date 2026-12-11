@@ -20,6 +20,11 @@ use crate::directive::directive_against;
 /// Why nothing goes by caravan once the HQ is gone (`NO_CARAVANS`).
 pub const NO_CARAVANS: &str = "no caravans run since the Trade Org HQ fell";
 
+/// Why nobody trades at the HQ's warehouses (`CONTEXT.md`: Warehouse, Trading with the Trade
+/// Organization; #1871).
+pub const NO_TRADE_IN_THE_INNER_RING: &str =
+    "the HQ’s warehouses stand inside its inner ring, which keeps everyone out: no place to trade";
+
 /// The Trade Org HQ, if the world has one (`tradeOrgHq`).
 pub fn trade_org_hq(world: &WorldState) -> Option<&City> {
     world.cities.iter().find(|c| c.trade_org == Some(TradeOrgCity::Hq))

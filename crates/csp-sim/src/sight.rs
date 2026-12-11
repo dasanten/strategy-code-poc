@@ -98,7 +98,7 @@ impl Squares {
 }
 
 pub use buildings::buildings_around;
-use buildings::buildings_by_square;
+use buildings::{buildings_by_square, seen_building};
 
 /// Each observer's tile and how far they see, by square of the map.
 type SeenFrom = HashMap<i32, Vec<((i32, i32), f64)>>;
@@ -393,28 +393,6 @@ impl Insight {
         self.ours(world, r.owner.as_deref(), r.city_id.as_deref())
             || by.is_some_and(|b| self.orgs.contains(&b))
     }
-}
-
-/// A building as the side sees it (`seenBuilding`): its stock and a stable's breeding progress
-/// only when it sees inside, a Trade Org warehouse's prices and a storage's offers either way.
-fn seen_building(world: &WorldState, insight: &Insight, b: &Building) -> SeenBuilding {
-    let inside = insight.inside_building(world, b);
-    let mut shown = SeenBuilding { building: b.clone(), prices: None, offers: None };
-    if !inside {
-        shown.building.stock = None;
-        shown.building.breedings = None;
-    }
-    if b.kind == BuildingKind::Warehouse {
-        let prices = warehouse_prices(world, b);
-        if !prices.is_empty() {
-            shown.prices = Some(prices.iter().map(|p| p.shown(inside)).collect());
-        }
-    }
-    let offers = if world.offers.is_empty() { Vec::new() } else { offers_at(world, &b.id) };
-    if !offers.is_empty() {
-        shown.offers = Some(offers.into_iter().map(seen_offer).collect());
-    }
-    shown
 }
 
 /// A carriage as the side sees it (`seenCarriage`): how heavily it is loaded, its load only when

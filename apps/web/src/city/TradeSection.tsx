@@ -39,6 +39,7 @@ import {
 import { loadKnown } from '../residents/seen.js'
 import { GOOD_LABELS } from '../residents/Residents.js'
 import { offerStoragesOf } from '../trade/offers-view.js'
+import { NO_TRADE_IN_THE_INNER_RING } from '../trade/warehouse.js'
 import { horseStatsText } from '../screen/selection-view.js'
 import { HOW_TO_TRADE_PATH } from '../wiki/wiki-view.js'
 import { Icon } from '../ui/Icon.js'
@@ -110,53 +111,57 @@ export function TradeSection({
       ).map((w) => (
         <div key={w.id} data-trade-at={w.id}>
           <Prices warehouse={w} lists={tradeLists(w, { buildings })} />
-          <Trading
-            warehouse={w}
-            goods={tradedGoods(w, tradeLists(w, { buildings }))}
-            traders={tradersAt(w, { residents, carriages }, realmId)}
-            sending={sending(w)}
-            deliveryCities={noCaravans ? [] : deliveryCities({ cities, buildings }, realmId)}
-            swapGoods={w.prices.map((p) => p.good)}
-            previewSwap={(resident, carriage, give, want, units) =>
-              previewSwap(
-                { cities, buildings },
-                w.id,
-                resident,
-                carriage,
-                give,
-                want,
-                units,
-                tick,
-                horses,
-              )
-            }
-            onSwap={onSwap}
-            preview={(resident, carriage, good, units) =>
-              previewTrade(
-                { cities, buildings },
-                w.id,
-                resident,
-                carriage,
-                good,
-                units,
-                tick,
-                horses,
-              )
-            }
-            previewDelivery={(resident, carriage, good, units, city) =>
-              previewDelivery(
-                { cities, buildings },
-                w.id,
-                resident,
-                carriage,
-                good,
-                units,
-                city,
-                mapSize,
-              )
-            }
-            onTrade={onTrade}
-          />
+          {w.innerRing ? (
+            <p className="sec mu">{NO_TRADE_IN_THE_INNER_RING}</p>
+          ) : (
+            <Trading
+              warehouse={w}
+              goods={tradedGoods(w, tradeLists(w, { buildings }))}
+              traders={tradersAt(w, { residents, carriages }, realmId)}
+              sending={sending(w)}
+              deliveryCities={noCaravans ? [] : deliveryCities({ cities, buildings }, realmId)}
+              swapGoods={w.prices.map((p) => p.good)}
+              previewSwap={(resident, carriage, give, want, units) =>
+                previewSwap(
+                  { cities, buildings },
+                  w.id,
+                  resident,
+                  carriage,
+                  give,
+                  want,
+                  units,
+                  tick,
+                  horses,
+                )
+              }
+              onSwap={onSwap}
+              preview={(resident, carriage, good, units) =>
+                previewTrade(
+                  { cities, buildings },
+                  w.id,
+                  resident,
+                  carriage,
+                  good,
+                  units,
+                  tick,
+                  horses,
+                )
+              }
+              previewDelivery={(resident, carriage, good, units, city) =>
+                previewDelivery(
+                  { cities, buildings },
+                  w.id,
+                  resident,
+                  carriage,
+                  good,
+                  units,
+                  city,
+                  mapSize,
+                )
+              }
+              onTrade={onTrade}
+            />
+          )}
           {noCaravans && (
             <p className="sec mu">
               The Trade Org HQ has fallen: no caravans run, so no deliveries or transfers.

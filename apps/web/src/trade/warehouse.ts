@@ -20,6 +20,13 @@ import type {
 import { HQ_COIN_WAREHOUSE } from '@csp/shared-types'
 import { priceFor, deliveryFee, quoteAtPrices } from '@csp/lang-wasm'
 
+/**
+ * Why nobody trades at a warehouse inside the HQ's inner ring (`CONTEXT.md`: Warehouse, Trading
+ * with the Trade Organization; #1871).
+ */
+export const NO_TRADE_IN_THE_INNER_RING =
+  'No trade here: the HQ’s warehouses stand inside its inner ring, which its soldiers keep everyone out of. Trade at a trading post.'
+
 /** Goods other than coins: what a warehouse puts a price on. */
 export const PRICED_GOODS = GOODS.filter((g): g is Exclude<Good, 'coins'> => g !== 'coins')
 

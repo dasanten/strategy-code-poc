@@ -2,6 +2,7 @@
 // `selection-view.ts`).
 
 import { offerTerms, setAsideLine } from '../../trade/offers-view.js'
+import { NO_TRADE_IN_THE_INNER_RING } from '../../trade/warehouse.js'
 import { zealLasts } from '../../realm/zeal.js'
 import { HOUSING_ROOM } from '../../world/narrowed.js'
 import { SHARES_A_TILE, MAX_WORKERS, isStone, isSiegeSite } from '../../building/building.js'
@@ -201,6 +202,7 @@ export function describeTile(t: TileThings, goodLabels: Record<string, string>):
         // Renaming a city (`CONTEXT.md`): from its town hall's card, while it is the Player's.
         if (rel === 'own' && live) card.renameCity = { id: city.id, name: city.name }
       }
+      if (live?.innerRing) lines.push(NO_TRADE_IN_THE_INNER_RING)
       if (live && city && tradesHere(live, city)) {
         lines.push(live.kind === 'stable' ? horseTradeLine(live, city) : 'Buys and sells here')
         card.tradeHere = { cityId: city.id, buildingId: live.id }
