@@ -7,6 +7,7 @@
 use csp_shared::balance::{
     FOOD_PER_DAY, HOME_FOOD_LOW, NPC_NODE_REACH, OWN_FOOD, WALK_TICKS_PER_TILE, WORK_FOOD_KEPT,
 };
+use csp_shared::footprint::covers;
 use csp_shared::terrain::wrap_distance;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{
@@ -23,7 +24,7 @@ use crate::queries::building::{
 };
 use crate::queries::city_area::city_ids_at;
 use crate::queries::goods::{carried_food, pile_index_at};
-use crate::queries::names::{good_name, held, held_in};
+use crate::queries::names::{good_name, held, held_in, placed};
 use crate::queries::residents::{carry_capacity, good_weight, is_armed, stock_weight};
 use crate::world_index::city_buildings;
 
@@ -61,6 +62,11 @@ fn reached<'w>(
 ) -> Option<Reached<'w>> {
     let at = (pile.x as i32, pile.y as i32);
     let far = wrap_distance(size, home, at);
+    let at_its_own = || own.iter().any(|&b| covers(placed(&world.buildings[b]), at.0, at.1, size));
+    // First, as nearly every pile of a large world lies far off: what stands on one takes longer.
+    if far > NPC_NODE_REACH && !at_its_own() {
+        return None;
+    }
     let on = building_index_at(world, at.0, at.1, size);
     if !on.is_some_and(|b| own.contains(&b)) {
         if far > NPC_NODE_REACH {
