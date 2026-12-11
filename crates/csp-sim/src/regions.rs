@@ -33,7 +33,9 @@ use crate::land::Land;
 use crate::random::hash;
 use crate::terrain_gen::{fbm, neighbours, MainlandShape};
 
+mod gaps;
 mod joining;
+use gaps::{open_gap, refuse_narrow_ways, stretches_of, Stretch};
 pub(crate) use joining::join_or_refuse;
 
 /// No region: water, or a tile off the mainland in a mainland-only table.
@@ -710,17 +712,10 @@ pub(crate) fn raise_borders(map: &mut TerrainMap, layout: &Layout, cells: &[u8])
             for (i, &at) in wanted.iter().enumerate() {
                 let jitter =
                     hash(f64::from(p.0) * 16.0 + f64::from(p.1), i as f64, layout.seed) * 0.2 - 0.1;
-                let (middle, radius) =
-                    gap_middle(size, stretch, at + jitter, clear, gap_radius, |t| {
-                        pair_of.get(&t).is_some_and(|&q| q != p)
-                    });
-                let (mx, my) = (middle as i32 % size, middle as i32 / size);
-                for &t in &stretch.along {
-                    let (x, y) = (t as i32 % size, t as i32 / size);
-                    if f64::from(x - mx).hypot(f64::from(y - my)) <= radius {
-                        open.insert(t);
-                    }
-                }
+                let other = |t: usize| pair_of.get(&t).is_some_and(|&q| q != p);
+                // None fits a short stretch that bends back on itself: closed like the shorter ones.
+                let gap = open_gap(size, cells, stretch, at + jitter, clear, gap_radius, other);
+                open.extend(gap.into_iter().flatten());
             }
         }
     }
@@ -746,123 +741,6 @@ pub(crate) fn raise_borders(map: &mut TerrainMap, layout: &Layout, cells: &[u8])
         }
     }
     lakes_on_the_sea_join_it(map);
-}
-
-/// A stretch of a border: tiles of it (both sides) that touch, straight or diagonally.
-struct Stretch {
-    /// From one end to the other: in the order a search from the farthest tile reaches them.
-    along: Vec<usize>,
-    /// The same tiles in tile order, to look one up.
-    sorted: Vec<usize>,
-}
-
-impl Stretch {
-    fn len(&self) -> usize {
-        self.along.len()
-    }
-}
-
-/// The tiles of `all` reached from `start` (8 neighbours), in the order reached.
-fn reached_from(size: i32, all: &HashSet<usize>, start: usize) -> Vec<usize> {
-    let mut seen = HashSet::from([start]);
-    let mut group = vec![start];
-    let mut i = 0;
-    while i < group.len() {
-        let (x, y) = (group[i] as i32 % size, group[i] as i32 / size);
-        i += 1;
-        for dy in -1..=1 {
-            for dx in -1..=1 {
-                let nb = csp_shared::terrain::tile_index(size, x + dx, y + dy);
-                if all.contains(&nb) && seen.insert(nb) {
-                    group.push(nb);
-                }
-            }
-        }
-    }
-    group
-}
-
-/// The stretches of a border (its tiles, both sides), each from one end to the other.
-fn stretches_of(size: i32, border: &[usize]) -> Vec<Stretch> {
-    let all: HashSet<usize> = border.iter().copied().collect();
-    let mut seen: HashSet<usize> = HashSet::new();
-    let mut out = Vec::new();
-    for &start in border {
-        if seen.contains(&start) {
-            continue;
-        }
-        let first = reached_from(size, &all, start);
-        seen.extend(first.iter().copied());
-        let end = *first.last().expect("the start");
-        let along = reached_from(size, &all, end);
-        let mut sorted = along.clone();
-        sorted.sort_unstable();
-        out.push(Stretch { along, sorted });
-    }
-    out
-}
-
-/// The middle tile of a gap in `stretch`: the one at share `at` along it, or the nearest share to
-/// it whose gap (`radius` tiles round it) lies whole on the stretch and has no tile of another
-/// border (`other`) within `clear` tiles, so the gap leads into no other range; failing that, the
-/// best spot, its gap opened wider until it is whole. Gives the middle and the gap's radius.
-fn gap_middle(
-    size: i32,
-    stretch: &Stretch,
-    at: f64,
-    clear: f64,
-    radius: f64,
-    other: impl Fn(usize) -> bool,
-) -> (usize, f64) {
-    let len = stretch.len();
-    let pick =
-        |share: f64| stretch.along[((share.clamp(0.0, 1.0) * len as f64) as usize).min(len - 1)];
-    // Tiles of the stretch within `r` of tile `t`.
-    let along = |t: usize, r: f64| {
-        let (x, y) = (t as i32 % size, t as i32 / size);
-        let g = r.floor() as i32;
-        (-g..=g)
-            .flat_map(|dy| (-g..=g).map(move |dx| (dx, dy)))
-            .filter(|&(dx, dy)| f64::from(dx).hypot(f64::from(dy)) <= r)
-            .filter(|&(dx, dy)| {
-                let nb = csp_shared::terrain::tile_index(size, x + dx, y + dy);
-                stretch.sorted.binary_search(&nb).is_ok()
-            })
-            .count()
-    };
-    let is_clear = |t: usize| {
-        let (x, y) = (t as i32 % size, t as i32 / size);
-        let c = clear.ceil() as i32;
-        !(-c..=c).any(|dy| {
-            (-c..=c).any(|dx| {
-                f64::from(dx).hypot(f64::from(dy)) <= clear
-                    && other(csp_shared::terrain::tile_index(size, x + dx, y + dy))
-            })
-        })
-    };
-    // Both sides of a straight border, `2 * radius` tiles along.
-    let whole = (4.0 * radius - 2.0) as usize;
-    let mut best: Option<((bool, usize), usize)> = None;
-    for k in 0..=40 {
-        let off = f64::from(k) * 0.025;
-        for share in [at - off, at + off] {
-            let t = pick(share);
-            let key = (is_clear(t), along(t, radius).min(whole));
-            if key == (true, whole) {
-                return (t, radius);
-            }
-            if best.is_none_or(|(b, _)| key > b) {
-                best = Some((key, t));
-            }
-        }
-    }
-    // No spot fits a whole gap: the best one, opened wider until it does, up to twice as wide.
-    let (_, t) = best.expect("a stretch has tiles");
-    let mut r = radius;
-    while along(t, r) < whole && r < 2.0 * radius {
-        r += 0.5;
-    }
-    (t, r)
 }
 
 /// Which tiles are Sea joined to the Sea along the map's joins (4 neighbours).
