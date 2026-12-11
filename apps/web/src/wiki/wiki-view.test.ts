@@ -268,6 +268,42 @@ describe('wiki page', () => {
     expect(typed).toEqual([])
   })
 
+  it('drops no space after a tag or an expression that ends a line (#1872)', () => {
+    // JSX drops the line break between `{realTimeOf(…)}` or `</code>` and the text on the next
+    // line, so "15 s" and "of real time" read "15 sof real time". Such a line ends in `{' '}`.
+    const glued: string[] = []
+    for (const file of pageFiles) {
+      const source = fs.readFileSync(file, 'utf8')
+      const tree = ts.createSourceFile(
+        file.pathname,
+        source,
+        ts.ScriptTarget.Latest,
+        true,
+        ts.ScriptKind.TSX,
+      )
+      const visit = (node: ts.Node): void => {
+        if (ts.isJsxElement(node) || ts.isJsxFragment(node)) {
+          const kids = node.children
+          kids.forEach((kid, i) => {
+            const before = kids[i - 1]
+            if (!ts.isJsxText(kid) || !before || ts.isJsxText(before)) return
+            const space =
+              ts.isJsxExpression(before) &&
+              before.expression !== undefined &&
+              ts.isStringLiteral(before.expression) &&
+              /\s$/.test(before.expression.text)
+            if (space) return
+            if (/^[ \t]*\r?\n\s*[\p{L}\p{N}(“"]/u.test(kid.text))
+              glued.push(`${file.pathname}: ${before.getText().slice(-40)}⏎${kid.text.trim().slice(0, 30)}`)
+          })
+        }
+        ts.forEachChild(node, visit)
+      }
+      visit(tree)
+    }
+    expect(glued).toEqual([])
+  })
+
   it('imports no number from @csp/shared: they come from the JSON Rust writes (@csp/balance)', () => {
     for (const file of [...pageFiles, ...helperFiles]) {
       const source = fs.readFileSync(file, 'utf8')
