@@ -60,7 +60,17 @@ pub(super) fn call_home(
             CityJobKind::Work => planned.building_id.clone().filter(|at| {
                 far(r.x, r.y) || building_by_id(world, at).is_some_and(|b| far(b.x, b.y))
             }),
-            _ => None,
+            CityJobKind::Soldier
+            | CityJobKind::Teach
+            | CityJobKind::Train
+            | CityJobKind::Farm
+            | CityJobKind::Build
+            | CityJobKind::Road
+            | CityJobKind::Trade
+            | CityJobKind::Found
+            | CityJobKind::Revive
+            | CityJobKind::Feed
+            | CityJobKind::Idle => None,
         };
         if from.is_some() {
             jobs.insert(r.id.clone(), CityJob { building_id: from, ..job(CityJobKind::Idle) });
