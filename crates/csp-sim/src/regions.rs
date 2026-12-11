@@ -10,8 +10,8 @@
 //! out from the seed alone ([`Layout`]: sites on the mainland's shape, each tile in the region of
 //! the nearest site, its borders bent by noise); which tiles are land, and the islands, come from
 //! the terrain. The generator (`terrain_gen`) raises the ranges and cuts the arms along the borders
-//! of the same layout ([`raise_borders`]) and keeps the mainland joined for a carriage
-//! ([`join_for_carriages`]); a way is then wherever a carriage can step from one region into
+//! of the same layout ([`raise_borders`]) and keeps the mainland joined for a carriage, or makes
+//! no map ([`join_or_refuse`]); a way is then wherever a carriage can step from one region into
 //! another, which is only through the gaps the generator left.
 //!
 //! In the game, read them from the map's shared terrain, which works them out once and keeps them:
@@ -32,6 +32,9 @@ use csp_shared::terrain::{Terrain, TerrainMap};
 use crate::land::Land;
 use crate::random::hash;
 use crate::terrain_gen::{fbm, neighbours, MainlandShape};
+
+mod joining;
+pub(crate) use joining::join_or_refuse;
 
 /// No region: water, or a tile off the mainland in a mainland-only table.
 pub(crate) const NONE: u8 = u8::MAX;
@@ -906,140 +909,6 @@ fn lakes_on_the_sea_join_it(map: &mut TerrainMap) {
             }
         }
     }
-}
-
-/// Smaller groups of tiles a carriage can't leave are made Mountain rather than joined.
-const POCKET_FILL: usize = 256;
-
-/// Tiles a search for a way out of a pocket looks at, at most.
-const POCKET_SEARCH: usize = 4_000_000;
-
-/// Keeps the mainland joined for a carriage (`CONTEXT.md`: The land): each group of tiles a
-/// carriage can't drive out of (shut in by Mountain, Lake or a border) gets a way of Hills cut
-/// through the Mountain to the largest group, inside its own region and never on a tile beside
-/// another region, so no new way across a border opens. A small group none can reach, apart from a
-/// gap in a border, becomes Mountain.
-pub(crate) fn join_for_carriages(map: &mut TerrainMap, cells: &[u8]) {
-    let size = map.size;
-    let n = map.tiles.len();
-    let on = |tiles: &[u8], t: usize| cells[t] != NONE && drivable(tiles[t]);
-    let mut label = vec![u32::MAX; n];
-    let mut sizes: Vec<usize> = Vec::new();
-    let mut stack = Vec::new();
-    for start in 0..n {
-        if label[start] != u32::MAX || !on(&map.tiles, start) {
-            continue;
-        }
-        let g = sizes.len() as u32;
-        label[start] = g;
-        stack.push(start);
-        let mut count = 0;
-        while let Some(t) = stack.pop() {
-            count += 1;
-            for nb in neighbours(size, t) {
-                if label[nb] == u32::MAX && on(&map.tiles, nb) {
-                    label[nb] = g;
-                    stack.push(nb);
-                }
-            }
-        }
-        sizes.push(count);
-    }
-    let Some(main) = (0..sizes.len()).max_by(|&a, &b| sizes[a].cmp(&sizes[b]).then(b.cmp(&a)))
-    else {
-        return;
-    };
-    let main = main as u32;
-    // Each group's tiles, in tile order.
-    let mut members: Vec<Vec<usize>> = vec![Vec::new(); sizes.len()];
-    for (t, &g) in label.iter().enumerate() {
-        if g != u32::MAX && g != main {
-            members[g as usize].push(t);
-        }
-    }
-    let beside_other =
-        |t: usize| neighbours(size, t).iter().any(|&nb| cells[nb] != NONE && cells[nb] != cells[t]);
-    let mut pending: Vec<usize> = (0..sizes.len()).filter(|&g| g as u32 != main).collect();
-    pending.sort_by(|&a, &b| sizes[b].cmp(&sizes[a]).then(a.cmp(&b)));
-    // A group whose only way out leads through another not yet joined is tried again once that
-    // one is.
-    loop {
-        let mut failed = Vec::new();
-        let mut joined = false;
-        for g in std::mem::take(&mut pending) {
-            let group = &members[g];
-            // A bigger group's way out runs through it: joined already, and filling it would shut that.
-            if group.iter().any(|&t| label[t] == main) {
-                group.iter().for_each(|&t| label[t] = main);
-                continue;
-            }
-            let at_a_gap = group.iter().any(|&t| beside_other(t));
-            if group.len() < POCKET_FILL && !at_a_gap {
-                for &t in group {
-                    map.tiles[t] = Terrain::Mountain as u8;
-                    label[t] = u32::MAX;
-                }
-                continue;
-            }
-            let Some(path) = way_out(map, cells, &label, main, group, &beside_other) else {
-                failed.push(g);
-                continue;
-            };
-            for t in path {
-                if map.tiles[t] == Terrain::Mountain as u8 {
-                    map.tiles[t] = Terrain::Hills as u8;
-                }
-                label[t] = main;
-            }
-            group.iter().for_each(|&t| label[t] = main);
-            joined = true;
-        }
-        if failed.is_empty() || !joined {
-            break;
-        }
-        pending = failed;
-    }
-}
-
-/// The way out of `group` to the largest group (`main`): outwards through Mountain and other
-/// groups, each step within its tile's region and onto no Mountain beside another region, as the
-/// tiles from the group's edge to the first tile of `main`; none within `POCKET_SEARCH` tiles.
-fn way_out(
-    map: &TerrainMap,
-    cells: &[u8],
-    label: &[u32],
-    main: u32,
-    group: &[usize],
-    beside_other: &dyn Fn(usize) -> bool,
-) -> Option<Vec<usize>> {
-    let mut parent: HashMap<usize, usize> = group.iter().map(|&t| (t, usize::MAX)).collect();
-    let mut queue: VecDeque<usize> = group.iter().copied().collect();
-    while let Some(t) = queue.pop_front() {
-        if parent.len() > POCKET_SEARCH {
-            return None;
-        }
-        for nb in neighbours(map.size, t) {
-            if parent.contains_key(&nb) || cells[nb] != cells[t] {
-                continue;
-            }
-            let tile = map.tiles[nb];
-            if !(drivable(tile) || (tile == Terrain::Mountain as u8 && !beside_other(nb))) {
-                continue;
-            }
-            parent.insert(nb, t);
-            if label[nb] == main {
-                let mut path = Vec::new();
-                let mut at = t;
-                while at != usize::MAX {
-                    path.push(at);
-                    at = parent[&at];
-                }
-                return Some(path);
-            }
-            queue.push_back(nb);
-        }
-    }
-    None
 }
 
 /// A rule the regions of a generated map must keep, broken (`check_regions`, ADR 0004).

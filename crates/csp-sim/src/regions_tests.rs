@@ -1,3 +1,4 @@
+use super::joining::join_for_carriages;
 use super::*;
 use crate::terrain_gen::{check_terrain, generate_terrain};
 
@@ -175,7 +176,7 @@ fn joins_a_group_through_a_pocket_and_fills_the_pockets_no_way_runs_through() {
     let cells = vec![0u8; map.tiles.len()];
     assert_eq!(drive_groups(&map, &|_| true).len(), 4);
 
-    join_for_carriages(&mut map, &cells);
+    assert_eq!(join_for_carriages(&mut map, &cells), []);
     assert_eq!(drive_groups(&map, &|_| true).len(), 1);
     assert!(on_the_way.iter().all(|&t| map.tiles[t] == Terrain::Plains as u8));
     assert_eq!(map.tiles[off_it], Terrain::Mountain as u8);

@@ -27,7 +27,7 @@ use csp_shared::terrain::{is_passable_terrain, is_water, Terrain, TerrainMap};
 
 use crate::land::{fits_a_haven, near_the_mainland, Land};
 use crate::random::hash;
-use crate::regions::{join_for_carriages, raise_borders, Layout, RegionKind, NONE};
+use crate::regions::{join_or_refuse, raise_borders, Layout, RegionKind, NONE};
 
 /// Told how long each stage of generation took (`StageTimer` of `terrain-gen.ts`): the stage's
 /// name and its time. `generate_terrain` names `mainland`, `lakes`, `islands`, `relief`, `forest`,
@@ -335,7 +335,7 @@ impl MainlandShape {
 /// small for a haven becomes water too. The mainland is cut into regions (`regions`, `CONTEXT.md`:
 /// Region): heartlands lie low and grow less forest; a Mountain range or an arm of the Sea runs
 /// along each border between two, with a few passes and land bridges through it, and the mainland
-/// stays joined for a carriage.
+/// stays joined for a carriage: panics on the rare seed and size where it can't be.
 pub fn generate_terrain_timed(seed: i64, size: i32, timer: &mut StageTimer<'_>) -> TerrainMap {
     let n = (size as usize) * (size as usize);
     let sz = f64::from(size);
@@ -543,7 +543,7 @@ pub fn generate_terrain_timed(seed: i64, size: i32, timer: &mut StageTimer<'_>) 
         }
         raise_borders(&mut map, &layout, &cells);
         join_land(&mut map);
-        join_for_carriages(&mut map, &cells);
+        join_or_refuse(seed, &mut map, &cells);
     });
     map
 }
