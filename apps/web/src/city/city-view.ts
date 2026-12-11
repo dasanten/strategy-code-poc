@@ -200,6 +200,8 @@ export interface WarehouseView {
   x: number
   y: number
   prices: Shown<WarehousePrice>[]
+  /** A warehouse inside the HQ's inner ring, no place to trade (`CONTEXT.md`: Warehouse). */
+  innerRing?: true
 }
 
 /**
@@ -214,7 +216,14 @@ export function warehousesInSight(
 ): WarehouseView[] {
   return seen.buildings
     .filter((b) => b.kind === 'warehouse' && b.cityId === city.id)
-    .map((b) => ({ id: b.id, kind: b.kind, x: b.x, y: b.y, prices: b.prices ?? [] }))
+    .map((b) => ({
+      id: b.id,
+      kind: b.kind,
+      x: b.x,
+      y: b.y,
+      prices: b.prices ?? [],
+      ...(b.innerRing ? { innerRing: true as const } : {}),
+    }))
     .filter((w) => w.prices.length > 0)
 }
 

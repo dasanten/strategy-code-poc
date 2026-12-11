@@ -50,7 +50,7 @@ use crate::queries::trader_trade::{trader_prices, trader_standing};
 use crate::queries::vessels::{
     docked_at, rower_of, vessel_crew, vessel_load_level, vessel_passengers,
 };
-use crate::queries::warehouse::{trade_coin_warehouse, warehouse_prices};
+use crate::queries::warehouse::{in_hqs_inner_ring, trade_coin_warehouse, warehouse_prices};
 use crate::world_index::{
     building_by_id, buildings_of_kinds, city_buildings, city_by_id, city_index, horse_by_id,
     list_stamp, lookup_stamp, resident_by_id, residents_moves, residents_of, ListStamp,
@@ -396,10 +396,12 @@ impl Insight {
 }
 
 /// A building as the side sees it (`seenBuilding`): its stock and a stable's breeding progress
-/// only when it sees inside, a Trade Org warehouse's prices and a storage's offers either way.
+/// only when it sees inside, a Trade Org warehouse's prices (and whether it stands in the HQ's
+/// inner ring, no place to trade) and a storage's offers either way.
 fn seen_building(world: &WorldState, insight: &Insight, b: &Building) -> SeenBuilding {
     let inside = insight.inside_building(world, b);
-    let mut shown = SeenBuilding { building: b.clone(), prices: None, offers: None };
+    let mut shown =
+        SeenBuilding { building: b.clone(), prices: None, offers: None, inner_ring: None };
     if !inside {
         shown.building.stock = None;
         shown.building.breedings = None;
@@ -408,6 +410,7 @@ fn seen_building(world: &WorldState, insight: &Insight, b: &Building) -> SeenBui
         let prices = warehouse_prices(world, b);
         if !prices.is_empty() {
             shown.prices = Some(prices.iter().map(|p| p.shown(inside)).collect());
+            shown.inner_ring = in_hqs_inner_ring(world, b, insight.size).then_some(true);
         }
     }
     let offers = if world.offers.is_empty() { Vec::new() } else { offers_at(world, &b.id) };

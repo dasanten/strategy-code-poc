@@ -35,7 +35,7 @@ use crate::queries::trade_quotes::{
     quote_npc_swap, quote_npc_trade, quote_swap, quote_with_trader, sell_horse_problem,
     swap_problem, trader_standing_at, trader_trade_problem,
 };
-use crate::queries::warehouse::trade_coin_warehouse;
+use crate::queries::warehouse::{in_hqs_inner_ring, trade_coin_warehouse};
 use crate::queries::warehouse_trade::{
     delivery_storage, hands_of, load_of, owed_by, quote_delivery, quote_pick_up, quote_trade,
     trade_problem, trading_warehouse_at, TradeHolder,
@@ -436,6 +436,9 @@ pub fn resolve_trades(world: &mut WorldState, size: i32, ledger: &mut TradeLedge
             }
         }
         let Some(warehouse) = trading_warehouse_at(world, x, y) else { continue };
+        if in_hqs_inner_ring(world, warehouse, size) {
+            continue;
+        }
         let Some(coin_warehouse) = trade_coin_warehouse(world, warehouse) else { continue };
         let w = building_index(world, &warehouse.id);
         let cw = building_index(world, &coin_warehouse.id);
@@ -767,7 +770,9 @@ fn swap_here(
     let npc = npc_trading_storage_at(world, r.x, r.y).map(|(c, s)| (c.id.clone(), s.id.clone()));
     let warehouse = match npc {
         Some(_) => None,
-        None => trading_warehouse_at(world, r.x, r.y).map(|b| b.id.clone()),
+        None => trading_warehouse_at(world, r.x, r.y)
+            .filter(|b| !in_hqs_inner_ring(world, b, MAP_SIZE))
+            .map(|b| b.id.clone()),
     };
     let place = npc.as_ref().map(|(_, s)| s.clone()).or(warehouse.clone());
     let coin_place = match &warehouse {

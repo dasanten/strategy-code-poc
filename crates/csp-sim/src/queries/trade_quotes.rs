@@ -22,9 +22,9 @@ use super::horses::{owns_horse, HorseOwner};
 use super::names::{held, held_in, placed, PRICED_GOODS};
 use super::npc_trade::{npc_city_stock, npc_price_for, npc_reserve, standing_swing, NpcCityPrice};
 use super::residents::{can_work, good_weight, stock_weight};
-use super::trade_org::trade_org_refuses;
+use super::trade_org::{trade_org_refuses, NO_TRADE_IN_THE_INNER_RING};
 use super::trader_trade::{trader_standing, trader_stock};
-use super::warehouse::{price_for, stock_floor, trade_coin_warehouse};
+use super::warehouse::{in_hqs_inner_ring, price_for, stock_floor, trade_coin_warehouse};
 use super::warehouse_trade::{
     carriage_named, good_in, hands_of, is_given, is_integer, js_number, quote_at_prices,
     trading_warehouse_at, TradeHolder, TradeLimit, TradeQuote,
@@ -394,6 +394,9 @@ pub fn swap_problem(
     let Some(place) = npc.map(|(_, s)| s).or(warehouse) else {
         return Some("not at a Trade Org warehouse or an NPC city’s storage".into());
     };
+    if warehouse.is_some_and(|w| in_hqs_inner_ring(world, w, MAP_SIZE)) {
+        return Some(NO_TRADE_IN_THE_INNER_RING.into());
+    }
     if let Some((city, _)) = npc {
         if npc_city_refuses(world, city, realm_id) {
             return Some(format!("{} won’t trade with you", city.name));
