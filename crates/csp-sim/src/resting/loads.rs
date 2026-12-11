@@ -14,6 +14,7 @@ use csp_shared::world::{
 use indexmap::IndexMap;
 
 use super::days::whole;
+use crate::npc_behaviour::workplace_of;
 use crate::queries::building::{building_pile, workplace_good, workplace_node};
 use crate::queries::goods::units_that_fit;
 use crate::queries::names::{held, placed};
@@ -31,15 +32,32 @@ pub fn gathers_a_load(world: &WorldState, now: &CityCount, id: &str, goods: &Sto
     // all: one pile, looked up as a day ends.
     let Some(pile) = pile_by_id(world, id) else { return false };
     let works = |r: &&Resident| {
-        let Some(ResidentOrder::WorkAt(o)) = &r.order else { return false };
-        building_by_id(world, &o.building_id)
+        let Some((at, _)) = works_at(r) else { return false };
+        building_by_id(world, &at)
             .is_some_and(|b| covers(placed(b), pile.x as i32, pile.y as i32, MAP_SIZE))
     };
     now.residents
         .keys()
         .filter_map(|r| resident_by_id(world, r))
         .filter(works)
-        .any(|r| goods.iter().all(|(g, _)| held(&now.piles[id], *g) < units_that_fit(r, *g, tick)))
+        .any(|r| goods.iter().all(|(g, _)| held(&now.piles[id], *g) < full_load(r, *g, tick)))
+}
+
+/// The workplace a resident works by their Work default or a work-at order, and what they make there
+/// by the order: also while they carry a load of it home or walk back to it (#1870: a town's lone
+/// woodcutter on their way home with a load as its day ended left its camp without a crew, so the
+/// day counted the camp's Wood as come home every day).
+fn works_at(r: &Resident) -> Option<(String, Option<Good>)> {
+    match &r.order {
+        Some(ResidentOrder::WorkAt(o)) => Some((o.building_id.clone(), o.makes)),
+        _ => workplace_of(r).map(|at| (at, None)),
+    }
+}
+
+/// The units of a good that make a full load for a resident: what fits, with what of it they carry
+/// put away.
+fn full_load(r: &Resident, good: Good, tick: f64) -> f64 {
+    units_that_fit(r, good, tick) + held(&r.carried, good)
 }
 
 /// What a pile keeps of a good when a load is taken off it.
@@ -61,10 +79,12 @@ pub fn loads_of(
 ) -> Vec<GatheredLoad> {
     let tick = world.tick as f64;
     // Each workplace with who works there, and what they make.
-    let mut crews: IndexMap<&str, (Option<Good>, Vec<&Resident>)> = IndexMap::new();
+    let mut crews: IndexMap<String, (Option<Good>, Vec<&Resident>)> = IndexMap::new();
     for r in now.residents.keys().filter_map(|id| resident_by_id(world, id)) {
-        if let Some(ResidentOrder::WorkAt(o)) = &r.order {
-            crews.entry(&o.building_id).or_insert((o.makes, Vec::new())).1.push(r);
+        if let Some((at, makes)) = works_at(r) {
+            let crew = crews.entry(at).or_insert((makes, Vec::new()));
+            crew.0 = crew.0.or(makes);
+            crew.1.push(r);
         }
     }
     // A pile carried off whole is another one with the next unit. Where one went and no more than one
@@ -74,16 +94,27 @@ pub fn loads_of(
         let was = went.next().filter(|_| went.next().is_none());
         was.filter(|_| other_piles(now, start, good).count() <= 1)
     };
-    let load = |(id, (makes, crew)): (&str, (Option<Good>, Vec<&Resident>))| {
-        let place = building_by_id(world, id)?;
+    let load = |(id, (makes, crew)): (String, (Option<Good>, Vec<&Resident>))| {
+        let place = building_by_id(world, &id)?;
         let good = workplace_good(world, place, makes)?;
-        // Whoever can carry least has a full load first.
-        let full = crew.iter().map(|r| units_that_fit(r, good, tick));
+        // Whoever can carry least has a full load first: of those at work there, else of those
+        // carrying a load of it home, with it put away. Who is on the way with the crew's Food
+        // carries no load.
+        let at_work = |r: &&&Resident| matches!(r.order, Some(ResidentOrder::WorkAt(_)));
+        let working = crew.iter().any(|r| at_work(&r));
+        let gathers = |r: &&&Resident| {
+            if working {
+                at_work(r)
+            } else {
+                held(&r.carried, good) > 0.0
+            }
+        };
+        let full = crew.iter().filter(gathers).map(|r| full_load(r, good, tick));
         let full = full.fold(f64::INFINITY, f64::min);
         // all: one pile of a city, as its day ends.
         let pile = building_pile(world, place).filter(|p| now.piles.contains_key(&p.id));
         let lies = pile.map_or(0.0, |p| held(&p.goods, good));
-        if full < 1.0
+        if !(1.0..f64::INFINITY).contains(&full)
             || lies >= full + keeps(good)
             || pile.is_some_and(|p| grown.contains_key(&p.id))
         {
@@ -105,7 +136,7 @@ pub fn loads_of(
         // Less than there was: a load went.
         let a_day = if a_day < 0.0 { a_day + full } else { a_day };
         (a_day > 0.0).then_some(())?;
-        Some(GatheredLoad { workplace: id.to_string(), good, a_day, full, storage: home(good)? })
+        Some(GatheredLoad { workplace: id, good, a_day, full, storage: home(good)? })
     };
     crews.into_iter().filter_map(load).collect()
 }

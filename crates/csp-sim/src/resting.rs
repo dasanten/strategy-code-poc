@@ -179,6 +179,7 @@ pub fn wake(world: &mut WorldState, scratch: &mut Scratch, city_id: &str, why: W
             if gone > r.days as f64 {
                 days::add(world, &r, (r.days as f64, gone), &mut scratch.made);
             }
+            asks::fade_while_resting(world, city_id, r.since);
             scratch.waiting.resume(world, r.day.stood.keys());
             r.day
         }

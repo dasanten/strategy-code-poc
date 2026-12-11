@@ -132,25 +132,31 @@ pub fn step_threat(world: &mut WorldState, size: i32) {
             .collect();
         // By id, so the same world always remembers in the same order.
         seen.sort_by(|a, b| a.0.cmp(&b.0));
-        let c = &mut world.cities[ci];
-        let mut threats = c.threats.take().unwrap_or_default();
-        for v in threats.values_mut() {
-            *v = faded(*v, days, THREAT_HALF_LIFE_DAYS);
-        }
-        for (org, strength) in seen {
-            if org != c.id && strength > 0.0 {
-                *threats.entry(org).or_insert(0.0) += strength * THREAT_SEEN_PER_DAY * days;
-            }
-        }
-        threats.retain(|_, v| *v >= THREAT_FORGOTTEN);
-        c.threats = (!threats.is_empty()).then_some(threats);
-        let mut places = c.danger_places.take().unwrap_or_default();
-        for p in &mut places {
-            p.weight = faded(p.weight, days, DANGER_PLACE_HALF_LIFE_DAYS);
-        }
-        places.retain(|p| p.weight >= DANGER_PLACE_FORGOTTEN);
-        c.danger_places = (!places.is_empty()).then_some(places);
+        fade(&mut world.cities[ci], days, &seen);
     }
+}
+
+/// Lets a city's threats and danger places fade for `days` game days, adds the threat of the armed
+/// it saw in them (`seen`, by Organization) and forgets what fell below `THREAT_FORGOTTEN` and
+/// `DANGER_PLACE_FORGOTTEN`: its planning passes, or the days it rested (`resting::wake`).
+pub fn fade(c: &mut City, days: f64, seen: &[(String, f64)]) {
+    let mut threats = c.threats.take().unwrap_or_default();
+    for v in threats.values_mut() {
+        *v = faded(*v, days, THREAT_HALF_LIFE_DAYS);
+    }
+    for (org, strength) in seen {
+        if *org != c.id && *strength > 0.0 {
+            *threats.entry(org.clone()).or_insert(0.0) += strength * THREAT_SEEN_PER_DAY * days;
+        }
+    }
+    threats.retain(|_, v| *v >= THREAT_FORGOTTEN);
+    c.threats = (!threats.is_empty()).then_some(threats);
+    let mut places = c.danger_places.take().unwrap_or_default();
+    for p in &mut places {
+        p.weight = faded(p.weight, days, DANGER_PLACE_HALF_LIFE_DAYS);
+    }
+    places.retain(|p| p.weight >= DANGER_PLACE_FORGOTTEN);
+    c.danger_places = (!places.is_empty()).then_some(places);
 }
 
 /// An NPC city learns of a crime against it (`noteCrimeKnown`, from `crimes::learn`): a killing or

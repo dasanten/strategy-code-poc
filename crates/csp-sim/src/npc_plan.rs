@@ -60,6 +60,13 @@ pub fn plan_due(world: &WorldState, city_id: &str) -> bool {
     (world.tick as f64 + f64::from(hash_str(city_id))) % NPC_PLAN_TICKS == 0.0
 }
 
+/// How many of a city's planning passes fall after tick `from` up to tick `to`: those a city at rest
+/// over that time did not hold.
+pub fn passes_between(city_id: &str, from: u64, to: u64) -> f64 {
+    let at = |tick: u64| ((tick as f64 + f64::from(hash_str(city_id))) / NPC_PLAN_TICKS).floor();
+    (at(to) - at(from)).max(0.0)
+}
+
 /// The residents each city the game runs gives orders to, by city id (`runResidents`): those living
 /// there who belong to no realm, except a caravan's crew, a hired-out resident and a punisher. Those
 /// three don't go on with the city's Work default either.

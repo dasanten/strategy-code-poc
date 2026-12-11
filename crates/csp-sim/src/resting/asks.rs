@@ -2,9 +2,10 @@
 //! while the answers stay the same, the next day goes like the last. Only read, nothing decided:
 //! the planning pass itself runs on waking.
 
+use csp_shared::balance::NPC_PLAN_TICKS;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_DAY;
-use csp_shared::world::{Building, City, CityProject, Good, Resting, Stock, WorldState};
+use csp_shared::world::{Building, City, CityProject, Good, Resting, Stance, Stock, WorldState};
 
 use super::sells::could_sell;
 use crate::npc_behaviour::npc_home;
@@ -13,16 +14,20 @@ use crate::npc_chain::{
 };
 use crate::npc_founding::{founding_lacks, holds_food_first, is_full};
 use crate::npc_growth::{city_grows, city_project, farms_full, no_farm};
-use crate::npc_plan::{farmers_wanted, food_short, next_for};
+use crate::npc_plan::{farmers_wanted, food_short, next_for, passes_between};
 use crate::npc_repair::repair_due;
+use crate::npc_retaliate::turns_on;
 use crate::npc_roads::spares_for_a_road;
+use crate::npc_stance::{pick_stance, stance_of};
+use crate::npc_threat::fade;
 use crate::queries::building::materials_needed;
 use crate::queries::city::city_residents;
+use crate::queries::city::for_sale;
 use crate::queries::city_area::{free_housing, has_food_surplus};
 use crate::queries::names::held;
 use crate::queries::residents::{can_work, is_down};
 use crate::repair::{repair_materials_needed, worn_of_city};
-use crate::world_index::{building_by_id, city_by_id};
+use crate::world_index::{building_by_id, city_by_id, city_mut};
 
 /// The answers.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -60,6 +65,8 @@ struct PlanAsks {
     /// Buildings of the Trade Organization's that it repairs itself.
     worn: bool,
     sells: Vec<Good>,
+    /// The stance its next first planning pass of a day picks.
+    stance: Stance,
 }
 
 /// What a city's plan goes by that its Food alone decides.
@@ -106,6 +113,45 @@ pub fn asks_at_peak(
     with_food(world, &city, peak)
 }
 
+/// The game days of the planning passes a city at rest since `since` did not hold by now: its threats
+/// faded at each (`npc_threat::fade`).
+fn days_of_passes(world: &WorldState, city: &str, since: u64) -> f64 {
+    passes_between(city, since, world.tick) * NPC_PLAN_TICKS / TICKS_PER_GAME_DAY
+}
+
+/// A city that rested since `since` wakes with its threats and danger places faded as its planning
+/// passes would have let them fade meanwhile. Seeing nobody, it took no threat on: whoever comes into
+/// its reach or near enough to see it wakes it.
+pub fn fade_while_resting(world: &mut WorldState, city: &str, since: u64) {
+    let days = days_of_passes(world, city, since);
+    if let Some(c) = city_mut(world, city).filter(|c| for_sale(c) && days > 0.0) {
+        fade(c, days, &[]);
+    }
+}
+
+/// The stance an NPC city picks at its next first planning pass of a day (`npc_stance`), with its
+/// threats faded as they will be by then: an Organization it turns on, else its needs'.
+fn stance_picked(world: &WorldState, city: &City, size: i32, since: u64) -> Stance {
+    if !for_sale(city) {
+        return Stance::Grow;
+    }
+    let mut city = city.clone();
+    let days = days_of_passes(world, &city.id, since);
+    fade(&mut city, days, &[]);
+    if turns_on(world, &city).is_some() {
+        return Stance::Retaliate;
+    }
+    pick_stance(world, &city, size)
+}
+
+impl Asks {
+    /// Whether the city picks another stance at its next first planning pass of a day than it holds
+    /// now: a decision of its plan its day does not know (#1870).
+    pub fn picks_another_stance(&self, city: &City) -> bool {
+        self.plan.as_ref().is_some_and(|p| for_sale(city) && p.stance != stance_of(city))
+    }
+}
+
 /// The goods of `goods`, each once, in a fixed order.
 fn set(goods: impl Iterator<Item = Good>) -> Vec<Good> {
     let mut out: Vec<Good> = goods.collect();
@@ -123,7 +169,7 @@ pub fn asks(world: &WorldState, terrain: &TerrainMap, city: &str, rest: &Resting
     Asks {
         births: births(world, city),
         sites: sites(world, rest),
-        plan: plan_asks(world, terrain, city),
+        plan: plan_asks(world, terrain, city, rest.since),
     }
 }
 
@@ -165,7 +211,12 @@ fn births(world: &WorldState, city: &City) -> bool {
         && has_food_surplus(world, city)
 }
 
-fn plan_asks(world: &WorldState, terrain: &TerrainMap, city: &City) -> Option<PlanAsks> {
+fn plan_asks(
+    world: &WorldState,
+    terrain: &TerrainMap,
+    city: &City,
+    since: u64,
+) -> Option<PlanAsks> {
     let plan = world.city_plans.get(&city.id)?;
     let home = npc_home(world, &city.id)?;
     let size = terrain.size;
@@ -215,6 +266,7 @@ fn plan_asks(world: &WorldState, terrain: &TerrainMap, city: &City) -> Option<Pl
             && !(worn_of_city(world, &city.id, false).is_empty()
                 && worn_of_city(world, &city.id, true).is_empty()),
         sells: could_sell(world, city, &adults, size),
+        stance: stance_picked(world, city, size, since),
         project,
     })
 }
