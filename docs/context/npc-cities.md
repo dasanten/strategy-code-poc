@@ -74,6 +74,18 @@
   with every farm full opens another farm, and those working for surplus and scouting are its first
   farmers (NPC city). Trade Org
   cities do none of this.
+- **Goods on a pile:** an NPC city that is short of a good, has none of it in its stores and has
+  some on a pile in its reach sends someone to fetch it (Daniel, 2026-12-10, #1814), one at a time.
+  In its reach is a pile within its set reach of its home or at one of its workplaces. How the game
+  reads the rest (Daniel to confirm): not a pile on another city's ground or on anyone else's
+  building; and what a workplace's workers use there stays: its inputs, its crew's Food and what a
+  farm keeps for refills. The fodder on the ground by its horses it may fetch and eat once it
+  has no Food in its stores (Daniel, 2026-12-11). A pile with no way to it from its home is passed over for the
+  next nearest, until a road or wall changes. One with nothing to do goes first, else one leaves
+  their work for it, but not while the pile's own workers are there to carry it home (Carrying the
+  output), and nobody with too little Food for the way, unless the storage has it for them or the
+  pile itself holds some. What the city is short of and one who is no soldier has on them goes into
+  its storage, whatever the good.
 - **Standing idle:** an NPC city's adults with nothing to do, those carrying a child and its children
   stand at a house of the city, not at its storage; a city with no house, at its home.
 - **Soldier posts:** between fights an NPC city's soldiers stand spread out: first on its town hall,
@@ -81,7 +93,9 @@
   has: a balance number on the hall, one at each gate (a balance number too), the rest on the tiles of
   its wall they can get up to. While its wall has too few tiles for them, or it has none, they also
   stand on the free ground around its hall. Once on a stretch of wall they stay, so a new one moves
-  nobody. They eat where they stand (Refilling at home), and keep any spare Food on them. When those on the hall or at a gate are called
+  nobody. Its archers stand on its wall and leave the hall and the gates to the others; with only
+  archers left among its free soldiers, the first of them by id hold the hall, as many as it takes,
+  and the rest stay on the wall (Daniel, 2026-12-11; #1848). They eat where they stand (Refilling at home), and keep any spare Food on them. When those on the hall or at a gate are called
   away or die, the next by id take their place at the city's next pass. Some of those on its wall (a
   share of them, at most a balance number whatever its size) walk a round along it and its roads
   inside it, and back to where they set out, in turns by id. They refill as they walk, and one low on
@@ -119,9 +133,20 @@
   the city's only once they step back into its area alive: from then on it knows those nodes, out
   to a wider limit (a balance number), and can build on them. So a good it has no node for is one
   it knows no node of: its trader and a founding go by that too. A scout killed on the way brings
-  nothing. Called off for what is short, they come home first with what they saw. Unexplored to a
+  nothing. Called off for what is short, they come home first with what they saw. So they do when a
+  full city has too few at hand for its founding party: it calls every scout home and sends none
+  until the party has gone (Founding; Daniel, 2026-12-11, #1843). How the game reads that (Daniel to
+  confirm): the trip is over, and the next scout goes where the city doesn't know yet; a short dip in
+  its full wait sends none either; but while it lacks the party's Wood or Stone again, its scouts may
+  go, as one may have to find them. Unexplored to a
   scout is what their city doesn't know and they haven't seen. A place a scout or a builder finds no
-  way to is given up, and the city no longer counts on the nodes there. It stops scouting once it
+  way to is given up, and the city no longer counts on the nodes there. Within its set reach it is
+  the one node that is given up, not the land round it: a node across the water can be the nearest
+  as the crow flies. The city then goes by what it still knows: the next nearest node, or its
+  trader. How the game reads that (#1839, Daniel to confirm): a node is given up once a builder finds no way to it from the city itself; one who finds none from further out walks home
+  and tries from there. A site begun on it is left, and builders on the way there turn to other work.
+  After 10 game days (a balance number) the city counts on the node again, should a road lead there
+  by then or a wall round it be gone. It stops scouting once it
   knows its limit: once a scout finds nothing left they can get to, on their Food. Nothing protects
   them on the way.
 - **NPC trader:** an NPC city's own trade run. Once a good's surplus makes a full load and a
@@ -174,12 +199,13 @@
   for its full wait. A dip below the reserve only restarts that time if it lasts longer than a game
   day, though nothing sets out during one. A full city founds a daughter (Founding).
 - **Founding:** how a full NPC city spreads out. It picks a free Plains site the usual distance
-  from every city (on a map smaller than the game's but at least half its side, scaled with the
-  side: Daniel, 2026-11-15, T100.8), within a set reach of itself and on no realm's territory, nearest a node of
+  from every city (the same on every map: since T134.10 it is what a map of half the game's side had
+  by Daniel's scaling of 2026-11-15, T100.8; decided overnight, Daniel to confirm), within a set reach of itself and on no realm's territory, nearest a node of
   the good it is short of and has no node for. Its party comes from its spare hands and its
   workers near home first, then from its farmers beyond those who feed it (Daniel, 2026-11-18,
-  #1379); while too few are at hand, its workers far out are called home to set out, and stand
-  there until it goes. A **founding party** of a village's worth of
+  #1379); while too few are at hand, its workers far out and its scouts (Daniel, 2026-12-11,
+  #1843) are called home to set out, and stand there until it goes; until then it sends no new
+  scout (Scout). A **founding party** of a village's worth of
   adults, more from a big city, one of them armed, each carrying a share of the materials (a town
   hall's and a storage's, and houses for those past a village's worth) and Food for the walk and
   the first weeks, with as many more as it takes to carry it all (Daniel, 2026-11-15, T100.8;

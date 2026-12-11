@@ -27,6 +27,8 @@ export interface Overview {
   citiesAt(places: readonly { x: number; y: number }[]): (string | undefined)[]
   /** The city in whose reach something is, drawn as an emblem or not. */
   reachAt(thing: ReachThing): string | undefined
+  /** Who is at home in a city drawn as an emblem (`CONTEXT.md`: Home routine), picked or not. */
+  atHome: ReadonlySet<string>
   /** How far a city's reach goes, once the Player knows where the city is. */
   reachBox(cityId: string): ReachBox | undefined
 }
@@ -96,6 +98,7 @@ const asItIs = (world: MapWorld): Overview => ({
   grounds: new Map(),
   citiesAt: (places) => places.map(() => undefined),
   reachAt: () => undefined,
+  atHome: new Set(),
   reachBox: () => undefined,
 })
 
@@ -164,9 +167,10 @@ function workOut(world: MapWorld, picked: ReadonlySet<string>, open?: string): O
   const crews = new Map(machines.flatMap((m) => m.crewIds.map((id) => [id, m])))
 
   // Whoever is in or on something goes with it: passengers, a crew, a rider's horse, a hitched one.
+  const atHomeIds = new Set<string>()
   const hiddenResidents = new Set<string>()
   for (const r of residents) {
-    if (picked.has(r.id) || passing.has(r.id)) continue
+    if (passing.has(r.id)) continue
     const machine = crews.get(r.id)
     const hides =
       r.aboard !== undefined
@@ -174,7 +178,9 @@ function workOut(world: MapWorld, picked: ReadonlySet<string>, open?: string): O
         : machine
           ? hiddenMachines.includes(machine)
           : atHome(r, residentsAt.get(r))
-    if (hides) hiddenResidents.add(r.id)
+    if (!hides) continue
+    atHomeIds.add(r.id)
+    if (!picked.has(r.id)) hiddenResidents.add(r.id)
   }
   const riders = new Map(residents.flatMap((r) => (r.riding ? [[r.riding, r.id]] : [])))
   const pulls = new Map(carriages.flatMap((k) => (k.horseId ? [[k.horseId, k.id]] : [])))
@@ -195,6 +201,7 @@ function workOut(world: MapWorld, picked: ReadonlySet<string>, open?: string): O
     land,
     shut,
     grounds,
+    atHome: atHomeIds,
     citiesAt: (places) =>
       citiesOf(places.map(({ x, y }) => ({ x, y }))).map((city) =>
         inside(city) ? city : undefined,

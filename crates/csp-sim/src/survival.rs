@@ -8,6 +8,11 @@
 //! the rules of other tickets do on a Leader's death is called through the hooks at the bottom of
 //! the file, each marked with the ticket that ports it.
 
+mod self_managed;
+
+use crate::world_index::{
+    building_by_id, city_by_id, city_index, resident_by_id, resident_index, resident_mut,
+};
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
@@ -42,7 +47,7 @@ use crate::sight::InvariantViolation;
 use crate::tick::Scratch;
 
 /// How far one unit of food fills the hunger meter: a full meter holds `HUNGER_DAYS` of meals.
-const FILL_PER_FOOD: f64 = MAX_HUNGER / (HUNGER_DAYS * FOOD_PER_DAY);
+pub const FILL_PER_FOOD: f64 = MAX_HUNGER / (HUNGER_DAYS * FOOD_PER_DAY);
 
 /// Ticks a resident lies Down before they die of hunger (`DOWN_TICKS`, `DOWN_DAYS`).
 pub const DOWN_TICKS: f64 = DOWN_DAYS * TICKS_PER_GAME_DAY;
@@ -82,7 +87,7 @@ pub fn step_survival(
     let mut died = Vec::new();
 
     // `leaveArmies` (in `go_down`) only filters the armies, so positions in `residents` hold.
-    for i in 0..world.residents.len() {
+    for i in crate::awake::resident_indices(world) {
         let r = &mut world.residents[i];
         if let Some(until) = r.down_until {
             if tick >= until {
@@ -174,9 +179,9 @@ fn hold_still(r: &mut Resident) {
 /// cities, armies or a fight gave them since they went Down ends before it turns into anything
 /// they do.
 pub fn keep_down_still(world: &mut WorldState) {
-    for r in &mut world.residents {
-        if r.down_until.is_some() {
-            hold_still(r);
+    for i in crate::awake::resident_indices(world) {
+        if world.residents[i].down_until.is_some() {
+            hold_still(&mut world.residents[i]);
         }
     }
 }
@@ -297,9 +302,9 @@ pub fn die_all(
         .collect();
     // Every death is written down before any realm ends, so all of them reach the Player.
     for id in died {
-        let Some(r) = world.residents.iter().find(|r| &r.id == id) else { continue };
+        let Some(r) = resident_by_id(world, id) else { continue };
         let leader = world.realms.iter().any(|x| &x.leader_id == id);
-        let heir = heirs.get(id).and_then(|h| world.residents.iter().find(|r| &r.id == h));
+        let heir = heirs.get(id).and_then(|h| resident_by_id(world, h));
         let what = RealmEventWhat::Died {
             resident_id: id.clone(),
             name: r.name.clone(),
@@ -344,7 +349,7 @@ fn take(stock: &mut Stock, good: Good, units: f64) {
 /// (`CONTEXT.md`: Loot). Their pair ends with them, and they leave any caravan (`CONTEXT.md`:
 /// Caravan crew lost). Returns the resident removed, if they were there.
 pub fn die(world: &mut WorldState, id: &str) -> Option<Resident> {
-    let i = world.residents.iter().position(|x| x.id == id)?;
+    let i = resident_index(world, id)?;
     let r = world.residents.remove(i);
     leave_caravans(world, &r.id);
     crate::heir::heir_died(world, &r.id, &r.name);
@@ -365,7 +370,7 @@ pub fn die(world: &mut WorldState, id: &str) -> Option<Resident> {
         crate::wear::hand_over_wear(world, &r.id, &into);
     }
     if let Some(pair) = &r.pair {
-        if let Some(partner) = world.residents.iter_mut().find(|x| x.id == pair.partner_id) {
+        if let Some(partner) = resident_mut(world, &pair.partner_id[..]) {
             if partner.pair.as_ref().is_some_and(|p| p.partner_id == r.id) {
                 partner.pair = None;
             }
@@ -460,6 +465,7 @@ pub fn end_realm(world: &mut WorldState, realm_id: &str, size: i32) {
         if world.residents[i].city_id.is_none() {
             let at = tile_of(&world.residents[i]);
             world.residents[i].city_id = nearest_city(world, &cities, at, size);
+            crate::world_index::residents_moved();
         }
         to_self_managed(world, i, &cities, size);
     }
@@ -500,93 +506,10 @@ pub fn end_realm(world: &mut WorldState, realm_id: &str, size: i32) {
     world.realms.retain(|x| x.id != realm_id);
 }
 
-/// The resident at `i`, of a realm whose Leader died, now lives in one of `cities`, which just
-/// became self-managed (`CONTEXT.md`: Self-managed city): they belong to no realm; away, they walk
-/// home (`walk_home_if_away`); otherwise they keep only the orders an NPC city gives itself
-/// (`NPC_ORDER_KINDS`). Also for a resident of no city left to go to.
-pub fn to_self_managed(world: &mut WorldState, i: usize, cities: &[String], size: i32) {
-    world.residents[i].owner = None;
-    let city = world.residents[i].city_id.clone().filter(|c| cities.contains(c));
-    if let Some(city) = city {
-        if walk_home_if_away(world, &city, i, size) {
-            return;
-        }
-    }
-    let r = &mut world.residents[i];
-    if r.order.as_ref().is_some_and(|o| !is_npc_order(o)) {
-        r.order = None;
-    }
-}
-
-/// What the realm log says of each of `cities`, just self-managed: its name, town hall and how
-/// many live there.
-pub fn self_managed_cities(world: &WorldState, cities: &[String]) -> Vec<SelfManagedCity> {
-    cities
-        .iter()
-        .filter_map(|id| {
-            let c = world.cities.iter().find(|c| &c.id == id)?;
-            let hall = town_hall_of(world, c)?;
-            let residents =
-                world.residents.iter().filter(|r| r.city_id.as_deref() == Some(id)).count();
-            Some(SelfManagedCity {
-                city_id: c.id.clone(),
-                name: c.name.clone(),
-                x: hall.x,
-                y: hall.y,
-                residents: residents as f64,
-            })
-        })
-        .collect()
-}
-
-/// Of `cities`, the id of the one whose town hall is nearest a spot (`nearestCity`); `None` when
-/// there is none.
-pub fn nearest_city(
-    world: &WorldState,
-    cities: &[String],
-    at: (i32, i32),
-    size: i32,
-) -> Option<String> {
-    let mut best: Option<(&str, f64)> = None;
-    for id in cities {
-        let Some(city) = world.cities.iter().find(|c| &c.id == id) else { continue };
-        let Some(hall) = town_hall_of(world, city) else { continue };
-        let d = wrap_distance(size, at, (hall.x as i32, hall.y as i32));
-        if best.is_none_or(|(_, bd)| d < bd) {
-            best = Some((&city.id, d));
-        }
-    }
-    best.map(|(id, _)| id.to_string())
-}
-
 // The NPC behaviour module's; `npc_home` is still reached from here too.
 use crate::npc_behaviour::walk_to;
 pub use crate::npc_behaviour::{is_npc_order, npc_home};
-
-/// Sends the resident at `i`, of an NPC city, who is away from it home (`walkHomeIfAway`,
-/// `npcHome`): one outside its area (`CONTEXT.md`: City area) who is not working one of its
-/// workplaces. Returns whether they were sent.
-pub fn walk_home_if_away(world: &mut WorldState, city_id: &str, i: usize, size: i32) -> bool {
-    let r = &world.residents[i];
-    let workplaces =
-        world.cities.iter().find(|c| c.id == city_id).and_then(|c| c.workplace_ids.as_ref());
-    let at_work = match &r.order {
-        Some(ResidentOrder::WorkAt(o)) => world.buildings.iter().any(|b| {
-            b.id == o.building_id
-                && (b.city_id.as_deref() == Some(city_id)
-                    || workplaces.is_some_and(|w| w.contains(&b.id)))
-        }),
-        _ => false,
-    };
-    let Some(home) = npc_home(world, city_id) else { return false };
-    let (x, y) = tile_of(r);
-    if at_work || in_city_area(world, city_id, x, y, size) {
-        return false;
-    }
-    let to = (home.x, home.y);
-    walk_to(&mut world.residents[i], to);
-    true
-}
+pub use self_managed::{nearest_city, self_managed_cities, to_self_managed, walk_home_if_away};
 
 /// Whether a city is the resident's own home organization (`isHome`): a city of their realm, or
 /// for a resident of an NPC city, who belongs to no realm, that city itself (`CONTEXT.md`:
@@ -731,7 +654,7 @@ pub fn refill_source(world: &WorldState, r: &Resident, size: i32) -> Option<Refi
         .and_then(|o| o.ties().refills_at)
         .filter(|(_, at)| at.is_none_or(|at| r.x == at.x && r.y == at.y))
         .map(|(id, _)| id);
-    let place = place_id.and_then(|id| world.buildings.iter().find(|b| b.id == id));
+    let place = place_id.and_then(|id| building_by_id(world, id));
     if let Some(place) = place {
         if place.site.is_none() && is_at(tile_of(r), placed(place), size) {
             if let Some(i) = building_pile_index(world, place) {
@@ -813,8 +736,8 @@ fn npc_hirers_home(world: &WorldState, r: &Resident, size: i32) -> Option<(i32, 
     if !in_city_area(world, &hirer.id, x, y, size) {
         return None;
     }
-    let own = world.cities.iter().find(|c| r.city_id.as_ref() == Some(&c.id))?;
-    let hall = world.buildings.iter().find(|b| b.id == own.town_hall_id)?;
+    let own = &world.cities[city_index(world, r.city_id.as_deref()?)?];
+    let hall = building_by_id(world, &own.town_hall_id)?;
     Some((hall.x as i32, hall.y as i32))
 }
 
@@ -826,7 +749,7 @@ fn npc_hirers_home(world: &WorldState, r: &Resident, size: i32) -> Option<(i32, 
 pub fn step_refill(world: &mut WorldState, size: i32) {
     let mut from_pile = false;
     let tick = world.tick as f64;
-    for i in 0..world.residents.len() {
+    for i in crate::awake::resident_indices(world) {
         let target = refill_target(world, &world.residents[i], size);
         while carried_food(&world.residents[i]) < target {
             let r = &world.residents[i];
@@ -843,7 +766,7 @@ pub fn step_refill(world: &mut WorldState, size: i32) {
         }
     }
     if from_pile {
-        world.piles.retain(|p| p.goods.values().any(|n| *n > 0.0));
+        world.piles.retain(|p| p.goods.values().any(|n| *n > 0.0)); // all: an empty pile goes.
     }
 }
 
@@ -867,7 +790,7 @@ fn caravan_food(world: &WorldState, r: &Resident, size: i32) -> Option<usize> {
 /// For a resident of no realm driving a supply wagon or in its punishment, the wagon close by
 /// with Food (`wagonFood` of `supply-wagons.ts`).
 fn wagon_food(world: &WorldState, r: &Resident, size: i32) -> Option<usize> {
-    let ri = world.residents.iter().position(|x| x.id == r.id)?;
+    let ri = resident_index(world, &r.id)?;
     crate::supply_wagons::wagon_food(world, ri, size)
 }
 

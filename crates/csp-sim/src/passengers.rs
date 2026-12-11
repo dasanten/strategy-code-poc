@@ -3,9 +3,11 @@
 //! passenger stands on its tile; aboard a vessel, on its water tile, stepping on from a land tile
 //! beside it and off onto a free one.
 
+use crate::world_index::{resident_by_id, resident_index};
 use csp_shared::terrain::{is_passable_terrain, terrain_at, TerrainMap};
 use csp_shared::world::{OrderRequest, Resident, Vessel, VesselKind, WorldState};
 
+use crate::awake;
 use crate::combat::{attack_target, Target};
 use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, OrderSender};
@@ -73,10 +75,7 @@ impl OrderKind for Board {
         order: &OrderRequest,
         _terrain: Option<&TerrainMap>,
     ) {
-        let Some(i) = world
-            .residents
-            .iter()
-            .position(|x| Some(x.id.as_str()) == str_field(order, "residentId"))
+        let Some(i) = str_field(order, "residentId").and_then(|id| resident_index(world, id))
         else {
             return;
         };
@@ -97,6 +96,7 @@ impl OrderKind for Board {
             r.aboard = Some(id);
             (r.x, r.y) = (x, y);
             r.order = None;
+            crate::crowd::moved();
             return;
         }
         if as_crew(order) {
@@ -194,10 +194,7 @@ impl OrderKind for GetOff {
         order: &OrderRequest,
         terrain: Option<&TerrainMap>,
     ) {
-        let Some(i) = world
-            .residents
-            .iter()
-            .position(|x| Some(x.id.as_str()) == str_field(order, "residentId"))
+        let Some(i) = str_field(order, "residentId").and_then(|id| resident_index(world, id))
         else {
             return;
         };
@@ -257,7 +254,7 @@ impl<K: OrderKind> OrderKind for GetsOffFirst<K> {
         }
         // Off a boat only onto a shore beside it (`CONTEXT.md`: Beside a vessel).
         let id = str_field(order, "residentId");
-        let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id)?;
+        let r = id.and_then(|id| resident_by_id(world, id))?;
         let v = vessel_aboard(world, r)?;
         let map = terrain?;
         if fights_from_aboard(world, r, order, map.size) {
@@ -276,7 +273,7 @@ impl<K: OrderKind> OrderKind for GetsOffFirst<K> {
         terrain: Option<&TerrainMap>,
     ) {
         let id = str_field(order, "residentId");
-        if let Some(i) = world.residents.iter().position(|x| Some(x.id.as_str()) == id) {
+        if let Some(i) = id.and_then(|id| resident_index(world, id)) {
             if vessel_aboard(world, &world.residents[i]).is_some() {
                 let toward = order_tile(order).or_else(|| attack_tile(world, order));
                 let stays = terrain.is_some_and(|map| {
@@ -313,8 +310,7 @@ fn attack_tile(world: &WorldState, order: &OrderRequest) -> Option<(i32, i32)> {
 /// next land tile; never someone aboard another vessel. They stay aboard for it.
 fn fights_from_aboard(world: &WorldState, r: &Resident, order: &OrderRequest, size: i32) -> bool {
     let Some(at) = attack_tile(world, order) else { return false };
-    let target =
-        str_field(order, "targetId").and_then(|id| world.residents.iter().find(|t| t.id == id));
+    let target = str_field(order, "targetId").and_then(|id| resident_by_id(world, id));
     let across = target.is_some_and(|t| between_vessels(world, r, t));
     // From a docked ship, anyone on its haven (`CONTEXT.md`: Fighting at a vessel).
     let haven = target.is_some_and(|t| across_docked_ship(world, r, t));
@@ -359,6 +355,7 @@ fn land(world: &mut WorldState, i: usize, tile: (i32, i32), size: i32) {
     r.aboard = None;
     r.x = f64::from(csp_shared::terrain::wrap(tile.0, size));
     r.y = f64::from(csp_shared::terrain::wrap(tile.1, size));
+    crate::crowd::moved();
 }
 
 /// Gets the passenger at `i` off the vessel they are aboard onto the free land tile beside it
@@ -382,7 +379,7 @@ pub fn get_off_vessel(
 /// the shore beside it instead (`get_off_vessel`), and stay aboard while there is none; with
 /// the vessel gone, onto the nearest land.
 pub fn step_passengers(world: &mut WorldState, map: &TerrainMap) {
-    for i in 0..world.residents.len() {
+    for i in awake::resident_indices(world) {
         let r = &world.residents[i];
         let Some(id) = r.aboard.as_deref() else { continue };
         if world.carriages.iter().all(|k| k.id != id) {
@@ -416,6 +413,7 @@ pub fn step_passengers(world: &mut WorldState, map: &TerrainMap) {
             continue;
         }
         let id = world.vessels[vi].id.clone();
+        // all: whoever is in this crew.
         let residents = &world.residents;
         world.vessels[vi]
             .crew_ids

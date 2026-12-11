@@ -37,7 +37,7 @@ pub fn region_map_unsound(
             Some("unexplored")
         } else if shown.contains(&t) {
             Some("shown twice")
-        } else if territory.owners.get(&t) != Some(&holder.id) {
+        } else if territory.owner_at(t) != Some(holder.id.as_str()) {
             Some("not theirs")
         } else {
             None

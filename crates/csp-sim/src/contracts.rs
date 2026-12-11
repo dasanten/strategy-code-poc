@@ -18,6 +18,7 @@ use csp_shared::world::{
 use serde_json::Value;
 
 use crate::armies::leave_armies;
+use crate::awake;
 use crate::events::record_event;
 use crate::npc_behaviour::walk_to;
 use crate::order_meta::OrderMeta;
@@ -40,17 +41,21 @@ use crate::script_views::ScriptType;
 use crate::sight::InvariantViolation;
 use crate::standing::{change_standing, raise_standing_both_ways};
 use crate::trade_org_army::spare_soldiers;
+use crate::world_index::{
+    building_by_id, building_index, building_mut, city_by_id, resident_by_id, resident_index,
+    resident_mut,
+};
 
 /// The NPC city an id names, if it is one (`npcCity`: `forSale`).
 fn npc_city<'w>(world: &'w WorldState, id: Option<&str>) -> Option<&'w csp_shared::world::City> {
-    world.cities.iter().find(|c| Some(c.id.as_str()) == id).filter(|c| for_sale(c))
+    id.and_then(|id| city_by_id(world, id)).filter(|c| for_sale(c))
 }
 
 /// The side whose storage it is (`storageRealm`): the realm of a finished storage's city or of an
 /// outpost storage, the city itself for an NPC city's, `TRADE_ORG` for a finished warehouse of a
 /// Trade Org city.
 fn storage_realm(world: &WorldState, storage_id: Option<&str>) -> Option<String> {
-    let b = world.buildings.iter().find(|x| Some(x.id.as_str()) == storage_id)?;
+    let b = storage_id.and_then(|id| building_by_id(world, id))?;
     if b.site.is_some() {
         return None;
     }
@@ -172,10 +177,8 @@ fn read_offer(
     if distinct.len() != ids.len() {
         return Err("a resident is named twice".into());
     }
-    let residents: Option<Vec<&Resident>> = ids
-        .iter()
-        .map(|id| world.residents.iter().find(|r| Some(r.id.as_str()) == id.as_str()))
-        .collect();
+    let residents: Option<Vec<&Resident>> =
+        ids.iter().map(|id| id.as_str().and_then(|id| resident_by_id(world, id))).collect();
     let Some(residents) = residents else { return Err("no such resident".into()) };
     let ids: Vec<String> = residents.iter().map(|r| r.id.clone()).collect();
     let lender_id = contract_side(world, residents[0]);
@@ -462,7 +465,7 @@ fn cannot_pay(
     if weeks > contract_weeks(c) - c.paid_weeks {
         return Some("that is more weeks than are left".into());
     }
-    let b = world.buildings.iter().find(|x| x.id == c.storage_id);
+    let b = building_by_id(world, &c.storage_id);
     if b.is_none_or(|b| !is_at((r.x as i32, r.y as i32), placed(b), MAP_SIZE)) {
         return Some("the resident must stand at the contract’s storage".into());
     }
@@ -485,8 +488,7 @@ impl OrderKind for Pay {
         _terrain: Option<&TerrainMap>,
     ) -> Option<String> {
         let realm = realm_of(world, sender.user_id);
-        let r =
-            world.residents.iter().find(|x| Some(x.id.as_str()) == str_field(order, "residentId"));
+        let r = str_field(order, "residentId").and_then(|id| resident_by_id(world, id));
         let (Some(realm), Some(r)) = (realm, r) else {
             return Some("not one of your residents".into());
         };
@@ -511,7 +513,7 @@ impl OrderKind for Pay {
         let id = str_field(order, "residentId");
         let contract_id = str_field(order, "contractId").unwrap_or_default().to_string();
         let weeks = order.fields.get("weeks").and_then(Value::as_f64).unwrap_or(0.0);
-        if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+        if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
             r.order = Some(ResidentOrder::Pay(PayOrder { contract_id, weeks }));
         }
     }
@@ -538,8 +540,7 @@ impl RunningOrder for PayOrder {
 /// (`payInto`); each week raises standing both ways between its sides.
 pub fn pay_into(world: &mut WorldState, i: usize, weeks: f64) {
     let c = world.contracts[i].clone();
-    let storage =
-        world.buildings.iter_mut().find(|b| b.id == c.storage_id).expect("the contract's storage");
+    let storage = building_mut(world, &c.storage_id[..]).expect("the contract's storage");
     let stock = storage.stock.get_or_insert_with(Default::default);
     let coins = held(stock, Good::Coins) + weeks * c.price_per_week;
     stock.insert(Good::Coins, coins);
@@ -553,7 +554,7 @@ pub fn pay_into(world: &mut WorldState, i: usize, weeks: f64) {
 /// storage. Either way the order is done. Returns how many paid.
 pub fn resolve_payments(world: &mut WorldState) -> usize {
     let mut paid = 0;
-    for ri in 0..world.residents.len() {
+    for ri in awake::resident_indices(world) {
         let Some(ResidentOrder::Pay(o)) = world.residents[ri].order.clone() else { continue };
         world.residents[ri].order = None;
         let Some(i) = world.contracts.iter().position(|x| x.id == o.contract_id) else { continue };
@@ -682,15 +683,12 @@ pub fn step_contracts(world: &mut WorldState) {
     if world.contracts.is_empty() {
         return;
     }
-    let by_id: HashMap<String, usize> =
-        world.residents.iter().enumerate().map(|(i, r)| (r.id.clone(), i)).collect();
     let mut kept = Vec::new();
     let contracts = std::mem::take(&mut world.contracts);
     for mut c in contracts {
         c.resident_ids.retain(|id| {
-            by_id.get(id).is_some_and(|&i| {
-                contract_side(world, &world.residents[i]).as_deref() == Some(c.lender_id.as_str())
-            })
+            resident_by_id(world, id)
+                .is_some_and(|r| contract_side(world, r).as_deref() == Some(c.lender_id.as_str()))
         });
         let sound = !c.resident_ids.is_empty()
             && side_exists(world, &c.lender_id)
@@ -713,7 +711,7 @@ pub fn step_contracts(world: &mut WorldState) {
             continue;
         }
         for id in &c.resident_ids {
-            send_home(world, by_id[id]);
+            send_home(world, resident_index(world, id).expect("kept above"));
         }
         if broken && sound {
             change_standing(world, &c.lender_id, &c.hirer_id, -STANDING_CONTRACT_BROKEN_LOSS);
@@ -782,7 +780,7 @@ pub fn contracts_sound(world: &WorldState) -> Vec<InvariantViolation> {
         if !at_least_one(c.days) || !at_least_one(c.price_per_week) {
             report(format!("contract {id} has no length or price"), vec![id.clone()]);
         }
-        if !world.buildings.iter().any(|b| b.id == c.storage_id) && c.started_at.is_none() {
+        if !building_index(world, &c.storage_id[..]).is_some() && c.started_at.is_none() {
             report(
                 format!("contract {id} is offered with storage {}, which is gone", c.storage_id),
                 vec![id.clone()],

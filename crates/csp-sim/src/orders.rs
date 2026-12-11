@@ -4,6 +4,7 @@
 //! The registry ([`order_kinds`]) is built from what each kind says about itself
 //! (`order_meta::ORDER_METAS`).
 
+use crate::world_index::resident_index;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -18,6 +19,7 @@ use crate::order_sender::OrderSender;
 use crate::passengers::GetsOffFirst;
 use crate::queries::people::Given;
 use crate::queries::residents::is_down;
+use crate::resting::changes::{self, By};
 use crate::tick::{ApplyOrders, Scratch};
 
 /// One kind of UI order (`OrderKind`, ADR 0002). `validate` runs when the order arrives and
@@ -256,22 +258,27 @@ impl OrderQueue {
         self.pending.iter().filter(|p| p.order.kind == req.kind).find_map(|p| check(req, &p.order))
     }
 
-    /// Applies the waiting orders in the order they came (`applyAll`). A resident in an army who
-    /// gets an order of their own leaves it (`CONTEXT.md`: Army); orders to armies don't count.
+    /// [`OrderQueue::apply_waiting`] for a world whose loop keeps nothing beside it, as a test's.
     pub fn apply_all(&mut self, world: &mut WorldState) {
+        self.apply_waiting(world, &mut Scratch::default());
+    }
+
+    /// Applies the waiting orders in the order they came (`applyAll`), each once the cities it
+    /// changes are awake (`CONTEXT.md`: Waking). A resident in an army who
+    /// gets an order of their own leaves it (`CONTEXT.md`: Army); orders to armies don't count.
+    pub fn apply_waiting(&mut self, world: &mut WorldState, scratch: &mut Scratch) {
         let batch = std::mem::take(&mut self.pending);
         for Pending { sender, order } in batch {
             // Gone Down since the order came, they no longer take it.
             if down_problem(world, &order).is_some() {
                 continue;
             }
+            changes::order(world, scratch, &sender, &order, By::Player);
             let kind_name = order.kind.as_str();
             let meta = meta_of(kind_name);
             let keeps = meta.is_some_and(|m| m.keeps_script);
             let resident_id = str_field(&order, "residentId").map(str::to_string);
-            let ri = resident_id
-                .as_deref()
-                .and_then(|id| world.residents.iter().position(|x| x.id == id));
+            let ri = resident_id.as_deref().and_then(|id| resident_index(world, id));
             // An order replacing what they do, given under attack, stands against further blows
             // (`CONTEXT.md`: A Player's order under attack). What a script or queue requests
             // itself doesn't come through here.
@@ -317,7 +324,7 @@ impl OrderQueue {
                 leave_on_own_orders(world, &before);
             }
             if let (Some(id), Some((attacked, order_before))) = (resident_id, given) {
-                if let Some(i) = world.residents.iter().position(|x| x.id == id) {
+                if let Some(i) = resident_index(world, &id) {
                     note_given(world, i, attacked, order_before.as_ref());
                 }
             }
@@ -340,8 +347,8 @@ impl OrderQueue {
 }
 
 impl ApplyOrders for OrderQueue {
-    fn apply_all(&mut self, world: &mut WorldState, _scratch: &mut Scratch) {
-        OrderQueue::apply_all(self, world);
+    fn apply_all(&mut self, world: &mut WorldState, scratch: &mut Scratch) {
+        self.apply_waiting(world, scratch);
     }
 }
 

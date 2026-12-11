@@ -15,6 +15,9 @@
 //!   from its storages, like a transfer. Its mercenaries go after attackers in its City area and
 //!   otherwise walk to its town hall and stand there.
 
+use crate::world_index::{
+    building_index, building_mut, city_buildings, city_by_id, resident_index,
+};
 use csp_shared::balance::{
     set_out_food, NPC_ACTING_FIRST, NPC_ALLIANCE_JOIN_STANDING, NPC_NODE_REACH, NPC_TRADER_REACH,
     TRADE_ORG_ARMY, WALK_TICKS_PER_TILE,
@@ -27,6 +30,7 @@ use csp_shared::world::{
 };
 
 use crate::alliances::{invite, npc_found_alliance};
+use crate::awake;
 use crate::contracts::pay_into;
 use crate::npc_behaviour::{npc_home, walk_to};
 use crate::npc_defence::{attackers_of, go_after_nearest};
@@ -34,7 +38,7 @@ use crate::queries::alliance::alliance_of;
 use crate::queries::alliance_rules::{is_alliance_city, knows_recent_crime};
 use crate::queries::city::{for_sale, town_hall_of};
 use crate::queries::city_area::{in_city_area, occupiers_of};
-use crate::queries::contract::{contract_weeks, TICKS_PER_GAME_WEEK};
+use crate::queries::contract::{contract_weeks, week_due};
 use crate::queries::goods::units_that_fit;
 use crate::queries::names::{held, held_in, placed};
 use crate::queries::npc_trade::npc_storages;
@@ -67,7 +71,7 @@ pub fn hired_by(world: &WorldState, id: &str, city_id: &str) -> bool {
 /// first planning pass of a game day; paying and running mercenaries every tick. Run before the
 /// Trade Org army answers offers.
 pub fn step_npc_acting_first(world: &mut WorldState, size: i32) {
-    for ci in 0..world.cities.len() {
+    for ci in awake::city_indices(world) {
         let city = &world.cities[ci];
         if !for_sale(city) || !crate::npc_stance::first_pass_of_day(world, &city.id) {
             continue;
@@ -108,7 +112,9 @@ fn would_invite(world: &WorldState, city_id: &str, org: &str) -> Vec<String> {
 
 /// `city_id` seeks allies against the Organization it feels most threatened by (`seekAllies`).
 fn seek_allies(world: &mut WorldState, city_id: &str) {
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id) else { return };
+    let Some(city) = city_by_id(world, city_id) else {
+        return;
+    };
     let Some((org, _)) = threat_from(city, NPC_ACTING_FIRST.ally_threat) else { return };
     if alliance_of(world, city_id).is_some_and(|a| a.leader_id != city_id) {
         return;
@@ -134,7 +140,9 @@ fn coins_of(world: &WorldState, city: &City) -> f64 {
 /// `city_id` asks the Trade Org army for mercenaries if it feels threatened enough
 /// (`hireMercenaries`).
 fn hire_mercenaries(world: &mut WorldState, city_id: &str, size: i32) {
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id) else { return };
+    let Some(city) = city_by_id(world, city_id) else {
+        return;
+    };
     if threat_from(city, NPC_ACTING_FIRST.hire_threat).is_none()
         || world.contracts.iter().any(|c| c.hirer_id == city_id)
     {
@@ -206,13 +214,10 @@ fn pay_mercenaries(world: &mut WorldState) {
     for ci in 0..world.contracts.len() {
         loop {
             let c = &world.contracts[ci];
-            let Some(started) = c.started_at else { break };
             let Some(city) = world.cities.iter().find(|x| x.id == c.hirer_id && for_sale(x)) else {
                 break;
             };
-            let due = c.paid_weeks < contract_weeks(c)
-                && tick >= started + c.paid_weeks * TICKS_PER_GAME_WEEK
-                && world.buildings.iter().any(|b| b.id == c.storage_id);
+            let due = week_due(c, tick) && building_index(world, &c.storage_id).is_some();
             if !due || coins_of(world, city) < c.price_per_week {
                 break;
             }
@@ -220,7 +225,7 @@ fn pay_mercenaries(world: &mut WorldState) {
             let storages: Vec<String> =
                 npc_storages(world, city).iter().map(|b| b.id.clone()).collect();
             for id in storages {
-                let b = world.buildings.iter_mut().find(|b| b.id == id).expect("a storage");
+                let b = building_mut(world, &id).expect("a storage");
                 let stock = b.stock.get_or_insert_with(Default::default);
                 let have = stock.get(&Good::Coins).copied().unwrap_or(0.0);
                 let take = have.min(owed);
@@ -249,12 +254,14 @@ fn run_mercenaries(world: &mut WorldState, size: i32) {
         .map(|c| (c.hirer_id.clone(), c.resident_ids.clone()))
         .collect();
     for (city_id, ids) in hirers {
-        let Some(city) = world.cities.iter().find(|c| c.id == city_id).cloned() else { continue };
+        let Some(city) = city_by_id(world, &city_id).cloned() else {
+            continue;
+        };
         let Some(hall) = town_hall_of(world, &city).map(|h| (h.x, h.y)) else { continue };
         let attackers = attackers_of(world, &city, size);
         let occupiers = occupiers_of(world, &city, size);
         for id in ids {
-            let Some(i) = world.residents.iter().position(|r| r.id == id) else { continue };
+            let Some(i) = resident_index(world, &id) else { continue };
             let r = &world.residents[i];
             if r.health <= 0.0 || matches!(r.order, Some(ResidentOrder::Attack(_))) {
                 continue;
@@ -292,9 +299,8 @@ pub(crate) fn take_way_food(world: &mut WorldState, i: usize, hall: (f64, f64), 
     // further out, they are on their way already.
     let away =
         |b: &&csp_shared::world::Building| wrap_distance(size, (x, y), (b.x as i32, b.y as i32));
-    let store = world.buildings.iter().filter(|b| {
-        b.city_id.as_deref() == Some(home.as_str())
-            && matches!(b.kind, BuildingKind::Storage | BuildingKind::Warehouse)
+    let store = city_buildings(world, &home).filter(|b| {
+        matches!(b.kind, BuildingKind::Storage | BuildingKind::Warehouse)
             && b.site.is_none()
             && held_in(b.stock.as_ref(), Good::Food) >= 1.0
             && away(b) <= NPC_NODE_REACH

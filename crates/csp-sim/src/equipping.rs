@@ -4,11 +4,13 @@
 //! `EQUIP_TICKS`, during which the resident holds the order and so strikes no blows; being struck
 //! meanwhile doesn't stop it. The slots themselves are [`crate::equipment`].
 
+use crate::world_index::resident_mut;
 use csp_shared::balance::EQUIP_TICKS;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{EquipOrder, Good, OrderRequest, Resident, ResidentOrder, WorldState};
 use serde_json::Value;
 
+use crate::awake;
 use crate::equipment::{equipped, hands_full, set_slot, slot_name, slot_named, slot_of, Slot};
 use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, OrderSender};
@@ -83,7 +85,7 @@ impl OrderKind for Equip {
         let id = f.get("residentId").and_then(Value::as_str);
         let Some(good) = f.get("good").and_then(Value::as_str).and_then(good_of) else { return };
         let Some(slot) = slot_of(good) else { return };
-        let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) else {
+        let Some(r) = id.and_then(|id| resident_mut(world, id)) else {
             return;
         };
         r.order = Some(equip_order(slot, Some(good)));
@@ -145,7 +147,7 @@ impl OrderKind for TakeOff {
         let Some(slot) = f.get("slot").and_then(Value::as_str).and_then(slot_named) else {
             return;
         };
-        let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) else {
+        let Some(r) = id.and_then(|id| resident_mut(world, id)) else {
             return;
         };
         r.order = Some(equip_order(slot, None));
@@ -173,7 +175,8 @@ pub fn is_equipping(r: &Resident) -> bool {
 /// `EQUIP_TICKS` the item goes into its slot (or the slot's comes off) and the order is done. A
 /// swap whose item is no longer carried, or a take-off of a slot already empty, does nothing.
 pub fn step_equipping(world: &mut WorldState) {
-    for r in &mut world.residents {
+    for i in awake::resident_indices(world) {
+        let r = &mut world.residents[i];
         let Some(ResidentOrder::Equip(o)) = &mut r.order else { continue };
         o.progress += 1.0;
         if o.progress < EQUIP_TICKS {

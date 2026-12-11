@@ -57,7 +57,7 @@ fn ring_of(s: &BigCity) -> Vec<(i32, i32)> {
 
 fn finishes_its_ring(layout: CityLayout) {
     let mut s = ready(layout);
-    let mut runner = Runner { walking: unhurried_walking(&s.terrain), scratch: Scratch::default() };
+    let mut runner = Runner::with(unhurried_walking(&s.terrain), Scratch::default());
     let want = ring_of(&s);
     let standing = |s: &BigCity| -> Vec<BuildingKind> {
         s.world

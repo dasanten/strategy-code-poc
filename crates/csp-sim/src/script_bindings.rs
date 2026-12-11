@@ -38,7 +38,7 @@ use crate::script_actions::script_actions;
 use crate::script_api::{Is, ScriptBinding, ARMY_SCRIPT_API, SCRIPT_API};
 use crate::script_params::ParamWithValue;
 use crate::sight::{Eyes, InvariantViolation};
-use crate::world_index::WorldIndex;
+use crate::world_index::{resident_index, WorldIndex};
 
 pub use self::args::{doing_text, tick_random};
 use self::args::{js_stringify, place_or_null, plain, short_text};
@@ -165,7 +165,7 @@ pub fn bind_script(ctx: ScriptContext<'_>) -> Result<ScriptBindings<'_>, HostErr
             (ARMY_SCRIPT_API, ("armyId", army_id.to_string()), None)
         }
         (None, Some(id)) => {
-            let i = world.residents.iter().position(|r| r.id == id);
+            let i = resident_index(world, id);
             let Some(i) = i else {
                 return Err(HostError(format!("no resident {id} to run a script for")));
             };

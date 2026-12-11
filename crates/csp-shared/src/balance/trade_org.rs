@@ -228,8 +228,8 @@ pub const TRADER_ESCORTS: f64 = CARAVAN_ESCORTS;
 pub const TRADER_DRIVE_TRIES: f64 = 3.0;
 
 /// How far from the straight way between two of its places a city's town hall may lie for a wandering
-/// trader to stop at it on the way (`CONTEXT.md`: Trader stop), in tiles: under half the way between
-/// NPC cities (`NPC_CITY_MIN_DISTANCE`), so about one or two stops a way and no long detours.
+/// trader to stop at it on the way (`CONTEXT.md`: Trader stop), in tiles: less than the way between
+/// NPC cities (`NPC_CITY_MIN_DISTANCE`), so a few stops a way and no long detours.
 pub const TRADER_STOP_REACH: f64 = 200.0;
 
 /// How many ticks a wandering trader stands at a stop (`CONTEXT.md`: Trader stop): a game day, long

@@ -1,5 +1,6 @@
 //! Running every script once a tick, realm by realm, each with its step budget (`runAll`).
 
+use crate::world_index::resident_index;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -20,6 +21,7 @@ use crate::events::record_event;
 use crate::order_sender::OrderSender;
 use crate::orders::{OrderKind, OrderKinds};
 use crate::queries::residents::is_down;
+use crate::resting::changes::{self, By};
 use crate::script_bindings::{
     army_script_requests_sound, bind_script, script_requests_sound, ScriptContext,
 };
@@ -86,7 +88,7 @@ impl ScriptRunner {
         let mut by_realm: HashMap<String, Vec<Runner>> = HashMap::new();
         // The residents whose scripts the realms run, waiting or not.
         let mut commanded: Vec<String> = Vec::new();
-        for i in 0..world.residents.len() {
+        for i in crate::awake::resident_indices(world) {
             if world.residents[i].script.is_none() {
                 continue;
             }
@@ -184,7 +186,7 @@ impl ScriptRunner {
             out.extend(line_builders_on_their_line(world, &task_of, size));
             out.extend(line_builders_apart(world, &task_of));
         }
-        scratch.waiting = waiting;
+        scratch.waiting.join(waiting);
         out
     }
 
@@ -294,8 +296,7 @@ impl ScriptRunner {
                 .run_one(world, scratch, realm_id, user_id, sender, r, steps, used, violations);
         }
         let script = self.host.script(running.script_id).filter(|s| s.user_id == user_id);
-        let resident =
-            if r.army { None } else { world.residents.iter().position(|x| x.id == r.id) };
+        let resident = if r.army { None } else { resident_index(world, &r.id) };
         if script.is_none() {
             if let Some(i) = resident {
                 let picked_defence = running.task == Some(Task::Defend)
@@ -401,7 +402,7 @@ impl ScriptRunner {
             };
             let places = || {
                 let mut cache = sight.borrow_mut();
-                places_in_sight(world_ref, index, realm_id, None, cache.as_mut()).seen
+                places_in_sight(world_ref, index, realm_id, cache.as_mut()).seen
             };
             let place = |b: &csp_shared::world::Building| {
                 let mut cache = sight.borrow_mut();
@@ -465,6 +466,7 @@ impl ScriptRunner {
             // A waypoint a script puts down is noted in the realm log (`CONTEXT.md`: Waypoint).
             let marks = order.kind == "addWaypoint"
                 && kind.validate(world, sender, order, Some(&self.terrain)).is_none();
+            changes::order(world, scratch, sender, order, By::Own(&r.id));
             kind.apply(world, sender, order, Some(&self.terrain));
             if marks {
                 let (resident_id, army_id) = r.by();

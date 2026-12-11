@@ -3,6 +3,7 @@
 //! along its route (`CaravanJob`), then goes back to its route. Each step is one drive, pick-up or
 //! drop order of the driver's, which request actions like a Player's do (ADR 0002).
 
+use crate::world_index::{building_by_id, building_index, city_by_id, horse_by_id};
 use csp_shared::balance::{
     DELIVERY_DRIVE_TRIES, DELIVERY_LOAD, MAP_SIZE, STANDING_TRADE_COINS_PER_POINT,
 };
@@ -83,13 +84,13 @@ fn delivery_mut<'w>(world: &'w mut WorldState, id: &str) -> Option<&'w mut Deliv
 }
 
 fn city_name(world: &WorldState, id: &str) -> Option<String> {
-    world.cities.iter().find(|c| c.id == id).map(|c| c.name.clone())
+    city_by_id(world, id).map(|c| c.name.clone())
 }
 
 /// The building a job's step happens at (`stepBuilding`): the warehouse, its coin warehouse or the
 /// city's storage, by id.
 fn step_building(world: &WorldState, job: &CaravanJob) -> Option<String> {
-    let warehouse = world.buildings.iter().find(|b| b.id == job.warehouse_id)?;
+    let warehouse = building_by_id(world, &job.warehouse_id)?;
     let pick_up_load = job.step == CaravanJobStep::Load && job.kind == DeliveryKind::PickUp;
     if job.step == CaravanJobStep::ReturnCoins || pick_up_load {
         return trade_coin_warehouse(world, warehouse).map(|b| b.id.clone());
@@ -111,7 +112,7 @@ enum Next {
 
 /// The caravan turns back to the warehouse with what it carries for its delivery (`turnBack`).
 fn turn_back(world: &mut WorldState, job: &mut CaravanJob, d: &Delivery) -> Next {
-    let city = world.cities.iter().find(|c| c.id == d.city_id);
+    let city = city_by_id(world, &d.city_id[..]);
     let cancelled = city.map(|c| c.realm_id.as_deref()) != Some(Some(d.realm_id.as_str()));
     let name = city.map_or_else(|| "a lost city".to_string(), |c| c.name.clone());
     if cancelled {
@@ -170,7 +171,7 @@ fn step_delivery(
         return Next::Goes;
     }
     if let (true, Some(d)) = (at_storage, &d) {
-        let city = world.cities.iter().find(|c| c.id == d.city_id);
+        let city = city_by_id(world, &d.city_id[..]);
         let gone = city.map(|c| c.realm_id.as_deref()) != Some(Some(d.realm_id.as_str()))
             || delivery_storage(world, &d.city_id).is_none();
         // Halfway through paying it pays what it has paid and is done, as when the storage went.
@@ -196,12 +197,12 @@ fn step_delivery(
         }
     }
     let Some(b) = step_building(world, job) else { return Next::Finish };
-    let bi = world.buildings.iter().position(|x| x.id == b).expect("a building");
+    let bi = building_index(world, &b).expect("a building");
     let driver = &world.residents[ri];
     if !is_at((driver.x as i32, driver.y as i32), placed(&world.buildings[bi]), MAP_SIZE) {
         // Its horse Down, the carriage stands until it wakes or dies (`CONTEXT.md`: Down).
         let k = &world.carriages[ki];
-        let horse = k.horse_id.as_deref().and_then(|h| world.horses.iter().find(|x| x.id == h));
+        let horse = k.horse_id.as_deref().and_then(|h| horse_by_id(world, h));
         if horse.is_some_and(|h| is_down(h.down_until)) {
             return Next::Goes;
         }
@@ -278,7 +279,7 @@ fn step_delivery(
     };
     let g = job.good;
     let tiles = |world: &WorldState, storage: &Building| {
-        let w = world.buildings.iter().find(|x| x.id == job.warehouse_id);
+        let w = building_by_id(world, &job.warehouse_id);
         w.map_or(0.0, |w| {
             wrap_distance(size, (w.x as i32, w.y as i32), (storage.x as i32, storage.y as i32))
         })
@@ -306,7 +307,7 @@ fn step_delivery(
                 job.to_pay - job.paid
             } else {
                 let storage = d.as_ref().and_then(|d| delivery_storage(world, &d.city_id));
-                let warehouse = world.buildings.iter().find(|x| x.id == job.warehouse_id);
+                let warehouse = building_by_id(world, &job.warehouse_id);
                 match (d.as_ref(), storage, warehouse) {
                     (Some(d), Some(s), Some(w)) => {
                         let t = tiles(world, s);
@@ -346,7 +347,7 @@ fn step_delivery(
         }
         CaravanJobStep::Collect => {
             let d = d.expect("checked at the storage");
-            let warehouse = world.buildings.iter().position(|x| x.id == job.warehouse_id);
+            let warehouse = building_index(world, &job.warehouse_id);
             if job.target.is_none() {
                 let q = match warehouse {
                     Some(w) => {
@@ -452,7 +453,7 @@ fn delivered_all(world: &mut WorldState, job: &CaravanJob, d: &Delivery, bi: usi
 /// `b` (none when it had nothing left to bring): what was taken is sent again (`sendAgain`).
 fn send_again(world: &mut WorldState, job: &mut CaravanJob, d: &Delivery, b: Option<&str>) {
     let city = city_name(world, &d.city_id).unwrap_or_default();
-    let at = b.and_then(|id| world.buildings.iter().find(|x| x.id == id)).map(|x| (x.x, x.y));
+    let at = b.and_then(|id| building_by_id(world, id)).map(|x| (x.x, x.y));
     if let (Some((x, y)), Some(target)) = (at, job.target.filter(|t| *t > 0.0)) {
         let what = RealmEventWhat::Delivered {
             delivery: DeliveryKind::Delivery,

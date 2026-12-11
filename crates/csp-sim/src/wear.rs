@@ -23,10 +23,12 @@ pub use csp_shared::world::{GearCondition, PieceCondition};
 use csp_shared::world::{Good, Resident, Stock, Wear, WorldState};
 use indexmap::IndexMap;
 
+use crate::awake;
 use crate::equipment::{equipped, settle_equipment, Slot, SLOTS};
 use crate::invariants::InvariantViolation;
 use crate::queries::goods::take_out;
 use crate::queries::names::{good_name, held};
+use crate::world_index::{building_by_id, pile_by_id, resident_by_id};
 
 /// The condition of a piece with `worn` of its life worn away.
 pub fn condition_of(worn: f64) -> PieceCondition {
@@ -209,27 +211,41 @@ fn within(w: &mut Wear, stock: &Stock) {
     });
 }
 
+/// Keeps the wear of one holder, a building, pile or resident, in step with its goods.
+pub fn settle_holder(world: &mut WorldState, id: &str) {
+    let Some(mut worn) = world.wear.shift_remove(id) else { return };
+    let stock = building_by_id(world, id)
+        .and_then(|b| b.stock.as_ref())
+        .or_else(|| resident_by_id(world, id).map(|r| &r.carried))
+        // all: one pile, looked up.
+        .or_else(|| pile_by_id(world, id).map(|p| &p.goods));
+    within(&mut worn, stock.unwrap_or(&Stock::new()));
+    if !worn.is_empty() {
+        world.wear.insert(id.to_string(), worn);
+    }
+}
+
 /// Keeps the wear in step with the goods (end of each tick): each holder's worn pieces within the
 /// units it still keeps, the least worn going first, and nothing kept for a holder that is gone.
 pub fn settle_wear(world: &mut WorldState) {
     if world.wear.is_empty() {
         return;
     }
-    let mut left = std::mem::take(&mut world.wear);
-    let mut kept: IndexMap<String, Wear> = IndexMap::new();
+    let mut wear = std::mem::take(&mut world.wear);
+    // Which of them somebody still holds. The list stays in its order, which the save keeps: what
+    // rests goes to no other place in it.
+    let mut held = vec![false; wear.len()];
     let mut settle = |id: &str, stock: &Stock| {
-        if let Some(mut w) = left.swap_remove(id) {
-            within(&mut w, stock);
-            if !w.is_empty() {
-                kept.insert(id.to_string(), w);
-            }
+        if let Some((i, _, w)) = wear.get_full_mut(id) {
+            within(w, stock);
+            held[i] = !w.is_empty();
         }
     };
     let empty = Stock::new();
-    for r in &world.residents {
+    for r in awake::residents(world) {
         settle(&r.id, &r.carried);
     }
-    for b in &world.buildings {
+    for b in awake::buildings(world) {
         settle(&b.id, b.stock.as_ref().unwrap_or(&empty));
     }
     for c in &world.carriages {
@@ -238,10 +254,13 @@ pub fn settle_wear(world: &mut WorldState) {
     for v in &world.vessels {
         settle(&v.id, &v.load);
     }
-    for p in &world.piles {
+    for p in awake::piles(world) {
         settle(&p.id, &p.goods);
     }
-    world.wear = kept;
+    // What a resting holder keeps wears only when its day is added.
+    let mut held = held.into_iter();
+    wear.retain(|id, _| held.next() == Some(true) || awake::rests_and_is_there(world, id));
+    world.wear = wear;
 }
 
 /// What breaks the Wear rules, if anything (ADR 0004): every holder kept wear for is in the

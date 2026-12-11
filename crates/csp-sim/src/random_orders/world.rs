@@ -575,7 +575,7 @@ fn trade_org_hq(world: &mut WorldState, land: &mut Land, near: (i32, i32)) -> St
     id
 }
 
-/// The side of the long run's world ([`generated_world`]): the smallest the generator places the
+/// The side of the long run's world ([`resting_world`]): the smallest the generator places the
 /// Trade Organization and NPC cities on (`SMALL_WORLD_MIN_SIZE`, `csp-admin new-world`'s least).
 pub const GENERATED_SIZE: i32 = csp_shared::balance::SMALL_WORLD_MIN_SIZE;
 
@@ -583,7 +583,7 @@ pub const GENERATED_SIZE: i32 = csp_shared::balance::SMALL_WORLD_MIN_SIZE;
 /// trading post and NPC cities (`generated_world_has_what_the_long_run_needs`).
 pub const GENERATED_SEED: i64 = 1;
 
-/// The long run's world (T125.4): a map of [`GENERATED_SIZE`] made by the generator the live game
+/// The world the long run's is made of (T125.4): a map of [`GENERATED_SIZE`] made by the generator the live game
 /// and `csp-admin new-world` use, with its NPC cities, the Trade Organization and its posts, and
 /// Players 1 and 2's starting cities founded on it as a joining Player's is.
 pub fn generated_world() -> (WorldState, TerrainMap) {
@@ -593,4 +593,22 @@ pub fn generated_world() -> (WorldState, TerrainMap) {
         crate::starting_city::found_starting_city(&mut world, &terrain, user, None);
     }
     (world, terrain)
+}
+
+/// Game days the long run's world has behind it: its cities have settled into their days, and some
+/// of every kind rest.
+const RESTING_AFTER_DAYS: u64 = 6;
+/// Ticks before the turn of a day the long run starts, so a run of 150 sees one: there cities go
+/// to rest and their measured days begin and end.
+const BEFORE_THE_TURN: u64 = 75;
+
+/// The long run's world (T134.9): [`generated_world`] some game days on, with cities at rest
+/// (`CONTEXT.md`: Resting city).
+pub fn resting_world() -> (WorldState, TerrainMap) {
+    let (world, terrain) = generated_world();
+    let mut game = crate::game_test_world::Game::new(world, terrain.clone()).checking(&[]);
+    while game.world.tick < RESTING_AFTER_DAYS * crate::resting::DAY - BEFORE_THE_TURN {
+        game.tick();
+    }
+    (game.world, terrain)
 }

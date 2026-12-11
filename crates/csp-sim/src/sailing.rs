@@ -116,6 +116,7 @@ impl OrderKind for Sail {
         });
         let vessel_id = world.vessels[vi].id.clone();
         // One captain at a time: another of the crew sailing it stops.
+        // all: whoever had an order on it, wherever they are.
         for r in &mut world.residents {
             if matches!(&r.order, Some(ResidentOrder::Sail(o)) if o.vessel_id == vessel_id) {
                 r.order = None;

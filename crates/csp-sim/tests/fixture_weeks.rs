@@ -44,9 +44,7 @@ struct Unhurried(Walking);
 
 impl Walk for Unhurried {
     fn walk(&mut self, world: &mut WorldState, scratch: &mut Scratch) -> usize {
-        let steps = self.0.request_steps(world, scratch, f64::INFINITY);
-        self.0.resolve(world, scratch, &steps);
-        steps.len()
+        self.0.walk_within(world, scratch, f64::INFINITY)
     }
 }
 
@@ -81,6 +79,8 @@ fn stepped(name: &str, days: f64) -> Option<String> {
                 debt_payments: Some(&scratch.debt_payments),
                 buy_offs: &step.buy_offs,
                 lent_gear: &scratch.lent_gear,
+                measured: &scratch.rest.measured,
+                soldiers_kept: Some(&scratch.soldiers_kept),
             };
             let found = check_invariants_with(&world, &terrain, &all, &ledgers);
             if !found.is_empty() {

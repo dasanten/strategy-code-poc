@@ -4,6 +4,7 @@
 //! so once, and a Player who explored the tile keeps the node on their map until they see the
 //! tile again.
 
+use crate::world_index::node_index;
 use csp_shared::balance::MAP_SIZE;
 use csp_shared::footprint::covers;
 use csp_shared::world::{Building, DryNode, RealmEventWhat, ResidentOrder, WorldState};
@@ -68,6 +69,7 @@ fn run_dry(world: &mut WorldState, ni: usize, workplace: &Building) {
     // A workplace on a node is of no realm: the realms working it are told, once each.
     let mut realms: Vec<String> =
         building_realm(world, workplace).map(str::to_owned).into_iter().collect();
+    // all: whoever works the vein.
     for r in &world.residents {
         let works =
             matches!(&r.order, Some(ResidentOrder::WorkAt(o)) if o.building_id == workplace.id);
@@ -151,7 +153,7 @@ pub fn veins_sound(world: &WorldState) -> Vec<InvariantViolation> {
         }
     }
     for d in &world.dry_nodes {
-        if world.nodes.iter().any(|n| n.id == d.id) {
+        if node_index(world, &d.id[..]).is_some() {
             out.push(violation(
                 name,
                 format!("node {} ran dry but is still there", d.id),

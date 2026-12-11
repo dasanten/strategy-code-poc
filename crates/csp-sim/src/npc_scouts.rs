@@ -4,16 +4,21 @@
 //! scouts brought home, and `CityPlan.scouts`, what each scout out has seen and not brought home
 //! yet.
 
+use crate::world_index::city_mut;
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
 use csp_shared::balance::{
     NPC_NODE_REACH, NPC_RESIDENTS_PER_SCOUT, NPC_SCOUT_LIMIT, NPC_SCOUT_SECTOR, SIGHT_RANGE,
 };
-use csp_shared::terrain::{wrap, wrap_distance};
-use csp_shared::world::{City, CityScouted, Good, Resident, ScoutTrip, Task, WorldState};
+use csp_shared::terrain::{wrap, wrap_distance, TerrainMap};
+use csp_shared::world::{
+    Building, City, CityScouted, Good, Resident, ResourceKind, ResourceNode, ScoutTrip, Task,
+    TradeOrgCity, WorldState,
+};
 use serde_json::json;
 
 use crate::npc_behaviour::{default_script, npc_home};
+use crate::queries::building::{node_corner, node_pick_distance};
 use crate::queries::city::{city_residents, in_city_area, stored_food};
 use crate::queries::goods::units_that_fit;
 use crate::queries::names::held;
@@ -69,8 +74,12 @@ pub fn scouts_wanted(world: &WorldState, city: &City) -> usize {
 
 /// Whether a city knows of a resource node (`knowsNode`, `CONTEXT.md`: Scout): within its set
 /// reach it simply does; out to its limit, once a scout who saw the node's sector has come home,
-/// unless it has found no way to that sector.
-pub fn knows_node(city: &City, home: (i32, i32), node: (i32, i32), size: i32) -> bool {
+/// unless it has found no way to that sector. One it gave up (`given_up`) it doesn't count on.
+pub fn knows_node(city: &City, home: (i32, i32), node: &ResourceNode, size: i32) -> bool {
+    if given_up(city, node) {
+        return false;
+    }
+    let node = (node.x as i32, node.y as i32);
     let d = wrap_distance(size, home, node);
     if d <= NPC_NODE_REACH {
         return true;
@@ -82,6 +91,44 @@ pub fn knows_node(city: &City, home: (i32, i32), node: (i32, i32), size: i32) ->
     let sector = sector_of(size, node.0, node.1);
     scouted.sectors.contains(&sector)
         && !scouted.no_way.as_ref().is_some_and(|n| n.contains(&sector))
+}
+
+/// Whether a city knows of a node that yields `good`.
+pub fn knows_node_of(
+    world: &WorldState,
+    city: &City,
+    home: (i32, i32),
+    good: Good,
+    size: i32,
+) -> bool {
+    crate::world_index::nodes_of_good(world, good).any(|n| knows_node(city, home, n, size))
+}
+
+/// The nearest free resource node yielding `good` that the city knows of, with where its workplace
+/// goes (`nearestNode`, `nodeCorner`). The Trade Organization's HQ knows of every node, however far
+/// (`CONTEXT.md`: Trade Org HQ, Running dry), but for one it gave up.
+pub fn nearest_node(
+    world: &WorldState,
+    city: &City,
+    home: &Building,
+    terrain: &TerrainMap,
+    good: Good,
+) -> Option<(ResourceKind, (i32, i32))> {
+    let home_at = (home.x as i32, home.y as i32);
+    let mut best: Option<(ResourceKind, (i32, i32), f64)> = None;
+    for node in crate::world_index::nodes_of_good(world, good) {
+        let at = (node.x as i32, node.y as i32);
+        let d = node_pick_distance(wrap_distance(terrain.size, home_at, at), node);
+        let known = (city.trade_org == Some(TradeOrgCity::Hq) && !given_up(city, node))
+            || knows_node(city, home_at, node, terrain.size);
+        if best.as_ref().is_some_and(|b| d >= b.2) || !known {
+            continue;
+        }
+        if let Some(corner) = node_corner(world, terrain, node) {
+            best = Some((node.kind, corner, d));
+        }
+    }
+    best.map(|(k, at, _)| (k, at))
 }
 
 /// Adds the sectors `to` lacks (`addAll`).
@@ -98,37 +145,28 @@ fn scouted(city: &mut City) -> &mut CityScouted {
     city.scouted.get_or_insert_with(|| CityScouted {
         sectors: Vec::new(),
         no_way: None,
+        no_way_nodes: None,
         done: None,
     })
-}
-
-/// A city's builder found no way to a site past its set reach (`giveUpSite`): it gives the site's
-/// sector up as it does one a scout found no way to. Whether it gave the sector up.
-pub fn give_up_site(world: &mut WorldState, city_id: &str, site: (i32, i32), size: i32) -> bool {
-    let Some(home) = npc_home(world, city_id) else { return false };
-    if wrap_distance(size, (home.x as i32, home.y as i32), site) <= NPC_NODE_REACH {
-        return false;
-    }
-    let Some(city) = world.cities.iter_mut().find(|c| c.id == city_id) else { return false };
-    let no_way = scouted(city).no_way.get_or_insert_with(Vec::new);
-    add_all(no_way, &[sector_of(size, site.0, site.1)]);
-    true
 }
 
 /// Those of a city's spare hands who scout for it next (`pickScouts`), up to `scouts_wanted`:
 /// while it doesn't know its limit and Food isn't short, of `unneeded`, first those already out,
 /// then those with no workplace to go back to, then the rest; a new one only while the Food they
-/// set out with fits above the reserve.
+/// set out with fits above the reserve. None while its founding party waits for hands
+/// (`waits_for_hands`; Daniel, 2026-12-11, #1843).
 pub fn pick_scouts(
     world: &WorldState,
     city: &City,
     unneeded: &[usize],
     has_place: &dyn Fn(usize) -> bool,
     food_short: bool,
+    size: i32,
 ) -> Vec<usize> {
     if city.trade_org.is_some()
         || city.scouted.as_ref().is_some_and(|s| s.done == Some(true))
         || food_short
+        || crate::npc_founding::waits_for_hands(world, city, size)
     {
         return Vec::new();
     }
@@ -222,7 +260,7 @@ pub fn step_scouts(world: &mut WorldState, city_id: &str, people: &[usize], size
         } else {
             scouts.shift_remove(&id);
         }
-        if let Some(city) = world.cities.iter_mut().find(|c| c.id == city_id) {
+        if let Some(city) = city_mut(world, city_id) {
             bring_home(city, &trip);
         }
     }
@@ -349,5 +387,9 @@ fn nearest_tile_in(
     best.map(|b| (b.0, b.1))
 }
 
+mod given_up;
+#[cfg(test)]
+mod given_up_tests;
+pub use given_up::{gave_up_project, gave_up_site, given_up, judge_way, try_given_up_again};
 mod invariants;
 pub use invariants::npc_scouts_sound;

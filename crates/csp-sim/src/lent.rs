@@ -6,8 +6,10 @@
 //! someone of their own city, they still fight back. Whatever slips past (the city's side changing
 //! under an order already held) ends before it acts, in [`drop_orders_against_lender`].
 
+use crate::world_index::{building_by_id, resident_by_id};
 use csp_shared::world::{Resident, WorldState};
 
+use crate::awake;
 use crate::crimes::{building_organization, organization_of};
 use crate::queries::contract::lending_city;
 use crate::running::{On, RunningOrder};
@@ -18,10 +20,10 @@ pub const WONT_TURN: &str = "lent by that city, they won’t act against it";
 
 /// The Organization `target_id` belongs to: the resident's, or the building's.
 fn organization_of_target(world: &WorldState, target_id: &str) -> Option<String> {
-    if let Some(r) = world.residents.iter().find(|x| x.id == target_id) {
+    if let Some(r) = resident_by_id(world, target_id) {
         return organization_of(r).map(str::to_string);
     }
-    let b = world.buildings.iter().find(|x| x.id == target_id)?;
+    let b = building_by_id(world, target_id)?;
     building_organization(world, b)
 }
 
@@ -52,7 +54,7 @@ fn order_against_lender<'r>(world: &WorldState, r: &'r Resident) -> Option<&'r s
 /// Ends every order a lent resident holds against the city that lent them, before anyone acts
 /// on it this tick.
 pub fn drop_orders_against_lender(world: &mut WorldState) {
-    let turned: Vec<usize> = (0..world.residents.len())
+    let turned: Vec<usize> = awake::resident_indices(world)
         .filter(|&i| order_against_lender(world, &world.residents[i]).is_some())
         .collect();
     for i in turned {

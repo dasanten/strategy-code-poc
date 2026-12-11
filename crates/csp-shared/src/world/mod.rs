@@ -35,10 +35,12 @@ pub mod protocol;
 mod queue;
 mod realms;
 mod residents;
+mod resting;
 mod scripts;
 mod trade;
 mod vessels;
 pub mod warehouse;
+mod which;
 pub mod world_format;
 
 use std::collections::BTreeMap;
@@ -64,9 +66,11 @@ pub use protocol::{OrderRequest, Remembered};
 pub use queue::*;
 pub use realms::*;
 pub use residents::*;
+pub use resting::*;
 pub use scripts::*;
 pub use trade::*;
 pub use vessels::*;
+pub use which::WhichWorld;
 pub use world_format::{parse_save, SaveError, WORLD_FORMAT_VERSION};
 
 /// Everything in the world that changes, saved as snapshots (ADR 0006).
@@ -173,6 +177,24 @@ pub struct WorldState {
     /// Left out of a save while there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drifters: Vec<Drifter>,
+    /// The cities that rest, whose day is being measured or that have a measured day to rest on
+    /// (`CONTEXT.md`: Resting city, Measured day), by city id; a city in no entry is awake. Left out
+    /// of a save while there are none.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    #[ts(optional, as = "Option<IndexMap<String, CityRest>>")]
+    pub city_rests: IndexMap<String, CityRest>,
+    /// Goes up each time a city goes to rest or wakes, so what is awake is looked up again.
+    #[serde(default, skip_serializing_if = "is_none_yet")]
+    #[ts(optional, as = "Option<f64>")]
+    pub rest_changes: u64,
+    /// Which world this is, for what is kept of it beside it. Never saved.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub which: WhichWorld,
+}
+
+fn is_none_yet(n: &u64) -> bool {
+    *n == 0
 }
 
 impl WorldState {

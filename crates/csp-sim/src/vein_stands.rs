@@ -3,6 +3,7 @@
 //! or that it never runs dry), never as a number; everyone else sees nothing of it. The log of
 //! each realm working it says once when it turns to thinning and once at nearly gone.
 
+use crate::world_index::building_by_id;
 use csp_shared::world::{
     Building, RealmEventWhat, Resident, ResidentOrder, ScriptParamValue, VeinStock, VeinWord,
     WorldState,
@@ -77,7 +78,7 @@ pub fn veins_seen_by(world: &WorldState, realm: &str) -> IndexMap<String, VeinWo
         if out.contains_key(id) {
             continue;
         }
-        let Some(b) = world.buildings.iter().find(|b| b.id == id) else { continue };
+        let Some(b) = building_by_id(world, id) else { continue };
         if let Some(word) = vein_word(world, b) {
             out.insert(id.to_string(), word);
         }

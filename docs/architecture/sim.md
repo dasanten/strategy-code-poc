@@ -44,6 +44,120 @@ Invariants; the server then runs Territory, Sight, Broadcast and Save. World is 
 (`world.rs`), timed in four parts: Npc, Walking, Rest and LastSeen. "Needs" says what a step relies
 on having run before it, where the code says so; otherwise it is unknown.
 
+### What is awake
+
+`awake` (`src/awake.rs`, ADR 0049) keeps the one index of the residents, horses, buildings, piles and
+cities that are awake. A step that goes through all of a kind to do something with each goes through
+it: `for r in awake::residents(world)`, or `for i in awake::resident_indices(world)` where it changes
+them (`&mut world.residents[i]`); the same for `horses`, `buildings`, `piles` and `cities`. Order and
+positions are the world's. Finding one by its id needs nothing: `world_index::resident_by_id` and
+`resident_index` (no map of every id built for a tick). What rests is what the resting cities list.
+
+A scan that must see what rests too reads the list itself and says why in a comment `// all: <why>`,
+on the scan or right above its function. `tests/awake.rs` fails on any other scan; it also lists, each
+with its reason, the directories (`WHOLE`) and files (`QUESTIONS`) that read the world whole, but for
+their functions named `step_`, `request_`, `resolve_` or `run_`, which always say it themselves. The
+reasons are of a few sorts: who stands near, sees, owns or works something (a resting resident still
+does); what is tied to something that is gone (orders on it, empty piles); a city's own storages and
+walls while it plans; a change that reaches all it is about (a capture, an heir); world generation.
+
+### What is kept between ticks
+
+A building or resident changes far less often than it is asked about, so what is worked out from the
+world's lists is kept in thread-local lookups until it changes (T134.8). They are never saved, and hold
+places in the lists, never the world. Each says which world it was read from: `WorldState::which` is
+another number for every world created, loaded or cloned, and is in every `list_stamp`, so a lookup is
+never told of another world and nothing has to be cleared on a restore. Ask them instead of going through a list:
+
+| Asked for                                                         | Where                                                                                                               |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| One resident, building, pile, horse or node by its id             | `world_index::resident_index`, `building_index`, `pile_index`, `horse_index`, `node_index`                          |
+| A city's buildings, with its workplaces, or of some kinds         | `world_index::buildings_of_city`, `buildings_and_workplaces`, `buildings_of_kinds`                                  |
+| The construction sites                                            | `world_index::sites`                                                                                                |
+| A city's or a realm's residents                                   | `world_index::residents_of`                                                                                         |
+| What stands on, over or near a tile                               | `world_index::building_indices_on`, `building_indices_covering`, `building_indices_near`, `sight::buildings_around` |
+| Whose reach or area a tile is in                                  | `resting::reaches::kept`                                                                                            |
+| The nodes that yield a good                                       | `world_index::nodes_of_good`                                                                                        |
+| Who stands near a tile or a city, in a step in which nobody moves | `crowd::near`, `in_area`, after `crowd::hold`                                                                       |
+
+One added or removed shows by itself. **A step that changes one in place says so**, by the call in the
+table; debug builds compare every kept answer with the list and panic with the name of the call.
+
+| Changed in place                                                            | Call                                   |
+| --------------------------------------------------------------------------- | -------------------------------------- |
+| A building's city, place or kind                                            | `world_index::forget_building_lookups` |
+| What a building is to a reach: finished, ruined, rebuilt, on a city's books | `resting::reaches::places_changed`     |
+| A resident's city or realm                                                  | `world_index::residents_moved`         |
+| Where somebody stands, by an order given while `crowd::hold` lasts          | `crowd::moved`                         |
+
+What is larger than a lookup is brought up to date around what changed, not worked out again:
+the cities' shapes (`cities::update_city_membership`: the buildings chained to the one that came or
+went), the walls (`WallMap::bring_to`), the
+reaches (`Reaches::follow`), the tiles built on (`placing`), the territory (`territory::TerritoryTracker`), the Region map
+(`RegionIndex::bring_to`) and what is awake (`list_follower`, `awake`). Each has a test or a debug check
+that it comes to the same as from the start.
+
+### A city's measured day and its rest
+
+`resting` (`src/resting.rs`, ADR 0049) keeps in `WorldState::city_rests` which cities measure a game
+day and which have a measured day to rest on; a city in no entry is awake. `resting::home` says who
+is at home (`AtHome`) and who travels (`under_way`, `set_to_leave`: whoever was sent out does from that
+moment, with the horse and carriage they take along, in the reach or not), which cities are left alone
+(`kept_up`, asked at the turn of a day, which says why another is kept awake) and which something
+came up in (`stirred`, each tick). One of a city's people going Down out of its reach ends its day, so
+that it has one in full to send somebody; after that they keep it awake only while somebody is on the
+way to them.
+
+Nobody who sets out or comes home ends the day. `resting::goings` looks at the people, horses and
+carriages of the cities whose day is measured or kept at the end of each tick (`look`) and has the day go
+on as if whoever left had been gone, or whoever came had been there, since it began (`Goings::step`): the
+Food they ate, or would have eaten, is put right. `Goings::ended` finds what does end it: goods a traveller
+takes from the city or brings to it, and somebody born, dead or joined. `Goings::lost` finds the resting cities that lost one of their people
+out in the land (dead, or another city's now), and they wake (#1842). A city whose day is over while
+one of its own is still on their way out waits for them on it (`visits::visited`).
+
+`resting::measure` counts what a city holds (`CityCount`) at both ends of the day; the difference is
+the day's result (`MeasuredDay`). `Scratch::reaches`
+keeps the cities' reaches: a step that changes in place what a building is to them (finished, ruined,
+rebuilt, on a city's books) calls `resting::reaches::places_changed`. Debug builds check that.
+
+A day that nothing was otherwise in (`measure::otherwise`) sends its city to rest: `rest` is the one way in, and
+**`resting::wake(world, scratch, city, why)` the one way out**, whatever the cause (`Why`). A cause
+that leaves the measured day true (`Why::keeps_the_day`) keeps it (`CityRest::Measured`), and
+`back_to_rest` sends the city to rest on it again once it is left alone; after any other the city is
+measured anew. What rests is listed in `Resting` and gone from the awake index; each game day
+`resting::days::add` adds the day's result, and on waking the part of a day gone by.
+`resting::until` works out, as a city goes to rest, the tick its day holds until; it looks at the
+days ahead with the result added (`days::in_days`) and asks `resting::asks` whether the city would
+decide otherwise then. **A new rule that makes an NPC city decide something new, or a resident stop
+what they do, belongs in `asks` or `until`; a new counter that goes on by the tick (like a pair's
+breeding) belongs in `CityCount`, `days::add` and, if something comes of it, `until::next_event`.** Decay and spoilage go on for what rests in their own
+steps. What changes a city from outside goes through
+`resting::changes`, which wakes it before the change is made: `changes_of` says it for every order
+kind, the server calls `script_edited`, `directive` and `changed` for what it changes between
+ticks, `weeks_paid` wakes whom a mercenary contract's week is paid from or into,
+`npc_founding::wake_founding_mothers` the city whose founding party leaves it for its daughter,
+`npc_founding::wake_for_scouts_home` the one a scout called home for such a party comes back to, and
+`child_on_the_way` the city of a pair one of whom starts carrying while the other is out in the land. The invariant `resting-city-untouched` finds a rule that forgot. Whoever
+of a resting NPC city is out in the land is awake, and `run_city` goes on steering them tick by
+tick; only the planning pass waits. A test that compares tick for tick plays its cities awake:
+`scratch.rest.all_awake`.
+
+**Whether a rested city fares as one played in full** is measured by `resting::shortcut` (tests
+only): `sample` plays one city of any world from its save at rest and in full, side by side, and
+says how far apart they come out as a share of the tolerance (T134.4); over 1 is a finding. The
+random runs and the year run use it, and `resting::census`, which counts city-days at rest, wakes
+and what keeps cities awake, by kind of city.
+
+**Visitors** are `resting::visits`. Walking notes who takes a step, and after each fine step `met`
+wakes the resting cities (`Why::Traveller`) that one of them is in or within `REST_WAKE_MARGIN` of
+(`Reaches::cities_near`), so before they strike or touch anything. Whoever got there otherwise is
+found at the tick's end (`home::stirred`). A visit leaves the measured day true until a visitor's
+goods change other than by a meal of their own (`Visits::touched`), a blow falls (`struck`), or the
+city's people do (`goings`); on the way back to rest `measure::still_holds` asks for the same
+buildings, people and jobs. **Something new a visitor does that moves no goods of theirs and strikes
+no blow has to wake the city with `Why::Changed` itself.**
+
 ### `step_world`
 
 1. `equipment::settle_all`: gear picked up or put down outside a tick fills or empties its slot.
@@ -54,10 +168,14 @@ on having run before it, where the code says so; otherwise it is unknown.
 6. `step_stock_floor`: the stock floor tops up.
 7. `zeal::step_zeal`: every Player's Zeal fills.
 8. `step_caravans`, `step_traders`: the Trade Organization's caravans and wandering traders.
-9. `step_npc_defence`: posts and the HQ send their armed after attackers.
+9. `npc_founding::wake_founding_mothers`, `npc_founding::wake_for_scouts_home`, `step_npc_defence`:
+   a resting city whose founding party becomes its daughter's in this tick wakes, and one a scout
+   called home for its party comes back to (before `step_scouts` ends their trip); posts and the HQ send their armed after attackers, NPC
+   cities keep their soldiers. Needs: before anyone's soldiers are counted.
 10. `npc_hunts::step_npc_hunts`: NPC cities send soldiers after thieves.
 11. `npc_take_node::step_npc_take_nodes`: taking a node a city lacks.
-12. `npc_acting_first::step_npc_acting_first`: seeking allies and mercenaries. Needs: before the
+12. `resting::changes::weeks_paid`, `npc_acting_first::step_npc_acting_first`: the cities a week
+    of mercenaries is paid from or into wake; seeking allies and mercenaries. Needs: before the
     Trade Org army answers offers (step 14).
 13. `npc_retaliate::step_npc_retaliate`: turning on those who hurt them.
 14. `step_trade_org_army`: the HQ's soldiers.
@@ -79,17 +197,21 @@ on having run before it, where the code says so; otherwise it is unknown.
 28. `keep_down_still`: an order a fight or army gave someone Down ends.
 29. `equipment::settle_all`: last, after everything that moved goods this tick.
 30. `wear::settle_wear`: worn pieces stay with the units still kept.
-31. `settle`: the orders scripts wait on (`scratch.waiting`).
+31. `resting::step_resting`: the days that are over are added to the resting cities; those whose day
+    holds no longer, something came up in or a Player watches wake; at the turn of a day measured
+    days end, their cities go to rest and others begin (above). Last of what a tick does to the world.
+32. `settle`: the orders scripts wait on (`scratch.waiting`).
 
 ### `fight`
 
 Each of the `FINE_STEPS` fine steps of `step_moves_and_fights` (`fine_steps.rs`), once everyone
-walked.
+walked and woke the resting cities they came to (`resting::visits::met`).
 
 1. `step_relocating`: relocating residents who reached their new city move in.
 2. `lent::drop_orders_against_lender`: a lent resident never acts against the city that lent them.
 3. `equipment::settle_all`: what the scripts moved is equipped before blows are struck.
-4. `request_strikes`, `resolve_strikes`: combat.
+4. `request_strikes`, `resting::visits::struck`, `resolve_strikes`: combat. Whoever is struck at
+   rest wakes with their city before the blow falls.
 5. `siege::resolve_ram_strikes`, `cities::update_city_membership`: rams strike; membership is
    worked out again if something broke.
 6. `siege::resolve_catapult_shots`, `cities::update_city_membership`: catapults throw.
@@ -99,8 +221,10 @@ walked.
 ### `step_rest`
 
 1. `request_carrying`, `request_storing`, `request_hauling`, `request_water_hauling`,
-   `request_road_materials`, `resolve_carrying_on`: every take and put, resolved together.
-2. `haul_on`: haulers load and unload by hand in the tick's other fine steps too.
+   `request_road_materials`, `convoy_loading::loading`, `resolve_carrying_on`: every take and put,
+   resolved together; which caravans and traders are at it is asked before.
+2. `haul_on`: haulers, caravans and traders (`convoy_loading`) load and unload by hand in the
+   tick's other fine steps too.
 3. `equipment::settle_all`: gear picked up or put down fills its slot at once.
 4. `step_feeding`: reviving and feeding horses.
 5. `equipping::step_equipping`: gear swapped or taken off. Needs: before anything counts gear.
@@ -122,7 +246,8 @@ walked.
     after new veins, so no node can come up on a gatherer's tile this tick.
 20. `step_teaching`, `step_training`: training grounds.
 21. `request_breeding`, `resolve_breeding`: breeding horses.
-22. `request_births`, `resolve_births`: pairing and children.
+22. `request_births`, `resting::changes::child_on_the_way`, `resolve_births`: pairing and children; the
+    city of a pair that starts carrying wakes first.
 23. `tick += 1`: the tick turns.
 24. `repair::step_decay`, `repair::trade_org_repairs`: decay at the turn of the day.
 25. `gathering::step_patches`: patches grown back leave the list.
@@ -159,11 +284,12 @@ walked.
 ## The modules, by area
 
 **World and land.** `terrain_gen` (the map from a seed), `land` (mainland and islands), `regions`
-(heartlands, frontier), `region_map` (its invariant), `land_sites` (where the Trade Organization
+(heartlands, frontier; `regions::joining` keeps the mainland joined or refuses the seed), `region_map` (its invariant), `land_sites` (where the Trade Organization
 and NPC cities stand), `starting_sites` and `player_start` (where a new Player starts),
 `node_gen` (resource nodes at creation), `placing` (which tiles footprints cover), `random`
 (seeded numbers, bit for bit the TypeScript's), `names` (game-given names), `world` (creating
-a world, the tick order), `world_index` (once-a-tick lookups), `tick` (`run_tick`, phases,
+a world, the tick order), `world_index` (lookups kept between ticks: above),
+`list_follower` (what came and went in a list), `crowd` (who stands near a place), `awake` (what the tick plays: What is awake, above), `tick` (`run_tick`, phases,
 `Scratch`, tick health).
 
 **Resources and goods.** `work` (the work-at order), `gathering`, `veins` (running dry),
@@ -179,7 +305,8 @@ goods are kept, by position), `carrying` (take and put), `storing` (store and fe
 
 **Organizations and territory.** `cities`, `starting_city`, `territory` (once a game hour, never
 saved), `alliances`, `buying` (buying a city), `capture`, `relocating`, `renaming`, `waypoints`,
-`outsiders` (who is in a City area), `alarms` (ADR 0028), `events` (realm logs).
+`resting` (a city's measured day and its rest), `outsiders` (who is in a City area), `alarms` (ADR 0028),
+`events` (realm logs).
 
 **The Trade Organization.** `trade_org` (the HQ's layout), `hq_growth`, `hq_fall`,
 `trading_posts`, `caravans`, `traders` and `trader_stops` (wandering traders), `trading` (buy,
@@ -189,7 +316,8 @@ sell, swap, horse market), `offers` (offers and direct offers), `trade_org_army`
 
 **NPC cities.** `npc_cities` (coming to be), `npc_behaviour` (their tick), `npc_plan` (the
 planning pass, ADR 0016), `npc_scores` (what a job is worth), `npc_chain` (what the reserve is
-short of), `npc_supply`, `npc_coins`, `npc_growth`, `npc_founding`, `npc_roads`, `npc_scouts`,
+short of), `npc_piles` (goods on the ground it has fetched), `npc_supply`, `npc_coins`,
+`npc_growth`, `npc_founding`, `npc_roads`, `npc_scouts`,
 `npc_trader`, `npc_escort`, `npc_stable`, `npc_revive`, `npc_repair`, `npc_mending`,
 `npc_inner_wall`, `npc_stone_walls`, `npc_towers`, `npc_training`, `npc_posts`, `npc_patrols`,
 `npc_defence`, `npc_hire`, `lent` (lent residents and their lender), `temperament`, `npc_stance`,
@@ -207,7 +335,8 @@ contracts).
 mode's actions, ADR 0043).
 
 **Transport and water.** `horses`, `horse_grant`, `breeding`, `riding`, `driving`, `passengers`,
-`rowing`, `sailing`, `walking` (walk, drive and ride along paths), `pathfinding`, `walk_time`
+`rowing`, `sailing`, `walking` (walk, drive and ride along paths), `pathfinding` (an ask that found
+no way is answered at once until a road or wall changes), `walk_time`
 (rough times and Food for a way).
 
 **Sight.** `sight` (what each side sees), `last_seen`, `explored` and `explored_edge`

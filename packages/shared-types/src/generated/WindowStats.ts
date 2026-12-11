@@ -22,6 +22,10 @@ scriptRuns: Percentiles,
  */
 watchedCities: Percentiles, 
 /**
+ * The cities awake, measuring a day and resting, per tick (`TickHealth.cities`).
+ */
+awakeCities: Percentiles, measuringCities: Percentiles, citiesResting: Percentiles, 
+/**
  * Every phase by its name, in the phases' order.
  */
 phases: { [key in string]: Percentiles }, };

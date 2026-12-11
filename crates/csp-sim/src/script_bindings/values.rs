@@ -16,6 +16,7 @@ use crate::queries::residents::age_in_years;
 use crate::queue::queue_view;
 use crate::regions::{Region, RegionKind, Regions};
 use crate::script_views::{script_view, ScriptType};
+use crate::world_index::resident_index;
 
 /// A terrain byte's name as scripts read it (`TERRAIN_NAMES`).
 pub(super) fn terrain_name(t: u8) -> Option<&'static str> {
@@ -81,7 +82,7 @@ pub(super) fn seen_is(e: &SeenEntity) -> &'static str {
 /// `struckBy` and `struckAt` for who last struck a resident, or nothing once they are gone
 /// (`struckView`).
 pub(super) fn struck_view(world: &WorldState, struck: &Struck) -> Option<Map<String, Json>> {
-    world.residents.iter().any(|x| x.id == struck.by).then(|| {
+    resident_index(world, &struck.by).is_some().then(|| {
         let mut m = Map::new();
         m.insert("struckBy".into(), Json::String(struck.by.clone()));
         m.insert("struckAt".into(), json!(struck.tick));
@@ -247,7 +248,7 @@ pub(super) fn resident_view(
     land: Option<&TileLand<'_>>,
 ) -> Value {
     let own = r.owner.as_deref() == side;
-    let struck = r.struck.as_ref().filter(|s| world.residents.iter().any(|x| x.id == s.by));
+    let struck = r.struck.as_ref().filter(|s| resident_index(world, &s.by).is_some());
     let down_until = r.down_until.map_or(Value::Null, number);
     let fields = script_view("resident").map_or(&[][..], |v| v.fields);
     Value::frozen_fields(fields.iter().map(|f| {

@@ -19,7 +19,6 @@ import { usePick } from './pick/usePick.js'
 import { PHONE_QUERY } from './screen/sheet-view.js'
 import { knownOf } from './residents/relocate-view.js'
 import { ScriptLibrary } from './script/ScriptLibrary.js'
-import { CustomiseContext } from './script/Customise.js'
 import { useWorld } from './world/useWorld.js'
 import { useLand } from './world/useLand.js'
 import {
@@ -47,6 +46,7 @@ import { useMapFocus } from './map/useMapFocus.js'
 import { useSidebarTabs } from './screen/useSidebarTabs.js'
 import { ownResidents, realmsKnown } from './screen/game-wiring.js'
 import { GameMap } from './map/GameMap.js'
+import { GameContexts } from './screen/GameContexts.js'
 import { GameHud } from './screen/GameHud.js'
 import { GameSidebar, residentGroups } from './screen/GameSidebar.js'
 import { GameNotices } from './screen/GameNotices.js'
@@ -301,7 +301,7 @@ function Game({ account, onLoggedOut }: { account: Account; onLoggedOut: () => v
   const cards = seen && besideTile.shows ? seen : null
   const { tileMenu } = selection
   return (
-    <CustomiseContext.Provider value={form.customise}>
+    <GameContexts customise={form.customise} {...{ world, selectedIds, cityView }}>
       <div className={phone ? 'game phone' : 'game'}>
         <GameMap
           {...{ world, account, selection, group, select, picker, preview, ground, land }}
@@ -393,6 +393,6 @@ function Game({ account, onLoggedOut }: { account: Account; onLoggedOut: () => v
           showOnMap={cityView.showOnMap}
         />
       </div>
-    </CustomiseContext.Provider>
+    </GameContexts>
   )
 }

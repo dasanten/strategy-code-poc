@@ -2,6 +2,7 @@
 //! Reviving): new horses, one tick of their hunger, health, going Down and dying, and the
 //! invariant that a Down horse lies still.
 
+use crate::world_index::resident_mut;
 use std::collections::HashMap;
 
 use csp_shared::balance::{
@@ -13,6 +14,7 @@ use csp_shared::terrain::TerrainMap;
 use csp_shared::time::{TICKS_PER_GAME_DAY, TICKS_PER_GAME_YEAR};
 use csp_shared::world::{Good, Horse, HorseStats, RealmEventWhat, WorldState};
 
+use crate::awake;
 use crate::events::record_event;
 use crate::queries::carriages::{carriage_pulled_by, driver_of};
 use crate::queries::horses::rider_of;
@@ -116,7 +118,7 @@ pub fn step_horses(world: &mut WorldState, terrain: &TerrainMap) -> Vec<Horse> {
     // Who rides which horse, looked up once a tick; a later rider of the same horse wins, as the
     // TypeScript `Map.set` does.
     let mut riders: HashMap<String, usize> = HashMap::new();
-    for (i, r) in world.residents.iter().enumerate() {
+    for (i, r) in awake::residents_at(world) {
         if let Some(h) = &r.riding {
             riders.insert(h.clone(), i);
         }
@@ -138,7 +140,7 @@ pub fn step_horses(world: &mut WorldState, terrain: &TerrainMap) -> Vec<Horse> {
         *ate = true;
         true
     };
-    for i in 0..world.horses.len() {
+    for i in awake::horse_indices(world) {
         if let Some(until) = world.horses[i].down_until {
             if !eat(world, i, &mut ate) && world.tick as f64 >= until {
                 died.push(i);
@@ -178,12 +180,14 @@ pub fn step_horses(world: &mut WorldState, terrain: &TerrainMap) -> Vec<Horse> {
         }
     }
     if ate {
+        // all: an empty pile goes, wherever it lies.
         world.piles.retain(|p| p.goods.values().any(|&n| n > 0.0));
     }
     let mut gone = Vec::new();
     if !died.is_empty() {
         let ids: Vec<String> = died.iter().map(|&i| world.horses[i].id.clone()).collect();
         let mut i = 0;
+        // all: the horses that died.
         world.horses.retain(|h| {
             let keep = !died.contains(&i);
             i += 1;
@@ -223,7 +227,7 @@ fn go_down(world: &mut WorldState, i: usize, rider: Option<usize>) {
         .and_then(|k| driver_of(world, &k.id))
         .map(|d| d.id.clone());
     if let Some(d) = driver {
-        if let Some(r) = world.residents.iter_mut().find(|r| r.id == d) {
+        if let Some(r) = resident_mut(world, &d) {
             r.order = None;
         }
     }

@@ -1,5 +1,7 @@
 import {
   BUY_SHARE,
+  FRONTIER_REGION_COUNT,
+  HEARTLAND_COUNT,
   TRADER_FLOOR_SHARE,
   TRADER_STOP_REACH,
   CITY_GRID_BLOCK,
@@ -39,6 +41,7 @@ import {
   NPC_FOUND_FOOD_SURPLUS_SHARE,
   NPC_FULL_RESIDENTS_PER_DAY,
   NPC_VILLAGE,
+  NPC_NODE_GIVEN_UP_DAYS,
   NPC_NODE_REACH,
   NPC_RESIDENTS_PER_NEEDS_STEP,
   NPC_RESIDENTS_PER_SCOUT,
@@ -80,6 +83,11 @@ import { goodName } from './names.js'
 import { days, num, pct, priceAt, realTimeOf } from './wiki-view.js'
 import type { PricedGood } from './wiki-view.js'
 import { TradeNpcTemperPart } from './trade-npc-temper.js'
+
+/** The NPC cities a new world has, where every region has room for its own. */
+const NPC_CITIES_AT_START =
+  FRONTIER_REGION_COUNT * (NPC_TOWNS_PER_FRONTIER + NPC_VILLAGES_PER_FRONTIER) +
+  HEARTLAND_COUNT * NPC_VILLAGES_PER_HEARTLAND
 
 export function TradeSection() {
   return (
@@ -157,11 +165,13 @@ export function TradeSection() {
         When the world is made, NPC cities are placed region by region, wherever there is room: in
         each frontier region {num(NPC_TOWNS_PER_FRONTIER)} town(s) and{' '}
         {num(NPC_VILLAGES_PER_FRONTIER)} village(s), in each heartland{' '}
-        {num(NPC_VILLAGES_PER_HEARTLAND)} village(s). They stand on the mainland only: none on an
-        island, none within {num(NPC_STARTING_SITE_CLEARANCE)} tiles of a starting site, and none
-        within {num(NPC_WAY_CLEARANCE)} tiles of a pass or land bridge, with its farms. A full
-        city's new village stays on land its people can walk to, never across the sea, and as far
-        from the starting sites.
+        {num(NPC_VILLAGES_PER_HEARTLAND)} village(s): up to {num(NPC_CITIES_AT_START)} on the whole
+        land. No two stand closer than {num(NPC_CITY_MIN_DISTANCE)} tiles, and as full cities found
+        new villages on the land left over, there are more as time goes on. They stand on the
+        mainland only: none on an island, none within {num(NPC_STARTING_SITE_CLEARANCE)} tiles of a
+        starting site, and none within {num(NPC_WAY_CLEARANCE)} tiles of a pass or land bridge, with
+        its farms. A full city's new village stays on land its people can walk to, never across the
+        sea, and as far from the starting sites.
       </p>
       <p>
         An NPC city thinks over what its people do once a game hour ({realTimeOf(NPC_PLAN_TICKS)}
@@ -299,15 +309,27 @@ export function TradeSection() {
         only while that Food comes from above the city's reserve. A city knows every node within{' '}
         {num(NPC_NODE_REACH)} tiles; what a scout saw, out to {num(NPC_SCOUT_LIMIT)} tiles, it knows
         only once they step back into its area alive. A scout killed on the way brings nothing, and
-        nothing protects them. What is short calls them home, with what they saw. Once a city knows
-        its limit it stops scouting.
+        nothing protects them. What is short calls them home, with what they saw, and so does a
+        founding party with too few at hand to set out: until it has gone, the city sends no scout.
+        Once a city knows its limit it stops scouting.
       </p>
       <p>
         What a scout brought home it can build on. Short of a good it knows no nearer node of, it
         puts up the workplace on a far one, and the crew works it like any other, its carrier
         bringing their Food on the way back from the storage. Knowing such a node, it no longer buys
         that good from its trader or founds a daughter for it. A place a scout or a builder finds no
-        way to is given up, and it counts on no node there.
+        way to is given up, and it counts on no node there. Within {num(NPC_NODE_REACH)} tiles it
+        gives up only the node a builder finds no way to from the city, such as one across the
+        water, and builds on the next nearest or leaves the good to its trader. After{' '}
+        {num(NPC_NODE_GIVEN_UP_DAYS)} game days it counts on that node again and may try the way
+        once more.
+      </p>
+      <p>
+        Short of a good with none of it in store, a city also sends somebody to fetch what lies on a
+        pile within {num(NPC_NODE_REACH)} tiles or at one of its workplaces, the nearest it finds a
+        way to first. It leaves what lies on another city's ground or at anyone else's building, and
+        what a workplace's own workers use there. Out of Food, it fetches and eats even the fodder
+        lying by its horses.
       </p>
       <p>
         The others stay at or go to one of the city's workplaces and work for surplus, past its
@@ -482,23 +504,23 @@ export function TradeSection() {
         {num(HOUSING_ROOM.house ?? 1)} members past {num(NPC_VILLAGE.residents)}, and Food for twice
         the walk and {days(NPC_FOUND_FOOD_DAYS)} there, with as many more adults as it takes to
         carry all of it. They come from its spare hands and its workers near home first, then from
-        its farmers beyond those who feed it; while too few are at hand, its workers far out come
-        home to set out and wait there. With too few hands to carry all of it, the party sets out
-        once it holds the town hall's materials and its Food, and the city sends a second wave of
-        carriers after it with the rest, as hands come free: while the town hall is going up they
-        join the party, and once the daughter stands they carry what it still lacks to it, until its
-        storage stands. Until then the daughter's own builders also fetch what it lacks from the
-        mother's storage, with Food for the way, and that is no theft. Like the party, they stay as
-        the daughter's residents. Hands sent back from far workplaces leave them, and none of them
-        goes back to work there while called home. One too full for their own Food puts down what
-        crowds it out at the storage first, so nobody sets out without it. The party builds the town
-        hall, which founds the daughter: an NPC city of its own with a name from the game. It then
-        builds its storage, a farm and a house, and once its storage holds the Wood of its reserve,
-        its first wall, a ring {num(Math.floor(NPC_VILLAGE.size / 2))} tiles round its home. Mother
-        and daughter start at a standing of {num(NPC_FOUND_STANDING)} toward each other, which fades
-        like any other, and share nothing. A party whose town hall doesn't stand after{' '}
-        {days(NPC_FOUND_GIVE_UP_DAYS)} gives up and walks home. Trading posts and the Trade
-        Organization's HQ never found cities.
+        its farmers beyond those who feed it; while too few are at hand, its workers far out and its
+        scouts come home to set out and wait there, and no new scout goes. With too few hands to
+        carry all of it, the party sets out once it holds the town hall's materials and its Food,
+        and the city sends a second wave of carriers after it with the rest, as hands come free:
+        while the town hall is going up they join the party, and once the daughter stands they carry
+        what it still lacks to it, until its storage stands. Until then the daughter's own builders
+        also fetch what it lacks from the mother's storage, with Food for the way, and that is no
+        theft. Like the party, they stay as the daughter's residents. Hands sent back from far
+        workplaces leave them, and none of them goes back to work there while called home. One too
+        full for their own Food puts down what crowds it out at the storage first, so nobody sets
+        out without it. The party builds the town hall, which founds the daughter: an NPC city of
+        its own with a name from the game. It then builds its storage, a farm and a house, and once
+        its storage holds the Wood of its reserve, its first wall, a ring{' '}
+        {num(Math.floor(NPC_VILLAGE.size / 2))} tiles round its home. Mother and daughter start at a
+        standing of {num(NPC_FOUND_STANDING)} toward each other, which fades like any other, and
+        share nothing. A party whose town hall doesn't stand after {days(NPC_FOUND_GIVE_UP_DAYS)}{' '}
+        gives up and walks home. Trading posts and the Trade Organization's HQ never found cities.
       </p>
       <TradeNpcTemperPart />
     </>

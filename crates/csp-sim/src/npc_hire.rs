@@ -3,6 +3,7 @@
 //! mercenary contract (`step_contracts`). It accepts or declines, and its lent residents take
 //! weapons and armour from its storage.
 
+use crate::world_index::{building_by_id, city_by_id, city_index, resident_by_id, resident_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::{NPC_ARCHER_ARROWS, PROTECTION_DEFENCE, WEAPON_ATTACK};
@@ -25,7 +26,7 @@ use crate::sight::InvariantViolation;
 
 /// The NPC city lending in a contract, if its lender is one (`lenderCity`).
 fn lender_city<'w>(world: &'w WorldState, c: &MercenaryContract) -> Option<&'w City> {
-    world.cities.iter().find(|x| x.id == c.lender_id).filter(|c| for_sale(c))
+    city_by_id(world, &c.lender_id[..]).filter(|c| for_sale(c))
 }
 
 /// One tick of hiring from NPC cities (`stepNpcHire`): each NPC city answers every ask for its
@@ -151,7 +152,7 @@ fn arm_lent(
         true
     };
     for id in &c.resident_ids {
-        let Some(i) = world.residents.iter().position(|x| &x.id == id) else { continue };
+        let Some(i) = resident_index(world, id) else { continue };
         let r = &world.residents[i];
         if !in_city_area(world, &city.id, r.x as i32, r.y as i32, size) {
             continue;
@@ -226,7 +227,7 @@ pub fn npc_hire_sound(world: &WorldState) -> Vec<InvariantViolation> {
     let tick = world.tick as f64;
     for c in &world.contracts {
         // A city hires only from the Trade Organization (`CONTEXT.md`: Acting first).
-        if c.lender_id != TRADE_ORG && world.cities.iter().any(|x| x.id == c.hirer_id) {
+        if c.lender_id != TRADE_ORG && city_index(world, &c.hirer_id[..]).is_some() {
             fail(format!("contract {} has city {} hiring", c.id, c.hirer_id), vec![c.id.clone()]);
         }
         let Some(city) = lender_city(world, c) else { continue };
@@ -240,19 +241,14 @@ pub fn npc_hire_sound(world: &WorldState) -> Vec<InvariantViolation> {
             );
         }
         for id in &c.resident_ids {
-            if world
-                .residents
-                .iter()
-                .find(|r| &r.id == id)
-                .is_some_and(|r| !can_work(r.born_at, tick))
-            {
+            if resident_by_id(world, id).is_some_and(|r| !can_work(r.born_at, tick)) {
                 fail(
                     format!("NPC city {} lends child {id}", city.id),
                     vec![c.id.clone(), id.clone()],
                 );
             }
         }
-        if let Some(b) = world.buildings.iter().find(|x| x.id == c.storage_id) {
+        if let Some(b) = building_by_id(world, &c.storage_id) {
             if b.kind != csp_shared::world::BuildingKind::Storage
                 || b.city_id.as_ref() != Some(&city.id)
             {

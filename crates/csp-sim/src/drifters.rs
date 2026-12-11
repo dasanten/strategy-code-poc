@@ -26,6 +26,7 @@ use csp_shared::world::{
 };
 
 use crate::events::record_event;
+use crate::goods_made::GoodsMade;
 use crate::invariants::violation;
 use crate::names::{resident_names_taken, unique_name};
 use crate::queries::city::{has_food_surplus, town_hall_of};
@@ -36,7 +37,7 @@ use crate::relocating::nearest_area_tile;
 use crate::residents::{new_resident, NewResident, RESIDENT_NAMES};
 use crate::sight::{sight_of, Eyes, InvariantViolation, Spot};
 use crate::tick::Scratch;
-use crate::world_index::{resident_index, world_index, WorldIndex};
+use crate::world_index::{city_index, resident_by_id, resident_index, world_index, WorldIndex};
 
 /// Ticks a realm waits for each drifter.
 pub const DRIFTER_WAIT_TICKS: f64 = DRIFTER_WAIT_DAYS * TICKS_PER_GAME_DAY;
@@ -72,9 +73,8 @@ pub fn drifter_on_the_way<'w>(world: &'w WorldState, realm_id: &str) -> Option<&
 /// A city's free housing less everyone on their way to live there: children carried by its
 /// residents, residents relocating to it and drifters walking to it. Can be below 0.
 pub fn drifter_room(world: &WorldState, city_id: &str) -> f64 {
-    let carried = world
-        .residents
-        .iter()
+    let carried = crate::queries::city::city_residents(world, city_id)
+        .into_iter()
         .filter(|r| r.carrying.is_some() && r.city_id.as_deref() == Some(city_id))
         .count();
     let relocating = relocating_to(world, city_id).len();
@@ -154,8 +154,9 @@ pub fn step_drifters(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut
     // A realm that is gone waits no more; a drifter who died is no longer on the way.
     let realms: HashSet<String> = world.realms.iter().map(|r| r.id.clone()).collect();
     world.drifter_waits.retain(|id, _| realms.contains(id));
-    let alive: HashSet<String> = world.residents.iter().map(|r| r.id.clone()).collect();
-    world.drifters.retain(|d| alive.contains(&d.resident_id));
+    let mut drifters = std::mem::take(&mut world.drifters);
+    drifters.retain(|d| resident_index(world, &d.resident_id).is_some());
+    world.drifters = drifters;
     walk_on(world, terrain, scratch);
     set_out(world, terrain, scratch);
 }
@@ -185,7 +186,7 @@ fn walk_on(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut Scratch) 
             }
             continue;
         }
-        let city = world.cities.iter().position(|c| c.id == d.city_id);
+        let city = city_index(world, &d.city_id[..]);
         let realm = world.realms.iter().any(|r| r.id == d.realm_id);
         let Some(ci) = city.filter(|_| realm) else {
             turn_away(world, di, ri);
@@ -242,6 +243,7 @@ fn join(world: &mut WorldState, d: &Drifter, ri: usize, ci: usize) {
     }
     r.owner = Some(d.realm_id.clone());
     r.city_id = Some(city_id);
+    crate::world_index::residents_moved();
     r.order = None;
     let what = RealmEventWhat::DrifterJoined {
         resident_id: r.id.clone(),
@@ -309,7 +311,7 @@ fn set_out(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut Scratch) 
             players_eyes(world, world_index(&mut scratch.index, world, terrain.size))
         });
         if let Some(from) = drifter_tile(world, terrain, ci, &realm_id, eyes) {
-            come_into_being(world, terrain, &realm_id, ci, from);
+            come_into_being(world, terrain, &realm_id, ci, from, &mut scratch.made);
         }
     }
 }
@@ -359,13 +361,14 @@ pub fn drifter_tile(
 
 /// A drifter comes into being on `from` and sets out for the city: drawn as a starting city's
 /// resident is, with a game-given name no living resident of the realm has, carrying
-/// `DRIFTER_FOOD` and nothing else, of no Organization.
+/// `DRIFTER_FOOD` and nothing else, of no Organization. That Food comes into the world with them.
 fn come_into_being(
     world: &mut WorldState,
     terrain: &TerrainMap,
     realm_id: &str,
     ci: usize,
     from: (i32, i32),
+    made: &mut GoodsMade,
 ) {
     let id = new_id("r", &mut world.next_id);
     let mut taken = resident_names_taken(world, Some(realm_id), None);
@@ -374,6 +377,7 @@ fn come_into_being(
     let place = NewResident { id: &id, owner: None, city_id: None, x, y, tick: world.tick as f64 };
     let mut r = new_resident(&mut || rand.next(), &place, Some(&mut taken));
     r.carried = [(Good::Food, DRIFTER_FOOD)].into_iter().collect();
+    made.note(&r.carried);
     let to = nearest_area_tile(world, ci, (x, y), Some(terrain))
         .or_else(|| town_hall_of(world, &world.cities[ci]).map(|h| (h.x, h.y)))
         .unwrap_or((x, y));
@@ -427,7 +431,7 @@ pub fn drifters_sound(world: &WorldState, terrain: &TerrainMap) -> Vec<Invariant
             let m = format!("two drifters are on their way to realm {}", d.realm_id);
             out.push(violation(name, m, &[id]));
         }
-        match world.residents.iter().find(|r| r.id == id) {
+        match resident_by_id(world, id) {
             None => out.push(violation(name, format!("drifter {id} is no resident"), &[id])),
             Some(r) if r.owner.is_some() || r.city_id.is_some() => {
                 let m = format!("drifter {id} belongs to an Organization");
@@ -458,7 +462,7 @@ pub fn drifters_join_with_room(world: &WorldState, _: &TerrainMap) -> Vec<Invari
     let mut out = Vec::new();
     for e in world.events.iter().rev().take_while(|e| e.tick == world.tick) {
         let RealmEventWhat::DrifterJoined { resident_id, .. } = &e.what else { continue };
-        let Some(r) = world.residents.iter().find(|r| &r.id == resident_id) else { continue };
+        let Some(r) = resident_by_id(world, resident_id) else { continue };
         let (Some(owner), Some(city)) = (r.owner.as_deref(), r.city_id.as_deref()) else {
             continue;
         };

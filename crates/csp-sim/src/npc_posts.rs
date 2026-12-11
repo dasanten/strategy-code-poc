@@ -2,6 +2,7 @@
 //! first on its town hall, then at its gates and along its wall. Nothing about it is stored: their
 //! posts follow from their ids and what the city has, worked out in the pass that sends them.
 
+use crate::world_index::city_buildings;
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
@@ -99,12 +100,8 @@ pub fn soldiers_at_hand(world: &WorldState, city: &City, adults: &[usize]) -> Ve
 /// How many soldiers it takes to hold the posts on a city's hall and at its finished gates
 /// (`postsToHold`), which come first.
 pub fn posts_to_hold(world: &WorldState, city: &City) -> f64 {
-    let gates = world
-        .buildings
-        .iter()
-        .filter(|b| {
-            b.kind == BuildingKind::Gate && b.city_id.as_ref() == Some(&city.id) && b.site.is_none()
-        })
+    let gates = city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::Gate && b.site.is_none())
         .count();
     NPC_SOLDIERS_ON_HALL + NPC_SOLDIERS_AT_GATE * gates as f64
 }
@@ -115,6 +112,7 @@ pub fn posts_to_hold(world: &WorldState, city: &City) -> f64 {
 /// id hashes to. A city with too little wall for them adds the ground around its hall to it. Its
 /// archers (`is_npc_archer`, `CONTEXT.md`: Ranged combat) take wall posts first: with a wall they
 /// can get up to, they all stand on it, never on the hall, at a gate or on the ground beside it.
+/// Only with nobody but archers among `soldiers` do the first of them hold the hall (#1848).
 pub fn soldier_posts(
     world: &WorldState,
     city: &City,
@@ -141,15 +139,19 @@ pub fn soldier_posts(
         .map(|r| &r.id)
         .collect();
     let (gates, walls) = reachable_walls(world, city, size);
-    // With a wall to stand on, its archers go there and leave the hall and the gates to the others.
+    let on_hall_n = NPC_SOLDIERS_ON_HALL as usize;
+    // With a wall to stand on, its archers go there and leave the hall and the gates to the others;
+    // with no others, the first of them hold the hall.
     let (mut ranked, to_wall): (Vec<&String>, Vec<&String>) = if walls.is_empty() {
         (ranked, Vec::new())
+    } else if archers.len() == ranked.len() {
+        let to_wall = ranked.split_off(on_hall_n.min(ranked.len()));
+        (ranked, to_wall)
     } else {
         ranked.into_iter().partition(|id| !archers.contains(id))
     };
     let pick = |list: &[(i32, i32)], id: &str| list[hash_str(id) as usize % list.len()];
 
-    let on_hall_n = NPC_SOLDIERS_ON_HALL as usize;
     for id in ranked.iter().take(on_hall_n) {
         posts.insert(
             id.to_string(),
@@ -224,10 +226,7 @@ pub fn reachable_walls<'w>(
 ) -> (Vec<&'w Building>, Vec<&'w Building>) {
     let mut gates = Vec::new();
     let mut walls: HashMap<usize, &Building> = HashMap::new();
-    for b in &world.buildings {
-        if b.city_id.as_ref() != Some(&city.id) || b.site.is_some() {
-            continue;
-        }
+    for b in city_buildings(world, &city.id).filter(|b| b.site.is_none()) {
         if b.kind == BuildingKind::Gate {
             gates.push(b);
         } else if b.kind == BuildingKind::Wall {
@@ -265,13 +264,10 @@ fn reachable_towers<'w>(
 ) -> Vec<&'w Building> {
     let along: HashSet<(i32, i32)> =
         gates.iter().chain(walls).map(|b| (b.x as i32, b.y as i32)).collect();
-    let mut towers: Vec<&Building> = world
-        .buildings
-        .iter()
+    let mut towers: Vec<&Building> = city_buildings(world, &city.id)
         .filter(|b| {
             b.kind == BuildingKind::Tower
                 && b.site.is_none()
-                && b.city_id.as_ref() == Some(&city.id)
                 && footprint_tiles(placed(b), size).iter().any(|&(x, y)| {
                     [(1, 0), (-1, 0), (0, 1), (0, -1)]
                         .iter()

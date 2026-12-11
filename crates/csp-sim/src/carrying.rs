@@ -2,15 +2,17 @@
 //! pick-up and drop orders, and the take and put actions every goods order requests, resolved one
 //! after another at the end of the tick (ADR 0002).
 
+use crate::world_index::{building_by_id, resident_by_id, resident_index, resident_mut};
 use std::collections::HashSet;
 
 use csp_shared::balance::MAP_SIZE;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
-    DropOrder, GoodsSpot, OrderRequest, PickUpOrder, ResidentOrder, Stock, WorldState,
+    DropOrder, GoodsSpot, OrderRequest, PickUpOrder, Resident, ResidentOrder, Stock, WorldState,
 };
 use serde_json::Value;
 
+use crate::awake;
 use crate::goods_deps::{
     building_organization, carriage_organization, collects_from, collects_transfer_from,
     commit_theft, drop_goods, finish_site, ordered_resident, organization_of, raise_theft,
@@ -176,7 +178,7 @@ pub fn apply_pick_up(world: &mut WorldState, _sender: &OrderSender, order: &Orde
     let (Some(from), Some(goods)) = (read_spot(o.get("spot")), read_goods(o.get("goods"))) else {
         return;
     };
-    if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+    if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
         r.order = Some(ResidentOrder::PickUp(PickUpOrder { from, goods }));
     }
 }
@@ -243,7 +245,7 @@ pub fn apply_drop(world: &mut WorldState, _sender: &OrderSender, order: &OrderRe
     let (Some(to), Some(goods)) = (read_spot(o.get("spot")), read_goods(o.get("goods"))) else {
         return;
     };
-    if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+    if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
         r.order = Some(ResidentOrder::Drop(DropOrder { to, goods }));
     }
 }
@@ -274,25 +276,17 @@ impl RunningOrder for DropOrder {
 
 /// Requests this tick's take and put actions from pick-up and drop orders (`requestCarrying`).
 pub fn request_carrying(world: &WorldState) -> Vec<CarryAction> {
-    let mut actions = Vec::new();
-    for r in &world.residents {
-        match &r.order {
-            Some(ResidentOrder::PickUp(o)) => actions.push(CarryAction {
-                kind: CarryKind::Take,
-                resident_id: r.id.clone(),
-                spot: o.from.clone(),
-                goods: o.goods.clone(),
-            }),
-            Some(ResidentOrder::Drop(o)) => actions.push(CarryAction {
-                kind: CarryKind::Put,
-                resident_id: r.id.clone(),
-                spot: o.to.clone(),
-                goods: o.goods.clone(),
-            }),
-            _ => {}
-        }
-    }
-    actions
+    awake::residents(world).filter_map(carry_of).collect()
+}
+
+/// The take or put a resident's pick-up or drop order asks for.
+pub(crate) fn carry_of(r: &Resident) -> Option<CarryAction> {
+    let (kind, spot, goods) = match &r.order {
+        Some(ResidentOrder::PickUp(o)) => (CarryKind::Take, &o.from, &o.goods),
+        Some(ResidentOrder::Drop(o)) => (CarryKind::Put, &o.to, &o.goods),
+        _ => return None,
+    };
+    Some(CarryAction { kind, resident_id: r.id.clone(), spot: spot.clone(), goods: goods.clone() })
 }
 
 /// A theft of goods this tick whose alarm is still to be raised (`Theft`).
@@ -319,7 +313,7 @@ pub fn resolve_carrying_on(
     let mut robbed = HashSet::new();
     let mut thefts = Vec::new();
     for a in actions {
-        let Some(ri) = world.residents.iter().position(|x| x.id == a.resident_id) else {
+        let Some(ri) = resident_index(world, &a.resident_id) else {
             continue;
         };
         match a.kind {
@@ -374,6 +368,7 @@ fn spot_holder(world: &mut WorldState, ri: usize, spot: &GoodsSpot) -> Option<Ho
     }
 }
 
+// all: an empty pile goes, wherever it lies.
 fn take(
     world: &mut WorldState,
     ri: usize,
@@ -487,7 +482,7 @@ fn guarded_from(world: &WorldState, ri: usize, spot: &GoodsSpot, size: i32) -> b
     let GoodsSpot::Storage { storage_id } = spot else {
         return false;
     };
-    let Some(b) = world.buildings.iter().find(|x| &x.id == storage_id) else {
+    let Some(b) = building_by_id(world, storage_id) else {
         return false;
     };
     // Anyone at a ruin can take out what is left in it, as from an unguarded outpost storage
@@ -502,13 +497,11 @@ fn guarded_from(world: &WorldState, ri: usize, spot: &GoodsSpot, size: i32) -> b
 fn spot_organization(world: &WorldState, spot: &GoodsSpot) -> Option<String> {
     match spot {
         GoodsSpot::Resident { resident_id } => {
-            world.residents.iter().find(|x| &x.id == resident_id).and_then(organization_of)
+            resident_by_id(world, resident_id).and_then(organization_of)
         }
-        GoodsSpot::Storage { storage_id } => world
-            .buildings
-            .iter()
-            .find(|x| &x.id == storage_id)
-            .and_then(|b| building_organization(world, b)),
+        GoodsSpot::Storage { storage_id } => {
+            building_by_id(world, storage_id).and_then(|b| building_organization(world, b))
+        }
         GoodsSpot::Carriage { carriage_id } => {
             world.carriages.iter().find(|k| &k.id == carriage_id).and_then(carriage_organization)
         }

@@ -8,6 +8,7 @@ use csp_shared::world::{
     Building, OrderRequest, ResidentOrder, SkillName, TearDownOrder, Tile, WorldState,
 };
 
+use crate::awake;
 use crate::cities::{dissolve_city, update_city_membership};
 use crate::crimes::{building_organization, commit_crime, CrimeAgainst};
 use crate::order_meta::{OrderMeta, StepGroup};
@@ -25,7 +26,7 @@ use crate::script_actions::{arg, ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
 use crate::survival::drop_goods;
 use crate::tick::Scratch;
-use crate::world_index::{building_index, resident_index};
+use crate::world_index::{building_index, resident_by_id, resident_index, resident_mut};
 
 /// Taking down another Organization's building is a crime (`buildingOrganization`, `commitCrime`
 /// of `teardown.ts`), noted before the building goes.
@@ -56,9 +57,7 @@ pub struct Felled {
 
 /// Requests this tick's tear-down work (`requestTearingDown`).
 pub fn request_tearing_down(world: &WorldState) -> Vec<TearDownAction> {
-    world
-        .residents
-        .iter()
+    awake::residents(world)
         .filter(|r| matches!(r.order, Some(ResidentOrder::TearDown(_))))
         .map(|r| TearDownAction { resident_id: r.id.clone() })
         .collect()
@@ -119,6 +118,7 @@ pub fn resolve_tearing_down(
             let resident_id = world.residents[ri].id.clone();
             let b = world.buildings[bi].clone();
             commit_tear_down_crime(world, &resident_id, &b, size);
+            // all: the one building torn down.
             world.buildings.retain(|x| x.id != b.id);
             let returned = teardown_returns(&b);
             drop_goods(world, b.x, b.y, &returned, size);
@@ -127,6 +127,7 @@ pub fn resolve_tearing_down(
             if let Some(stock) = &b.stock {
                 drop_goods(world, b.x, b.y, stock, size);
             }
+            // all: the city whose town hall was torn down.
             if let Some(city) = world.cities.iter().find(|c| c.town_hall_id == b.id) {
                 let city_id = city.id.clone();
                 dissolve_city(world, &city_id);
@@ -140,6 +141,7 @@ pub fn resolve_tearing_down(
     // Orders on what is gone end: each looked up by id, rather than every building's id copied
     // into a set each tick for the few on such an order (T89.6).
     let gone = |id: &str| building_index(world, id).is_none();
+    // all: whoever had an order on it, wherever they are.
     let ends: Vec<usize> = (0..world.residents.len())
         .filter(|&i| {
             let on = world.residents[i].order.as_ref().map_or(On::Nothing, |o| o.ties().on);
@@ -159,6 +161,7 @@ pub fn resolve_tearing_down(
 /// A tick's work at tearing down the siege machine at `mi` by the resident at `ri`, who stays on
 /// its tile while it stands there (`CONTEXT.md`: Siege machine, Tearing down). Once its work is in
 /// it is gone and `TEARDOWN_MATERIALS_RETURNED` of its materials lie on its tile; the order is done.
+// all: whoever had an order on it, wherever they are.
 fn tear_down_machine(
     world: &mut WorldState,
     ri: usize,
@@ -205,7 +208,7 @@ pub fn validate_tear_down(
     terrain: Option<&TerrainMap>,
 ) -> Option<String> {
     let id = str_field(order, "residentId");
-    let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id);
+    let r = id.and_then(|id| resident_by_id(world, id));
     let realm = realm_of(world, sender.user_id);
     let (Some(realm), Some(r)) = (realm, r) else {
         return Some("not one of your residents".into());
@@ -244,7 +247,7 @@ pub fn validate_tear_down(
 pub fn apply_tear_down(world: &mut WorldState, order: &OrderRequest) {
     let Some(building_id) = str_field(order, "buildingId") else { return };
     let id = str_field(order, "residentId");
-    if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+    if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
         r.order = Some(ResidentOrder::TearDown(TearDownOrder {
             building_id: building_id.to_string(),
             at: Tile { x: r.x, y: r.y },

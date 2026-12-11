@@ -3,13 +3,12 @@
 //! at the end of the tick. The pair order is a plain `validate`/`apply` pair for the order queue
 //! (T86.2) to wire.
 
-use std::collections::HashMap;
-
 use csp_shared::balance::{CARRYING_TICKS, PAIRING_WAIT_TICKS};
 use csp_shared::world::{
     Carrying, OrderRequest, Pair, RealmEventWhat, Resident, ResidentOrder, WorldState,
 };
 
+use crate::awake;
 use crate::events::record_event;
 use crate::names::resident_names_taken;
 use crate::order_meta::OrderMeta;
@@ -23,6 +22,7 @@ use crate::random::{hash_str, Mulberry32};
 use crate::residents::{base_stats, new_child, NewResident};
 use crate::script_actions::{arg, ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
+use crate::world_index::{resident_by_id, resident_index, resident_mut};
 
 /// An action a pair requests (`BirthAction`): one of them starts carrying, or a child is born.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,7 +53,7 @@ pub fn validate_pair(
 ) -> Option<&'static str> {
     let realm = world.realms.iter().find(|r| r.user_id == sender.user_id);
     let mine = |id: Option<&str>| {
-        let x = world.residents.iter().find(|y| Some(y.id.as_str()) == id);
+        let x = id.and_then(|id| resident_by_id(world, id));
         realm.filter(|realm| commands(world, &realm.id, x)).and(x)
     };
     let (Some(r), Some(partner)) = (mine(o.resident_id), mine(o.partner_id)) else {
@@ -81,7 +81,7 @@ fn paired_with(r: &Resident, partner: &Resident) -> bool {
 
 /// `pair.apply`: both get a pair naming the other; a pair ordered again keeps its time.
 pub fn apply_pair(world: &mut WorldState, o: &PairRequest) {
-    let find = |id: Option<&str>| world.residents.iter().position(|x| Some(x.id.as_str()) == id);
+    let find = |id: Option<&str>| id.and_then(|id| resident_index(world, id));
     let (Some(a), Some(b)) = (find(o.resident_id), find(o.partner_id)) else { return };
     let (r, partner) = (&world.residents[a], &world.residents[b]);
     if r.carrying.is_some() || partner.carrying.is_some() {
@@ -122,13 +122,11 @@ const PAIR_ACTION: ScriptAction = ScriptAction {
 /// for every pair whose wait is over with no child on the way, and a birth for every resident who
 /// has carried long enough (`requestBirths`).
 pub fn request_births(world: &mut WorldState) -> Vec<BirthAction> {
-    let by_id: HashMap<String, usize> =
-        world.residents.iter().enumerate().map(|(i, r)| (r.id.clone(), i)).collect();
-    let broken: Vec<usize> = (0..world.residents.len())
+    let broken: Vec<usize> = awake::resident_indices(world)
         .filter(|&i| {
             let r = &world.residents[i];
             let Some(p) = &r.pair else { return false };
-            match by_id.get(&p.partner_id).map(|&j| &world.residents[j]) {
+            match resident_by_id(world, &p.partner_id) {
                 None => true,
                 Some(partner) => {
                     !paired_with(partner, r) || r.city_id.is_none() || partner.city_id != r.city_id
@@ -139,14 +137,15 @@ pub fn request_births(world: &mut WorldState) -> Vec<BirthAction> {
     for i in broken {
         world.residents[i].pair = None;
     }
-    for r in &mut world.residents {
+    for i in awake::resident_indices(world) {
+        let r = &mut world.residents[i];
         if r.carrying.is_some() && r.order.as_ref().is_some_and(carrying_blocks) {
             r.order = None;
         }
     }
     let tick = world.tick as f64;
     let mut actions = Vec::new();
-    for r in &world.residents {
+    for r in awake::residents(world) {
         if let Some(c) = &r.carrying {
             if tick - c.since >= CARRYING_TICKS {
                 actions.push(BirthAction::Birth { parent_id: r.id.clone() });
@@ -155,7 +154,7 @@ pub fn request_births(world: &mut WorldState) -> Vec<BirthAction> {
         }
         let Some(p) = &r.pair else { continue };
         let partner_carries =
-            by_id.get(&p.partner_id).is_some_and(|&j| world.residents[j].carrying.is_some());
+            resident_by_id(world, &p.partner_id).is_some_and(|x| x.carrying.is_some());
         if r.id > p.partner_id || partner_carries {
             continue;
         }
@@ -183,33 +182,38 @@ pub fn resolve_births(world: &mut WorldState, actions: &[BirthAction]) -> Vec<St
     born
 }
 
-/// A pair still paired starts carrying when their city has free housing (counting the children
-/// on the way) and a food surplus (`startCarrying`): one partner, at random, carries.
-fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2]) {
-    let find = |id: &str| world.residents.iter().position(|r| r.id == id);
-    let (Some(a), Some(b)) = (find(&parent_ids[0]), find(&parent_ids[1])) else { return };
+/// Where the two of a pair stand in `world.residents` if one of them can start carrying now: they
+/// are still paired, and their city has free housing (counting the children on the way) and a food
+/// surplus.
+// all: everyone of the city who carries a child.
+pub fn can_start_carrying(world: &WorldState, parent_ids: &[String; 2]) -> Option<(usize, usize)> {
+    let find = |id: &str| resident_index(world, id);
+    let (a, b) = (find(&parent_ids[0])?, find(&parent_ids[1])?);
     let (ra, rb) = (&world.residents[a], &world.residents[b]);
     if !paired_with(ra, rb)
         || !paired_with(rb, ra)
         || ra.carrying.is_some()
         || rb.carrying.is_some()
     {
-        return;
+        return None;
     }
-    let Some(city) = world.cities.iter().find(|c| ra.city_id.as_ref() == Some(&c.id)) else {
-        return;
-    };
+    let city = world.cities.iter().find(|c| ra.city_id.as_ref() == Some(&c.id))?;
     if rb.city_id.as_ref() != Some(&city.id) {
-        return;
+        return None;
     }
-    let on_the_way = world
-        .residents
-        .iter()
+    let on_the_way = crate::queries::city::city_residents(world, &city.id)
+        .into_iter()
         .filter(|r| r.carrying.is_some() && r.city_id.as_ref() == Some(&city.id))
         .count() as f64;
-    if free_housing(world, &city.id) - on_the_way <= 0.0 || !has_food_surplus(world, city) {
-        return;
-    }
+    let room = free_housing(world, &city.id) - on_the_way > 0.0;
+    (room && has_food_surplus(world, city)).then_some((a, b))
+}
+
+/// A pair that can (`can_start_carrying`) starts carrying (`startCarrying`): one partner, at
+/// random, carries.
+fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2]) {
+    let Some((a, b)) = can_start_carrying(world, parent_ids) else { return };
+    let (ra, rb) = (&world.residents[a], &world.residents[b]);
     let mut rand = Mulberry32::new(f64::from(hash_str(&format!(
         "{}:{}:{}:{}",
         world.seed, world.tick, ra.id, rb.id
@@ -234,7 +238,7 @@ fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2]) {
 /// A child is born when its time has come (`giveBirth`): on the carrying parent's tile, into their
 /// city and realm, inheriting both parents' base stats; the realm log says so, and the pair ends.
 fn give_birth(world: &mut WorldState, parent_id: &str) -> Option<String> {
-    let pi = world.residents.iter().position(|r| r.id == parent_id)?;
+    let pi = resident_index(world, parent_id)?;
     let parent = &world.residents[pi];
     let carrying = parent.carrying.clone()?;
     if (world.tick as f64) - carrying.since < CARRYING_TICKS {
@@ -264,7 +268,7 @@ fn give_birth(world: &mut WorldState, parent_id: &str) -> Option<String> {
     world.residents.push(child.clone());
     world.residents[pi].carrying = None;
     if let Some(partner_id) = partner_id {
-        if let Some(partner) = world.residents.iter_mut().find(|r| r.id == partner_id) {
+        if let Some(partner) = resident_mut(world, &partner_id) {
             if partner.pair.as_ref().is_some_and(|p| p.partner_id == parent_id) {
                 partner.pair = None;
             }

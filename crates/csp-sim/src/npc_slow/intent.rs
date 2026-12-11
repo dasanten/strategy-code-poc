@@ -57,7 +57,7 @@ fn staged() -> World {
     }
     realm(&mut world, "r1", 7, "a1");
     add_r1(&mut world, "a1", (380.0, 380.0), false);
-    let runner = Runner { walking: unhurried_walking(&terrain), scratch: Scratch::default() };
+    let runner = Runner::with(unhurried_walking(&terrain), Scratch::default());
     World { world, terrain, runner, merchant, militarist, post }
 }
 

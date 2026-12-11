@@ -1,6 +1,7 @@
 //! The task order: a resident works a task by running its default script (`CONTEXT.md`: Default
 //! script).
 
+use crate::world_index::building_by_id;
 use std::sync::Arc;
 
 use csp_lang::script_params;
@@ -30,7 +31,7 @@ use crate::workplace_settings::{
     start_work_by_settings, work_script_id, work_settings_of, WorkMemory, WorkSettingsHost,
 };
 
-use super::{num, resident_index, running};
+use super::{num, ordered_index, running};
 
 /// Where a task order finds the Player's version of a task's default script (`DefaultScriptHost`).
 pub trait DefaultScriptHost {
@@ -133,8 +134,7 @@ pub(super) fn with_kept_pair(
     realm_id: Option<&str>,
 ) -> OrderRequest {
     let (Task::Breed, Some(realm_id)) = (task, realm_id) else { return o.clone() };
-    let stable =
-        field_str(o, "stableId").and_then(|id| world.buildings.iter().find(|b| b.id == id));
+    let stable = field_str(o, "stableId").and_then(|id| building_by_id(world, id));
     let r = field_str(o, "residentId");
     let kept = stable.and_then(|s| kept_pair(world, s, HorseOwner::Realm(realm_id), r));
     match kept {
@@ -164,7 +164,7 @@ pub(super) fn task_memory(
             if let Some(makes) = f.get("makes") {
                 m.insert("makes".into(), makes.clone());
             }
-            if world.buildings.iter().find(|b| b.id == id).is_some_and(|b| b.site.is_some()) {
+            if building_by_id(world, id).is_some_and(|b| b.site.is_some()) {
                 m.insert("siteId".into(), json!(id));
             }
         }
@@ -301,7 +301,7 @@ impl TaskOrder {
         }
         let Some(task) = raw.and_then(task_of) else { return Some("no such task".into()) };
         let realm = realm_of(world, sender.user_id);
-        let r = resident_index(world, o).map(|i| &world.residents[i]);
+        let r = ordered_index(world, o).map(|i| &world.residents[i]);
         let Some(realm) = realm.filter(|realm| commands(world, &realm.id, r)) else {
             return Some("not one of your residents".into());
         };
@@ -355,7 +355,7 @@ impl TaskOrder {
                 return Some("children can’t repair buildings".into());
             }
             let id = field_str(o, "buildingId");
-            let Some(b) = world.buildings.iter().find(|b| Some(b.id.as_str()) == id) else {
+            let Some(b) = id.and_then(|id| building_by_id(world, id)) else {
                 return Some("which building?".into());
             };
             return crate::repair::repair_problem(world, b.x as i32, b.y as i32, &b.id);
@@ -477,7 +477,7 @@ impl OrderKind for TaskOrder {
         let Some(task) = order.fields.get("task").and_then(task_of) else { return };
         let realm_id = realm_of(world, sender.user_id).map(|r| r.id.clone());
         let o = with_kept_pair(world, order, task, realm_id.as_deref());
-        let Some(i) = resident_index(world, &o) else { return };
+        let Some(i) = ordered_index(world, &o) else { return };
         let at = (world.residents[i].x, world.residents[i].y);
         let script_id =
             task_script_id(self.host.as_ref(), world, sender, task, field_str(&o, "workplaceId"));

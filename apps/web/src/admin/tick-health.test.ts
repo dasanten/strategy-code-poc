@@ -20,6 +20,9 @@ const stretch = (ticks: number, phases: Record<string, Percentiles>, tick: Perce
     residents: p(120, 124, 125),
     scriptRuns: p(30, 41, 52),
     watchedCities: p(1, 2, 3),
+    awakeCities: p(20, 24, 25),
+    measuringCities: p(4, 6, 7),
+    citiesResting: p(60, 64, 65),
     phases,
   }) satisfies WindowStats
 
@@ -56,6 +59,9 @@ describe('the Tick health tab', () => {
     expect(minute).toContain('<th>Tick</th><td>820 ms</td><td>1400 ms</td><td>2000 ms</td>')
     expect(minute).toContain('<th>Residents</th><td>120</td><td>124</td><td>125</td>')
     expect(minute).toContain('<th>Script runs</th><td>30</td><td>41</td><td>52</td>')
+    expect(minute).toContain('<th>Awake cities</th><td>20</td><td>24</td><td>25</td>')
+    expect(minute).toContain('<th>Measuring cities</th><td>4</td><td>6</td><td>7</td>')
+    expect(minute).toContain('<th>Cities resting</th><td>60</td><td>64</td><td>65</td>')
     const hour = part(html, 'Last hour')
     expect(hour).toContain('3600 ticks, 1 slow')
     expect(hour).toContain('<th>Tick</th><td>110 ms</td><td>240 ms</td><td>240 ms</td>')

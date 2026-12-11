@@ -1,7 +1,7 @@
 //! Crimes and witnesses (`CONTEXT.md`: Crime, Witness, Lost post found out): what counts as an
 //! Organization, noting a crime, and spreading the news of it until its victim knows.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use csp_shared::balance::{CRIME_MEMORY_DAYS, CRIME_STANDING_LOSS, SIGHT_RANGE};
 use csp_shared::terrain::wrap_distance;
@@ -14,6 +14,7 @@ use csp_shared::world::{
 use crate::events::record_event;
 use crate::queries::city_area::in_city_area;
 use crate::standing::change_standing;
+use crate::world_index::{city_by_id, resident_by_id};
 
 /// The Organization a resident belongs to (`organizationOf`): their realm, or for one of no realm
 /// their city; None for one of neither.
@@ -53,19 +54,16 @@ pub fn carriage_organization(k: &Carriage) -> Option<&str> {
 /// its own.
 pub fn organization_name(world: &WorldState, org: &str) -> String {
     if let Some(realm) = world.realms.iter().find(|x| x.id == org) {
-        let name = realm.name.clone().or_else(|| {
-            world.residents.iter().find(|x| x.id == realm.leader_id).map(|l| l.name.clone())
-        });
+        let name = realm
+            .name
+            .clone()
+            .or_else(|| resident_by_id(world, &realm.leader_id).map(|l| l.name.clone()));
         return match name {
             Some(n) => format!("the realm of {n}"),
             None => "a realm".to_string(),
         };
     }
-    world
-        .cities
-        .iter()
-        .find(|c| c.id == org)
-        .map_or_else(|| "nobody".to_string(), |c| c.name.clone())
+    city_by_id(world, org).map_or_else(|| "nobody".to_string(), |c| c.name.clone())
 }
 
 /// What a crime was against, besides its Organization (`CrimeAgainst`). `victim` is a resident id.
@@ -95,7 +93,7 @@ pub fn commit_crime(
     culprit_id: &str,
     against: CrimeAgainst,
 ) {
-    let Some(culprit) = world.residents.iter().find(|r| r.id == culprit_id) else { return };
+    let Some(culprit) = resident_by_id(world, culprit_id) else { return };
     let Some(org) = organization_of(culprit).map(str::to_string) else { return };
     let CrimeAgainst { victim_org, victim, goods, carriage, horse, boat, ship, building, post } =
         against;
@@ -123,7 +121,7 @@ pub fn commit_crime(
     let (culprit_name, victim) = (
         culprit.name.clone(),
         victim
-            .and_then(|id| world.residents.iter().find(|r| r.id == id))
+            .and_then(|id| resident_by_id(world, &id))
             .map(|v| Victim { resident_id: v.id.clone(), name: v.name.clone() }),
     );
     if kind == CrimeKind::Theft && !carriage && horse.is_none() && !boat {
@@ -221,8 +219,6 @@ pub fn step_crimes(world: &mut WorldState, size: i32) {
     if world.crimes.is_empty() {
         return;
     }
-    let by_id: HashMap<&str, usize> =
-        world.residents.iter().enumerate().map(|(i, r)| (r.id.as_str(), i)).collect();
     // Who learns what, in the order the TypeScript learns it: crime by crime, witness by witness.
     let mut learnt: Vec<(usize, String)> = Vec::new();
     let mut kept_witnesses: Vec<Vec<String>> = Vec::with_capacity(world.crimes.len());
@@ -232,7 +228,7 @@ pub fn step_crimes(world: &mut WorldState, size: i32) {
             .witnesses
             .iter()
             .filter(|id| {
-                let Some(w) = by_id.get(id.as_str()).map(|&i| &world.residents[i]) else {
+                let Some(w) = resident_by_id(world, id) else {
                     return false;
                 };
                 if w.health <= 0.0 {
@@ -245,6 +241,7 @@ pub fn step_crimes(world: &mut WorldState, size: i32) {
                 let lost_post = crime.kind == CrimeKind::Capture
                     && is_trade_org_city(world, org)
                     && is_trade_org_city(world, &crime.victim_org);
+                // all: the city a witness came to.
                 let home = world.cities.iter().any(|c| {
                     (if lost_post { c.trade_org.is_some() } else { city_organization(c) == org })
                         && in_city_area(world, &c.id, w.x, w.y, size)

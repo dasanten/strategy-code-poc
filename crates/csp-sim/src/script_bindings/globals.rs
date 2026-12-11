@@ -1,5 +1,6 @@
 //! The global values of the game API: `me`, `params` and the helpers.
 
+use crate::world_index::resident_by_id;
 use csp_lang::interpreter::CallError;
 use csp_lang::ParamType;
 use csp_lang::Value;
@@ -121,11 +122,8 @@ impl<'a> ScriptBindings<'a> {
         };
         let ty = binding(self.api, "me").expect("every API has me").returns;
         let army = world.armies.iter().find(|a| a.id == army_id).expect("checked on binding");
-        let members: Vec<&Resident> = army
-            .member_ids
-            .iter()
-            .filter_map(|id| world.residents.iter().find(|r| &r.id == id))
-            .collect();
+        let members: Vec<&Resident> =
+            army.member_ids.iter().filter_map(|id| resident_by_id(world, id)).collect();
         let mut m = to_json(army);
         m.insert(
             "members".into(),

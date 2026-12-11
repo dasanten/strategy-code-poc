@@ -190,7 +190,7 @@ mod sight_cache {
         ));
         let r = &world.residents[0];
         assert!(sight_of(&world, &index, &realm, Some(&mut cache)).sees(Spot { x: r.x, y: r.y }));
-        let places = places_in_sight(&world, &index, &realm, None, Some(&mut cache)).seen;
+        let places = places_in_sight(&world, &index, &realm, Some(&mut cache)).seen;
         let want: Vec<SeenEntity> =
             seen.iter().filter(|e| matches!(e.is(), "building" | "city")).cloned().collect();
         assert_eq!(*places, want);
@@ -198,7 +198,7 @@ mod sight_cache {
         // Nobody can change what the next caller gets: it is shared behind an `Arc`, read only
         // (the TypeScript freezes it).
         // An invariant works its own out.
-        assert!(!Arc::ptr_eq(&places_in_sight(&world, &index, &realm, None, None).seen, &places));
+        assert!(!Arc::ptr_eq(&places_in_sight(&world, &index, &realm, None).seen, &places));
         assert_eq!(cache.builds, 1);
 
         // Everyone walks off: the next phase sees that, the last one never would.

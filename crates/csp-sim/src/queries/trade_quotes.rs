@@ -3,6 +3,7 @@
 //! quote.
 
 use crate::mending::{share_of, worn_price};
+use crate::world_index::{city_by_id, horse_by_id};
 use csp_shared::balance::MAP_SIZE;
 use csp_shared::footprint::{covers, is_at};
 use csp_shared::world::{
@@ -619,7 +620,7 @@ pub fn npc_horse_buyer_at<'w>(
 
 fn horse_named<'w>(world: &'w WorldState, id: Option<&Value>) -> Option<&'w Horse> {
     let id = id?.as_str()?;
-    world.horses.iter().find(|h| h.id == id)
+    horse_by_id(world, id)
 }
 
 /// Why a resident can't buy a horse for the realm now (`buyHorseProblem`), or `None`.
@@ -692,8 +693,7 @@ pub fn buy_problem(
     r: &Resident,
     city_id: Option<&Value>,
 ) -> Option<String> {
-    let city =
-        city_id.and_then(Value::as_str).and_then(|id| world.cities.iter().find(|c| c.id == id));
+    let city = city_id.and_then(Value::as_str).and_then(|id| city_by_id(world, id));
     let Some(city) = city else {
         return Some("no such city".into());
     };

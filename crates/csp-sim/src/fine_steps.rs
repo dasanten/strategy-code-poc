@@ -13,6 +13,7 @@ use crate::alarms::GameAlarms;
 use crate::carrying::resolve_carrying_on;
 use crate::climbing::{request_climbing, resolve_climbing};
 use crate::combat::{request_strikes, resolve_strikes, CombatResult};
+use crate::convoy_loading::load_on;
 use crate::hauling::request_hauling;
 use crate::queries::pace::seafaring_learned;
 use crate::random::{hash_str, Mulberry32};
@@ -33,7 +34,7 @@ pub(crate) struct Moved {
 
 /// Whether anybody is on their way or fighting, so a fine step has something to do.
 fn anyone_at_it(world: &WorldState) -> bool {
-    world.residents.iter().any(|r| {
+    crate::awake::residents(world).any(|r| {
         moving(r.order.as_ref()).is_some()
             || matches!(
                 r.order,
@@ -68,6 +69,8 @@ pub(crate) fn step_moves_and_fights(
             Some(t) => t.time(TickPhase::Walking, walk),
             None => walk(),
         };
+        // Whoever came near a resting city wakes it before they do anything there.
+        crate::resting::visits::met(world, scratch, terrain.size);
         let mut fight = || fight(world, terrain, scratch, fine, &mut out);
         match timer {
             Some(t) => t.time(TickPhase::Rest, fight),
@@ -78,13 +81,18 @@ pub(crate) fn step_moves_and_fights(
 }
 
 /// Haulers load and unload by hand in the tick's other fine steps too, after the first one's takes
-/// and puts (`step_rest`), so a load takes the game time it took at the clock's normal speed. How
-/// many there were.
-pub(crate) fn haul_on(world: &mut WorldState, terrain: &TerrainMap) -> usize {
+/// and puts (`step_rest`), so a load takes the game time it took at the clock's normal speed; so do
+/// the `drivers` of caravans and traders at it (`convoy_loading`). How many there were.
+pub(crate) fn haul_on(
+    world: &mut WorldState,
+    terrain: &TerrainMap,
+    mut drivers: Vec<String>,
+) -> usize {
     let mut done = 0;
     for _ in 1..FINE_STEPS {
         let mut hauls = request_hauling(world, terrain.size);
         hauls.extend(request_water_hauling(world, terrain, true));
+        hauls.extend(load_on(world, &mut drivers, terrain.size));
         if hauls.is_empty() {
             break;
         }
@@ -128,6 +136,7 @@ fn fight(
     crate::equipment::settle_all(world);
     let strikes = request_strikes(world, size, fine);
     out.actions += strikes.len();
+    crate::resting::visits::struck(world, scratch, &strikes, size);
     let mut combat = resolve_strikes(world, &strikes, size, &mut GameAlarms, &mut scratch.made);
     // Crewed rams strike the walls and gates next to them (`CONTEXT.md`: Ram).
     let rammed = crate::siege::resolve_ram_strikes(world, size, &mut GameAlarms, &mut scratch.made);

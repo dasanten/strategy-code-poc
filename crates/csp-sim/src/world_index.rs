@@ -7,6 +7,7 @@
 //! takes the world, and an id lookup checks the id at the position it remembers, scanning when the
 //! list has changed under it. What it was built from is its [`Revision`]; the tick builds a new
 //! index when that changes ([`world_index`]).
+mod kept;
 
 use std::cell::{OnceCell, RefCell};
 use std::collections::hash_map::DefaultHasher;
@@ -14,14 +15,19 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
-use csp_shared::footprint::{covers, footprint_tiles, LARGEST_SIDE};
-use csp_shared::terrain::{tile_index, wrap};
-use csp_shared::world::{Building, Carriage, Horse, Resident, WorldState};
+use csp_shared::footprint::{covers, LARGEST_SIDE};
+use csp_shared::terrain::wrap;
+use csp_shared::world::{
+    Building, BuildingKind, Carriage, City, Good, Horse, Resident, WorldState,
+};
+use rustc_hash::FxHasher;
 
 use crate::queries::building::{road_tiles, SHARES_A_TILE};
 use crate::queries::names::placed;
 
-/// What an index was built from (`revisionOf`): the tick, the length of each list it reads, and
+pub use kept::*;
+
+/// What an index was built from (`revisionOf`): which world, the tick, the length of each list it reads, and
 /// each alliance's leader and army and each contract's hirer, residents and start. The
 /// TypeScript also notices a list replaced by one of the same length (by identity); a step that
 /// filters a list here and pushes to it within the same tick builds the index again itself.
@@ -32,6 +38,7 @@ impl Revision {
     /// The world's revision now.
     pub fn of(world: &WorldState) -> Self {
         let mut h = DefaultHasher::new();
+        world.which.number().hash(&mut h);
         world.tick.hash(&mut h);
         for n in [
             world.residents.len(),
@@ -66,9 +73,7 @@ pub struct WorldIndex {
     size: i32,
     revision: Revision,
     carriages: OnceCell<HashMap<String, usize>>,
-    horses: OnceCell<HashMap<String, usize>>,
     commanders: OnceCell<HashMap<String, String>>,
-    tiles: OnceCell<HashMap<usize, usize>>,
     roads: RefCell<Option<Rc<HashSet<usize>>>>,
 }
 
@@ -102,9 +107,7 @@ impl WorldIndex {
             size,
             revision: Revision::of(world),
             carriages: OnceCell::new(),
-            horses: OnceCell::new(),
             commanders: OnceCell::new(),
-            tiles: OnceCell::new(),
             roads: RefCell::new(None),
         }
     }
@@ -138,27 +141,14 @@ impl WorldIndex {
 
     /// The horse with this id (`horseById`).
     pub fn horse_by_id<'w>(&self, world: &'w WorldState, id: &str) -> Option<&'w Horse> {
-        let positions = self.horses.get_or_init(|| by_id(world.horses.iter().map(|h| &h.id)));
-        lookup(&world.horses, positions, id, |h| &h.id)
+        horse_index(world, id).map(|i| &world.horses[i])
     }
 
     /// The building standing on (x, y), as `buildingAt` finds it: the first in the world's order
     /// whose footprint covers the tile, roads and carriage sites aside.
     pub fn building_at<'w>(&self, world: &'w WorldState, x: i32, y: i32) -> Option<&'w Building> {
-        let size = self.size;
-        let tiles = self.tiles.get_or_init(|| {
-            let mut tiles = HashMap::new();
-            for (i, b) in world.buildings.iter().enumerate() {
-                if SHARES_A_TILE.contains(&b.kind) {
-                    continue;
-                }
-                for (tx, ty) in footprint_tiles(placed(b), size) {
-                    tiles.entry(tile_index(size, tx, ty)).or_insert(i);
-                }
-            }
-            tiles
-        });
-        tiles.get(&tile_index(size, x, y)).and_then(|&i| world.buildings.get(i))
+        let on = building_indices_covering(world, x, y, self.size);
+        on.into_iter().map(|i| &world.buildings[i]).find(|b| !SHARES_A_TILE.contains(&b.kind))
     }
 
     /// The realm whose orders the resident takes, as `commanderOf` answers it: the alliance
@@ -174,6 +164,13 @@ impl WorldIndex {
         self.commander_ref(world, id, owner).map(str::to_string)
     }
 
+    /// Where the residents stand whose orders one of `realms` takes over from their own: lent to an
+    /// alliance's army or rented out.
+    pub fn commanded_by(&self, world: &WorldState, realms: &[String]) -> Vec<usize> {
+        let lent = self.commanders(world).iter().filter(|(_, by)| realms.contains(by));
+        lent.filter_map(|(id, _)| resident_index(world, id)).collect()
+    }
+
     /// [`Self::commander_of`] without copying the id, for a check made of every resident.
     pub fn commander_ref<'a>(
         &'a self,
@@ -181,7 +178,12 @@ impl WorldIndex {
         id: &str,
         owner: Option<&'a str>,
     ) -> Option<&'a str> {
-        let commanders = self.commanders.get_or_init(|| {
+        self.commanders(world).get(id).map(String::as_str).or(owner)
+    }
+
+    /// Who commands those lent to an army or rented out, by their id.
+    fn commanders(&self, world: &WorldState) -> &HashMap<String, String> {
+        self.commanders.get_or_init(|| {
             // An alliance army before a contract, and the first of each, as `commanderOf` finds
             // them.
             let mut commanders = HashMap::new();
@@ -198,8 +200,7 @@ impl WorldIndex {
                 }
             }
             commanders
-        });
-        commanders.get(id).map(String::as_str).or(owner)
+        })
     }
 
     /// The tiles with a finished road, as `roadTiles` gives them. Road sites finish only as the
@@ -215,50 +216,93 @@ impl WorldIndex {
 /// about, so a list that changed under it, or another world on the same thread, only costs a scan.
 #[derive(Default)]
 struct Positions {
-    at: rustc_hash::FxHashMap<Box<str>, usize>,
+    /// The place in the list by the hash of the id.
+    at: rustc_hash::FxHashMap<u64, u32>,
+    /// The list every place was last read from, if it was.
+    whole: Option<ListStamp>,
+    /// How many ids had to be scanned for since.
+    scanned: u32,
 }
+
+/// After this many scans the whole list is read, so that a step asking for many it never asked for
+/// before scans for few of them.
+const SCANS_MOST: u32 = 8;
+
+/// How far around a remembered place, and from the end of the list, an id is looked for.
+const NEAR: usize = 64;
 
 thread_local! {
     static BUILDING_POSITIONS: RefCell<Positions> = RefCell::default();
     static RESIDENT_POSITIONS: RefCell<Positions> = RefCell::default();
+    static PILE_POSITIONS: RefCell<Positions> = RefCell::default();
+    static CITY_POSITIONS: RefCell<Positions> = RefCell::default();
+    static NODE_POSITIONS: RefCell<Positions> = RefCell::default();
+    static HORSE_POSITIONS: RefCell<Positions> = RefCell::default();
 }
 
 /// The position of the item with this id, as `list.iter().position(|x| x.id == id)` finds it
-/// (T89.6): the remembered position if the item there still has the id, else the scan, which is
-/// then remembered. Ids are unique in each list (they come from `nextId`), so the item at a
-/// remembered position with the id is the first with it.
+/// (T89.6): the remembered position if the item there still has the id, else near it or among the
+/// newest, else the scan, which is then remembered. Ids are unique in each list (they come from
+/// `nextId`), so the item at a remembered position with the id is the first with it.
 fn position_by_id<T>(
     positions: &'static std::thread::LocalKey<RefCell<Positions>>,
+    world: &WorldState,
     list: &[T],
     id: &str,
     id_of: impl Fn(&T) -> &str,
 ) -> Option<usize> {
+    let hash_of = |id: &str| {
+        let mut h = FxHasher::default();
+        id.hash(&mut h);
+        h.finish()
+    };
+    let key = hash_of(id);
+    let is = |i: usize| id_of(&list[i]) == id;
     positions.with(|p| {
         let mut p = p.borrow_mut();
-        if let Some(&i) = p.at.get(id) {
-            if list.get(i).is_some_and(|x| id_of(x) == id) {
+        if let Some(&i) = p.at.get(&key) {
+            let i = i as usize;
+            if i < list.len() && is(i) {
                 return Some(i);
             }
-        }
-        let i = list.iter().position(|x| id_of(x) == id)?;
-        // Ids of what is long gone are let go now and then.
-        if p.at.len() > 2 * list.len() + 64 {
-            p.at.clear();
-        }
-        match p.at.get_mut(id) {
-            Some(at) => *at = i,
-            None => {
-                p.at.insert(id.into(), i);
+            // What was removed before it moved it down a few places: look there before everywhere.
+            if let Some(j) = (i.saturating_sub(NEAR)..i.min(list.len())).rev().find(|&j| is(j)) {
+                p.at.insert(key, j as u32);
+                return Some(j);
             }
         }
-        Some(i)
+        if let Some(j) = (list.len().saturating_sub(NEAR)..list.len()).rev().find(|&j| is(j)) {
+            p.at.insert(key, j as u32);
+            return Some(j);
+        }
+        let stamp = list_stamp(world, list, |x, h| id_of(x).hash(h));
+        if p.whole != Some(stamp) && p.scanned < SCANS_MOST {
+            p.scanned += 1;
+            let i = list.iter().position(|x| id_of(x) == id)?;
+            p.at.insert(key, i as u32);
+            return Some(i);
+        }
+        // One remembered after the whole list was read and not there any more: the list changed in
+        // place, which nothing is meant to do.
+        if p.whole != Some(stamp) || p.at.contains_key(&key) {
+            p.at.clear();
+            p.at.extend(list.iter().enumerate().rev().map(|(i, x)| (hash_of(id_of(x)), i as u32)));
+            p.whole = Some(stamp);
+            p.scanned = 0;
+        }
+        let found = p.at.get(&key).map(|&i| i as usize).filter(|&i| i < list.len() && is(i));
+        debug_assert!(
+            found == list.iter().position(|x| id_of(x) == id),
+            "{id} took another's place in its list, which only has items removed and added"
+        );
+        found
     })
 }
 
 /// Where the building with this id is in `world.buildings`, as scanning for it would find it,
 /// without comparing every building's id each time.
 pub fn building_index(world: &WorldState, id: &str) -> Option<usize> {
-    position_by_id(&BUILDING_POSITIONS, &world.buildings, id, |b| &b.id)
+    position_by_id(&BUILDING_POSITIONS, world, &world.buildings, id, |b| &b.id)
 }
 
 /// The building with this id, as `world.buildings.iter().find(|b| b.id == id)` finds it.
@@ -268,7 +312,103 @@ pub fn building_by_id<'w>(world: &'w WorldState, id: &str) -> Option<&'w Buildin
 
 /// Where the resident with this id is in `world.residents`, as scanning for them would find it.
 pub fn resident_index(world: &WorldState, id: &str) -> Option<usize> {
-    position_by_id(&RESIDENT_POSITIONS, &world.residents, id, |r| &r.id)
+    position_by_id(&RESIDENT_POSITIONS, world, &world.residents, id, |r| &r.id)
+}
+
+/// Where the city with this id is in `world.cities`.
+pub fn city_index(world: &WorldState, id: &str) -> Option<usize> {
+    position_by_id(&CITY_POSITIONS, world, &world.cities, id, |c| &c.id)
+}
+
+/// Where the pile with this id is in `world.piles`.
+pub fn pile_index(world: &WorldState, id: &str) -> Option<usize> {
+    position_by_id(&PILE_POSITIONS, world, &world.piles, id, |p| &p.id)
+}
+
+/// Where the node with this id is in `world.nodes`.
+pub fn node_index(world: &WorldState, id: &str) -> Option<usize> {
+    position_by_id(&NODE_POSITIONS, world, &world.nodes, id, |n| &n.id)
+}
+
+/// Where the horse with this id is in `world.horses`.
+pub fn horse_index(world: &WorldState, id: &str) -> Option<usize> {
+    position_by_id(&HORSE_POSITIONS, world, &world.horses, id, |h| &h.id)
+}
+
+/// The resident with this id, as `world.residents.iter().find(|r| r.id == id)` finds them.
+pub fn resident_by_id<'w>(world: &'w WorldState, id: &str) -> Option<&'w Resident> {
+    resident_index(world, id).map(|i| &world.residents[i])
+}
+
+/// The city with this id.
+pub fn city_by_id<'w>(world: &'w WorldState, id: &str) -> Option<&'w csp_shared::world::City> {
+    city_index(world, id).map(|i| &world.cities[i])
+}
+
+/// The pile with this id.
+pub fn pile_by_id<'w>(world: &'w WorldState, id: &str) -> Option<&'w csp_shared::world::Pile> {
+    pile_index(world, id).map(|i| &world.piles[i])
+}
+
+/// The node with this id.
+pub fn node_by_id<'w>(
+    world: &'w WorldState,
+    id: &str,
+) -> Option<&'w csp_shared::world::ResourceNode> {
+    node_index(world, id).map(|i| &world.nodes[i])
+}
+
+/// The horse with this id.
+pub fn horse_by_id<'w>(world: &'w WorldState, id: &str) -> Option<&'w csp_shared::world::Horse> {
+    horse_index(world, id).map(|i| &world.horses[i])
+}
+
+/// The city with this id, to change.
+pub fn city_mut<'w>(
+    world: &'w mut WorldState,
+    id: &str,
+) -> Option<&'w mut csp_shared::world::City> {
+    city_index(world, id).map(|i| &mut world.cities[i])
+}
+
+/// The pile with this id, to change.
+pub fn pile_mut<'w>(
+    world: &'w mut WorldState,
+    id: &str,
+) -> Option<&'w mut csp_shared::world::Pile> {
+    pile_index(world, id).map(|i| &mut world.piles[i])
+}
+
+/// The node with this id, to change.
+pub fn node_mut<'w>(
+    world: &'w mut WorldState,
+    id: &str,
+) -> Option<&'w mut csp_shared::world::ResourceNode> {
+    node_index(world, id).map(|i| &mut world.nodes[i])
+}
+
+/// The horse with this id, to change.
+pub fn horse_mut<'w>(
+    world: &'w mut WorldState,
+    id: &str,
+) -> Option<&'w mut csp_shared::world::Horse> {
+    horse_index(world, id).map(|i| &mut world.horses[i])
+}
+
+/// The building with this id, to change.
+pub fn building_mut<'w>(
+    world: &'w mut WorldState,
+    id: &str,
+) -> Option<&'w mut csp_shared::world::Building> {
+    building_index(world, id).map(|i| &mut world.buildings[i])
+}
+
+/// The resident with this id, to change.
+pub fn resident_mut<'w>(
+    world: &'w mut WorldState,
+    id: &str,
+) -> Option<&'w mut csp_shared::world::Resident> {
+    resident_index(world, id).map(|i| &mut world.residents[i])
 }
 
 /// The world's index, built again only when its revision has changed since it was last built
@@ -283,176 +423,4 @@ pub fn world_index<'s>(
         *slot = Some(WorldIndex::new(world, size));
     }
     slot.as_ref().expect("just built")
-}
-
-// ---------------------------------------------------------------------------------------------
-// Buildings by city and by tile.
-//
-// Most of a grown world's buildings are roads of no city, and a tick asks for a city's buildings,
-// or for what stands on a tile, thousands of times: scanning `world.buildings` for each answer
-// was most of a tick. These lookups read the list in one pass and keep where things stand while
-// the tick, the list (where it is and how long) and `next_id` stay the same: a building added
-// takes a new id, and one removed shortens the list. A building's kind, site and ruin are read
-// from the world each time, never from here.
-//
-// Two changes show in none of that: a building's `city_id` set in place (`update_city_membership`,
-// `found_city`) and, in tests, a building moved in place or swapped for another with no new id.
-// Whoever does either calls [`forget_building_lookups`]. Debug builds compare every answer with
-// the scan it replaces and panic on a difference, so a test that needs the call says so.
-
-/// What a building lookup was read from.
-type LookupStamp = (u64, usize, usize, u64, i32);
-
-fn lookup_stamp(world: &WorldState, size: i32) -> LookupStamp {
-    (world.tick, world.buildings.as_ptr() as usize, world.buildings.len(), world.next_id, size)
-}
-
-/// Where each city's buildings stand in `world.buildings`.
-#[derive(Default)]
-struct BuildingsByCity {
-    stamp: Option<LookupStamp>,
-    of: rustc_hash::FxHashMap<Box<str>, Rc<[u32]>>,
-}
-
-/// No building: the end of a tile's chain in [`BuildingsByTile`].
-const NO_BUILDING: u32 = u32::MAX;
-
-/// Where the buildings stand in `world.buildings` by north-west tile, on a map of the stamp's
-/// size.
-#[derive(Default)]
-struct BuildingsByTile {
-    stamp: Option<LookupStamp>,
-    /// The first building in the world's order whose north-west tile this is.
-    first: rustc_hash::FxHashMap<(i32, i32), u32>,
-    /// For the building at each position, the next one with the same north-west tile.
-    next: Vec<u32>,
-}
-
-thread_local! {
-    static BUILDINGS_BY_CITY: RefCell<BuildingsByCity> = RefCell::default();
-    static BUILDINGS_BY_TILE: RefCell<BuildingsByTile> = RefCell::default();
-}
-
-/// Forgets where the world's buildings stand, for a step that changes a building's `city_id` or
-/// place without adding or removing one (see above).
-pub fn forget_building_lookups() {
-    BUILDINGS_BY_CITY.with(|l| l.borrow_mut().stamp = None);
-    BUILDINGS_BY_TILE.with(|l| l.borrow_mut().stamp = None);
-}
-
-/// What to do about an answer that differs from the scan's, for the debug check's message.
-#[cfg(debug_assertions)]
-const STALE: &str = "changed in place since the building lookups were read: \
-     call world_index::forget_building_lookups() after changing it";
-
-/// The city's buildings with where they stand in `world.buildings`, sites and ruins included, in
-/// the world's order: what `world.buildings.iter().enumerate().filter(|(_, b)| b.city_id == city_id)`
-/// gives, without going through the buildings of every other city and of none.
-pub fn buildings_of_city<'w, 'c>(
-    world: &'w WorldState,
-    city_id: &'c str,
-) -> impl Iterator<Item = (usize, &'w Building)> + use<'w, 'c> {
-    let stamp = lookup_stamp(world, 0);
-    let positions: Rc<[u32]> = BUILDINGS_BY_CITY.with(|l| {
-        let mut l = l.borrow_mut();
-        if l.stamp != Some(stamp) {
-            let mut of: rustc_hash::FxHashMap<&str, Vec<u32>> = Default::default();
-            for (i, b) in world.buildings.iter().enumerate() {
-                if let Some(id) = &b.city_id {
-                    of.entry(id.as_str()).or_default().push(i as u32);
-                }
-            }
-            l.of = of.into_iter().map(|(id, at)| (id.into(), at.into())).collect();
-            l.stamp = Some(stamp);
-        }
-        l.of.get(city_id).cloned().unwrap_or_else(|| Rc::from(Vec::new()))
-    });
-    #[cfg(debug_assertions)]
-    {
-        let scan = world.buildings.iter().enumerate();
-        let scan = scan.filter(|(_, b)| b.city_id.as_deref() == Some(city_id)).map(|(i, _)| i);
-        assert!(
-            positions.iter().map(|&i| i as usize).eq(scan),
-            "the buildings of {city_id} {STALE}"
-        );
-    }
-    (0..positions.len()).filter_map(move |n| {
-        let i = positions[n] as usize;
-        let b = world.buildings.get(i)?;
-        (b.city_id.as_deref() == Some(city_id)).then_some((i, b))
-    })
-}
-
-/// Where in `world.buildings` the buildings stand that `on` holds for, of those whose north-west
-/// tile is one of `tiles` on a map `size` across, in the world's order.
-fn building_indices_from(
-    world: &WorldState,
-    size: i32,
-    tiles: impl Iterator<Item = (i32, i32)>,
-    on: impl Fn(&Building) -> bool,
-) -> Vec<usize> {
-    let stamp = lookup_stamp(world, size);
-    let mut found = BUILDINGS_BY_TILE.with(|l| {
-        let mut l = l.borrow_mut();
-        if l.stamp != Some(stamp) {
-            let BuildingsByTile { first, next, .. } = &mut *l;
-            first.clear();
-            next.clear();
-            next.resize(world.buildings.len(), NO_BUILDING);
-            // Backwards, so each tile's chain starts at its first building.
-            for (i, b) in world.buildings.iter().enumerate().rev() {
-                let tile = (wrap(b.x as i32, size), wrap(b.y as i32, size));
-                if let Some(after) = first.insert(tile, i as u32) {
-                    next[i] = after;
-                }
-            }
-            l.stamp = Some(stamp);
-        }
-        let mut found = Vec::new();
-        for (x, y) in tiles {
-            let tile = (wrap(x, size), wrap(y, size));
-            let mut i = l.first.get(&tile).copied().unwrap_or(NO_BUILDING);
-            while i != NO_BUILDING {
-                if world.buildings.get(i as usize).is_some_and(&on) {
-                    found.push(i as usize);
-                }
-                i = l.next.get(i as usize).copied().unwrap_or(NO_BUILDING);
-            }
-        }
-        found
-    });
-    found.sort_unstable();
-    found.dedup();
-    found
-}
-
-/// Where in `world.buildings` the buildings stand whose north-west tile is (x, y) on a map `size`
-/// across, sites and ruins included, in the world's order.
-pub fn building_indices_on(world: &WorldState, x: i32, y: i32, size: i32) -> Vec<usize> {
-    let on = |b: &Building| {
-        wrap(b.x as i32, size) == wrap(x, size) && wrap(b.y as i32, size) == wrap(y, size)
-    };
-    let found = building_indices_from(world, size, std::iter::once((x, y)), on);
-    #[cfg(debug_assertions)]
-    {
-        let scan = world.buildings.iter().enumerate().filter(|(_, b)| on(b)).map(|(i, _)| i);
-        assert!(found.iter().copied().eq(scan), "a building on ({x}, {y}) {STALE}");
-    }
-    found
-}
-
-/// Where in `world.buildings` the buildings stand whose footprint covers (x, y), sites and ruins
-/// included, in the world's order: what scanning with `covers` finds. A footprint runs east and
-/// south from its north-west tile, so only the tiles up to the largest side north-west of (x, y)
-/// can hold one.
-pub fn building_indices_covering(world: &WorldState, x: i32, y: i32, size: i32) -> Vec<usize> {
-    let on = |b: &Building| covers(placed(b), x, y, size);
-    let tiles = (0..LARGEST_SIDE).flat_map(|dy| (0..LARGEST_SIDE).map(move |dx| (x - dx, y - dy)));
-    let found = building_indices_from(world, size, tiles, on);
-    #[cfg(debug_assertions)]
-    {
-        let scan = world.buildings.iter().enumerate().filter(|(_, b)| on(b)).map(|(i, _)| i);
-        assert!(found.iter().copied().eq(scan), "a building over ({x}, {y}) {STALE}");
-    }
-    found
 }

@@ -40,7 +40,7 @@ use crate::script_actions::{arg, arg_as, ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
 use crate::sight::{sight_of, Spot};
 use crate::standing::raise_standing_by_trade;
-use crate::world_index::WorldIndex;
+use crate::world_index::{building_index, city_by_id, resident_by_id, resident_mut, WorldIndex};
 
 fn text<'o>(f: &'o Map<String, Value>, k: &str) -> Option<&'o str> {
     f.get(k).and_then(Value::as_str)
@@ -357,11 +357,7 @@ fn direct_offer_event(
 
 /// A city's name for the realm log (`cityName`).
 fn city_name(world: &WorldState, city_id: &str) -> String {
-    world
-        .cities
-        .iter()
-        .find(|c| c.id == city_id)
-        .map_or_else(|| "a lost city".into(), |c| c.name.clone())
+    city_by_id(world, city_id).map_or_else(|| "a lost city".into(), |c| c.name.clone())
 }
 
 /// A carried offer's cities and what `fee` a side pays, as its log line tells them
@@ -703,7 +699,7 @@ impl OrderKind for AcceptOffer {
     ) {
         let f = &order.fields;
         let id = text(f, "residentId");
-        let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) else {
+        let Some(r) = id.and_then(|id| resident_mut(world, id)) else {
             return;
         };
         r.order = Some(ResidentOrder::AcceptOffer(AcceptOfferOrder {
@@ -801,7 +797,7 @@ fn offer_worth(offer: &Offer, gives: f64, wants: f64) -> f64 {
 pub fn resolve_offers(world: &mut WorldState, ledger: &mut OfferLedger) -> usize {
     ledger.records.clear();
     let mut done = 0;
-    for i in 0..world.residents.len() {
+    for i in crate::awake::resident_indices(world) {
         let Some(ResidentOrder::AcceptOffer(o)) = world.residents[i].order.clone() else {
             continue;
         };
@@ -837,7 +833,7 @@ fn accept_now(
     let Some(side) = side.filter(|s| *s != offer.realm_id && offer_open_to(offer, s)) else {
         return false;
     };
-    let Some(si) = world.buildings.iter().position(|b| b.id == offer.storage_id) else {
+    let Some(si) = building_index(world, &offer.storage_id) else {
         return false;
     };
     let at = |x: f64, y: f64| is_at((x as i32, y as i32), placed(&world.buildings[si]), MAP_SIZE);
@@ -990,8 +986,7 @@ fn lapsed(world: &WorldState, direct: &DirectOfferTerms) -> bool {
 /// (`carriedCitiesHold`).
 fn carried_cities_hold(world: &WorldState, offer: &Offer, c: &CarriedOfferTerms) -> bool {
     let holds = |city_id: &str, realm_id: Option<&str>| {
-        world.cities.iter().find(|x| x.id == city_id).and_then(|x| x.realm_id.as_deref())
-            == realm_id
+        city_by_id(world, city_id).and_then(|x| x.realm_id.as_deref()) == realm_id
             && delivery_storage(world, city_id).is_some()
     };
     holds(&c.from_city_id, Some(&offer.realm_id))
@@ -1197,10 +1192,10 @@ pub fn trade_org_only_buys_food(
 ) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     for t in &ledger.records {
-        let r = world.residents.iter().find(|x| x.id == t.resident_id);
+        let r = resident_by_id(world, &t.resident_id);
         let city = r
             .filter(|r| r.owner.is_none())
-            .and_then(|r| world.cities.iter().find(|c| Some(&c.id) == r.city_id.as_ref()));
+            .and_then(|r| r.city_id.as_deref().and_then(|id| city_by_id(world, id)));
         let Some(city) = city.filter(|c| c.trade_org.is_some()) else { continue };
         let soldier = world
             .punishments

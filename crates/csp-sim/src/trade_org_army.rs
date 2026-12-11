@@ -5,7 +5,7 @@
 //! Players' residents itself when it has lost too many. Like an NPC city it only gives orders a
 //! Player could give (ADR 0002), and opens and closes its own gates.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use csp_shared::balance::{TRADE_ORG_ARMY, TRADE_ORG_HQ};
 use csp_shared::footprint::middle_of;
@@ -25,7 +25,7 @@ use crate::npc_defence::{attackers_of, go_after_nearest};
 use crate::queries::alliance::{contract_of, handed_over_to, realm_name};
 use crate::queries::city::town_hall_of;
 use crate::queries::city_area::{in_city_area, occupiers_of};
-use crate::queries::contract::{contract_weeks, TICKS_PER_GAME_WEEK};
+use crate::queries::contract::week_due;
 use crate::queries::names::{held_in, placed};
 use crate::queries::npc_trade::locale_compare;
 use crate::queries::residents::{can_work, is_armed};
@@ -34,6 +34,9 @@ use crate::queries::trade_org::{in_inner_ring_around, punishers, trade_org_hq, t
 use crate::queries::warehouse::warehouse_keeps;
 use crate::sight::InvariantViolation;
 use crate::trade_org::hq_layout;
+use crate::world_index::{
+    building_by_id, building_index, buildings_of_city, resident_by_id, resident_index,
+};
 
 /// Whether the resident is one of the HQ's own (`ofHq`).
 fn of_hq(hq: &City, r: &Resident) -> bool {
@@ -170,17 +173,14 @@ fn pay_mercenaries(world: &mut WorldState, hq: &City) {
     let bank = coin_warehouse(world, hq);
     for ci in 0..world.contracts.len() {
         let c = &world.contracts[ci];
-        let Some(started) = c.started_at else { continue };
-        if c.hirer_id != TRADE_ORG || !world.buildings.iter().any(|b| b.id == c.storage_id) {
+        if c.hirer_id != TRADE_ORG || building_index(world, &c.storage_id).is_none() {
             continue;
         }
         loop {
             let c = &world.contracts[ci];
             let coins =
                 bank.map_or(0.0, |b| held_in(world.buildings[b].stock.as_ref(), Good::Coins));
-            let due = c.paid_weeks < contract_weeks(c)
-                && world.tick as f64 >= started + c.paid_weeks * TICKS_PER_GAME_WEEK
-                && coins >= c.price_per_week;
+            let due = week_due(c, world.tick as f64) && coins >= c.price_per_week;
             if !due {
                 break;
             }
@@ -199,29 +199,22 @@ fn pay_mercenaries(world: &mut WorldState, hq: &City) {
 /// The HQ's inner gates (`innerGates`): its gates on the inner ring, not the outer.
 fn inner_gates(world: &WorldState, hq: &City, hall: &Building, size: i32) -> Vec<usize> {
     let (cx, cy) = middle_of(placed(hall), size);
-    (0..world.buildings.len())
-        .filter(|&i| {
-            let b = &world.buildings[i];
+    buildings_of_city(world, &hq.id)
+        .filter(|(_, b)| {
             let dx = f64::from(wrap_delta(cx, b.x as i32, size));
             let dy = f64::from(wrap_delta(cy, b.y as i32, size));
-            b.city_id.as_deref() == Some(hq.id.as_str())
-                && b.kind == BuildingKind::Gate
-                && dx.hypot(dy) <= TRADE_ORG_HQ.inner_radius + 1.0
+            b.kind == BuildingKind::Gate && dx.hypot(dy) <= TRADE_ORG_HQ.inner_radius + 1.0
         })
+        .map(|(i, _)| i)
         .collect()
 }
 
 /// The HQ's outer gates (`outerGates`): its finished gates that are not on its inner ring.
 fn outer_gates(world: &WorldState, hq: &City, hall: &Building, size: i32) -> Vec<usize> {
     let inner: HashSet<usize> = inner_gates(world, hq, hall, size).into_iter().collect();
-    (0..world.buildings.len())
-        .filter(|&i| {
-            let b = &world.buildings[i];
-            b.city_id.as_deref() == Some(hq.id.as_str())
-                && b.kind == BuildingKind::Gate
-                && b.site.is_none()
-                && !inner.contains(&i)
-        })
+    buildings_of_city(world, &hq.id)
+        .filter(|(i, b)| b.kind == BuildingKind::Gate && b.site.is_none() && !inner.contains(i))
+        .map(|(i, _)| i)
         .collect()
 }
 
@@ -307,13 +300,11 @@ fn guard_inner_ring(world: &mut WorldState, hq: &City, size: i32) {
 
 /// The residents the Trade Organization has hired, in the order it hired them (`mercenaries`).
 fn mercenaries(world: &WorldState) -> Vec<usize> {
-    let by_id: HashMap<&str, usize> =
-        world.residents.iter().enumerate().map(|(i, r)| (r.id.as_str(), i)).collect();
     world
         .contracts
         .iter()
         .filter(|c| c.hirer_id == TRADE_ORG && c.started_at.is_some())
-        .flat_map(|c| c.resident_ids.iter().filter_map(|id| by_id.get(id.as_str()).copied()))
+        .flat_map(|c| c.resident_ids.iter().filter_map(|id| resident_index(world, id)))
         .collect()
 }
 
@@ -538,7 +529,7 @@ pub fn trade_org_army_sound(world: &WorldState, size: i32) -> Vec<InvariantViola
     for c in &world.contracts {
         if c.lender_id == TRADE_ORG {
             for id in &c.resident_ids {
-                let r = world.residents.iter().find(|x| x.id == *id);
+                let r = resident_by_id(world, id);
                 if r.is_some_and(|r| hq.is_none_or(|hq| !of_hq(hq, r))) {
                     fail(
                         format!("contract {} rents out {id}, who is not of the Trade Org HQ", c.id),
@@ -546,7 +537,7 @@ pub fn trade_org_army_sound(world: &WorldState, size: i32) -> Vec<InvariantViola
                     );
                 }
             }
-            if let Some(b) = world.buildings.iter().find(|x| x.id == c.storage_id) {
+            if let Some(b) = building_by_id(world, &c.storage_id) {
                 if b.kind != BuildingKind::Warehouse {
                     fail(
                         format!("contract {} is paid into {}, which is no warehouse", c.id, b.id),

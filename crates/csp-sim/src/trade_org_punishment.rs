@@ -9,7 +9,7 @@
 //! post (`Punishment.takes`, `take_city`). Like the rest of the HQ it only gives orders a Player
 //! could give (ADR 0002): walking, picking up, dropping, attacking, tearing down.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use csp_shared::balance::{
     trip_food, ARMY_SPREAD, CARRIAGE_STOLEN_WORTH, DIRECTIVE_PUNISH_WORTH, FOOD_PER_DAY,
@@ -49,6 +49,9 @@ use crate::trade_org_buying::{buy_food, pack_purse};
 use crate::trade_org_debt::{owe_trade_org, FirstOwed};
 use crate::trade_org_takes::hall_blockers;
 use crate::trade_org_wrecks::{find_workplaces, tear_down_next, workplaces_to_wreck};
+use crate::world_index::{
+    building_index, city_buildings, city_by_id, resident_by_id, resident_index,
+};
 
 fn tile(x: f64, y: f64) -> (i32, i32) {
     (x as i32, y as i32)
@@ -102,13 +105,11 @@ pub fn taken_by(r: &Resident, own: &Stock) -> Stock {
 
 /// A punishment's living members (`living`): (member, resident) indices.
 fn living(world: &WorldState, p: &Punishment) -> Vec<(usize, usize)> {
-    let by_id: HashMap<&str, usize> =
-        world.residents.iter().enumerate().map(|(i, r)| (r.id.as_str(), i)).collect();
     p.members
         .iter()
         .enumerate()
         .filter_map(|(mi, m)| {
-            let ri = *by_id.get(m.resident_id.as_str())?;
+            let ri = resident_index(world, &m.resident_id)?;
             (world.residents[ri].health > 0.0).then_some((mi, ri))
         })
         .collect()
@@ -722,7 +723,7 @@ pub fn waiting_on_the_road(world: &WorldState, size: i32) -> HashSet<String> {
         if p.heading == PunishmentHeading::Out && p.arrived_at.is_some() {
             continue;
         }
-        let city = world.cities.iter().find(|c| c.id == p.city_id);
+        let city = city_by_id(world, &p.city_id[..]);
         let hall = city.and_then(|c| town_hall_of(world, c));
         let walkers: Vec<(&str, usize)> = living(world, p)
             .into_iter()
@@ -806,7 +807,7 @@ fn leave_debt(world: &mut WorldState, p: &Punishment, took: f64) {
 /// (`takes`); heading home, each brings what they took into the HQ's warehouses and walks home.
 fn run_punishment(world: &mut WorldState, hq: &City, pi: usize, size: i32) {
     let members = living(world, &world.punishments[pi]);
-    let city = world.cities.iter().find(|c| c.id == world.punishments[pi].city_id).cloned();
+    let city = city_by_id(world, &world.punishments[pi].city_id[..]).cloned();
     if members.is_empty() {
         let p = world.punishments[pi].clone();
         let r#where = match (p.heading, p.arrived_at) {
@@ -902,6 +903,7 @@ fn run_punishment(world: &mut WorldState, hq: &City, pi: usize, size: i32) {
     let ids: HashSet<String> =
         members.iter().map(|&(_, ri)| world.residents[ri].id.clone()).collect();
     let on = wagon_of(world, &p);
+    // all: whoever stands in its way.
     let mut resisting: Vec<usize> = (0..world.residents.len())
         .filter(|&i| {
             let r = &world.residents[i];
@@ -940,9 +942,8 @@ fn run_punishment(world: &mut WorldState, hq: &City, pi: usize, size: i32) {
             }
         }
     }
-    let hall_index = |world: &WorldState| {
-        holding.as_ref().and_then(|h| world.buildings.iter().position(|b| b.id == h.2))
-    };
+    let hall_index =
+        |world: &WorldState| holding.as_ref().and_then(|h| building_index(world, &h.2));
     let keeper: Option<usize> = hall_index(world).and_then(|hi| {
         let hall = &world.buildings[hi];
         members.iter().map(|&(_, ri)| ri).find(|&ri| {
@@ -1093,10 +1094,8 @@ fn handing_in(world: &WorldState, hq: &City, r: &Resident, own: &Stock) -> Stock
     if coins <= 0.0 {
         return taken;
     }
-    let kept = world.buildings.iter().any(|b| {
-        b.city_id.as_deref() == Some(hq.id.as_str())
-            && warehouse_keeps(world, b).contains(&Good::Coins)
-    });
+    let kept =
+        city_buildings(world, &hq.id).any(|b| warehouse_keeps(world, b).contains(&Good::Coins));
     if kept {
         taken.insert(Good::Coins, coins);
     }
@@ -1199,7 +1198,7 @@ pub fn punishments_sound(world: &WorldState) -> Vec<InvariantViolation> {
         for m in &p.members {
             let id = &m.resident_id;
             let both = || vec![p.id.clone(), id.clone()];
-            let r = world.residents.iter().find(|x| &x.id == id);
+            let r = resident_by_id(world, id);
             if held(&m.own, Good::Coins) < 0.0 {
                 fail(format!("{id} brought {} Coins", n(held(&m.own, Good::Coins))), both());
             }

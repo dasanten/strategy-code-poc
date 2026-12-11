@@ -11,6 +11,7 @@ use csp_shared::balance::{
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{Building, BuildingKind, Stock, WorldState};
 
+use crate::awake;
 use crate::cities::{dissolve_city, update_city_membership};
 use crate::queries::building::{build_materials, build_work_of};
 use crate::repair::decays;
@@ -69,15 +70,15 @@ pub fn step_ruins(world: &mut WorldState, size: i32, scratch: &mut Scratch) -> V
         return Vec::new();
     }
     let tick = world.tick as f64;
-    for b in &mut world.buildings {
+    for i in awake::building_indices(world) {
+        let b = &mut world.buildings[i];
         if b.ruined_at.is_none() && decays(b) && b.decay.is_some_and(|d| d >= 1.0) {
             b.ruined_at = Some(tick);
+            crate::resting::reaches::places_changed();
             b.damage = None;
         }
     }
-    let falls: Vec<String> = world
-        .buildings
-        .iter()
+    let falls: Vec<String> = awake::buildings(world)
         .filter(|b| b.ruined_at.is_some_and(|at| tick - at >= collapse_ticks()))
         .map(|b| b.id.clone())
         .collect();
@@ -106,6 +107,7 @@ fn collapse(world: &mut WorldState, i: usize, size: i32, scratch: &mut Scratch) 
     if let Some(repair) = &b.repair {
         drop_goods(world, b.x, b.y, &repair.delivered, size);
     }
+    // all: the city whose town hall fell.
     if let Some(city) = world.cities.iter().find(|c| c.town_hall_id == b.id) {
         let city_id = city.id.clone();
         dissolve_city(world, &city_id);
@@ -114,6 +116,7 @@ fn collapse(world: &mut WorldState, i: usize, size: i32, scratch: &mut Scratch) 
 }
 
 /// Orders on a building that is gone end.
+// all: whoever had an order on it, wherever they are.
 fn end_orders_on_gone(world: &mut WorldState) {
     let gone = |w: &WorldState, id: &str| building_index(w, id).is_none();
     let ends: Vec<usize> = (0..world.residents.len())

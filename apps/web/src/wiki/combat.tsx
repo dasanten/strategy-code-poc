@@ -14,6 +14,7 @@ import {
   OCCUPATION_GAME_DAYS,
   NPC_ARCHER_ARROWS,
   NPC_ARCHER_SHARE,
+  NPC_SOLDIERS_ON_HALL,
   PROTECTION_DEFENCE,
   SIGHT_RANGE,
   DEFEND_CALM_TICKS,
@@ -213,9 +214,10 @@ export function CombatSection() {
         for each of them; its smithy forges them once its soldiers are armed. Each archer carries{' '}
         {num(NPC_ARCHER_ARROWS)} Arrows and fetches more from its storage as they run low. While the
         city has a wall, its archers stand on it and leave the town hall and the gates to the
-        others. One without a smithy, and the Trade Organization's cities, keep no archers. A
-        resident hired from an NPC city who takes a Bow from its surplus takes Arrows along too,
-        also only from its surplus.
+        others; with only archers left to post, the first {num(NPC_SOLDIERS_ON_HALL)} of them hold
+        the town hall and the rest stay on the wall. One without a smithy, and the Trade
+        Organization's cities, keep no archers. A resident hired from an NPC city who takes a Bow
+        from its surplus takes Arrows along too, also only from its surplus.
       </p>
       <p>
         To <strong>swap</strong> gear, pick another item they carry for a slot on their card (or the
@@ -358,10 +360,10 @@ export function CombatSection() {
         {duration(DEFEND_CALM_TICKS)} of a blow, ends the defence script and what it interrupted,
         and further blows don't undo it. One that ends by itself, like a walk or a drive to a
         target, stands until it is done or you replace it, however long that takes. What goes on
-        until stopped, like a haul route, working, rallying the crew, a task, a script or a queue, holds until no blow
-        has landed for {duration(DEFEND_CALM_TICKS)}; after that the next blow runs the defence
-        script as usual. An order given before the attack is interrupted as usual, and what a script
-        or queue requests itself doesn't count as given by you.
+        until stopped, like a haul route, working, rallying the crew, a task, a script or a queue,
+        holds until no blow has landed for {duration(DEFEND_CALM_TICKS)}; after that the next blow
+        runs the defence script as usual. An order given before the attack is interrupted as usual,
+        and what a script or queue requests itself doesn't count as given by you.
       </p>
       <h3>Defence script</h3>
       <p>

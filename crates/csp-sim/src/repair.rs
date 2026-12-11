@@ -14,6 +14,7 @@ use csp_shared::world::{
     Stock, Tile, WorldState,
 };
 
+use crate::awake;
 use crate::order_meta::OrderMeta;
 use crate::order_sender::{commands, realm_of, OrderSender};
 use crate::queries::balance::{build_work, construction_learned, skill_of};
@@ -24,7 +25,10 @@ use crate::queue::field_str as str_field;
 use crate::running::{in_place, no_ties_mut, On, RunningOrder, Ties};
 use crate::script_actions::{arg, ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
-use crate::world_index::{building_index, resident_index};
+use crate::world_index::{
+    building_by_id, building_index, city_buildings, city_by_id, resident_by_id, resident_index,
+    resident_mut,
+};
 
 /// How a building's condition reads (`CONTEXT.md`: Decay): good, worn, nearly a ruin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,7 +91,9 @@ pub fn step_decay(world: &mut WorldState) {
     if world.tick == 0 || world.tick as f64 % TICKS_PER_GAME_DAY != 0.0 {
         return;
     }
-    for b in &mut world.buildings {
+    // all: what rests decays by the day like the rest (`CONTEXT.md`: Resting city).
+    for i in 0..world.buildings.len() {
+        let b = &mut world.buildings[i];
         if b.site.is_some() {
             continue;
         }
@@ -107,11 +113,11 @@ pub fn trade_org_repairs(world: &mut WorldState) -> usize {
         return 0;
     }
     let theirs: Vec<String> =
-        world.cities.iter().filter(|c| c.trade_org.is_some()).map(|c| c.id.clone()).collect();
+        awake::cities(world).filter(|c| c.trade_org.is_some()).map(|c| c.id.clone()).collect();
     if theirs.is_empty() {
         return 0;
     }
-    let worn: Vec<usize> = (0..world.buildings.len())
+    let worn: Vec<usize> = awake::building_indices(world)
         .filter(|&i| {
             let b = &world.buildings[i];
             b.city_id.as_ref().is_some_and(|c| theirs.contains(c))
@@ -126,14 +132,14 @@ pub fn trade_org_repairs(world: &mut WorldState) -> usize {
                 && s.city_id == city
         };
         // What its stores hold above their stock floor, so a repair never sends it after goods.
-        let floor = world
-            .cities
-            .iter()
-            .find(|c| Some(&c.id) == city.as_ref())
+        let floor = city
+            .as_deref()
+            .and_then(|id| city_by_id(world, id))
             .map(|c| crate::npc_chain::trade_org_reserve(world, c))
             .unwrap_or_default();
         let mut lacks = Stock::new();
         for (good, units) in repair_materials_of(&world.buildings[i]) {
+            // all: the storages of this city.
             let held_there: f64 = world
                 .buildings
                 .iter()
@@ -145,6 +151,7 @@ pub fn trade_org_repairs(world: &mut WorldState) -> usize {
                 lacks.insert(good, spare);
             }
         }
+        // all: the storages of this city.
         for s in &mut world.buildings {
             if lacks.is_empty() {
                 break;
@@ -160,6 +167,7 @@ pub fn trade_org_repairs(world: &mut WorldState) -> usize {
         b.decay = None;
         b.repair = None;
         b.ruined_at = None;
+        crate::resting::reaches::places_changed();
     }
     worn.len()
 }
@@ -185,16 +193,10 @@ fn take_from(stock: &mut Stock, wanted: &mut Stock) {
 /// The buildings of `city_id` that need repairing, worst first (most condition lost), then by
 /// id: its roads alone with `roads`, else all but its roads (`CONTEXT.md`: Repairing: an NPC
 /// city's builders repair its buildings, its road crew its roads).
+// all: one city’s buildings.
 pub fn worn_of_city<'w>(world: &'w WorldState, city_id: &str, roads: bool) -> Vec<&'w Building> {
-    let mut out: Vec<&Building> = world
-        .buildings
-        .iter()
-        .filter(|b| {
-            b.city_id.as_deref() == Some(city_id)
-                && repairable(b)
-                && decays(b)
-                && (b.kind == BuildingKind::Road) == roads
-        })
+    let mut out: Vec<&Building> = city_buildings(world, city_id)
+        .filter(|b| repairable(b) && decays(b) && (b.kind == BuildingKind::Road) == roads)
         .collect();
     out.sort_by(|a, b| {
         let lost = |x: &Building| x.decay.unwrap_or(0.0);
@@ -260,7 +262,7 @@ pub fn repairable(b: &Building) -> bool {
 
 /// Why a resident on (x, y) can't repair the building `building_id` (`repairProblem`).
 pub fn repair_problem(world: &WorldState, x: i32, y: i32, building_id: &str) -> Option<String> {
-    let b = world.buildings.iter().find(|c| c.id == building_id);
+    let b = building_by_id(world, building_id);
     let Some(b) = b.filter(|b| covers(placed(b), x, y, MAP_SIZE)) else {
         return Some("the resident is not at that building".into());
     };
@@ -284,9 +286,7 @@ pub struct RepairAction {
 
 /// Requests this tick's repairing.
 pub fn request_repairing(world: &WorldState) -> Vec<RepairAction> {
-    world
-        .residents
-        .iter()
+    awake::residents(world)
         .filter(|r| matches!(r.order, Some(ResidentOrder::Repair(_))))
         .map(|r| RepairAction { resident_id: r.id.clone() })
         .collect()
@@ -365,10 +365,12 @@ pub fn resolve_repairing(
             b.decay = None;
             b.repair = None;
             b.ruined_at = None;
+            crate::resting::reaches::places_changed();
             done.push(b.id.clone());
         }
     }
     if !done.is_empty() {
+        // all: whoever had an order on it, wherever they are.
         for r in &mut world.residents {
             if matches!(&r.order, Some(ResidentOrder::Repair(o)) if done.contains(&o.building_id)) {
                 r.order = None;
@@ -386,7 +388,7 @@ pub fn validate_repair(
     order: &OrderRequest,
 ) -> Option<String> {
     let id = str_field(order, "residentId");
-    let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id);
+    let r = id.and_then(|id| resident_by_id(world, id));
     let realm = realm_of(world, sender.user_id);
     let (Some(realm), Some(r)) = (realm, r) else {
         return Some("not one of your residents".into());
@@ -410,7 +412,7 @@ pub fn validate_repair(
 pub fn apply_repair(world: &mut WorldState, order: &OrderRequest) {
     let Some(building_id) = str_field(order, "buildingId") else { return };
     let id = str_field(order, "residentId");
-    if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+    if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
         r.order = Some(ResidentOrder::Repair(RepairOrder {
             building_id: building_id.to_string(),
             at: Tile { x: r.x, y: r.y },

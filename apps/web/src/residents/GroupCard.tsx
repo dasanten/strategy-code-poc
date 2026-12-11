@@ -9,7 +9,7 @@ import type {
   SeenHorse,
   Good,
 } from '@csp/shared-types'
-import { type ReactNode, useState, useRef, useEffect } from 'react'
+import { type ReactNode, useContext, useState, useRef, useEffect } from 'react'
 import type { GroupPicking, GroupPickWith, GroupBuildTile } from './picking.js'
 import {
   type GroupOrder,
@@ -58,6 +58,7 @@ import { CustomiseButton, taskStart } from '../script/Customise.js'
 import { BuildMenu } from '../building/BuildMenu.js'
 import { GROUP_ROW_TASKS } from './row-tasks.js'
 import { doingLine } from './doing-view.js'
+import { InTheirDay } from './in-their-day.js'
 import { scriptName } from './resident-labels.js'
 import { RunScript, DefenceScript, AlarmScript } from './script-blocks.js'
 import { groupDefenceScript, groupAlarmScript } from '../script/script-run-view.js'
@@ -157,6 +158,7 @@ export function GroupCard({
 }) {
   // Two of one name are told apart by age and city (`CONTEXT.md`: Game-given names).
   const card = groupCard(tick === undefined ? residents : labelled(residents, tick, cities))
+  const inTheirDay = useContext(InTheirDay)
   const [tab, setTab] = useState<GroupTab>(() => rememberedTabOf('group', GROUP_TABS))
   // The order whose panel is open under the rows: what it needs before it goes out.
   const [panel, setPanel] = useState<
@@ -595,6 +597,7 @@ export function GroupCard({
                   horses,
                   cities,
                   arrives: arrivesIn?.(r),
+                  inTheirDay: inTheirDay(r.id),
                 })}
               </button>
             </li>

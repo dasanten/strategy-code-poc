@@ -6,6 +6,7 @@ import type { Caravan } from "./Caravan.js";
 import type { Carriage } from "./Carriage.js";
 import type { City } from "./City.js";
 import type { CityPlan } from "./CityPlan.js";
+import type { CityRest } from "./CityRest.js";
 import type { Crime } from "./Crime.js";
 import type { Debt } from "./Debt.js";
 import type { Delivery } from "./Delivery.js";
@@ -132,4 +133,14 @@ drifterWaits?: { [key in string]: number },
  * The drifters on their way to a city, or turned away from one (`CONTEXT.md`: Drifter).
  * Left out of a save while there are none.
  */
-drifters?: Array<Drifter>, };
+drifters?: Array<Drifter>, 
+/**
+ * The cities that rest, whose day is being measured or that have a measured day to rest on
+ * (`CONTEXT.md`: Resting city, Measured day), by city id; a city in no entry is awake. Left out
+ * of a save while there are none.
+ */
+cityRests?: { [key in string]: CityRest }, 
+/**
+ * Goes up each time a city goes to rest or wakes, so what is awake is looked up again.
+ */
+restChanges?: number, };

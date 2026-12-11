@@ -1,5 +1,6 @@
 //! Alliance and command queries: who sees with whom, and whose orders a resident or carriage takes.
 
+use crate::world_index::resident_by_id;
 use csp_shared::world::{Alliance, Carriage, MercenaryContract, WorldState};
 
 use super::standing::{TRADE_ORG, TRADE_ORG_NAME};
@@ -20,7 +21,7 @@ pub fn realm_name(world: &WorldState, realm_id: &str) -> String {
         return name.clone();
     }
     realm
-        .and_then(|realm| world.residents.iter().find(|r| r.id == realm.leader_id))
+        .and_then(|realm| resident_by_id(world, &realm.leader_id))
         .map_or_else(|| "a fallen realm".to_string(), |l| l.name.clone())
 }
 

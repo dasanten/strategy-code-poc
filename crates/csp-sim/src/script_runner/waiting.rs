@@ -1,9 +1,11 @@
 //! The order a waiting script waits on (`waitingOn`).
 
+use crate::world_index::{resident_by_id, resident_mut};
 use std::collections::HashMap;
 
 use csp_shared::world::{Resident, ResidentOrder, WorldState};
 
+use crate::awake;
 use crate::sight::InvariantViolation;
 
 /// The order a waiting script waits on (`waitingOn`), by resident. The TypeScript keeps the order
@@ -24,6 +26,7 @@ impl Waiting {
     /// is taken between ticks, after `settle`, so every waiting resident with an order waits on the
     /// order they have. A server that restarts goes on as one that kept running, and a waiting
     /// script does not run once more.
+    // all: everyone’s wait, as the save left it.
     pub fn of(world: &WorldState) -> Self {
         let on = world
             .residents
@@ -52,7 +55,9 @@ impl Waiting {
     /// (`startWaiting`); with none, or with its script ended, it does nothing.
     pub(super) fn start(&mut self, world: &mut WorldState, id: &str, script_id: u64) {
         let tick = world.tick as f64;
-        let Some(r) = world.residents.iter_mut().find(|r| r.id == id) else { return };
+        let Some(r) = resident_mut(world, id) else {
+            return;
+        };
         let (Some(order), Some(s)) = (&r.order, r.script.as_mut()) else { return };
         if s.script_id != script_id {
             return;
@@ -69,7 +74,7 @@ impl Waiting {
             return;
         }
         let mut kept = HashMap::with_capacity(self.on.len());
-        for r in &world.residents {
+        for r in awake::residents(world) {
             if !self.on.contains_key(&r.id) {
                 continue;
             }
@@ -81,13 +86,30 @@ impl Waiting {
         self.on = kept;
     }
 
+    /// Takes up what a run of the scripts left waiting, beside the waits of those whose city it
+    /// woke meanwhile.
+    pub(super) fn join(&mut self, ran: Waiting) {
+        self.on.extend(ran.on);
+    }
+
+    /// The waits of residents of a city that wakes (`CONTEXT.md`: Waking), as they stood when it went
+    /// to rest: nobody advanced or replaced their orders since, so each waits on the one they have.
+    pub fn resume<'a>(&mut self, world: &WorldState, ids: impl Iterator<Item = &'a String>) {
+        for r in ids.filter_map(|id| crate::world_index::resident_by_id(world, id)) {
+            let waiting = r.script.as_ref().is_some_and(|s| s.waiting_since.is_some());
+            if let (true, Some(order)) = (waiting, &r.order) {
+                self.on.insert(r.id.clone(), order.clone());
+            }
+        }
+    }
+
     /// Invariant (`waiting-has-an-order`): every waiting script of `residents` has an order to
     /// wait on, the one it called `wait()` with, and began waiting no later than now
     /// (`waitingSound`).
     pub fn sound(&self, world: &WorldState, residents: &[String]) -> Vec<InvariantViolation> {
         let mut out = Vec::new();
         for id in residents {
-            let Some(r) = world.residents.iter().find(|r| &r.id == id) else { continue };
+            let Some(r) = resident_by_id(world, id) else { continue };
             let Some(since) = r.script.as_ref().and_then(|s| s.waiting_since) else { continue };
             let mut fail = |m: String| {
                 out.push(InvariantViolation {

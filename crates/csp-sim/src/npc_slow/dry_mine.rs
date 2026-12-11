@@ -9,7 +9,7 @@ use csp_shared::time::{GAME_DAYS_PER_YEAR, TICKS_PER_GAME_DAY};
 use csp_shared::world::{BuildingKind, CityJobKind, Good, ResourceKind, VeinStock};
 
 use super::big_city_fixture::{big_city, BigCity};
-use super::{add_node, unhurried_walking};
+use super::{add_node, room_for_daughters_at, unhurried_walking};
 use crate::invariants::check_all;
 use crate::npc_chain::own_workplaces;
 use crate::npc_test_world::Runner;
@@ -83,6 +83,11 @@ fn a_big_city_whose_vein_runs_dry_ends_a_season_working_the_next_node_no_idler_t
     let ore2 =
         add_node(&mut staged.world, &mut staged.terrain, ResourceKind::IronOre, far.0, far.1);
     staged.world.nodes.last_mut().expect("the node").fill_stock();
+    let home = (staged.home_mut().x as i32, staged.home_mut().y as i32);
+    // Room for the few daughters a full city needs to spread out, but not for one after the other:
+    // five, as the map had at 480 tiles between cities.
+    let spots = [(650, 0), (0, 650), (650, 650), (325, 325), (975, 975)];
+    room_for_daughters_at(&mut staged.world, staged.terrain.size, home, &spots);
 
     let mut dry_day: Option<f64> = None;
     let mut planned_at = None;
@@ -91,8 +96,7 @@ fn a_big_city_whose_vein_runs_dry_ends_a_season_working_the_next_node_no_idler_t
     // most who worked it at once.
     let mut worked: Vec<bool> = Vec::new();
     let mut crew = 0;
-    let mut runner =
-        Runner { walking: unhurried_walking(&staged.terrain), scratch: Scratch::default() };
+    let mut runner = Runner::with(unhurried_walking(&staged.terrain), Scratch::default());
     for _ in 0..SEASON_DAYS {
         // Whatever Iron ore and Iron it has goes out, so it keeps wanting more: its mine is worked.
         // Its archers' Arrows are topped up to its reserve: forged from Iron that never stays, they

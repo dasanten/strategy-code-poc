@@ -299,11 +299,13 @@ fn follows_the_city_as_it_grows_shrinks_and_changes_hands() {
     step_outsiders(&mut world, SIZE);
     assert_eq!(outsiders(&world, "c1"), None);
     world.buildings[st].site = None;
+    crate::resting::reaches::places_changed();
     step_outsiders(&mut world, SIZE);
     assert_eq!(outsiders(&world, "c1"), ids(&["x1"]));
     // It goes to another city, in place.
     add_city(&mut world, "c2", Some("r1"), 180.0, 180.0, None);
     world.buildings[st].city_id = Some("c2".into());
+    crate::world_index::forget_building_lookups();
     step_outsiders(&mut world, SIZE);
     assert_eq!(outsiders(&world, "c1"), None);
     assert_eq!(outsiders(&world, "c2"), ids(&["x1"]));
@@ -347,4 +349,34 @@ fn the_invariant_catches_a_list_that_is_wrong() {
     assert_eq!(wrong(&mut world, &["x1", "x1"]), ["c1 lists an outsider twice"]);
     city_mut(&mut world, "c1").trade_org = Some(TradeOrgCity::Post);
     assert_eq!(wrong(&mut world, &["x1"]), ["c1 keeps outsiders, but keeps its own rules"]);
+}
+
+/// Where two cities' areas overlap, one at home in the other may stand in this one's while their own
+/// city rests: they are on its list all the while, and have not come in again when it wakes.
+#[test]
+fn somebody_of_a_resting_neighbour_stays_on_the_list_and_rings_once() {
+    let mut world = setup();
+    add_city(&mut world, "c2", Some("r2"), 17.0, 3.0, None);
+    live_mut(&mut world, "x1").city_id = Some("c2".into());
+    enter(&mut world, "x1", 15.0, 4.0);
+    step_outsiders(&mut world, SIZE);
+    assert_eq!(outsiders(&world, "c1"), ids(&["x1"]));
+    assert!(alarm_of(&world, "w1").is_some());
+    alarm_ends(&mut world, "w1");
+    for _ in 0..2 {
+        crate::test_support::rest_city(&mut world, "c2", &["x1".into()]);
+        step_outsiders(&mut world, SIZE);
+        assert_eq!(outsiders(&world, "c1"), ids(&["x1"]));
+        assert_eq!(outsiders_sound(&world, SIZE), vec![]);
+        world.city_rests.clear();
+        world.rest_changes += 1;
+        step_outsiders(&mut world, SIZE);
+        assert_eq!(outsiders(&world, "c1"), ids(&["x1"]));
+        assert_eq!(alarm_of(&world, "w1"), None);
+    }
+    // Gone while it rests: off the list, as anyone.
+    crate::test_support::rest_city(&mut world, "c2", &["x1".into()]);
+    leave(&mut world, "x1");
+    step_outsiders(&mut world, SIZE);
+    assert_eq!(outsiders(&world, "c1"), None);
 }

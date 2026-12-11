@@ -1,5 +1,6 @@
 //! The planning pass's invariants (ADR 0016, ADR 0004).
 
+use crate::world_index::{city_by_id, resident_by_id};
 use std::collections::HashMap;
 
 use csp_shared::balance::{MAP_SIZE, NPC_SURPLUS_CAP, NPC_SURPLUS_PAST_CAP, RECIPES};
@@ -28,14 +29,15 @@ pub(crate) fn violation(
 
 /// Invariant `city-plans-sound`: a plan only for a city the game runs, made no later than now,
 /// whose jobs work only finished workplaces of the city's own. A building gone since is stale,
-/// not wrong.
+/// not wrong. A scout called home works nowhere: their job names the city's home, its storage or
+/// town hall (`called_home`; Daniel, 2026-12-11, #1843).
 pub fn city_plans_sound(world: &WorldState) -> Vec<InvariantViolation> {
     const NAME: &str = "city-plans-sound";
     let mut out = Vec::new();
     let buildings: HashMap<&str, &Building> =
         world.buildings.iter().map(|b| (b.id.as_str(), b)).collect();
     for (city_id, plan) in &world.city_plans {
-        let city = world.cities.iter().find(|c| &c.id == city_id);
+        let city = city_by_id(world, city_id);
         let Some(city) = city.filter(|c| c.realm_id.is_none()) else {
             let whose = match city.and_then(|c| c.realm_id.as_deref()) {
                 Some(realm) => format!("a city of realm {realm}"),
@@ -53,6 +55,13 @@ pub fn city_plans_sound(world: &WorldState) -> Vec<InvariantViolation> {
             let Some(b) = job.building_id.as_deref().and_then(|id| buildings.get(id)) else {
                 continue;
             };
+            let home = b.id == city.town_hall_id
+                || (b.kind == BuildingKind::Storage
+                    && b.site.is_none()
+                    && b.city_id.as_deref() == Some(city_id.as_str()));
+            if home && crate::npc_founding::called_home(job) {
+                continue;
+            }
             let ids = vec![city_id.clone(), resident_id.clone(), b.id.clone()];
             if max_workers(b.kind).is_none() || b.site.is_some() {
                 let site = if b.site.is_some() { "site of a " } else { "" };
@@ -81,7 +90,9 @@ pub fn npc_farmers_kept(world: &WorldState) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     let tick = world.tick as f64;
     for (city_id, plan) in &world.city_plans {
-        let Some(city) = world.cities.iter().find(|c| &c.id == city_id) else { continue };
+        let Some(city) = city_by_id(world, city_id) else {
+            continue;
+        };
         if plan.planned_at != tick {
             continue;
         }
@@ -103,7 +114,9 @@ pub fn npc_farmers_kept(world: &WorldState) -> Vec<InvariantViolation> {
             continue;
         }
         for (resident_id, job) in &plan.jobs {
-            let Some(r) = world.residents.iter().find(|r| &r.id == resident_id) else { continue };
+            let Some(r) = resident_by_id(world, resident_id) else {
+                continue;
+            };
             if r.health <= 0.0 || r.carrying.is_some() || is_armed(r) {
                 continue;
             }
@@ -133,7 +146,9 @@ pub fn npc_surplus_capped(world: &WorldState) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     let empty = Stock::new();
     for (city_id, plan) in &world.city_plans {
-        let Some(city) = world.cities.iter().find(|c| &c.id == city_id) else { continue };
+        let Some(city) = city_by_id(world, city_id) else {
+            continue;
+        };
         if city.trade_org.is_some() || plan.planned_at != world.tick as f64 {
             continue;
         }
@@ -183,7 +198,9 @@ pub fn npc_spare_hands_work(world: &WorldState) -> Vec<InvariantViolation> {
         if plan.planned_at != tick {
             continue;
         }
-        let Some(city) = world.cities.iter().find(|c| &c.id == city_id) else { continue };
+        let Some(city) = city_by_id(world, city_id) else {
+            continue;
+        };
         if city.trade_org.is_some() || !plan.jobs.values().any(|j| j.kind == CityJobKind::Idle) {
             continue;
         }
@@ -250,7 +267,9 @@ pub fn npc_workplaces_bounded(world: &WorldState) -> Vec<InvariantViolation> {
         {
             continue;
         }
-        let Some(city) = world.cities.iter().find(|c| &c.id == city_id) else { continue };
+        let Some(city) = city_by_id(world, city_id) else {
+            continue;
+        };
         if city.trade_org.is_some() {
             continue;
         }
@@ -371,7 +390,9 @@ pub fn npc_wall_stone_set_aside(world: &WorldState) -> Vec<InvariantViolation> {
                 && b.x == *x
                 && b.y == *y
         });
-        let Some(city) = world.cities.iter().find(|c| &c.id == city_id) else { continue };
+        let Some(city) = city_by_id(world, city_id) else {
+            continue;
+        };
         if over_wood && !holds_for_walls(world, city, &crate::npc_stone_walls::trip()) {
             out.push(violation(
                 "npc-wall-stone-set-aside",
@@ -409,7 +430,9 @@ pub fn npc_founding_stone_kept(world: &WorldState) -> Vec<InvariantViolation> {
         {
             continue;
         }
-        let Some(city) = world.cities.iter().find(|c| &c.id == city_id) else { continue };
+        let Some(city) = city_by_id(world, city_id) else {
+            continue;
+        };
         if !saving_to_found(world, city) {
             continue;
         }
@@ -446,7 +469,9 @@ pub fn npc_founding_materials_kept(world: &WorldState) -> Vec<InvariantViolation
             continue;
         }
         let Some(project) = &plan.project else { continue };
-        let Some(city) = world.cities.iter().find(|c| &c.id == city_id) else { continue };
+        let Some(city) = city_by_id(world, city_id) else {
+            continue;
+        };
         if crate::npc_founding::waits_for_party(world, city, project) {
             out.push(violation(
                 "npc-founding-materials-kept",
@@ -464,8 +489,8 @@ pub fn npc_founding_materials_kept(world: &WorldState) -> Vec<InvariantViolation
 /// Invariant `npc-called-home-sound` (`CONTEXT.md`: Founding; Daniel, 2026-11-18, #1379): a plan
 /// made this tick calls hands home (`called_home`) only while its city saves for its founding
 /// party with its site picked, and those it calls home leave the workplace they were called from
-/// (#1379: they worked on out there, so the party never went), but for one carrying a child, on
-/// alarm or Down.
+/// (#1379: they worked on out there, so the party never went) and no longer scout (Daniel,
+/// 2026-12-11, #1843), but for one carrying a child, on alarm or Down.
 pub fn npc_called_home_sound(world: &WorldState) -> Vec<InvariantViolation> {
     use crate::npc_founding::{called_home, saving_to_found};
     let mut out = Vec::new();
@@ -474,7 +499,9 @@ pub fn npc_called_home_sound(world: &WorldState) -> Vec<InvariantViolation> {
         if plan.planned_at != tick {
             continue;
         }
-        let Some(city) = world.cities.iter().find(|c| &c.id == city_id) else { continue };
+        let Some(city) = city_by_id(world, city_id) else {
+            continue;
+        };
         let waits = saving_to_found(world, city) && plan.founding_site.is_some();
         for (resident_id, job) in plan.jobs.iter().filter(|(_, j)| called_home(j)) {
             if !waits {
@@ -486,13 +513,18 @@ pub fn npc_called_home_sound(world: &WorldState) -> Vec<InvariantViolation> {
                     vec![city_id.clone(), resident_id.clone()],
                 ));
             }
-            let Some(r) = world.residents.iter().find(|r| &r.id == resident_id) else { continue };
+            let Some(r) = resident_by_id(world, resident_id) else {
+                continue;
+            };
             let held_back = r.carrying.is_some()
                 || r.down_until.is_some()
                 || r.script
                     .as_ref()
                     .is_some_and(|s| s.task == Some(csp_shared::world::Task::Alarm));
-            if !held_back && crate::npc_behaviour::workplace_of(r) == job.building_id {
+            let scouts =
+                r.script.as_ref().is_some_and(|s| s.task == Some(csp_shared::world::Task::Explore));
+            let works_on = crate::npc_behaviour::workplace_of(r) == job.building_id;
+            if !held_back && (works_on || scouts) {
                 out.push(violation(
                     "npc-called-home-sound",
                     format!(

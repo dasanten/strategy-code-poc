@@ -8,6 +8,7 @@
 //! its wall in stone its reserve sets Stone aside for it, which only its walls spend, its party's
 //! Stone counting only above it (`wall_stone_set_aside`, Epic 113).
 
+use crate::world_index::city_buildings;
 use csp_shared::balance::{
     NPC_STONE_WALL_RESIDENTS, NPC_WALL_STONE_SET_ASIDE_TILES, NPC_WALL_TILES_PER_TRIP,
 };
@@ -45,11 +46,8 @@ fn rings_of<'w>(
     home: (i32, i32),
     size: i32,
 ) -> (Vec<&'w Building>, Vec<&'w Building>) {
-    let all: Vec<&Building> = world
-        .buildings
-        .iter()
-        .filter(|b| b.city_id.as_ref() == Some(&city.id) && is_wall(b) && b.site.is_none())
-        .collect();
+    let all: Vec<&Building> =
+        city_buildings(world, &city.id).filter(|b| is_wall(b) && b.site.is_none()).collect();
     let outer = outer_walls(&all, |b| (b.x as i32, b.y as i32), home, size);
     let inner = all.into_iter().filter(|b| !outer.iter().any(|o| o.id == b.id)).collect();
     (outer, inner)
@@ -112,11 +110,8 @@ fn one_tile() -> Stock {
 /// stone one begun), so its roads, repairs and trade don't use up the Stone the wall needs. Its
 /// walls spend it (`holds_for_walls`). Nothing for a village or a Player's or Trade Org city.
 pub fn wall_stone_set_aside(world: &WorldState, city: &City) -> f64 {
-    let walling = world.buildings.iter().any(|b| {
-        b.city_id.as_ref() == Some(&city.id)
-            && is_wall(b)
-            && (b.site.is_none() != is_stone(b.kind, b.material))
-    });
+    let walling = city_buildings(world, &city.id)
+        .any(|b| is_wall(b) && (b.site.is_none() != is_stone(b.kind, b.material)));
     if !walling || !is_npc_town(world, city) {
         return 0.0;
     }
@@ -127,12 +122,8 @@ pub fn wall_stone_set_aside(world: &WorldState, city: &City) -> f64 {
 /// when it has none, its spare hands working it (`CONTEXT.md`: Wood or stone).
 pub fn wants_stone_for_walls(world: &WorldState, city: &City) -> bool {
     is_npc_town(world, city)
-        && world.buildings.iter().any(|b| {
-            b.city_id.as_ref() == Some(&city.id)
-                && is_wall(b)
-                && b.site.is_none()
-                && !is_stone(b.kind, b.material)
-        })
+        && city_buildings(world, &city.id)
+            .any(|b| is_wall(b) && b.site.is_none() && !is_stone(b.kind, b.material))
 }
 
 /// Whether a city has its road crew out (`CityJobKind::Road` in its plan): Stone above its
@@ -149,9 +140,8 @@ fn begun_upgrade<'w>(world: &'w WorldState, city: &City) -> Option<&'w Building>
     world.buildings.iter().find(|s| {
         s.site.is_some()
             && is_stone(s.kind, s.material)
-            && world.buildings.iter().any(|w| {
-                w.city_id.as_ref() == Some(&city.id)
-                    && w.kind == s.kind
+            && city_buildings(world, &city.id).any(|w| {
+                w.kind == s.kind
                     && w.site.is_none()
                     && !is_stone(w.kind, w.material)
                     && w.x == s.x

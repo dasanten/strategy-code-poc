@@ -23,6 +23,7 @@ pub(crate) mod npc_fighting;
 pub(crate) mod npc_founding;
 pub(crate) mod realms;
 pub(crate) mod residents;
+pub(crate) mod resting;
 pub(crate) mod scripts;
 mod shared;
 pub(crate) mod survival;
@@ -45,6 +46,7 @@ use crate::queries::names::good_name;
 pub use crate::sight::InvariantViolation;
 use crate::trade_org_debt::DebtLedger;
 use crate::trading::TradeLedger;
+pub use resting::{all_at_rest, rests_untouched, AtRest};
 
 /// A rule the simulation must always keep (`Invariant`): its name, and the check that lists how
 /// the world breaks it.
@@ -74,6 +76,10 @@ pub struct Ledgers<'a> {
     pub debt_payments: Option<&'a DebtLedger>,
     pub buy_offs: &'a [BuyOffRecord],
     pub lent_gear: &'a [crate::npc_hire::LentGear],
+    /// The cities whose measured day ended with the tick, with what it changed.
+    pub measured: &'a [crate::resting::MeasuredNow],
+    /// What the tick's defence did about each NPC city's soldiers.
+    pub soldiers_kept: Option<&'a crate::npc_defence::SoldiersKept>,
 }
 
 impl Invariant {
@@ -112,6 +118,15 @@ const fn ledgered(name: &'static str, check: LedgerCheck) -> Invariant {
     Invariant { name, check: nothing, with_ledgers: Some(check) }
 }
 
+/// An invariant over the world that knows more of it with a tick's ledgers.
+const fn with_or_without_ledgers(
+    name: &'static str,
+    check: fn(&WorldState, &TerrainMap) -> Vec<InvariantViolation>,
+    with_ledgers: LedgerCheck,
+) -> Invariant {
+    Invariant { name, check, with_ledgers: Some(with_ledgers) }
+}
+
 /// Every domain's invariants, by the name of its file.
 pub const DOMAINS: &[(&str, &[Invariant])] = &[
     ("map", map::INVARIANTS),
@@ -133,6 +148,7 @@ pub const DOMAINS: &[(&str, &[Invariant])] = &[
     ("npc_founding", npc_founding::INVARIANTS),
     ("npc_fighting", npc_fighting::INVARIANTS),
     ("scripts", scripts::INVARIANTS),
+    ("resting", resting::INVARIANTS),
 ];
 
 /// Every world invariant, domain by domain.
@@ -242,7 +258,7 @@ pub fn nobody_skips_a_tile(
 
 /// Goods appear from nothing only at the stock floor (`goodsOnlyFromNothingAtTheFloor`,
 /// `CONTEXT.md`: Stock floor, ADR 0003): across one tick, no good grows in the world by more than
-/// work, buildings torn down or broken and the Trade Org's floor brought in (`made`).
+/// work, buildings torn down or broken, drifters and the Trade Org's floor brought in (`made`).
 pub fn goods_only_from_nothing_at_the_floor(
     before: &Stock,
     world: &WorldState,

@@ -21,6 +21,7 @@ use csp_shared::world::{
     Building, BuildingKind, OrderRequest, RallyOrder, Resident, ResidentOrder, WorldState,
 };
 
+use crate::awake;
 use crate::order_meta::OrderMeta;
 use crate::order_sender::{ordered_resident, realm_of, OrderSender};
 use crate::queries::balance::workplace_skill;
@@ -94,7 +95,7 @@ pub fn validate_rally(
 /// Sets the Leader to rally the crew where they stand (`rally.apply`).
 pub fn apply_rally(world: &mut WorldState, order: &OrderRequest) {
     let id = str_field(order, "residentId");
-    let Some(ri) = world.residents.iter().position(|x| Some(x.id.as_str()) == id) else { return };
+    let Some(ri) = id.and_then(|id| resident_index(world, id)) else { return };
     let Some(place) = rally_place(world, &world.residents[ri]) else { return };
     let building_id = place.id.clone();
     world.residents[ri].order =
@@ -134,7 +135,7 @@ fn ends(world: &WorldState, i: usize, o: &RallyOrder) -> bool {
 /// Ends the rallies that can't go on (`CONTEXT.md`: Rallying the crew): run each tick after the
 /// blows and before anyone works.
 pub fn end_rallies(world: &mut WorldState) {
-    for i in 0..world.residents.len() {
+    for i in awake::resident_indices(world) {
         let Some(ResidentOrder::Rally(o)) = &world.residents[i].order else { continue };
         if ends(world, i, &o.clone()) {
             world.residents[i].order = None;
@@ -183,7 +184,7 @@ pub fn pace_shown(world: &WorldState, r: &Resident, building_id: &str) -> f64 {
 /// A pool used up ends the rally; what is left stays.
 pub fn drain_rallies(world: &mut WorldState) {
     let tick = world.tick as f64;
-    for i in 0..world.residents.len() {
+    for i in awake::resident_indices(world) {
         let Some(ResidentOrder::Rally(o)) = &world.residents[i].order else { continue };
         if o.worked_at != Some(tick) {
             continue;

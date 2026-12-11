@@ -1,9 +1,12 @@
 //! The scripts of NPC cities: each resident runs its task's default script (ADR 0046).
 
+use crate::world_index::{city_by_id, city_mut, resident_by_id, resident_index, resident_mut};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
+
+use indexmap::IndexMap;
 
 use csp_lang::interpreter::run;
 use csp_lang::{parse, Program};
@@ -11,10 +14,12 @@ use csp_shared::balance::SCRIPT_STEP_BUDGET;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{City, Resident, ResidentOrder, Task, WorldState};
 
+use crate::awake;
 use crate::default_scripts::default_script;
 use crate::order_sender::{npc_sender, ordered_resident};
 use crate::orders::{order_kinds, OrderKind, OrderKinds};
 use crate::queries::residents::is_down;
+use crate::resting::changes::{self, By};
 use crate::script_bindings::{bind_script, ScriptContext};
 use crate::script_params::ParamWithValue;
 use crate::sight::{building_in_sight, entities_in_sight, places_in_sight, sight_of, SightCache};
@@ -79,7 +84,7 @@ pub(super) fn scout_edge(
 }
 
 pub(super) fn scout_ended(world: &mut WorldState, city_id: &str, reason: Option<&str>) {
-    if let Some(city) = world.cities.iter_mut().find(|c| c.id == city_id) {
+    if let Some(city) = city_mut(world, city_id) {
         crate::npc_scouts::scout_ended(city, reason);
     }
 }
@@ -94,21 +99,23 @@ pub fn run_npc_scripts(
     scratch: &mut Scratch,
 ) -> usize {
     let kinds = npc_order_kinds();
-    let npc: Vec<&City> = world.cities.iter().filter(|c| c.realm_id.is_none()).collect();
-    let mut by_city: Vec<(City, Vec<String>)> = Vec::new();
-    for r in &world.residents {
-        let Some(city) = r.city_id.as_ref().and_then(|id| npc.iter().find(|c| &c.id == id)) else {
-            continue;
-        };
+    // all: one away from a resting city goes on with their script.
+    let mut by_city: IndexMap<&str, Vec<String>> = IndexMap::new();
+    for r in awake::residents(world) {
         let default = r.script.as_ref().is_some_and(|s| s.script_id == 0 && s.task.is_some());
         if r.owner.is_some() || !default || is_down(r.down_until) {
             continue;
         }
-        match by_city.iter_mut().find(|(c, _)| c.id == city.id) {
-            Some((_, people)) => people.push(r.id.clone()),
-            None => by_city.push(((*city).clone(), vec![r.id.clone()])),
+        if let Some(city) = r.city_id.as_deref() {
+            by_city.entry(city).or_default().push(r.id.clone());
         }
     }
+    let city = |id: &str| city_by_id(world, id);
+    let by_city: Vec<(City, Vec<String>)> = by_city
+        .into_iter()
+        .filter_map(|(id, people)| Some((city(id)?.clone(), people)))
+        .filter(|(c, _)| c.realm_id.is_none())
+        .collect();
     let opened = scratch.sight.is_none();
     if opened {
         scratch.sight = Some(SightCache::open(terrain.size));
@@ -118,7 +125,7 @@ pub fn run_npc_scripts(
     for (city, people) in by_city {
         runs += run_city_scripts(world, terrain, scratch, &mut waiting, &city, &people, kinds);
     }
-    scratch.waiting = waiting;
+    scratch.waiting.join(waiting);
     if opened {
         scratch.sight = None;
     }
@@ -145,9 +152,8 @@ pub(super) fn run_city_scripts(
     let sender = npc_sender(city);
     let mut runs = 0;
     for id in people {
-        let Some(i) = world.residents.iter().position(|r| &r.id == id) else { continue };
-        let Some(running) = world.residents[i].script.clone() else { continue };
-        let Some(task) = running.task else { continue };
+        let Some(i) = resident_index(world, id) else { continue };
+        let Some(task) = world.residents[i].script.as_ref().and_then(|s| s.task) else { continue };
         // A resident lent out is run by the hirer.
         if ordered_resident(world, &sender, Some(id)).is_none()
             || waiting.waits(&mut world.residents[i])
@@ -160,7 +166,8 @@ pub(super) fn run_city_scripts(
         }
         runs += 1;
         let default = npc_default(task);
-        let memory = memory_object(&running.memory);
+        let Some(script) = &world.residents[i].script else { continue };
+        let memory = memory_object(&script.memory);
         let mut slot = scratch.index.take();
         let index = crate::world_index::world_index(&mut slot, world, terrain.size);
         let outcome = {
@@ -172,7 +179,7 @@ pub(super) fn run_city_scripts(
             };
             let places = || {
                 let mut cache = sight.borrow_mut();
-                places_in_sight(world_ref, index, &city.id, None, cache.as_mut()).seen
+                places_in_sight(world_ref, index, &city.id, cache.as_mut()).seen
             };
             let place = |b: &csp_shared::world::Building| {
                 let mut cache = sight.borrow_mut();
@@ -218,6 +225,7 @@ pub(super) fn run_city_scripts(
         // What it logs is dropped: no Player owns an NPC city's residents to read their script log.
         for order in &requests {
             if let Some(kind) = kinds.get(&order.kind) {
+                changes::order(world, scratch, &sender, order, By::Own(id));
                 kind.apply(world, &sender, order, Some(terrain));
             }
         }
@@ -228,31 +236,21 @@ pub(super) fn run_city_scripts(
             // An Alarm script going back to an outsider alarm hasn't ended: it keeps what it remembered.
             if end_script(world, id, Some(terrain.size)) {
                 if let Ok(kept) = keep_memory(&memory) {
-                    if let Some(s) = world
-                        .residents
-                        .iter_mut()
-                        .find(|r| &r.id == id)
-                        .and_then(|r| r.script.as_mut())
-                    {
+                    if let Some(s) = resident_mut(world, id).and_then(|r| r.script.as_mut()) {
                         s.memory = kept;
                     }
                 }
             }
             continue;
         }
-        let still = world
-            .residents
-            .iter()
-            .find(|r| &r.id == id)
+        let still = resident_by_id(world, id)
             .and_then(|r| r.script.as_ref())
             .is_some_and(|s| s.script_id == 0 && s.task == Some(task));
         if waited && still {
             waiting.start(world, id, 0);
         }
         if let (Ok(kept), true) = (keep_memory(&memory), still) {
-            if let Some(s) =
-                world.residents.iter_mut().find(|r| &r.id == id).and_then(|r| r.script.as_mut())
-            {
+            if let Some(s) = resident_mut(world, id).and_then(|r| r.script.as_mut()) {
                 s.memory = kept;
             }
         }

@@ -224,6 +224,9 @@ export interface Balance {
   readonly CITY_BUILDING_REACH: number
   readonly CITY_AREA_MARGIN: number
   readonly CITY_REACH_WALK: number
+  readonly REST_WAKE_MARGIN: number
+  readonly REST_DAYS_MAX: number
+  readonly REST_HANDS_MOVED: number
   readonly WALL_ENCLOSES_MAX: number
   readonly SIGHT_RANGE: number
   readonly LAST_SEEN_EVERY_TICKS: number
@@ -348,6 +351,7 @@ export interface Balance {
   readonly NPC_STONE_WALL_RESIDENTS: number
   readonly NPC_WALL_STONE_SET_ASIDE_TILES: number
   readonly NPC_NODE_REACH: number
+  readonly NPC_NODE_GIVEN_UP_DAYS: number
   readonly NPC_RESIDENTS_PER_SCOUT: number
   readonly NPC_SCOUT_LIMIT: number
   readonly NPC_SCOUT_SECTOR: number

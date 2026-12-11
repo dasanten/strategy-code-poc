@@ -258,7 +258,7 @@ pub fn run_big_city(
     each_day: &mut dyn FnMut(&BigCity),
     each_tick: &mut dyn FnMut(&BigCity),
 ) -> BigCityRun {
-    let mut runner = Runner { walking: unhurried_walking(&s.terrain), scratch: Scratch::default() };
+    let mut runner = Runner::with(unhurried_walking(&s.terrain), Scratch::default());
     let mut counts = Vec::new();
     let mut ms = 0.0;
     for day in 1..=days {
@@ -424,6 +424,11 @@ impl BigCityWatch {
                 .and_then(|b| world.buildings.iter().find(|x| x.id == b))
                 .is_some_and(|place| RECIPES.get(kind_name(place.kind)).is_some())
         };
+        // While the city rests everybody stands where the day began: nobody is stuck there.
+        if world.city_rests.contains_key(&s.city) {
+            self.standing.clear();
+            return;
+        }
         let home = s.home();
         let size = s.terrain.size;
         let mut on = 0;

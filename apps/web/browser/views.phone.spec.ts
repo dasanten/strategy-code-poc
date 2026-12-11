@@ -7,6 +7,7 @@ import {
   closeTab,
   enterCity,
   findSpot,
+  IN_REACH,
   leaveCity,
   openTab,
   pickBanner,
@@ -14,6 +15,7 @@ import {
   press,
   sheetHandle,
   sidebar,
+  skipAhead,
 } from './play.js'
 
 // T133.4: the map's two views (ADR 0049) at 375 by 812 with touch: in from the Cities tab or a
@@ -24,7 +26,7 @@ test('overview, city, order, overview on a phone', async ({ page }) => {
   await enterCity(page)
   await leaveCity(page)
 
-  await pickResident(page)
+  await pickResident(page, IN_REACH)
   await expect(cityBar(page)).toBeVisible()
   await press(page, card(page).getByRole('button', { name: 'Walk to' }))
   const spot = await findSpot(page, ({ readout }) => readout.startsWith('Plains'), { from: 3 })
@@ -79,3 +81,41 @@ async function fingers(page: Page, from: number, to: number) {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await cdp.detach()
 }
+
+// T134.7: a city nobody is in may rest (`docs/context/resting-cities.md`), which a Player can't
+// tell: its goods move by the day, its people say what they do in their day, and it is alive as
+// soon as they go in. The last flow of all, as it leaves the world days older.
+test('a city left alone for some days has grown and lives on entering it', async ({ page }) => {
+  await logIn(page)
+  await enterCity(page)
+  await leaveCity(page)
+
+  /** The goods of the realm's first city, as its row in the Cities tab shows them. */
+  const goods = async () => {
+    await openTab(page, 'Cities')
+    const row = sidebar(page).getByRole('list', { name: 'Your cities' }).getByRole('listitem')
+    const text = await row.first().innerText()
+    await closeTab(page)
+    return text
+  }
+  // A city rests a day after the turn of a day it was left alone at.
+  await skipAhead(page, 3, 'days')
+  const seen = new Set([await goods()])
+  for (let day = 0; day < 2; day++) {
+    await skipAhead(page, 1, 'days')
+    seen.add(await goods())
+  }
+  expect(seen.size).toBeGreaterThan(1)
+  await openTab(page, 'Residents')
+  await expect(sidebar(page).getByText('Working the farm', { exact: true }).first()).toBeVisible()
+  await expect(sidebar(page).getByText(/^Working the farm: /)).toHaveCount(0)
+  await closeTab(page)
+
+  // Picking one of its people goes in. Nobody gets hungrier in a city at rest.
+  await pickResident(page, IN_REACH)
+  await expect(cityBar(page)).toBeVisible()
+  const fed = card(page).getByText(/% fed$|^hungry$/)
+  const before = await fed.innerText()
+  await skipAhead(page, 3, 'hours')
+  await expect(fed).not.toHaveText(before)
+})

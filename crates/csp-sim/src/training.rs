@@ -2,6 +2,7 @@
 //! training ground they stand on, gaining in what its teacher teaches, up to
 //! `TRAINING_GROUND_MAX_TRAINEES` at a ground.
 
+use crate::world_index::{building_by_id, resident_index};
 use std::collections::HashMap;
 
 use csp_shared::balance::{trained_cap, MAP_SIZE, SKILL_MAX, TRAINING_GROUND_MAX_TRAINEES};
@@ -11,6 +12,7 @@ use csp_shared::world::{
     TrainingSubject, WorldState,
 };
 
+use crate::awake;
 use crate::order_meta::OrderMeta;
 use crate::order_sender::{npc_training_problem, ordered_resident, OrderSender};
 use crate::queries::balance::{skill_of, skill_value, subject_parts, training_gain};
@@ -47,11 +49,12 @@ pub fn validate_train(
 
 /// Gives the resident the train order (`train.apply`). Train orders for a full ground in one
 /// tick: the first applied train, the others fail.
+// all: who already trains there.
 pub fn apply_train(world: &mut WorldState, order: &OrderRequest) {
     let Some(building_id) = str_field(order, "buildingId") else { return };
     let id = str_field(order, "residentId");
-    let Some(ri) = world.residents.iter().position(|x| Some(x.id.as_str()) == id) else { return };
-    let Some(ground) = world.buildings.iter().find(|b| b.id == building_id) else { return };
+    let Some(ri) = id.and_then(|id| resident_index(world, id)) else { return };
+    let Some(ground) = building_by_id(world, building_id) else { return };
     let r = &world.residents[ri];
     if !is_at((r.x as i32, r.y as i32), placed(ground), MAP_SIZE) {
         return;
@@ -93,6 +96,7 @@ impl RunningOrder for TrainOrder {
 
 /// What a trainee at `ground` would learn this tick (`lesson`): the subject its teacher teaches
 /// and their gain in it; no subject while there is no teacher or they are at the ceiling.
+// all: who teaches there.
 pub fn lesson(
     world: &WorldState,
     r: &Resident,
@@ -111,12 +115,12 @@ pub fn lesson(
 /// `step_teaching`, so only a teacher who still holds teaches.
 pub fn step_training(world: &mut WorldState, size: i32) {
     let mut trainees: HashMap<String, f64> = HashMap::new();
-    for i in 0..world.residents.len() {
+    for i in awake::resident_indices(world) {
         let r = &world.residents[i];
         let Some(ResidentOrder::Train(o)) = &r.order else { continue };
         let building_id = o.building_id.clone();
         let count = trainees.get(&building_id).copied().unwrap_or(0.0);
-        let ground = world.buildings.iter().find(|b| b.id == building_id).filter(|g| {
+        let ground = building_by_id(world, &building_id).filter(|g| {
             g.kind == BuildingKind::TrainingGround
                 && crate::ruins::standing(g)
                 && is_at((r.x as i32, r.y as i32), placed(g), size)

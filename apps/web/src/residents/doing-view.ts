@@ -41,6 +41,8 @@ export interface DoingOf {
   downUntil?: number
   /** Up on a wall walk (`CONTEXT.md`: Wall walk), from the side they came up. */
   up?: UpSide
+  /** Their queue (`CONTEXT.md`: Queue), if they work through one. */
+  queue?: unknown
 }
 
 /** The Doing line of someone up on a wall walk with nothing to do (`CONTEXT.md`: Wall walk). */
@@ -68,7 +70,8 @@ function drivesOn(r: {
  * A passenger with no order is "Aboard a carriage", heading where its driver among `residents`
  * drives it. While the script waits on the order (`CONTEXT.md`: Running a script, Waiting), the
  * line ends in "· script waiting". Someone up on a wall walk with nothing to do is "Up on the wall
- * walk"; with something to do, their line ends in "· on the wall walk".
+ * walk"; with something to do, their line ends in "· on the wall walk". For a resident going about
+ * their day (`inTheirDay`) it is `dayLine`.
  */
 export function doingLine(r: DoingOf, seen: DoingSeen): string {
   if (drivesOn(r)) {
@@ -78,6 +81,8 @@ export function doingLine(r: DoingOf, seen: DoingSeen): string {
     else delete goingOn.script
     return doingLine(goingOn, seen)
   }
+  const day = seen.inTheirDay && !r.interrupted ? dayLine(r, seen) : undefined
+  if (day !== undefined) return day
   const doing = doingOfOrder(r, seen)
   // Up on a wall walk, whatever they do there (`CONTEXT.md`: Wall walk).
   const up = r.up && !isDown(r) && doing !== UP_ON_THE_WALL
@@ -120,7 +125,59 @@ interface DoingSeen {
   arrives?: number
   /** The world's tick, to say how long someone Down has left. */
   tick?: number
+  /** They are at home in a city whose view the Player is not in (`InTheirDay`). */
+  inTheirDay?: boolean
 }
+
+/** Whoever works through a script or queue that says nothing better of what they are at. */
+const ABOUT_THEIR_DAY = 'Busy in the city'
+
+/**
+ * What a resident at home does in their day (`CONTEXT.md`: Doing), without the step they are at,
+ * where they walk or how long it takes: "Working the farm", "Gathering wood", "Hauling wood to 5,
+ * 6". Their script's own words go first. Undefined for whoever's line has no such step: Down, with
+ * nothing to do, or at an order of its own that is not part of a script or queue.
+ */
+function dayLine(
+  r: DoingOf,
+  { scripts = [], cities = [], horses = [] }: DoingSeen,
+): string | undefined {
+  if (isDown(r)) return undefined
+  if (r.script?.doing) return r.script.doing
+  const o = r.order
+  const task = r.script && taskOf(r.script, scripts)
+  if (!o && (r.aboard !== undefined || r.up)) return undefined
+  if (o?.kind === 'haul' && (!task || task === 'haul')) {
+    return `Hauling ${goodsLine(Object.fromEntries(o.goods.map((g) => [g, null])))} to ${o.to.x}, ${o.to.y}`
+  }
+  if (!task && !r.script && !r.queue) return undefined
+  const good = r.script?.params?.good
+  const what =
+    task === 'gather' && typeof good === 'string'
+      ? `Gathering ${good}`
+      : task && taskLine(task, r.script!.building, r.script!.site)
+  if (!o || !WORK.has(o.kind)) return what ?? ABOUT_THEIR_DAY
+  if (!what)
+    return o.kind === 'breed' ? breedingLine(o.horseIds, horses) : orderDoing(r, undefined, cities)
+  // What a smithy makes, a trainee learns and which horses are bred is not a step.
+  if (o.kind === 'breed' && task === 'breed') return breedingLine(o.horseIds, horses)
+  if (o.kind === 'train' && task === 'train' && o.learning) return orderDoing(r, undefined, cities)
+  return o.kind === 'workAt' && task === 'work' && (o.makes || o.mends)
+    ? `${what}: ${lower(orderDoing(r, undefined, cities))}`
+    : what
+}
+
+/** The orders that are a day's work by themselves, not a step on the way to one. */
+const WORK: ReadonlySet<ResidentOrder['kind']> = new Set([
+  'workAt',
+  'build',
+  'tearDown',
+  'repair',
+  'gather',
+  'teach',
+  'train',
+  'breed',
+])
 
 /** The Doing line but for the script waiting (`doingLine`). */
 function doingOfOrder(

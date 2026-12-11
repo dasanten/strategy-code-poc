@@ -1,3 +1,4 @@
+use super::joining::join_for_carriages;
 use super::*;
 use crate::terrain_gen::{check_terrain, generate_terrain};
 
@@ -137,6 +138,58 @@ fn a_carriage_drives_between_any_two_mainland_regions_and_crosses_a_border_only_
             pairs.keys().filter(|&&(a, b)| (1..=2).contains(&regions.ways_between(a, b).count()));
         assert!(few.count() * 2 >= pairs.len(), "{seed}-{size}");
     }
+}
+
+/// #1840: the way out of a big group led through a pocket small enough to be filled, and filling it
+/// shut the way. Here that cut 7,647 tiles off, in seed 5's full-size world 518,312.
+#[test]
+fn a_pocket_the_way_out_of_a_bigger_group_runs_through_is_not_filled() {
+    let (seed, size) = (286, 1280);
+    let map = generate_terrain(seed, size);
+    assert_eq!(check_regions(&map, &Regions::of(seed, &map)), [], "{seed}-{size}");
+}
+
+#[test]
+fn joins_a_group_through_a_pocket_and_fills_the_pockets_no_way_runs_through() {
+    // One region: the main land to the right, a block to the left, and between them in the Mountain
+    // a pocket of three tiles, two on the block's way out and one beside it. Another pocket lies off
+    // that way.
+    let size = 64;
+    let mut map = TerrainMap { size, tiles: vec![Terrain::Mountain as u8; (size * size) as usize] };
+    let at = |x: i32, y: i32| (y * size + x) as usize;
+    for y in 8..56 {
+        for x in (4..24).chain(30..60) {
+            map.tiles[at(x, y)] = Terrain::Plains as u8;
+        }
+    }
+    let on_the_way = [at(26, 8), at(27, 8), at(26, 9)];
+    let off_it = at(62, 2);
+    for t in on_the_way.into_iter().chain([off_it]) {
+        map.tiles[t] = Terrain::Plains as u8;
+    }
+    // Only the pockets' row leads across: elsewhere a Lake parts the two.
+    for y in (0..size).filter(|&y| y != 8) {
+        map.tiles[at(27, y)] = Terrain::Lake as u8;
+        map.tiles[at(0, y)] = Terrain::Lake as u8;
+    }
+    map.tiles[at(0, 8)] = Terrain::Lake as u8;
+    let cells = vec![0u8; map.tiles.len()];
+    assert_eq!(drive_groups(&map, &|_| true).len(), 4);
+
+    assert_eq!(join_for_carriages(&mut map, &cells), []);
+    assert_eq!(drive_groups(&map, &|_| true).len(), 1);
+    assert!(on_the_way.iter().all(|&t| map.tiles[t] == Terrain::Plains as u8));
+    assert_eq!(map.tiles[off_it], Terrain::Mountain as u8);
+}
+
+/// The world of #1840 itself.
+#[test]
+#[ignore = "about 10 s alone: generates the full-size map; see #1840"]
+fn seed_5_makes_a_full_size_world() {
+    let terrain = generate_terrain(5, csp_shared::balance::MAP_SIZE);
+    assert_eq!(check_regions(&terrain, &Regions::of(5, &terrain)), []);
+    // Panics if the HQ has no carriage way to a trading post.
+    crate::world::generate_world(&terrain, 5);
 }
 
 #[test]

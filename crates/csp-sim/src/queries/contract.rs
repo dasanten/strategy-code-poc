@@ -2,6 +2,7 @@
 //! the next week is due, and a contract as one of its sides sees it. `contractOf` is T85.5's, in
 //! `alliance.rs`.
 
+use crate::world_index::{building_by_id, resident_by_id};
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{City, ContractSide, MercenaryContract, WorldState};
 use serde::Serialize;
@@ -27,6 +28,12 @@ pub fn is_lent_by(world: &WorldState, resident_id: &str, city_id: &str) -> bool 
 
 /// Game days in a game week, the period a contract is paid for (`GAME_DAYS_PER_WEEK`).
 pub const GAME_DAYS_PER_WEEK: f64 = 7.0;
+
+/// Whether the next week of a contract in force is to be paid by now: each is paid in advance.
+pub fn week_due(c: &MercenaryContract, tick: f64) -> bool {
+    c.paid_weeks < contract_weeks(c)
+        && c.started_at.is_some_and(|from| tick >= from + c.paid_weeks * TICKS_PER_GAME_WEEK)
+}
 
 /// Ticks in one game week (`TICKS_PER_GAME_WEEK`).
 pub const TICKS_PER_GAME_WEEK: f64 = GAME_DAYS_PER_WEEK * TICKS_PER_GAME_DAY;
@@ -112,7 +119,7 @@ pub fn contracts_for(world: &WorldState, realm_id: &str) -> Vec<ContractView> {
         .iter()
         .filter(|c| c.lender_id == realm_id || c.hirer_id == realm_id)
         .map(|c| {
-            let storage = world.buildings.iter().find(|b| b.id == c.storage_id);
+            let storage = building_by_id(world, &c.storage_id);
             ContractView {
                 id: c.id.clone(),
                 lender: label(&c.lender_id),
@@ -123,11 +130,7 @@ pub fn contracts_for(world: &WorldState, realm_id: &str) -> Vec<ContractView> {
                     .iter()
                     .map(|id| ContractResident {
                         id: id.clone(),
-                        name: world
-                            .residents
-                            .iter()
-                            .find(|r| r.id == *id)
-                            .map_or("?".into(), |r| r.name.clone()),
+                        name: resident_by_id(world, id).map_or("?".into(), |r| r.name.clone()),
                     })
                     .collect(),
                 days: c.days,

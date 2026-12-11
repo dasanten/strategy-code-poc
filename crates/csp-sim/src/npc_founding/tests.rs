@@ -25,7 +25,6 @@ use crate::cities::{found_city, update_city_membership, CITY_NAMES};
 use crate::invariants::check_all;
 use crate::npc_behaviour::npc_home;
 use crate::npc_cities::found_npc_city;
-use crate::npc_growth::far_stable_spot;
 use crate::npc_plan::plan_city;
 use crate::npc_posts::posts_to_hold;
 use crate::npc_test_world::{plains, Runner};
@@ -44,6 +43,13 @@ use crate::temperament::daughter_temperament;
 use crate::world::create_world;
 
 const DAY: f64 = TICKS_PER_GAME_DAY;
+
+mod far_daughter;
+mod resting_mother;
+mod scouts_home;
+mod town;
+
+use town::full_town;
 
 /// Puts a node of `kind` on its tile, with the terrain it lies on (`node`).
 fn node(world: &mut WorldState, terrain: &mut TerrainMap, kind: ResourceKind, x: f64, y: f64) {
@@ -105,43 +111,6 @@ impl Town {
     }
 }
 
-/// A town alone on a Plains map of `size` with its storage full of everything its reserve wants,
-/// so it is short of nothing, and more hands than its farms take (`fullTown`). It has its stable
-/// already, as one this far along does (`CONTEXT.md`: NPC horses), with nothing left to build but
-/// a daughter.
-fn full_town(size: i32) -> Town {
-    let terrain = plains(size);
-    let mut world = create_world(&terrain, 1);
-    let mut m = Mulberry32::new(5.0);
-    let city = found_npc_city(&mut world, &terrain, &NPC_TOWN, 60, 60, &mut || m.next(), None);
-    let mut t = Town { world, terrain, city };
-    *t.home_stock() = Stock::from([
-        (Good::Food, 3000.0),
-        (Good::Wood, 800.0),
-        (Good::Stone, 800.0),
-        (Good::Iron, 200.0),
-        (Good::Spear, 20.0),
-        (Good::Coins, 1000.0),
-    ]);
-    let (x, y) = far_stable_spot(&t.world, t.city(), &t.home(), &t.terrain).expect("a spot");
-    let stable = crate::test_support::building(
-        "stable0",
-        BuildingKind::Stable,
-        Some(&t.city),
-        f64::from(x),
-        f64::from(y),
-    );
-    t.world.buildings.push(stable);
-    // Its wall already of stone: a town holding Stone beyond its reserve upgrades it first
-    // (`CONTEXT.md`: Wood or stone).
-    for b in t.world.buildings.iter_mut().filter(|b| b.city_id.as_deref() == Some(&t.city)) {
-        if matches!(b.kind, BuildingKind::Wall | BuildingKind::Gate) {
-            b.material = Some(csp_shared::world::WallMaterial::Stone);
-        }
-    }
-    t
-}
-
 /// Runs the world for up to `ticks`, or until `done`, checking the invariants every game day
 /// (`run`).
 fn run(
@@ -157,7 +126,7 @@ fn run(
         }
         runner.step(world, terrain);
         if world.tick.is_multiple_of(DAY as u64) {
-            assert_eq!(check_all(world, terrain), []);
+            assert_eq!(runner.check(world, terrain), []);
         }
     }
 }
@@ -540,7 +509,7 @@ fn looks_for_its_daughter_on_no_realm_territory_near_a_node_of_what_it_lacks() {
     let home = npc_home(&world, &city).unwrap().clone();
     node(&mut world, &mut terrain, ResourceKind::Forest, home.x + 30.0, home.y);
     node(&mut world, &mut terrain, ResourceKind::Stone, hall.x - 40.0, hall.y);
-    let owners = compute_territory(&world, terrain.size).owners;
+    let territory = compute_territory(&world, terrain.size);
     let mut found = 0;
     for _ in 0..5 {
         world.tick += 977;
@@ -548,12 +517,12 @@ fn looks_for_its_daughter_on_no_realm_territory_near_a_node_of_what_it_lacks() {
         let Some(site) = find_founding_site(&world, &terrain, c, &home) else { continue };
         found += 1;
         let d = wrap_distance(terrain.size, (home.x as i32, home.y as i32), site);
-        assert!(d >= super::daughter_min_distance(terrain.size) - NPC_VILLAGE.size);
+        assert!(d >= NPC_CITY_MIN_DISTANCE - NPC_VILLAGE.size);
         assert!(d <= NPC_FOUND_REACH + NPC_VILLAGE.size);
         for dy in -20..=20 {
             for dx in -20..=20 {
                 let i = tile_index(terrain.size, site.0 + dx, site.1 + dy);
-                assert_ne!(owners.get(&i), Some(&realm));
+                assert_ne!(territory.owner_at(i), Some(realm.as_str()));
             }
         }
     }
@@ -580,80 +549,6 @@ fn gives_a_wiped_out_party_up_after_the_give_up_days_and_may_found_again() {
     // Not a party any more: idle and short of nothing, it is full again from now.
     t.plan_city();
     assert_eq!(t.plan().full_since, Some(t.world.tick as f64));
-}
-
-#[test]
-#[ignore = "15.8 s alone; see #1132"]
-fn founds_a_village_480_tiles_away_within_a_few_game_weeks_which_then_feeds_itself() {
-    let mut t = full_town(1300);
-    let home = t.home();
-    node(&mut t.world, &mut t.terrain, ResourceKind::Forest, home.x + 40.0, home.y);
-    node(&mut t.world, &mut t.terrain, ResourceKind::Stone, home.x, home.y + 60.0);
-    let mother = t.city.clone();
-    let daughter = |w: &WorldState| {
-        w.cities
-            .iter()
-            .find(|c| c.id != mother && c.realm_id.is_none() && c.trade_org.is_none())
-            .map(|c| c.id.clone())
-    };
-    // Until the town hall stands and the party has moved to the daughter, the tick after.
-    let moved = |w: &WorldState| {
-        daughter(w).is_some_and(|d| w.residents.iter().any(|r| r.city_id.as_deref() == Some(&d)))
-    };
-    run(&mut t.world, &t.terrain, (40.0 * DAY) as usize, &moved);
-    let village = daughter(&t.world).expect("a daughter");
-    let v = t.world.cities.iter().find(|c| c.id == village).unwrap();
-    assert!(CITY_NAMES.contains(&v.name.as_str()));
-    let hall = town_hall_of(&t.world, v).unwrap();
-    let mother_hall = town_hall_of(&t.world, t.city()).unwrap();
-    // The usual distance runs from a city's town hall to the new village's middle
-    // (`npcSiteFits`).
-    let far = super::daughter_min_distance(t.terrain.size) - NPC_VILLAGE.size / 2.0;
-    let at = |b: &Building| (b.x as i32, b.y as i32);
-    assert!(wrap_distance(t.terrain.size, at(mother_hall), at(hall)) > far);
-    let people: Vec<_> =
-        t.world.residents.iter().filter(|r| r.city_id.as_deref() == Some(&village)).collect();
-    assert!(people.len() as f64 >= NPC_VILLAGE.residents);
-    assert!(people
-        .iter()
-        .any(|r| { held(&r.carried, Good::Spear) != 0.0 || held(&r.carried, Good::Sword) != 0.0 }));
-    // A founding party takes no horses (`CONTEXT.md`: NPC horses).
-    assert!(t.world.horses.iter().all(|h| h.city_id.as_deref() != Some(&village)));
-    let standing = |of: &str, toward: &str| {
-        t.world.standings.iter().find(|s| s.of == of && s.toward == toward).map_or(0.0, |s| s.value)
-    };
-    assert!(standing(&mother, &village) > NPC_FOUND_STANDING - 1.0);
-    assert!(standing(&village, &mother) > NPC_FOUND_STANDING - 1.0);
-    assert!(t.party().is_empty());
-
-    // It builds its storage and a farm, and feeds itself from the farm.
-    run(&mut t.world, &t.terrain, (20.0 * DAY) as usize, &|_| false);
-    let has = |k: BuildingKind| {
-        t.world
-            .buildings
-            .iter()
-            .any(|b| b.kind == k && b.city_id.as_deref() == Some(&village) && b.site.is_none())
-    };
-    assert!(has(BuildingKind::Storage));
-    assert!(has(BuildingKind::Farm));
-    let alive: Vec<_> = t
-        .world
-        .residents
-        .iter()
-        .filter(|r| r.city_id.as_deref() == Some(&village) && r.health > 0.0)
-        .collect();
-    assert!(alive.len() as f64 >= NPC_VILLAGE.residents);
-    let farm = t
-        .world
-        .buildings
-        .iter()
-        .find(|b| b.kind == BuildingKind::Farm && b.city_id.as_deref() == Some(&village))
-        .unwrap();
-    assert!(alive.iter().any(|r| {
-        r.script.as_ref().and_then(|s| s.memory.get("workplaceId")) == Some(&json!(farm.id))
-    }));
-    let storage = npc_home(&t.world, &village).unwrap();
-    assert!(storage.stock.as_ref().map_or(0.0, |s| held(s, Good::Food)) > 0.0);
 }
 
 // its escort (`CONTEXT.md`: Escort)
@@ -1101,16 +996,6 @@ fn looks_for_its_daughter_only_on_land_its_people_walk_to_never_across_the_sea()
     assert!(found > 0);
 }
 
-#[test]
-fn keeps_a_daughter_the_usual_distance_away_on_a_full_map_scaled_with_the_side_on_a_smaller_one() {
-    use csp_shared::balance::MAP_SIZE;
-    assert_eq!(super::daughter_min_distance(MAP_SIZE), NPC_CITY_MIN_DISTANCE);
-    assert_eq!(super::daughter_min_distance(MAP_SIZE / 2), NPC_CITY_MIN_DISTANCE / 2.0);
-    assert_eq!(super::daughter_min_distance(MAP_SIZE * 3 / 4), NPC_CITY_MIN_DISTANCE * 0.75);
-    // A test map under half the side keeps the full distance.
-    assert_eq!(super::daughter_min_distance(1300), NPC_CITY_MIN_DISTANCE);
-}
-
 // #1379 (Daniel, 2026-11-18): Millbrook held all its party took, but five of its seven workers
 // were far out and its farmers and soldiers didn't go, so it never had a party to send.
 
@@ -1175,7 +1060,6 @@ fn farmers_beyond_those_who_feed_it_join_its_party_after_its_spare_hands() {
 fn its_workers_far_out_are_called_home_and_then_join_its_party() {
     let mut t = full_for(30, NPC_FULL_DAYS);
     let home = t.home();
-    let home_at = (home.x as i32, home.y as i32);
     let size = t.terrain.size;
     let far_x = home.x + csp_shared::balance::NPC_NODE_REACH + 40.0;
     let mut quarry = crate::test_support::building(
@@ -1198,7 +1082,7 @@ fn its_workers_far_out_are_called_home_and_then_join_its_party() {
         t.world.residents[i].x = x;
         t.world.residents[i].y = home.y;
     }
-    super::call_home(&t.world, &adults, &mut jobs, home_at, size);
+    super::call_home(&t.world, t.city(), &adults, &mut jobs, &home, size);
     for (n, &i) in adults.iter().enumerate() {
         let job = &jobs[&t.world.residents[i].id];
         assert_eq!(super::called_home(job), n < half, "{n}: {job:?}");

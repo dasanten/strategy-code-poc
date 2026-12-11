@@ -21,6 +21,7 @@ use csp_shared::world::{
     ResidentOrder, SkillName, Tile, WorldState,
 };
 
+use crate::awake;
 use crate::invariants::violation;
 use crate::new_veins::vein_unseen_by;
 use crate::order_meta::OrderMeta;
@@ -34,7 +35,7 @@ use crate::running::{in_place, no_ties, RunningOrder};
 use crate::script_actions::{arg, ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
 use crate::sight::InvariantViolation;
-use crate::world_index::resident_index;
+use crate::world_index::{resident_index, resident_mut};
 use csp_shared::footprint::covers;
 
 /// Why a gather order ended with full hands (`me.orderEnded.reason`).
@@ -131,6 +132,7 @@ pub fn step_patches(world: &mut WorldState) {
 /// Whether anything stands on (x, y) that keeps it from being gathered: a building, a
 /// construction site or a resource node (`CONTEXT.md`: Gathering). Roads and the sites that share
 /// a tile (a carriage's, a boat's) count too.
+// all: what stands on a tile, resting or not.
 pub fn tile_taken(world: &WorldState, x: i32, y: i32, size: i32) -> bool {
     world.buildings.iter().any(|b| covers(placed(b), x, y, size))
         || world.nodes.iter().any(|n| n.x as i32 == x && n.y as i32 == y)
@@ -157,6 +159,7 @@ pub struct TileSearch<'a> {
 /// skipped, the nearest to `from` that isn't picked over as far as the side can tell. A tile out
 /// of sight may be picked over all the same: the gatherer finds out there. Ties go to the
 /// northernmost, then the westernmost.
+// all: what stands on a tile, resting or not.
 pub fn gather_tile(
     world: &WorldState,
     terrain: &TerrainMap,
@@ -294,7 +297,9 @@ pub fn validate_gather(
 pub fn apply_gather(world: &mut WorldState, order: &OrderRequest) {
     let Some(good) = str_field(order, "good").and_then(good_of) else { return };
     let id = str_field(order, "residentId");
-    let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) else { return };
+    let Some(r) = id.and_then(|id| resident_mut(world, id)) else {
+        return;
+    };
     r.order = Some(ResidentOrder::Gather(GatherOrder {
         good,
         at: Tile { x: r.x, y: r.y },
@@ -337,9 +342,7 @@ fn end_gather(world: &mut WorldState, ri: usize, reason: Option<&str>) {
 
 /// Requests this tick's gathering: the residents with a gather order.
 pub fn request_gathering(world: &WorldState) -> Vec<String> {
-    world
-        .residents
-        .iter()
+    awake::residents(world)
         .filter(|r| matches!(r.order, Some(ResidentOrder::Gather(_))))
         .map(|r| r.id.clone())
         .collect()

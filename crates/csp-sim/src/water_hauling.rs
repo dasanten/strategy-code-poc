@@ -13,6 +13,7 @@
 //! other haven, docking there, while the rest of the crew stays aboard. It sails only with the
 //! fewest crew it takes, the captain among them.
 
+use crate::world_index::building_by_id;
 use csp_shared::balance::GOOD_WEIGHT;
 use csp_shared::terrain::{is_passable_terrain, terrain_at, wrap, TerrainMap};
 use csp_shared::world::{
@@ -21,6 +22,7 @@ use csp_shared::world::{
 };
 use serde_json::Value;
 
+use crate::awake;
 use crate::carrying::CarryAction;
 use crate::hauling::{read_goods, stop_action, OnBoard, RouteGoods, CARRYING_A_CHILD};
 use crate::loading::move_straight;
@@ -284,7 +286,7 @@ pub fn request_water_hauling(
     by_hand: bool,
 ) -> Vec<CarryAction> {
     let mut actions = Vec::new();
-    for ri in 0..world.residents.len() {
+    for ri in awake::resident_indices(world) {
         let Some(ResidentOrder::HaulByWater(o)) = world.residents[ri].order.clone() else {
             continue;
         };
@@ -433,7 +435,7 @@ fn load_ship_at_stop(
         }
     }
     let there = |world: &WorldState| {
-        let b = world.buildings.iter().find(|b| b.id == haven);
+        let b = building_by_id(world, &haven);
         free_stock(world, &haven, b.and_then(|b| b.stock.as_ref()))
     };
     let food = (o.keep_food - held(&world.vessels[vi].load, Good::Food))

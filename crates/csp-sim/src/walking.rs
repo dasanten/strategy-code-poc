@@ -1,6 +1,5 @@
 //! Walking, driving and riding along paths (`CONTEXT.md`: Step, Road, Walls in combat, Carriage,
-//! Riding, Passenger): the walk-to order, and `Walking`, which finds paths a little at a time and
-//! turns moving orders into steps, then resolves the steps.
+//! Riding): the walk-to order, and `Walking`, which finds paths and resolves the steps along them.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -36,8 +35,7 @@ use crate::combat::strikes_from_here;
 use crate::order_sender::{ordered_resident, OrderSender};
 use crate::orders::{int_field, str_field, OrderKind};
 use crate::pathfinding::{
-    PathFinder, PathOptions, PathResult, Point, TerrainCosts, CARRIAGE_COSTS, SEA_COSTS,
-    WALKING_COSTS, WATER_COSTS,
+    PathFinder, PathResult, TerrainCosts, CARRIAGE_COSTS, SEA_COSTS, WALKING_COSTS, WATER_COSTS,
 };
 use crate::queries::army::army_spot;
 use crate::queries::carriages::{horse_for, passengers_of};
@@ -50,10 +48,11 @@ use crate::queries::riding::horse_ridden;
 use crate::storing::{end_order, place_tile};
 use crate::tick::{Scratch, Walk};
 use crate::trade_org_punishment::waiting_on_the_road;
-use crate::walls::wall_side;
 use crate::walls::{
-    may_move, may_step, stranded_on_wall, up_after, wall_map, walls_fingerprint, WallMap,
+    brought_up, may_move, may_step, stranded_on_wall, up_after, wall_side, walls_fingerprint,
+    WallMap,
 };
+use crate::world_index::{horse_index, resident_by_id, resident_index, resident_mut};
 
 /// Time the pathfinder may use per tick (`PATH_BUDGET_MS`, ADR 0004).
 pub const PATH_BUDGET_MS: f64 = 50.0;
@@ -126,13 +125,9 @@ impl OrderKind for WalkTo {
     ) {
         let id = str_field(order, "residentId");
         let (Some(x), Some(y)) = (num_field(order, "x"), num_field(order, "y")) else { return };
-        if let Some(r) = world.residents.iter_mut().find(|r| Some(r.id.as_str()) == id) {
-            r.order = Some(ResidentOrder::WalkTo(WalkOrder {
-                target: Tile { x, y },
-                path: None,
-                progress: 0.0,
-                army: None,
-            }));
+        if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
+            let walk = WalkOrder { target: Tile { x, y }, path: None, progress: 0.0, army: None };
+            r.order = Some(ResidentOrder::WalkTo(walk));
         }
     }
 }
@@ -261,7 +256,7 @@ fn is_ship(world: &WorldState, vessel_id: &str) -> bool {
 /// (`CONTEXT.md`: Fighting at a vessel).
 fn land_moving_passengers(world: &mut WorldState, terrain: &TerrainMap) {
     let size = terrain.size;
-    for i in 0..world.residents.len() {
+    for i in crate::awake::resident_indices(world) {
         let r = &world.residents[i];
         if r.aboard.is_none() {
             continue;
@@ -277,7 +272,7 @@ fn land_moving_passengers(world: &mut WorldState, terrain: &TerrainMap) {
         }
         let target = target_of(world, going.to);
         if let To::Foe(id) = going.to {
-            let foe = world.residents.iter().find(|t| t.id == id);
+            let foe = resident_by_id(world, id);
             // Not at someone aboard another vessel: there are no fights between vessels.
             let across = foe.is_some_and(|t| between_vessels(world, r, t));
             // From a docked ship, anyone on its haven is in reach (`CONTEXT.md`: Fighting at a
@@ -302,6 +297,7 @@ fn land_moving_passengers(world: &mut WorldState, terrain: &TerrainMap) {
 /// new tile. Whether it moved. A boat whose rower lost the oars or the boat, or that was steered
 /// at land, stops; one whose next tile holds another vessel waits, or stops beside it when that
 /// tile was the last.
+// all: whoever is aboard.
 fn row_step(
     world: &mut WorldState,
     terrain: &TerrainMap,
@@ -417,7 +413,7 @@ fn attack_holds(world: &mut WorldState, i: usize, size: i32) -> bool {
     let r = &world.residents[i];
     let Some(o) = &r.order else { return false };
     if let ResidentOrder::Attack(a) = o {
-        let target = world.residents.iter().position(|t| t.id == a.target_id);
+        let target = resident_index(world, &a.target_id);
         if target.is_some_and(|t| t != i && strikes_from_here(world, size, i, t)) {
             if let Some(ResidentOrder::Attack(a)) = &mut world.residents[i].order {
                 a.path = None;
@@ -487,6 +483,7 @@ pub struct Walking {
     searching: HashMap<String, String>,
     /// The order the searches were asked for in, as the TypeScript `Map` keeps it.
     searching_order: Vec<String>,
+    told: NoWayTold,
     /// The wall map and the `walls_fingerprint` it was built at.
     walls: Option<(u64, Arc<WallMap>)>,
     roads: Option<Rc<HashSet<usize>>>,
@@ -501,29 +498,22 @@ impl Walking {
             terrain,
             searching: HashMap::new(),
             searching_order: Vec::new(),
+            told: NoWayTold::default(),
             walls: None,
             roads: None,
             clock: None,
         }
     }
 
-    /// With `clock` (milliseconds) for the pathfinder's budget instead of the wall clock.
-    pub fn with_clock(terrain: Arc<TerrainMap>, clock: Box<dyn FnMut() -> f64>) -> Walking {
-        Walking { clock: Some(clock), ..Walking::new(terrain) }
-    }
-
-    /// With a clock that stands still, so every search settles in the tick it is asked for however
-    /// busy the machine is (bug #1609). Tests use it: on the wall clock a loaded machine spreads a
-    /// search over more ticks, and walkers set off later than the test counts on.
-    pub fn without_budget(terrain: Arc<TerrainMap>) -> Walking {
-        Walking::with_clock(terrain, Box::new(|| 0.0))
-    }
-
     /// The walls and gates on the map, built again only when they change (`wallsOf`).
     fn walls_of(&mut self, world: &WorldState) -> Arc<WallMap> {
         let key = walls_fingerprint(world);
         if self.walls.as_ref().is_none_or(|(k, _)| *k != key) {
-            self.walls = Some((key, Arc::new(wall_map(world, &self.terrain))));
+            // The pathfinder lets go of them first, so that they are changed in place.
+            self.finder.set_walls(None);
+            let walls = brought_up(self.walls.take().map(|(_, w)| w), world, &self.terrain);
+            self.finder.set_walls(Some(walls.clone()));
+            self.walls = Some((key, walls));
         }
         self.walls.as_ref().expect("walls just built").1.clone()
     }
@@ -548,32 +538,6 @@ impl Walking {
         }
     }
 
-    /// The way someone of `side` would walk between two tiles, through their own gates and not
-    /// over walls (`way`); with `area`, only as far as the first of its tiles. Ask again until it
-    /// is settled; a settled answer is handed out once.
-    pub fn way(
-        &mut self,
-        key: &str,
-        from: Point,
-        to: Point,
-        side: Option<&str>,
-        area: Option<HashSet<usize>>,
-    ) -> PathResult {
-        let id = format!("way:{key}");
-        if let Some(result) = self.finder.result(&id) {
-            return result;
-        }
-        let options = PathOptions {
-            realm_id: side.map(str::to_string),
-            on_walls: false,
-            near: false,
-            area,
-            up: None,
-        };
-        self.finder.request(&id, from, to, &WALKING_COSTS, options);
-        PathResult::Searching
-    }
-
     /// Requests the steps of one fine step of the tick (ADR 0049) for everyone walking, riding or
     /// driving: each gets that share of a tick's progress, and planning of `budget_ms`.
     pub fn request_steps(
@@ -587,7 +551,7 @@ impl Walking {
         let roads = scratch.index(world, size).roads(world);
         let walls = self.set_ground(world, roads.clone());
         let mut holding: HashSet<String> = HashSet::new();
-        for i in 0..world.residents.len() {
+        for i in crate::awake::resident_indices(world) {
             let r = &world.residents[i];
             let after = moving(r.order.as_ref()).and_then(|g| g.after);
             let Some(army) = after.map(str::to_string) else { continue };
@@ -596,7 +560,7 @@ impl Walking {
             }
         }
         self.plan(world, budget_ms / FINE, &holding);
-        for i in 0..world.residents.len() {
+        for i in crate::awake::resident_indices(world) {
             let r = &world.residents[i];
             let Some(going) = moving(r.order.as_ref()) else { continue };
             match going.to {
@@ -631,7 +595,7 @@ impl Walking {
         waiting.extend(waiting_on_the_road(world, size));
         let mut steps = Vec::new();
         let tick = world.tick as f64;
-        for i in 0..world.residents.len() {
+        for i in crate::awake::resident_indices(world) {
             let r = &world.residents[i];
             if holding.contains(&r.id) {
                 continue;
@@ -672,7 +636,7 @@ impl Walking {
                     }
                     let crew: Vec<usize> = vessel_crew(world, v)
                         .iter()
-                        .filter_map(|c| world.residents.iter().position(|x| x.id == c.id))
+                        .filter_map(|c| resident_index(world, &c.id))
                         .collect();
                     let gain =
                         sail_speed(&crew.iter().map(|&c| &world.residents[c]).collect::<Vec<_>>())
@@ -799,7 +763,8 @@ impl Walking {
 
     /// Finds paths for new moving orders; drops orders whose target can't be reached (`plan`).
     fn plan(&mut self, world: &mut WorldState, budget_ms: f64, holding: &HashSet<String>) {
-        for r in &world.residents {
+        self.told.turn(world.tick);
+        for r in crate::awake::residents(world) {
             let Some(going) = moving(r.order.as_ref()) else { continue };
             if going.path.is_some() || holding.contains(&r.id) {
                 continue;
@@ -828,16 +793,10 @@ impl Walking {
                 // army, and one driven up to a wall or gate it may not pass.
                 let near =
                     going.near || going.after.is_some() || goes_beside_vessel(world, going.to);
-                let options = PathOptions {
-                    realm_id: wall_side(r).map(str::to_string),
-                    on_walls: walking,
-                    near,
-                    area: None,
-                    // From up on a wall walk, if they are (`CONTEXT.md`: Wall walk).
-                    up: r.up.filter(|_| walking),
-                };
+                let options = options_of(r, walking, near);
                 let from = (r.x as i32, r.y as i32);
                 let to = (target.0 as i32, target.1 as i32);
+                self.told.asks(&r.id, to);
                 self.finder.request(&r.id, from, to, costs, options);
                 if self.searching.insert(r.id.clone(), key).is_none() {
                     self.searching_order.push(r.id.clone());
@@ -856,7 +815,7 @@ impl Walking {
             };
             self.searching.remove(&id);
             self.searching_order.retain(|x| *x != id);
-            let Some(i) = world.residents.iter().position(|r| r.id == id) else { continue };
+            let Some(i) = resident_index(world, &id) else { continue };
             let r = &world.residents[i];
             let Some(going) = moving(r.order.as_ref()).filter(|g| g.path.is_none()) else {
                 continue;
@@ -872,7 +831,12 @@ impl Walking {
                     *going.path =
                         Some(path.into_iter().map(|(x, y)| (f64::from(x), f64::from(y))).collect());
                 }
-                PathResult::Unreachable => end_order(world, i, Some("no way".into())),
+                PathResult::Unreachable => {
+                    if let (By::Foot, Some((x, y))) = (going.by, target_of(world, going.to)) {
+                        self.told.add(r, (x as i32, y as i32));
+                    }
+                    end_order(world, i, Some("no way".into()));
+                }
                 PathResult::Searching => unreachable!("a search still running is skipped above"),
             }
         }
@@ -895,9 +859,7 @@ impl Walking {
         let roads = scratch.index(world, size).roads(world);
         let walls = self.walls_of(world);
         let terrain = self.terrain.clone();
-        let residents: HashMap<String, usize> =
-            world.residents.iter().enumerate().map(|(i, r)| (r.id.clone(), i)).collect();
-        // Who is up on each tower now, kept up to date step by step (`CONTEXT.md`: Tower).
+        // all: who is up on each tower now, kept up to date step by step (`CONTEXT.md`: Tower).
         let mut towers_up: HashMap<String, usize> = HashMap::new();
         for r in world.residents.iter().filter(|r| r.up.is_some()) {
             let t = tile_index(size, r.x as i32, r.y as i32);
@@ -906,7 +868,7 @@ impl Walking {
             }
         }
         for step in steps {
-            let Some(&i) = residents.get(&step.resident_id) else { continue };
+            let Some(i) = resident_index(world, &step.resident_id) else { continue };
             if let Some(vid) = &step.vessel_id {
                 if row_step(world, &terrain, i, vid, step.to) {
                     taken += 1;
@@ -977,43 +939,8 @@ impl Walking {
             // Getting up or down uses up its ticks of progress (`request_steps`).
             let length = if up.is_some() != to_up.is_some() { WALL_WALK_TICKS } else { length };
             if let Some(mid) = &step.machine_id {
-                // The pusher's step needs the machine on their tile, still crewed, onto ground a
-                // carriage could take; the machine and its crew there go along (`CONTEXT.md`:
-                // Siege machine).
-                let mi = crate::siege::machine_index(world, mid);
-                let r = &world.residents[i];
-                let ok = mi.is_some_and(|mi| {
-                    let m = &world.siege_machines[mi];
-                    (m.x as i32, m.y as i32) == (rx, ry)
-                        && crate::siege::push_problem(world, r, m).is_none()
-                });
-                if !ok {
-                    world.residents[i].order = None;
+                if !push_on(world, size, i, mid, step.to, ground) {
                     continue;
-                }
-                if !crate::siege::machine_can_enter(ground) {
-                    reset_path(world, i);
-                    continue;
-                }
-                let mi = mi.expect("checked");
-                let crew: Vec<usize> = world.siege_machines[mi]
-                    .crew_ids
-                    .iter()
-                    .filter_map(|id| residents.get(id).copied())
-                    .filter(|&c| {
-                        c != i
-                            && (world.residents[c].x as i32, world.residents[c].y as i32)
-                                == (rx, ry)
-                    })
-                    .collect();
-                (world.siege_machines[mi].x, world.siege_machines[mi].y) = step.to;
-                for c in crew {
-                    let p = &mut world.residents[c];
-                    (p.x, p.y) = step.to;
-                    // Whatever path they were on starts again from the new tile.
-                    if let Some(going) = p.order.as_mut().and_then(|o| o.going_mut()) {
-                        going.reset();
-                    }
                 }
             }
             if let Some(cid) = &step.carriage_id {
@@ -1041,8 +968,7 @@ impl Walking {
                     continue;
                 }
                 let (k, hid) = (k.expect("checked"), horse.expect("checked").id.clone());
-                let h =
-                    world.horses.iter().position(|x| x.id == hid).expect("a horse of the world");
+                let h = horse_index(world, &hid).expect("a horse of the world");
                 let (old_x, old_y) = (r.x, r.y);
                 let carriage = &mut world.carriages[k];
                 carriage.horse_id = Some(hid);
@@ -1056,7 +982,8 @@ impl Walking {
                     .map(|p| p.id.clone())
                     .collect();
                 for id in riders {
-                    let p = &mut world.residents[residents[&id]];
+                    let at = resident_index(world, &id).expect("looked up above");
+                    let p = &mut world.residents[at];
                     (p.x, p.y) = step.to;
                 }
             }
@@ -1076,8 +1003,7 @@ impl Walking {
                     reset_path(world, i);
                     continue;
                 }
-                let h =
-                    world.horses.iter().position(|x| x.id == *hid).expect("a horse of the world");
+                let h = horse_index(world, hid).expect("a horse of the world");
                 (world.horses[h].x, world.horses[h].y) = step.to;
             }
             let r = &mut world.residents[i];
@@ -1120,15 +1046,19 @@ fn reset_path_only(world: &mut WorldState, i: usize) {
 
 impl Walk for Walking {
     fn walk(&mut self, world: &mut WorldState, scratch: &mut Scratch) -> usize {
-        let steps = self.request_steps(world, scratch, PATH_BUDGET_MS);
-        self.resolve(world, scratch, &steps);
-        steps.len()
+        self.walk_within(world, scratch, PATH_BUDGET_MS)
     }
 
     fn ways(&mut self) -> Option<&mut dyn crate::npc_roads::WayFinder> {
         Some(self)
     }
 }
+
+mod pushing;
+mod searches;
+use pushing::push_on;
+mod ways;
+use ways::{options_of, NoWayTold};
 
 #[cfg(test)]
 mod tests;

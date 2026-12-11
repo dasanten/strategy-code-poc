@@ -102,6 +102,9 @@ pub fn create_world(terrain: &TerrainMap, seed: i64) -> WorldState {
         drifter_waits: Default::default(),
         drifters: Vec::new(),
         zeal: Default::default(),
+        city_rests: Default::default(),
+        rest_changes: 0,
+        which: Default::default(),
     }
 }
 
@@ -215,11 +218,15 @@ pub fn step_world(
     });
     let mut npc_plan_ms = 0.0;
     let npc_script_runs = time(timer, TickPhase::Npc, || {
+        let _nobody_moves = crate::crowd::hold(size);
         step_caravans(world, size, scratch);
         step_traders(world, size, terrain, scratch);
+        crate::npc_founding::wake_founding_mothers(world, scratch);
+        crate::npc_founding::wake_for_scouts_home(world, scratch, size);
         step_npc_defence(world, size, scratch);
         crate::npc_hunts::step_npc_hunts(world, size);
         crate::npc_take_node::step_npc_take_nodes(world, terrain);
+        crate::resting::changes::weeks_paid(world, scratch);
         // NPC cities seek allies and hire mercenaries on their own (`CONTEXT.md`: Acting first),
         // before the Trade Org army answers offers.
         crate::npc_acting_first::step_npc_acting_first(world, size);
@@ -262,6 +269,9 @@ pub fn step_world(
     crate::equipment::settle_all(world);
     // Worn pieces stay with the units still kept, wherever goods went (`CONTEXT.md`: Wear).
     crate::wear::settle_wear(world);
+    // Last of what a tick does to the world, so a measured day runs from turn to turn of the day
+    // (`CONTEXT.md`: Measured day).
+    crate::resting::step_resting(world, terrain, scratch);
     // The orders the world advanced in place this tick are still the ones scripts wait on.
     scratch.waiting.settle(world);
     StepResult { npc_script_runs, npc_plan_ms, survival, horses_died, ..result }
@@ -282,8 +292,9 @@ fn step_rest(
     carries.extend(request_water_hauling(world, terrain, false));
     carries.extend(request_road_materials(world, scratch));
     let carries_len = carries.len();
+    let drivers = crate::convoy_loading::loading(world);
     resolve_carrying_on(world, &carries, size, Some(terrain));
-    let carries_len = carries_len + haul_on(world, terrain);
+    let carries_len = carries_len + haul_on(world, terrain, drivers);
     // Gear picked up or put down this tick fills or empties its slot at once.
     crate::equipment::settle_all(world);
     step_feeding(world, size, scratch);
@@ -328,6 +339,7 @@ fn step_rest(
     resolve_breeding(world, &breeding, size);
     let births = request_births(world);
     let births_len = births.len();
+    crate::resting::changes::child_on_the_way(world, scratch, &births);
     resolve_births(world, &births);
     world.tick += 1;
     // Buildings lose their day's share of condition at the turn of the day (`CONTEXT.md`: Decay).
@@ -343,6 +355,8 @@ fn step_rest(
     let aging = step_aging(world, size);
     answer_demands(world, size, scratch);
     step_alliances(world);
+    // From here on nobody moves.
+    let _nobody_moves = crate::crowd::hold(size);
     let captures = step_captures(world, size, Some(terrain), &mut GameAlarms);
     step_refill(world, size);
     step_directives(world);
@@ -463,8 +477,8 @@ fn count_wrecked(world: &mut WorldState, wrecked: Vec<Felled>, _scratch: &mut Sc
 }
 
 // T86.10: the NPC cities (`npc_defence`, `npc_hire`, `npc_behaviour`, `outsiders`).
-fn step_npc_defence(world: &mut WorldState, size: i32, _scratch: &mut Scratch) {
-    crate::npc_defence::step_npc_defence(world, size);
+fn step_npc_defence(world: &mut WorldState, size: i32, scratch: &mut Scratch) {
+    scratch.soldiers_kept = crate::npc_defence::step_npc_defence(world, size);
 }
 fn step_npc_hire(world: &mut WorldState, size: i32, scratch: &mut Scratch) {
     scratch.lent_gear = crate::npc_hire::step_npc_hire(world, size);

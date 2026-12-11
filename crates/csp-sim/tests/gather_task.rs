@@ -151,6 +151,8 @@ fn running(s: &Setup, id: &str) -> bool {
 #[test]
 fn brings_load_after_load_to_the_storage_moving_outward_as_tiles_empty() {
     let mut s = setup(terrain(), &["w1"], 50.0);
+    // Where they go tile by tile is what this looks at, so the city plays awake.
+    s.scratch.rest.all_awake = true;
     assert!(acked(&give(&mut s, "w1", json!({ "good": "wood" }))));
     // The first tile is the nearest forest tile to where they started.
     run(&mut s, 400, |s| matches!(resident(s, "w1").order, Some(ResidentOrder::Gather(_))));

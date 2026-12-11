@@ -17,6 +17,8 @@ use csp_shared::terrain::TerrainMap;
 use csp_shared::time::{TICKS_PER_GAME_DAY, TICKS_PER_GAME_HOUR, TICKS_PER_GAME_YEAR};
 use csp_shared::world::{Good, HorseStats, SkillName, StatRecord, WorldState};
 use csp_sim::creative;
+use csp_sim::resting::changes::{changed, put_at};
+use csp_sim::tick::Scratch;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
@@ -311,8 +313,55 @@ impl CreativeAction {
         }
     }
 
+    /// The ids of what the action changes: whose cities it wakes (`CONTEXT.md`: Waking).
+    fn changes(&self) -> Vec<&str> {
+        match self {
+            CreativeAction::GiveGoods { holder_id, .. }
+            | CreativeAction::TakeGoods { holder_id, .. } => vec![holder_id],
+            CreativeAction::FinishNow { building_id } => vec![building_id],
+            CreativeAction::AddResident { city_id, .. }
+            | CreativeAction::AddHorse { city_id, .. } => vec![city_id],
+            CreativeAction::Heal { resident_id }
+            | CreativeAction::GrowUp { resident_id }
+            | CreativeAction::Kill { resident_id } => vec![resident_id],
+            CreativeAction::MoveResidents { resident_ids, .. } => {
+                resident_ids.iter().map(String::as_str).collect()
+            }
+        }
+    }
+
+    /// The tile somebody or something is put on.
+    fn put_at(&self) -> Option<(f64, f64)> {
+        match *self {
+            CreativeAction::AddResident { x, y, .. }
+            | CreativeAction::AddHorse { x, y, .. }
+            | CreativeAction::MoveResidents { x, y, .. } => Some((x, y)),
+            CreativeAction::GiveGoods { .. }
+            | CreativeAction::TakeGoods { .. }
+            | CreativeAction::FinishNow { .. }
+            | CreativeAction::Heal { .. }
+            | CreativeAction::GrowUp { .. }
+            | CreativeAction::Kill { .. } => None,
+        }
+    }
+
+    /// Does the action between ticks, once the cities it changes are awake: those of what it names
+    /// and the one it puts somebody in.
+    pub fn act(
+        self,
+        world: &mut WorldState,
+        scratch: &mut Scratch,
+        terrain: &TerrainMap,
+    ) -> Result<String, String> {
+        changed(world, scratch, &self.changes());
+        if let Some(at) = self.put_at() {
+            put_at(world, scratch, terrain.size, at);
+        }
+        self.apply(world, terrain)
+    }
+
     /// Does the action on the world: what was done, for the admin, or why not.
-    pub fn apply(self, world: &mut WorldState, terrain: &TerrainMap) -> Result<String, String> {
+    fn apply(self, world: &mut WorldState, terrain: &TerrainMap) -> Result<String, String> {
         let units = |n: f64| if n == 1.0 { "1 unit".to_string() } else { format!("{n} units") };
         match self {
             CreativeAction::GiveGoods { holder_id, good, amount } => {

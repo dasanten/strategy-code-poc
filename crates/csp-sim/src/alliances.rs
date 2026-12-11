@@ -5,6 +5,7 @@
 //! records, plain data (ADR 0002). Each is checked when it arrives and again when it applies.
 //! Alliances and their parts are compared by id, which is unique.
 
+use crate::world_index::{city_by_id, city_index, resident_by_id};
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{ALLIANCE_LEAVE_DELAY, ALLIANCE_RECALL_DELAY};
@@ -179,7 +180,7 @@ pub fn invite(world: &mut WorldState, a: usize, id: &str) {
 /// An NPC city founds an alliance on its own (`CONTEXT.md`: Acting first), named after itself; it
 /// is its only member and its leader. Its place in `world.alliances`.
 pub fn npc_found_alliance(world: &mut WorldState, city_id: &str) -> usize {
-    let city = world.cities.iter().find(|c| c.id == city_id).map_or("", |c| c.name.as_str());
+    let city = city_by_id(world, city_id).map_or("", |c| c.name.as_str());
     let mut name = String::new();
     for ch in city.chars() {
         if name.encode_utf16().count() + ch.len_utf16() > ALLIANCE_NAME_MAX_LENGTH - " League".len()
@@ -413,11 +414,8 @@ pub const HAND_OVER_TO_ALLIANCE: AllianceOrder = AllianceOrder {
             return Some("hand over at least one".into());
         }
         for id in &resident_ids {
-            let Some(r) = world
-                .residents
-                .iter()
-                .find(|x| x.id == *id)
-                .filter(|r| r.owner.as_deref() == Some(realm_id))
+            let Some(r) =
+                resident_by_id(world, id).filter(|r| r.owner.as_deref() == Some(realm_id))
             else {
                 return Some("not all of them are your residents".into());
             };
@@ -513,9 +511,7 @@ pub(crate) static RECALL_FROM_ALLIANCE_META: OrderMeta =
 /// `Some(None)` for nobody's.
 fn owner_of_part<'w>(world: &'w WorldState, part: &AllianceArmyPart) -> Option<Option<&'w str>> {
     match part.is {
-        AllianceArmyPartIs::Resident => {
-            world.residents.iter().find(|r| r.id == part.id).map(|r| r.owner.as_deref())
-        }
+        AllianceArmyPartIs::Resident => resident_by_id(world, &part.id).map(|r| r.owner.as_deref()),
         AllianceArmyPartIs::Carriage => {
             world.carriages.iter().find(|k| k.id == part.id).map(|k| k.realm_id.as_deref())
         }
@@ -553,7 +549,7 @@ fn changed_command(world: &mut WorldState, ids: &[String]) {
 
 /// Who commands the resident or carriage `id` now (`commanderOfId`): `None` when it is gone.
 fn commander_of_id(world: &WorldState, id: &str) -> Option<Option<String>> {
-    if let Some(r) = world.residents.iter().find(|x| x.id == id) {
+    if let Some(r) = resident_by_id(world, id) {
         return Some(commander_of(world, &r.id, r.owner.as_deref()));
     }
     world.carriages.iter().find(|k| k.id == id).map(|k| carriage_commander_of(world, k))
@@ -593,7 +589,7 @@ fn tell_members(world: &mut WorldState, a: usize, what: RealmEventWhat) {
 /// handed over comes back; the alliance leader's role passes to the longest-standing realm left, or
 /// NPC city with no realm left; an alliance with nobody left ends.
 fn end_membership(world: &mut WorldState, a: usize, realm_id: &str, why: AllianceLeftWhy) {
-    let city = world.cities.iter().any(|c| c.id == realm_id);
+    let city = city_index(world, realm_id).is_some();
     let realm =
         if city { organization_label(world, realm_id) } else { realm_name(world, realm_id) };
     let (alliance_id, name) = (world.alliances[a].id.clone(), world.alliances[a].name.clone());
@@ -702,7 +698,7 @@ pub fn step_alliances(world: &mut WorldState) {
             let leaving = member.leaving.clone();
             let city = !realms.contains(&m) && is_alliance_city(world, &m);
             if !realms.contains(&m) && !city {
-                let was_city = world.cities.iter().any(|c| c.id == m);
+                let was_city = city_index(world, &m).is_some();
                 end_membership(
                     world,
                     a,

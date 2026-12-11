@@ -171,7 +171,8 @@ fn keeps_a_worker_where_they_are_and_sends_at_most_two_spare_hands_to_build() {
     let food = held(&npc_reserve(&v.world, v.city()), Good::Food) + 1.0;
     set_stock(&mut v, Stock::from([(Good::Food, food)]));
     // It knows its limit, so nobody leaves the farm to scout (`CONTEXT.md`: Scout).
-    v.city_mut().scouted = Some(CityScouted { sectors: vec![], no_way: None, done: Some(true) });
+    v.city_mut().scouted =
+        Some(CityScouted { sectors: vec![], no_way: None, no_way_nodes: None, done: Some(true) });
     plan(&mut v);
     // Everyone from the founding still works the farm; two newcomers build the lumber camp the
     // house wants Wood from, and the rest take the farm's places left, or wait for the next pass.

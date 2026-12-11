@@ -512,9 +512,7 @@ struct Budgeted<'a> {
 
 impl Walk for Budgeted<'_> {
     fn walk(&mut self, world: &mut WorldState, scratch: &mut Scratch) -> usize {
-        let steps = self.walking.request_steps(world, scratch, self.budget_ms);
-        self.walking.resolve(world, scratch, &steps);
-        steps.len()
+        self.walking.walk_within(world, scratch, self.budget_ms)
     }
 
     fn ways(&mut self) -> Option<&mut dyn csp_sim::npc_roads::WayFinder> {
@@ -564,11 +562,9 @@ impl<L: LogSink + 'static> GameThread<L> {
         let thread = std::thread::Builder::new().name("game".into()).spawn(move || {
             let (conn, mut game) = match open() {
                 Ok(opened) => opened,
-                Err(e) => {
-                    let _ = ready_tx.send(Err(e));
-                    return;
-                }
+                Err(e) => return drop(ready_tx.send(Err(e))),
             };
+            csp_sim::cities::settle_ahead(&game.world, game.terrain.size);
             let _ = ready_tx.send(Ok((
                 game.tick_health(),
                 (game.world.tick, game.world.seed),
@@ -638,7 +634,7 @@ pub fn open_world(config: &Config) -> Result<(Connection, Game<TracingLog>), Ser
         Ok(())
     };
     let conn = open_db(&config.db_path, Some(&mut backup))?;
-    let (world, terrain) =
+    let (mut world, terrain) =
         load_or_create_world(&conn, |seed| generate_terrain(seed, MAP_SIZE), generate_world, 1)?;
     let explored = load_explored(&conn, terrain, &world.nodes_ever())?;
     // The regions are worked out once, here, rather than in the first tick a script reads a tile
@@ -647,7 +643,7 @@ pub fn open_world(config: &Config) -> Result<(Connection, Game<TracingLog>), Ser
     tag_world(&world);
     let defaults = crate::scripts::game_defaults();
     // Players who haven't edited a default script run the game's current default from now on.
-    crate::scripts::sync_default_scripts(&conn, defaults)?;
+    crate::script_edits::sync_defaults_and_wake(&conn, defaults, &mut world)?;
     // The script host reads the library on a connection of its own, as the scripts run.
     let library = Arc::new(Mutex::new(open_db(&config.db_path, None)?));
     let mut game = Game::new(world, explored, log).with_library(

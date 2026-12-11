@@ -9,6 +9,7 @@
 //! checks that the places it names could make sense ([`step_place_problem`]); whether it can start
 //! is checked when its turn comes.
 
+use crate::world_index::{city_by_id, horse_by_id, resident_index, resident_mut};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -21,6 +22,7 @@ use csp_shared::world::{
 };
 use serde_json::Value;
 
+use crate::awake;
 use crate::conditions::{condition_holds, condition_of, condition_place_problem, Holds};
 use crate::events::record_event;
 use crate::order_meta::OrderMeta;
@@ -35,6 +37,7 @@ use crate::queue_tree::{
     advance, begin, block_ids, depth_of, ids_of, kept_items, mark_started, rounds_of,
     rounds_problem, settle_rounds, Advance, Rounds,
 };
+use crate::resting::changes::{self, By};
 use crate::sight::InvariantViolation;
 use crate::tick::{RunQueues, Scratch};
 
@@ -142,7 +145,7 @@ pub fn step_place_problem(
     }
     for id in horse_ids {
         let Some(id) = id.as_str() else { continue };
-        let Some(horse) = world.horses.iter().find(|h| h.id == id) else {
+        let Some(horse) = horse_by_id(world, id) else {
             return Some("no such horse");
         };
         if horse.realm_id.as_deref() != Some(realm_id) {
@@ -151,7 +154,7 @@ pub fn step_place_problem(
     }
     if order.kind == "relocate" {
         let city_id = f.get("cityId").and_then(Value::as_str);
-        let city = world.cities.iter().find(|c| Some(c.id.as_str()) == city_id);
+        let city = city_id.and_then(|id| city_by_id(world, id));
         if city.and_then(|c| c.realm_id.as_deref()) != Some(realm_id) {
             return Some("not a city of your realm");
         }
@@ -197,7 +200,7 @@ fn queued_resident(
     resident_id: Option<&str>,
 ) -> Option<(usize, String)> {
     let realm = realm_of(world, sender.user_id)?;
-    let i = world.residents.iter().position(|x| Some(x.id.as_str()) == resident_id);
+    let i = resident_id.and_then(|id| resident_index(world, id));
     if commands(world, &realm.id, i.map(|i| &world.residents[i])) {
         Some((i?, realm.id.clone()))
     } else {
@@ -469,10 +472,10 @@ impl QueueRunner {
     /// one gone since is passed over.
     pub fn run_all(&mut self, world: &mut WorldState, scratch: &mut Scratch) {
         let ids: Vec<String> =
-            world.residents.iter().filter(|r| r.queue.is_some()).map(|r| r.id.clone()).collect();
+            awake::residents(world).filter(|r| r.queue.is_some()).map(|r| r.id.clone()).collect();
         let size = self.size();
         for id in ids {
-            let Some(i) = world.residents.iter().position(|r| r.id == id) else { continue };
+            let Some(i) = resident_index(world, &id) else { continue };
             let Some(q) = &world.residents[i].queue else { continue };
             let realm_id = q.realm_id.clone();
             let r = &world.residents[i];
@@ -534,7 +537,7 @@ impl QueueRunner {
                     Advance::Moved { crossed: c } => crossed = c,
                 }
             }
-            self.start(world, i, &sender, crossed);
+            self.start(world, scratch, i, &sender, crossed);
         }
     }
 
@@ -542,7 +545,14 @@ impl QueueRunner {
     /// and the next one tried. When none of the queue's steps can start, the queue ends. A queue
     /// moves across a block's edge at most once a tick (ADR 0032): the step past a second one
     /// is tried next tick. `crossed` is whether it already moved across one this tick.
-    fn start(&self, world: &mut WorldState, i: usize, sender: &OrderSender, mut crossed: bool) {
+    fn start(
+        &self,
+        world: &mut WorldState,
+        scratch: &mut Scratch,
+        i: usize,
+        sender: &OrderSender,
+        mut crossed: bool,
+    ) {
         let len = world.residents[i].queue.as_ref().map_or(0, |q| q.steps().len());
         // The steps tried and skipped in a row this tick, each once.
         let mut failed = HashSet::new();
@@ -584,11 +594,10 @@ impl QueueRunner {
                 // How their last store or fetch ended is kept until their next order, as for
                 // the UI's.
                 r.order_ended = None;
+                changes::order(world, scratch, sender, &order, By::Own(&id));
                 kind.expect("validated").apply(world, sender, &order, self.terrain.as_deref());
                 let tick = world.tick as f64;
-                if let Some(q) =
-                    world.residents.iter_mut().find(|x| x.id == id).and_then(|r| r.queue.as_mut())
-                {
+                if let Some(q) = resident_mut(world, &id).and_then(|r| r.queue.as_mut()) {
                     q.started_at = Some(tick);
                     mark_started(q);
                 }
