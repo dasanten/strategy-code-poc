@@ -13,8 +13,8 @@ use csp_shared::balance::{
 };
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::TerrainMap;
-use csp_shared::time::TICKS_PER_GAME_DAY;
-use csp_shared::world::{BuildingKind, CityJobKind, CityTrader, Good, Stock, WorldState};
+use csp_shared::time::{TICKS_PER_GAME_DAY, TICKS_PER_GAME_HOUR};
+use csp_shared::world::{Building, BuildingKind, CityJobKind, CityTrader, Good, Stock, WorldState};
 
 use super::{npc_traders_sound, traders_wanted};
 use crate::invariants::check_all;
@@ -26,11 +26,14 @@ use crate::queries::city::city_residents;
 use crate::queries::names::{held, placed};
 use crate::queries::npc_trade::{npc_reserve, NPC_SMITHY_WEAPON};
 use crate::queries::residents::can_work;
+use crate::queries::warehouse::stock_floor;
 use crate::random::Mulberry32;
+use crate::trade_org::found_trade_org_hq;
 use crate::trading_posts::found_trading_post;
 use crate::world::create_world;
 
 const DAY: usize = TICKS_PER_GAME_DAY as usize;
+const HOUR: usize = TICKS_PER_GAME_HOUR as usize;
 
 /// A city and the trading post it trades with.
 struct Fixture {
@@ -272,6 +275,48 @@ fn a_village_selling_food_takes_its_load_and_keeps_what_the_walk_home_eats() {
     let r = f.world.residents.iter().find(|r| r.id == trader).unwrap();
     assert!(r.health > 0.0);
     assert!(at_storage(&f, &trader), "home again");
+}
+
+/// The village of `village_and_post` with the Trade Org HQ 500 tiles east of it in place of the
+/// post: its warehouse stands inside the inner ring, whose gates stay closed.
+fn village_and_hq() -> Fixture {
+    let mut f = village_and_post(false);
+    let hall = f.world.buildings[f.building(&f.warehouse)].city_id.clone().expect("the post");
+    f.world.cities.retain(|c| c.id != hall);
+    f.world.buildings.retain(|b| b.city_id.as_ref() != Some(&hall));
+    f.world.residents.retain(|r| r.city_id.as_ref() != Some(&hall));
+    let mut m = Mulberry32::new(3.0);
+    let hq = found_trade_org_hq(&mut f.world, &f.terrain, 520, 520, &mut || m.next());
+    let goods = |b: &&Building| {
+        b.city_id.as_ref() == Some(&hq) && stock_floor(&f.world, b).contains_key(&Good::Wood)
+    };
+    f.warehouse = f.world.buildings.iter().find(goods).expect("its warehouse").id.clone();
+    f
+}
+
+#[test]
+fn a_trader_who_finds_no_way_to_the_warehouse_goes_home_and_their_run_is_over() {
+    let mut f = village_and_hq();
+    let wood = f.held(&f.storage, Good::Wood);
+    let mut runner = Runner::new(&f.terrain);
+    let (mut trader, mut loaded_for) = (None, 0);
+    for _ in 0..DAY {
+        runner.step(&mut f.world, &f.terrain);
+        match f.runs().into_iter().next() {
+            Some(t) => {
+                assert_eq!(t.warehouse_id.as_ref(), Some(&f.warehouse));
+                loaded_for += usize::from(t.loaded == Some(true));
+                trader = Some(t.resident_id);
+            }
+            None if trader.is_some() => break,
+            None => {}
+        }
+    }
+    let trader = trader.expect("a trader was sent");
+    assert!((1..HOUR).contains(&loaded_for), "{loaded_for} ticks with a load and no way");
+    assert!(f.runs().is_empty() && at_storage(&f, &trader));
+    assert_eq!(f.held(&f.storage, Good::Wood), wood, "the load is back");
+    assert_eq!(check_all(&f.world, &f.terrain), []);
 }
 
 #[test]

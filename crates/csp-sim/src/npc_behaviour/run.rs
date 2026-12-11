@@ -30,7 +30,7 @@ use crate::npc_plan::{food_short, plan_city, plan_due, project_done, run_residen
 use crate::npc_posts::{free_soldiers, soldier_posts, stands_posts, SoldierPost};
 use crate::npc_repair::take_repair;
 use crate::npc_revive::{revive_target, run_reviver};
-use crate::npc_roads::{lay_road, on_road_work, WayFinder};
+use crate::npc_roads::{lay_road, on_road_work, reborrow, WayFinder};
 use crate::npc_scouts::{gave_up_project, judge_way, send_scout, step_scouts, try_given_up_again};
 use crate::npc_stable::{start_feeding, steer_feeder, Steer};
 use crate::npc_trader::run_trader;
@@ -63,14 +63,7 @@ pub fn step_npc_cities(
     let mut plan_ms = 0.0;
     for id in crate::awake::led_city_ids(world) {
         if let Some(people) = residents.get(&id) {
-            plan_ms += run_city(
-                world,
-                &id,
-                people.clone(),
-                size,
-                terrain,
-                crate::npc_roads::reborrow(&mut ways),
-            );
+            plan_ms += run_city(world, &id, people.clone(), size, terrain, reborrow(&mut ways));
         }
     }
     // Once every city has planned, so a mother that stopped supplying this tick counts.
@@ -105,13 +98,7 @@ fn run_city(
     if plan_due(world, city_id) && !crate::awake::rests(world, city_id) {
         let start = Instant::now();
         try_given_up_again(world, city_id);
-        plan_city(
-            world,
-            city_id,
-            terrain,
-            Some(people.clone()),
-            crate::npc_roads::reborrow(&mut ways),
-        );
+        plan_city(world, city_id, terrain, Some(people.clone()), reborrow(&mut ways));
         plan_ms += start.elapsed().as_secs_f64() * 1000.0;
     }
     let tick = world.tick as f64;
@@ -306,7 +293,7 @@ fn run_city(
     let city = if gave_up { city_by_id(world, city_id).cloned().unwrap_or(city) } else { city };
 
     if passed {
-        send_for_piles(world, &city, &adults, store, ways, size);
+        send_for_piles(world, &city, &adults, store, reborrow(&mut ways), size);
     }
     let home = npc_home(world, city_id).cloned();
     let mut places = Places::new(world, &people);
@@ -412,7 +399,7 @@ fn run_city(
         if trading {
             // Between legs, they wait for their escort to catch up.
             if !escort_lags(world, city_id, i, size) {
-                run_trader(world, &city, i, storage, size);
+                run_trader(world, &city, i, storage, ways.as_deref(), size);
             }
             continue;
         }
