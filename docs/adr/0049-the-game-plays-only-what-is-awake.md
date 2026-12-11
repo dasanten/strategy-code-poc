@@ -410,6 +410,19 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
   `REST_DAYS_MAX` days since the day was measured, the first three don't: 46 and 49 % against 49 to 51 %.
   What keeps posts awake is visitors.
 
+### A load lies on its pile until it is one (2026-12-11, #1837)
+
+- **What a crew gathers at its workplace stays on the pile there while the city rests,** and a full load
+  comes home as one. The day's average had put it in the storage unit by unit: a town woke with 10 Wood
+  more in store than played in full, where they lay at the camp, began its workshop a day early and
+  turned its woodcutters to other work a load early. The total was right, its place was not.
+- **The measured day knows each such pile** (`MeasuredDay::loads`): the good, how much a day puts on it
+  and what makes a full load. If a load went during the day, the pile shrank, and the day put on it what
+  it shrank by less than a load. A full load counts as home with the days after the one that filled it,
+  as somebody has to walk there with it. Nothing is made or lost: it only lies elsewhere.
+- **Goods in hands and on carriages are still counted as come home.** How far their bearers would be is
+  not kept, and neither case needed it. The tolerance is what it was.
+
 ## Measurements
 
 ### T134.1: a large world, before anything rests (2026-12-09)

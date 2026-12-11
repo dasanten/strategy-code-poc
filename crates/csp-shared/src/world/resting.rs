@@ -66,7 +66,7 @@ pub struct MeasuredDay {
     pub to: u64,
     /// What each further day like it adds: what the city held at its end less what it held at its
     /// start, with what was only on its way (in hands, half made, eaten early) counted as if it had
-    /// arrived, and without the Food that spoils and the condition that decays, which go on by the
+    /// arrived (but see `loads`), and without the Food that spoils and the condition that decays, which go on by the
     /// day. What does not change is left out.
     pub adds: CityCount,
     /// How far below what it began with each good in each building sank during the day: 0 or less,
@@ -82,11 +82,29 @@ pub struct MeasuredDay {
     /// How many of an NPC city's residents did each job of its plan at its end.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub jobs: IndexMap<String, i64>,
+    /// The piles its crews gather a load on (`CONTEXT.md`: Carrying the output).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<GatheredLoad>>")]
+    pub loads: Vec<GatheredLoad>,
     /// The tick it held until when the city last went to rest on it, 0 before it ever did: a city
     /// back at rest after a visit needs not work out less than a whole day anew.
     pub until: u64,
     /// Where everyone of its home routine stood at its end.
     pub stood: IndexMap<String, Tile>,
+}
+
+/// A pile at a workplace that its crew carries off once it holds a full load.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GatheredLoad {
+    pub pile: String,
+    pub good: Good,
+    /// How much a day puts on it.
+    pub a_day: f64,
+    /// What makes a full load.
+    pub full: f64,
+    /// Where the day's `adds` count what lies on it.
+    pub storage: String,
 }
 
 /// What a city holds at a moment, or, in a [`MeasuredDay`], what a day adds to it: everything

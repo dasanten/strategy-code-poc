@@ -118,7 +118,9 @@ their people out in the land (dead, or another city's now), and they wake (#1842
 one of its own is still on their way out waits for them on it (`visits::visited`).
 
 `resting::measure` counts what a city holds (`CityCount`) at both ends of the day; the difference is
-the day's result (`MeasuredDay`). `Scratch::reaches`
+the day's result (`MeasuredDay`). What a crew still gathers on its workplace's pile is counted as come
+home, and noted in `MeasuredDay::loads`: as the days are added, `resting::loads` leaves it on the pile
+until it is a full load, as played in full (#1837). `Scratch::reaches`
 keeps the cities' reaches: a step that changes in place what a building is to them (finished, ruined,
 rebuilt, on a city's books) calls `resting::reaches::places_changed`. Debug builds check that.
 

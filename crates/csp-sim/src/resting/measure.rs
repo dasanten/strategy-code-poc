@@ -6,26 +6,25 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
 
 use csp_shared::balance::{
-    FOOD_SPOIL_PER_DAY, HORSE_FILL_PER_FOOD, MAP_SIZE, PATCH_SIZE, REST_HANDS_MOVED,
+    FOOD_SPOIL_PER_DAY, HORSE_FILL_PER_FOOD, PATCH_SIZE, REST_HANDS_MOVED,
     TRAINING_WEAR_BLOWS_PER_DAY,
 };
-use csp_shared::footprint::covers;
 use csp_shared::world::{
-    Building, BuildingCount, CityCount, CityRest, Good, HorseCount, MeasuredDay, Measuring,
-    Resident, ResidentCount, ResidentOrder, StatRecord, Stock, Tile, WorldState,
+    Building, BuildingCount, CityCount, CityRest, GatheredLoad, Good, HorseCount, MeasuredDay,
+    Measuring, Resident, ResidentCount, ResidentOrder, StatRecord, Stock, Tile, WorldState,
 };
 use indexmap::IndexMap;
 
 use super::home::AtHome;
+use super::loads::{gathers_a_load, loads_of};
 use crate::gathering::patch_now;
 use crate::queries::building::{is_stone, recipe_for, recipe_input, recipe_output, workplace_good};
-use crate::queries::goods::units_that_fit;
-use crate::queries::names::{good_name, held, kind_name, placed};
+use crate::queries::names::{good_name, held, kind_name};
 use crate::queries::reach::Reaches;
 use crate::queries::residents::{can_work, is_down};
 use crate::ruins::standing;
 use crate::survival::FILL_PER_FOOD;
-use crate::world_index::{building_by_id, pile_by_id, resident_by_id};
+use crate::world_index::{building_by_id, resident_by_id};
 
 /// What a building counts for among those that stand. One of stone counts twice: a wooden wall built
 /// up in stone within a day leaves as many buildings and sites as there were.
@@ -348,35 +347,20 @@ pub fn day_of(world: &WorldState, m: &Measuring, now: &CityCount) -> MeasuredDay
         let r = resident_by_id(world, id)?;
         Some((id.clone(), Tile { x: r.x, y: r.y }))
     });
+    let (adds, loads) = adds(world, &m.start, now);
     MeasuredDay {
         from: m.since,
         to: world.tick,
-        adds: adds(world, &m.start, now),
+        adds,
         least: least.filter(|(_, l)| !l.is_empty()).collect(),
         food_peak: (m.most_food - stored_food(world, m.least.keys())).max(0.0),
         standing: now.standing,
         sites: now.sites,
         jobs: now.jobs.clone(),
+        loads,
         until: 0,
         stood: stood.collect(),
     }
-}
-
-/// Whether the crew of a workplace carries the pile `id`, which grew by `goods`, off once it holds
-/// a full load (the Work default): someone works there, and it is not one yet. It may take longer
-/// than a day.
-fn gathers_a_load(world: &WorldState, now: &CityCount, id: &str, goods: &Stock) -> bool {
-    // all: one pile, looked up as a day ends.
-    let Some(pile) = pile_by_id(world, id) else {
-        return false;
-    };
-    let tick = world.tick as f64;
-    now.residents.keys().filter_map(|r| resident_by_id(world, r)).any(|r| {
-        let Some(ResidentOrder::WorkAt(o)) = &r.order else { return false };
-        building_by_id(world, &o.building_id)
-            .is_some_and(|b| covers(placed(b), pile.x as i32, pile.y as i32, MAP_SIZE))
-            && goods.iter().all(|(g, _)| held(&pile.goods, *g) < units_that_fit(r, *g, tick))
-    })
 }
 
 /// The most of its life a piece of `good` wears away in a game day of work or training.
@@ -389,8 +373,9 @@ fn wears_a_day(good: Good) -> f64 {
 /// roughly: whoever comes home with a load just after its end, has half a batch made or ate a meal
 /// more than they needed would show up, day after day, as goods that never are. So what hands,
 /// work under way and hunger gained is counted as goods at the place that gained or lost most of
-/// them, and stays as it is itself.
-fn adds(world: &WorldState, start: &CityCount, now: &CityCount) -> CityCount {
+/// them, and stays as it is itself, but for the loads the crews gather, which come with it
+/// (`loads::gather`).
+fn adds(world: &WorldState, start: &CityCount, now: &CityCount) -> (CityCount, Vec<GatheredLoad>) {
     let mut day = change(start, now);
     let mut on_its_way = Stock::new();
     let mut put = |good: Good, n: f64| *on_its_way.entry(good).or_default() += n;
@@ -445,10 +430,7 @@ fn adds(world: &WorldState, start: &CityCount, now: &CityCount) -> CityCount {
     for b in day.buildings.values_mut() {
         b.decay = 0.0;
     }
-    for (good, n) in on_its_way {
-        if n == 0.0 {
-            continue;
-        }
+    let comes_home = |day: &CityCount, good: Good| {
         // Where the day changed most of it, else where most of it lies, else, a good the city had
         // none of before, where most of everything lies.
         let of =
@@ -456,12 +438,18 @@ fn adds(world: &WorldState, start: &CityCount, now: &CityCount) -> CityCount {
         let all = |id: &String| now.buildings[id].stock.values().sum::<f64>();
         let key =
             |id: &String| (of(day.buildings.get(id)).abs(), of(now.buildings.get(id)), all(id));
-        let most = now
-            .buildings
-            .keys()
-            .filter(|id| key(id) != (0.0, 0.0, 0.0))
-            .max_by(|a, b| key(a).partial_cmp(&key(b)).unwrap_or(std::cmp::Ordering::Equal));
-        if let Some(id) = most.cloned() {
+        let some = now.buildings.keys().filter(|id| key(id) != (0.0, 0.0, 0.0));
+        some.max_by(|a, b| key(a).partial_cmp(&key(b)).unwrap_or(std::cmp::Ordering::Equal))
+            .cloned()
+    };
+    let loads = loads_of(world, (start, now), |good| comes_home(&day, good));
+    // One that grows every day is none of them.
+    let loads = loads.into_iter().filter(|l| !day.piles.contains_key(&l.pile)).collect();
+    for (good, n) in on_its_way {
+        if n == 0.0 {
+            continue;
+        }
+        if let Some(id) = comes_home(&day, good) {
             *day.buildings.entry(id).or_default().stock.entry(good).or_default() += n;
         }
     }
@@ -471,7 +459,7 @@ fn adds(world: &WorldState, start: &CityCount, now: &CityCount) -> CityCount {
         b.stock.retain(|_, n| *n != 0.0);
         *b != nothing
     });
-    day
+    (day, loads)
 }
 
 /// How many hands do another job in `now` than in `start`. Whoever is in only one of the two set out
