@@ -127,7 +127,12 @@
   the city's only once they step back into its area alive: from then on it knows those nodes, out
   to a wider limit (a balance number), and can build on them. So a good it has no node for is one
   it knows no node of: its trader and a founding go by that too. A scout killed on the way brings
-  nothing. Called off for what is short, they come home first with what they saw. Unexplored to a
+  nothing. Called off for what is short, they come home first with what they saw. So they do when a
+  full city has too few at hand for its founding party: it calls every scout home and sends none
+  until the party has gone (Founding; Daniel, 2026-12-11, #1843). How the game reads that (Daniel to
+  confirm): the trip is over, and the next scout goes where the city doesn't know yet; a short dip in
+  its full wait sends none either; but while it lacks the party's Wood or Stone again, its scouts may
+  go, as one may have to find them. Unexplored to a
   scout is what their city doesn't know and they haven't seen. A place a scout or a builder finds no
   way to is given up, and the city no longer counts on the nodes there. Within its set reach it is
   the one node that is given up, not the land round it: a node across the water can be the nearest
@@ -192,8 +197,9 @@
   by Daniel's scaling of 2026-11-15, T100.8; decided overnight, Daniel to confirm), within a set reach of itself and on no realm's territory, nearest a node of
   the good it is short of and has no node for. Its party comes from its spare hands and its
   workers near home first, then from its farmers beyond those who feed it (Daniel, 2026-11-18,
-  #1379); while too few are at hand, its workers far out are called home to set out, and stand
-  there until it goes. A **founding party** of a village's worth of
+  #1379); while too few are at hand, its workers far out and its scouts (Daniel, 2026-12-11,
+  #1843) are called home to set out, and stand there until it goes; until then it sends no new
+  scout (Scout). A **founding party** of a village's worth of
   adults, more from a big city, one of them armed, each carrying a share of the materials (a town
   hall's and a storage's, and houses for those past a village's worth) and Food for the walk and
   the first weeks, with as many more as it takes to carry it all (Daniel, 2026-11-15, T100.8;

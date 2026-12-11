@@ -46,6 +46,7 @@ const DAY: f64 = TICKS_PER_GAME_DAY;
 
 mod far_daughter;
 mod resting_mother;
+mod scouts_home;
 mod town;
 
 use town::full_town;
@@ -1059,7 +1060,6 @@ fn farmers_beyond_those_who_feed_it_join_its_party_after_its_spare_hands() {
 fn its_workers_far_out_are_called_home_and_then_join_its_party() {
     let mut t = full_for(30, NPC_FULL_DAYS);
     let home = t.home();
-    let home_at = (home.x as i32, home.y as i32);
     let size = t.terrain.size;
     let far_x = home.x + csp_shared::balance::NPC_NODE_REACH + 40.0;
     let mut quarry = crate::test_support::building(
@@ -1082,7 +1082,7 @@ fn its_workers_far_out_are_called_home_and_then_join_its_party() {
         t.world.residents[i].x = x;
         t.world.residents[i].y = home.y;
     }
-    super::call_home(&t.world, &adults, &mut jobs, home_at, size);
+    super::call_home(&t.world, t.city(), &adults, &mut jobs, &home, size);
     for (n, &i) in adults.iter().enumerate() {
         let job = &jobs[&t.world.residents[i].id];
         assert_eq!(super::called_home(job), n < half, "{n}: {job:?}");

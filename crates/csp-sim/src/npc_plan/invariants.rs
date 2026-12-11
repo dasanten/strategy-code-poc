@@ -481,8 +481,8 @@ pub fn npc_founding_materials_kept(world: &WorldState) -> Vec<InvariantViolation
 /// Invariant `npc-called-home-sound` (`CONTEXT.md`: Founding; Daniel, 2026-11-18, #1379): a plan
 /// made this tick calls hands home (`called_home`) only while its city saves for its founding
 /// party with its site picked, and those it calls home leave the workplace they were called from
-/// (#1379: they worked on out there, so the party never went), but for one carrying a child, on
-/// alarm or Down.
+/// (#1379: they worked on out there, so the party never went) and no longer scout (Daniel,
+/// 2026-12-11, #1843), but for one carrying a child, on alarm or Down.
 pub fn npc_called_home_sound(world: &WorldState) -> Vec<InvariantViolation> {
     use crate::npc_founding::{called_home, saving_to_found};
     let mut out = Vec::new();
@@ -513,7 +513,10 @@ pub fn npc_called_home_sound(world: &WorldState) -> Vec<InvariantViolation> {
                 || r.script
                     .as_ref()
                     .is_some_and(|s| s.task == Some(csp_shared::world::Task::Alarm));
-            if !held_back && crate::npc_behaviour::workplace_of(r) == job.building_id {
+            let scouts =
+                r.script.as_ref().is_some_and(|s| s.task == Some(csp_shared::world::Task::Explore));
+            let works_on = crate::npc_behaviour::workplace_of(r) == job.building_id;
+            if !held_back && (works_on || scouts) {
                 out.push(violation(
                     "npc-called-home-sound",
                     format!(
