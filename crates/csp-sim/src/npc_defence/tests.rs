@@ -539,9 +539,9 @@ fn let_their_own_residents_through_their_closed_gate_but_not_the_armed_outsider(
     assert!(p.r("p1").y > gate.y);
     // Their realm's log says why (#1878).
     let name = p.city().name.clone();
-    let shut = p.world.events.iter().filter(|e| e.user_id == 7).find_map(|e| match &e.what {
-        RealmEventWhat::GatesShut { resident_id, city, .. } => Some((resident_id, city)),
-        _ => None,
+    let shut = p.world.events.iter().filter(|e| e.user_id == 7).find_map(|e| {
+        let RealmEventWhat::GatesShut { resident_id, city, .. } = &e.what else { return None };
+        Some((resident_id, city))
     });
     assert_eq!(shut, Some((&"p1".to_string(), &name)));
 }
