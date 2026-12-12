@@ -195,7 +195,10 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
 - **About as in full, not tick for tick.** Two full plays a few Food apart differ too: one more hand
   on a farm for good, a load home before or after a birth, and with it a stable begun or not. So a
   rested city is held to the range of eight full plays a few Food apart
-  (`resting/shortcut_tests.rs`), not to one.
+  (`resting/shortcut_tests.rs`), not to one. All but the first also set each of the city's people at
+  home elsewhere on their meal round, up to a meal on (`other_meals`; Daniel, 2026-12-12, #1884): at
+  rest their meters stand still, so the city wakes with them eating at other hours, and in a village
+  of the game year a builder so gathered 15 Wood that none of the full plays gathered.
 - **No storage fills up**, as none has a limit in this game; what fills is what an NPC city's spare
   hands work for (`NPC_SURPLUS_CAP`), and the city wakes before that.
 - **Whoever is out is steered while their city rests.** An NPC city leads its scouts, traders,
