@@ -255,7 +255,7 @@ impl RunningOrder for LineOrder {
 /// Construction site, Build line): a resident on a line order, on the site of their tile, or on a
 /// build order, at the site they build, puts in what they carry of what it still needs. So what a
 /// builder carries goes in first, whoever gave the order (a script's `build()`, the Build default,
-/// Help build).
+/// Help build). An NPC city's builders are left to their defaults, which put it in themselves.
 pub fn request_road_materials(world: &WorldState) -> Vec<CarryAction> {
     let mut actions = Vec::new();
     for r in awake::residents(world) {
@@ -271,7 +271,7 @@ pub fn request_road_materials(world: &WorldState) -> Vec<CarryAction> {
                 }
                 site
             }
-            Some(ResidentOrder::Build(o)) => {
+            Some(ResidentOrder::Build(o)) if r.owner.is_some() => {
                 let Some(site) = o.site_id.as_deref().and_then(|id| building_by_id(world, id))
                 else {
                     continue;
@@ -398,5 +398,9 @@ mod tests {
             b.site_id = None;
         }
         assert!(request_road_materials(&laying_out).is_empty());
+        // An NPC city's builder: its Build default puts it in itself.
+        let mut npc = building_a_house(Stock::new());
+        npc.residents[0].owner = None;
+        assert!(request_road_materials(&npc).is_empty());
     }
 }
