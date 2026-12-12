@@ -220,12 +220,9 @@ impl<'a> ScriptBindings<'a> {
                                 .and_then(Json::as_str)
                                 .unwrap_or_default()
                                 .to_string();
-                            // As `residents()` sees them: their slots too, an empty one as well,
-                            // so the Alarm default can tell an unarmed one (#1893).
-                            Json::Object(as_view(
-                                world,
-                                merge(rest, Some(self.resident_extras(&id))),
-                            ))
+                            // The same resident as `residents()` gives, `equipped` and all (#1888).
+                            let extras = self.resident_extras(&id);
+                            Json::Object(as_view(world, merge(rest, Some(extras))))
                         })
                         .collect(),
                 )
