@@ -3,7 +3,7 @@
 //! its adults idle than the same city without the coal node. `--nocapture` shows both runs.
 
 use csp_shared::time::GAME_DAYS_PER_YEAR;
-use csp_shared::world::{BuildingKind, Good, ResourceKind};
+use csp_shared::world::{BuildingKind, City, Good, ResourceKind, WorldState};
 
 use super::add_node;
 use super::big_city_fixture::{
@@ -22,6 +22,11 @@ const SEASON_DAYS: usize = (GAME_DAYS_PER_YEAR / 4.0) as usize;
 /// The first game day its idle share is watched from, as in the big city's own runs.
 const WATCHED_FROM_DAY: f64 = 30.0;
 
+/// The day whose soldier target the season must have armed by its end: a soldier the city wanted
+/// by then has had the last fortnight of the season for a steel sword to be made and fetched; one
+/// it took on in those last days, as a city that grew late does, may still be waiting for theirs.
+const ARMED_BY_DAY: usize = SEASON_DAYS - 15;
+
 /// How much more of its adults the steel city may have idle, on the mean over its plans, than
 /// the same city without the coal node: a run's noise, no more.
 const IDLE_SLACK: f64 = 0.02;
@@ -31,6 +36,8 @@ struct Season {
     hold: BigCityHold,
     steel_armed: usize,
     soldiers_wanted: f64,
+    /// Its soldier target on day `ARMED_BY_DAY`.
+    wanted_by_then: f64,
     smelters: usize,
     report: String,
 }
@@ -45,18 +52,22 @@ fn season(coal: bool) -> Season {
         assert!(npc_makes_steel(&staged.world, staged.city()));
     }
     let mut watch = BigCityWatch::new(WATCHED_FROM_DAY);
+    let (mut day, mut wanted_by_then) = (0, 0.0);
     let run = run_big_city(
         &mut staged,
         SEASON_DAYS,
         15,
-        &mut |s| assert_eq!(check_all(&s.world, &s.terrain), []),
+        &mut |s| {
+            assert_eq!(check_all(&s.world, &s.terrain), []);
+            day += 1;
+            if day == ARMED_BY_DAY {
+                wanted_by_then = soldiers_wanted(&s.world, s.city());
+            }
+        },
         &mut |s| watch.tick(s),
     );
     let world = &staged.world;
-    let tick = world.tick as f64;
     let people = city_residents(world, &staged.city);
-    let adults =
-        people.iter().filter(|r| r.health > 0.0 && can_work(r.born_at, tick)).count() as f64;
     let steel_armed = people
         .iter()
         .filter(|r| {
@@ -70,20 +81,26 @@ fn season(coal: bool) -> Season {
     Season {
         hold: watch.hold(),
         steel_armed,
-        // Its archers carry a Bow, not a sword (`CONTEXT.md`: Ranged combat): those it has, which
-        // may be one more than its archer target for a while.
-        soldiers_wanted: npc_soldier_target(adults)
-            - npc_archer_target(world, staged.city(), adults).max(
-                people
-                    .iter()
-                    .filter(|r| {
-                        r.health > 0.0 && r.carried.get(&Good::Bow).copied().unwrap_or(0.0) > 0.0
-                    })
-                    .count() as f64,
-            ),
+        soldiers_wanted: soldiers_wanted(world, staged.city()),
+        wanted_by_then,
         smelters,
         report: big_city_report(&run),
     }
+}
+
+/// How many soldiers with a sword `city` wants now: its soldier target less its archers, who
+/// carry a Bow, not a sword (`CONTEXT.md`: Ranged combat): those it has, which may be one more
+/// than its archer target for a while.
+fn soldiers_wanted(world: &WorldState, city: &City) -> f64 {
+    let tick = world.tick as f64;
+    let people = city_residents(world, &city.id);
+    let adults =
+        people.iter().filter(|r| r.health > 0.0 && can_work(r.born_at, tick)).count() as f64;
+    let bows = people
+        .iter()
+        .filter(|r| r.health > 0.0 && r.carried.get(&Good::Bow).copied().unwrap_or(0.0) > 0.0)
+        .count() as f64;
+    npc_soldier_target(adults) - npc_archer_target(world, city, adults).max(bows)
 }
 
 #[test]
@@ -96,9 +113,11 @@ fn with_a_coal_node_in_reach_ends_a_season_steel_armed_and_no_more_idle() {
     });
     for (name, run) in [("without coal", &iron), ("with a coal node", &steel)] {
         eprintln!(
-            "Big city {name}, {SEASON_DAYS} days: {} steel-armed of {} soldiers, {} smelters\n{}\n{}",
+            "Big city {name}, {SEASON_DAYS} days: {} steel-armed of {} soldiers ({} on day \
+             {ARMED_BY_DAY}), {} smelters\n{}\n{}",
             run.steel_armed,
             run.soldiers_wanted,
+            run.wanted_by_then,
             run.smelters,
             run.report,
             big_city_hold_report(&run.hold)
@@ -106,11 +125,14 @@ fn with_a_coal_node_in_reach_ends_a_season_steel_armed_and_no_more_idle() {
     }
     assert_eq!(iron.steel_armed, 0);
     assert!(steel.smelters >= 2, "an Iron and a Steel smelter");
+    // Every soldier it wanted a fortnight before the end carries steel by then; soldiers it took
+    // on later, growing, may still wait for their sword (coordinator, 2026-12-12: what the test
+    // is about is a city with Coal in reach arming its soldiers with steel, not how fast it grew).
     assert!(
-        steel.steel_armed as f64 >= steel.soldiers_wanted,
-        "{} steel-armed of {}",
+        steel.steel_armed as f64 >= steel.wanted_by_then,
+        "{} steel-armed of {} wanted on day {ARMED_BY_DAY}",
         steel.steel_armed,
-        steel.soldiers_wanted
+        steel.wanted_by_then
     );
     assert!(
         steel.hold.mean_idle_share <= iron.hold.mean_idle_share + IDLE_SLACK,
