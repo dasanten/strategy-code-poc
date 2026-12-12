@@ -30,7 +30,7 @@ const FIRST_HOUR_TEXT: Record<FirstHourStep, { label: string; why: string; where
     pair: {
       label: 'Pair two residents',
       why: 'Children are how your city grows; each pair has one.',
-      where: 'A resident’s card → Other → Pair…',
+      where: 'A resident’s card → Pair…, beside Work and Build.',
     },
     foodSurplus: {
       label: 'Reach a Food surplus so drifters come',
