@@ -24,11 +24,10 @@ export function ZealSection() {
       </p>
       <p>
         It ends when you stop it or give your Leader another order, when they leave the building or
-        go Down, or when the Zeal is used up. Whatever Zeal is left stays; when it ends by itself your
-        realm log says why. It goes on until stopped:
-        struck, your Leader defends themself and takes the rally up again once no blow has landed
-        for {duration(DEFEND_CALM_TICKS)}, if still at the building. Given under attack, it holds
-        until then (see Under attack).
+        go Down, or when the Zeal is used up. Whatever Zeal is left stays; when it ends by itself
+        your realm log says why. It goes on until stopped: struck, your Leader defends themself and
+        takes the rally up again once no blow has landed for {duration(DEFEND_CALM_TICKS)}, if still
+        at the building. Given under attack, it holds until then (see Under attack).
       </p>
       <p>
         It is given by hand only. No script can rally the crew and it can't be a queue step: the

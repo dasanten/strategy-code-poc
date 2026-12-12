@@ -27,10 +27,10 @@ export function ExploringSection() {
       <p>
         They set out with Food for {num(EXPLORE_FOOD_DAYS)} game days, never more than they can
         carry: {num(EXPLORE_FOOD_TAKE)} units on foot, {num(EXPLORE_RIDER_FOOD_TAKE)} riding, as
-        their horse eats from it too. Then they walk to the edge of what you have
-        explored, that way: the nearest tile you have explored that they can go onto, beside one you
-        haven't, within 45° of the direction. Standing there they see {num(SIGHT_RANGE)} tiles past
-        it, and walk on to the next edge. A rider looks only where their horse can go.
+        their horse eats from it too. Then they walk to the edge of what you have explored, that
+        way: the nearest tile you have explored that they can go onto, beside one you haven't,
+        within 45° of the direction. Standing there they see {num(SIGHT_RANGE)} tiles past it, and
+        walk on to the next edge. A rider looks only where their horse can go.
       </p>
       <p>
         Before each way out they check that the Food on them covers it and the way back to where

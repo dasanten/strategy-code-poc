@@ -342,9 +342,8 @@ contracts).
 **Crime and reputation.** `crimes`, `standing`, `persuasion`, `stealing`, `demands` (ADR 0024).
 
 **People and residents.** `leader`, `heir`, `zeal`, `rally` (ADR 0042), `residents`, `aging`,
-`survival`, `reviving`, `pairing`, `drifters`, `teaching`, `training`, `explore_food` (an explorer's
-Food, put back once home), `creative` (creative
-mode's actions, ADR 0043).
+`survival`, `reviving`, `pairing`, `drifters`, `teaching`, `training`, `explore_food` (an
+explorer's Food, put back once home), `creative` (creative mode's actions, ADR 0043).
 
 **Transport and water.** `horses`, `horse_grant`, `breeding`, `riding`, `driving`, `passengers`,
 `rowing`, `sailing`, `walking` (walk, drive and ride along paths), `pathfinding` (an ask that found
