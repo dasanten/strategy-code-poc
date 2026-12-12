@@ -1,7 +1,15 @@
 import { panBy, screenToTile, zoomAt, zoomTier, type Camera, type Size } from './camera.js'
 import { LONG_PRESS_MS, TAP_SLOP, longPresses, pressKind } from './gestures.js'
 import { inBox, toggled, type Point } from './selection.js'
-import { cityAt, ownOnScreen, pickUnder, pickedTile, type PickScene } from './map-picks.js'
+import {
+  cityAt,
+  ownOnScreen,
+  pickUnder,
+  pickedPlace,
+  tapChoiceAt,
+  type PickScene,
+  type TapChoice,
+} from './map-picks.js'
 
 /** What the map's clicks call (`MapView`'s props of the same names). */
 export interface MapInputProps {
@@ -15,6 +23,13 @@ export interface MapInputProps {
     tap?: { touch: boolean },
     pressed?: { x: number; y: number },
   ) => void
+  /**
+   * A phone's tap on a tile holding both a building and the Player's residents: which is meant is
+   * asked (`at`: where, in the window). Without it the residents are picked.
+   */
+  onChoose?: (choice: TapChoice, at: { x: number; y: number }) => void
+  /** While picking, a city drawn as its emblem clicked: on the emblem or its ground. */
+  onPickCity?: (cityId: string, tap: { touch: boolean }) => void
 }
 
 /** What the map's pointer input reads and moves (`MapView`). */
@@ -176,8 +191,11 @@ export function mapInput(host: MapInputHost) {
       if (e.button === 2)
         return host.props().onPickTile?.(tx, ty, undefined, { x: e.clientX, y: e.clientY })
       if (host.picking()) {
-        const at = pickedTile(host.scene(), p.x, p.y, tx, ty)
-        return host.props().onPickTile?.(at.x, at.y, { touch: e.pointerType === 'touch' })
+        const tap = { touch: e.pointerType === 'touch' }
+        const at = pickedPlace(host.scene(), p.x, p.y, tx, ty)
+        const { onPickCity, onPickTile } = host.props()
+        if (at.cityId !== undefined && onPickCity) return onPickCity(at.cityId, tap)
+        return onPickTile?.(at.x, at.y, tap)
       }
       // Far out, a click picks the city whose emblem it falls on.
       if (zoomTier(host.cam().scale) === 'far') {
@@ -186,6 +204,9 @@ export function mapInput(host: MapInputHost) {
         if (city) host.props().onSelectCity?.(city.id)
         return
       }
+      const choose = host.props().onChoose
+      const choice = choose && !e.shiftKey ? tapChoiceAt(host.scene(), p) : undefined
+      if (choice) return choose!(choice, { x: e.clientX, y: e.clientY })
       const pick = pickUnder(host.scene(), p)
       const many = host.props().onSelectMany
       // Shift-click adds an own resident (or stack) to the selection or takes them out, and

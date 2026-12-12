@@ -5,7 +5,7 @@ import { artStyle } from './art-style.js'
 import { tileToScreen, type Camera, type Size } from './camera.js'
 import { cityAlarms, type CityAlarm } from './city-alarm.js'
 import { EDGE, type CityGround, type Overview } from './city-reach.js'
-import { emblemCentre, emblemRadius, type CityEmblem } from './far.js'
+import { emblemCentre, emblemRadius, viewedCityName, type CityEmblem } from './far.js'
 import { cityAt, type PickScene } from './map-picks.js'
 import type { MapWorld } from './map-world.js'
 import type { OverlayFrame, OverlayLayers } from './overlay-draw.js'
@@ -121,6 +121,12 @@ export function drawCities({ tokens, labels, over: g }: OverlayLayers, frame: Ov
     }
     const alarm = alarms?.get(e.id)
     if (alarm) drawAlarm(g, sx - r * 0.9, sy - r * 0.8, Math.max(8, r * 0.5), alarm)
+  }
+  // The city whose view the Player is in: its name under its town hall.
+  const viewed = viewedCityName(emblemsOf(world), frame.city)
+  if (viewed) {
+    const [sx, sy] = tileToScreen(cam, view, mapSize, viewed.x, viewed.y)
+    labels.place(viewed.name, sx, sy + 12)
   }
 }
 

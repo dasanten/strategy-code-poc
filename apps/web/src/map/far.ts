@@ -177,3 +177,21 @@ export function emblemAt(
   }
   return best?.e
 }
+
+/**
+ * Where the name of the city whose view the Player is in stands (`CONTEXT.md`: City view): under
+ * its town hall, which has no emblem there. None while its town hall is unknown.
+ */
+export function viewedCityName(
+  emblems: readonly CityEmblem[],
+  open: string | undefined,
+): { name: string; x: number; y: number } | undefined {
+  const e = open === undefined ? undefined : emblems.find((c) => c.id === open)
+  return e && { name: e.name, x: e.x + FOOTPRINT.townHall / 2, y: e.y + FOOTPRINT.townHall }
+}
+
+/**
+ * Whether the regions' names are drawn (`CONTEXT.md`: Region): only far out, so the name at a
+ * town hall nearer in is its city's, never the heartland's around it (play test, 2026-12-12).
+ */
+export const regionNamesShown = (tier: ZoomTier): boolean => tier === 'far'

@@ -1,5 +1,6 @@
 import type { MapWorld } from '../map/map-world.js'
-import { inReachBox } from '../map/city-hold.js'
+import { ENTER_SCALE, inReachBox } from '../map/city-hold.js'
+import { FAR_SCALE } from '../map/camera.js'
 import { overviewOf } from '../map/city-reach.js'
 
 // Which city's view the Player may enter, what showing a place enters, and which view a tab comes
@@ -77,4 +78,34 @@ export function rememberView(
   } catch {
     // Not remembered: a reload starts in the overview.
   }
+}
+
+/**
+ * What a click on a city's emblem (or in its reach) on the overview does (`CONTEXT.md`: City
+ * view): the first opens its card on the Cities tab, any city's, an NPC city's too; once that card
+ * is open a second goes into its view where the Player may enter it. A city they may not enter keeps
+ * its card, which says why, rather than doing nothing.
+ */
+export function emblemClicked(
+  cityId: string,
+  shown: { citiesTab: boolean; openCityId: string | undefined },
+  problem: string | undefined,
+): 'card' | 'enter' {
+  const cardOpen = shown.citiesTab && shown.openCityId === cityId
+  return cardOpen && problem === undefined ? 'enter' : 'card'
+}
+
+/**
+ * The zoom a place is shown at (`showOnMap`), from the zoom now: a city view gone into opens at
+ * its own zoom at least; someone picked (a resident, a group, a horse) is never shown far out,
+ * where people aren't drawn, so the map plainly moves to them (play test, 2026-12-12); else the
+ * zoom stays (undefined).
+ */
+export function shownZoom(
+  entering: boolean,
+  someone: boolean,
+): ((scale: number) => number) | undefined {
+  if (entering) return (scale) => Math.max(scale, ENTER_SCALE)
+  if (someone) return (scale) => Math.max(scale, FAR_SCALE)
+  return undefined
 }

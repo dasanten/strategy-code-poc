@@ -47,7 +47,7 @@ import type { PickPreview } from '../pick/pick-preview.js'
 import type { Point } from '../map/selection.js'
 import type { ControlMode } from '../realm/control-mode.js'
 import { drawOverlay, hoverKey, type FarRoads, type OverlayLayers } from '../map/overlay-draw.js'
-import { pickedTile, type PickScene } from '../map/map-picks.js'
+import { pickedPlace, type PickScene } from '../map/map-picks.js'
 import { mapInput, type MapInputProps } from '../map/map-input.js'
 import { homeCentre } from '../map/viewer.js'
 import { CityHold } from '../map/city-hold.js'
@@ -88,6 +88,8 @@ export function MapView({
   onLeaveCity,
   picking = false,
   onPickTile,
+  onPickCity,
+  onChoose,
   preview,
   marks,
   land,
@@ -139,6 +141,13 @@ export function MapView({
     tap?: { touch: boolean },
     pressed?: { x: number; y: number },
   ) => void
+  /**
+   * Called while `picking` with a city drawn as its emblem, clicked on its emblem or ground
+   * (`CONTEXT.md`: Picking a target), instead of the tile under it.
+   */
+  onPickCity?: (cityId: string, tap: { touch: boolean }) => void
+  /** A phone's tap on a tile with both a building and the Player's residents (`TapChoice`). */
+  onChoose?: MapInputProps['onChoose']
   /** What the pick waiting for a tile would do there, drawn while `picking` (`pickPreview`). */
   preview?: PickPreview
   /** Spots marked on the map at every zoom, such as the admin map's passes and land bridges. */
@@ -192,7 +201,15 @@ export function MapView({
   const selectedRef = useRef(selectedIds)
   // What a click calls (`map/map-input.ts`).
   const inputPropsRef = useRef<MapInputProps>({})
-  inputPropsRef.current = { onSelect, onSelectMany, onSelectTile, onSelectCity, onPickTile }
+  inputPropsRef.current = {
+    onSelect,
+    onSelectMany,
+    onSelectTile,
+    onSelectCity,
+    onPickTile,
+    onPickCity,
+    onChoose,
+  }
   const selectedCityRef = useRef(selectedCityId)
   const cityViewRef = useRef(cityView)
   const onLeaveCityRef = useRef(onLeaveCity)
@@ -619,7 +636,9 @@ export function MapView({
       })
       pointer = { x: sx, y: sy }
       updateHover()
-      pointTo(pickingRef.current ? pickedTile(scene(), sx, sy, wx, wy) : undefined)
+      // Over a city's emblem the pick is the city's, not the tile's under it: nothing to preview.
+      const place = pickingRef.current ? pickedPlace(scene(), sx, sy, wx, wy) : undefined
+      pointTo(place?.cityId === undefined ? place : undefined)
     }
 
     // The tile last said to be under the hovering pointer while picking (`onPointerTile`).

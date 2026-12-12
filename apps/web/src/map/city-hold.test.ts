@@ -93,7 +93,7 @@ describe('CityHold', () => {
     expect(hold.move(atEdge, { ...atEdge, scale: ENTER_SCALE * 0.8 })).toEqual(atEdge)
   })
 
-  it('comes back to where the overview was, or to the land picked on the minimap', () => {
+  it('comes back over the city left at the overview’s zoom, or to the land picked on the minimap', () => {
     let held: typeof box | undefined
     const hold = new CityHold({ size: SIZE, view: () => view, box: () => held })
     const land = { x: 300, y: 300, scale: 3 }
@@ -102,7 +102,10 @@ describe('CityHold', () => {
     // Going in from further out is no zooming out of it.
     expect(inside).toMatchObject({ scale: ENTER_SCALE })
     expect(hold.lookAt(inside, { x: 110, y: 100 })).toMatchObject({ x: 110, y: 100 })
-    expect(hold.change(inside, false)).toEqual(land)
+    // Out over the city, not back where the overview was before going in (play test, 2026-12-12).
+    held = undefined
+    expect(hold.change(inside, false)).toEqual({ x: 100.5, y: 100.5, scale: 3 })
+    held = box
 
     hold.change(land, true)
     expect(hold.lookAt(inside, { x: 400, y: 50 })).toBe('leave')
