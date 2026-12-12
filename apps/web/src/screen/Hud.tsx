@@ -21,6 +21,7 @@ import {
 } from '../realm/control-mode.js'
 import {
   DIPLOMACY_TABS,
+  NO_HEIR,
   sidebarGroups,
   KEY_GOODS,
   goodsLabel,
@@ -191,10 +192,7 @@ export function TopBar({
         </span>
       )}
       {tick !== undefined && (
-        <span
-          className="hud-clock mono"
-          title={CLOCK_TITLE}
-        >
+        <span className="hud-clock mono" title={CLOCK_TITLE}>
           {/* A phone has room only for the short form (`formatGameTimeShort`). */}
           <span className="hud-clock-long">{formatGameTime(tick)}</span>
           <span className="hud-clock-short">{formatGameTimeShort(tick)}</span>
@@ -850,10 +848,10 @@ function HeirShown({ heir, onPickHeir }: { heir: string | null; onPickHeir?: () 
     <button
       type="button"
       className="hud-heir none btn sm gold"
-      title="Your realm has no heir: pick a resident and name them heir"
+      title={NO_HEIR.title}
       onClick={onPickHeir}
     >
-      No heir
+      {NO_HEIR.label}
     </button>
   )
 }

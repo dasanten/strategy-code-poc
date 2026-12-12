@@ -588,6 +588,41 @@ describe('the Doing line of a resident at home in a city the Player is not in', 
     expect(day({ order: walk, script: { ...mine, doing: 'On my rounds' } })).toBe('On my rounds')
   })
 
+  it('says the work a queue goes on to, as a realm order walks someone there first', () => {
+    const queue = (steps: object[], current = 1) => ({
+      realmId: 'r1',
+      items: steps.map((order, i) => ({ id: i + 1, order })),
+      current,
+      startedAt: 0,
+      loop: false,
+      nextStepId: steps.length + 1,
+    })
+    const walkStep = { kind: 'walkTo', x: 4, y: 5 }
+    const camp = [...buildings, { id: 'c1', kind: 'lumberCamp' as const }]
+    const seen = { scripts, buildings: camp, arrives: 5, tick: 0, inTheirDay: true }
+    expect(
+      doingLine(
+        {
+          order: walk,
+          queue: queue([walkStep, { kind: 'task', task: 'build', building: 'storage' }]),
+        },
+        seen,
+      ),
+    ).toBe('Building a storage')
+    expect(
+      doingLine(
+        {
+          order: walk,
+          queue: queue([walkStep, { kind: 'task', task: 'work', workplaceId: 'c1' }]),
+        },
+        seen,
+      ),
+    ).toBe('Working the lumber camp')
+    // A step already done names nothing; one that names no work leaves them busy.
+    const done = queue([{ kind: 'task', task: 'build', building: 'storage' }, walkStep], 2)
+    expect(doingLine({ order: walk, queue: done }, seen)).toBe('Busy in the city')
+  })
+
   it('leaves every other line as it is', () => {
     const others: DoingOf[] = [
       { order: null },

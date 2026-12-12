@@ -190,7 +190,9 @@ export function useTouchScreen(): boolean {
 
 /** Whether the screen matches a CSS media query, kept up to date as it changes. */
 export function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(() => window.matchMedia?.(query).matches ?? false)
+  const [matches, setMatches] = useState(
+    () => (typeof window !== 'undefined' && window.matchMedia?.(query).matches) || false,
+  )
   useEffect(() => {
     const list = window.matchMedia?.(query)
     if (!list) return

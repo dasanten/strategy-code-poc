@@ -23,6 +23,8 @@ import { BUILDING_NAMES } from '../city/city-view.js'
 import { selectedWay } from '../map/way.js'
 import { GOOD_LABELS } from '../ui/goods-grid.js'
 import { orderDoing } from './order-doing.js'
+import { queueSteps } from '../queue/queue.js'
+import type { BuildingKind, Queue } from '@csp/shared-types'
 
 /** What the Doing line is worked out from: the resident's order and the script they run. */
 export interface DoingOf {
@@ -140,7 +142,7 @@ const ABOUT_THEIR_DAY = 'Busy in the city'
  */
 function dayLine(
   r: DoingOf,
-  { scripts = [], cities = [], horses = [] }: DoingSeen,
+  { scripts = [], cities = [], horses = [], buildings = [] }: DoingSeen,
 ): string | undefined {
   if (isDown(r)) return undefined
   if (r.script?.doing) return r.script.doing
@@ -155,7 +157,11 @@ function dayLine(
   const what =
     task === 'gather' && typeof good === 'string'
       ? `Gathering ${good}`
-      : task && taskLine(task, r.script!.building, r.script!.site)
+      : task
+        ? taskLine(task, r.script!.building, r.script!.site)
+        : !r.script
+          ? queuedWork(r.queue, buildings)
+          : undefined
   if (!o || !WORK.has(o.kind)) return what ?? ABOUT_THEIR_DAY
   if (!what)
     return o.kind === 'breed' ? breedingLine(o.horseIds, horses) : orderDoing(r, undefined, cities)
@@ -165,6 +171,32 @@ function dayLine(
   return o.kind === 'workAt' && task === 'work' && (o.makes || o.mends)
     ? `${what}: ${lower(orderDoing(r, undefined, cities))}`
     : what
+}
+
+/**
+ * The work a queue goes on to from the step it is at (`CONTEXT.md`: Doing, Realm order): a realm
+ * order walks someone far off to the place first, so "Building a storage" or "Working the lumber
+ * camp" is their day while they walk. Undefined when no step from there on names work.
+ */
+function queuedWork(
+  queue: unknown,
+  buildings: readonly Pick<Building, 'id' | 'kind'>[],
+): string | undefined {
+  const q = queue as Partial<Queue> | undefined
+  if (!q?.items) return undefined
+  const steps = queueSteps(q.items)
+  const from = steps.findIndex((s) => s.id === q.current)
+  for (const { order } of steps.slice(Math.max(from, 0))) {
+    if (order.kind !== 'task') continue
+    const task = order.task as Task
+    const kind =
+      task === 'work'
+        ? buildings.find((b) => b.id === order.workplaceId)?.kind
+        : (order.building as BuildingKind | undefined)
+    if (task === 'work' || task === 'build' || task === 'tearDown' || task === 'repair')
+      return taskLine(task, kind)
+  }
+  return undefined
 }
 
 /** The orders that are a day's work by themselves, not a step on the way to one. */

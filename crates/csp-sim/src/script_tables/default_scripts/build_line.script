@@ -175,7 +175,7 @@ fn fetchMissing(site, tiles, crew, taken) {
   }
   if (fetch(load, from.id) == null) {
     wait() // until I have it
-    log("fetching " + goodsText(load, goods) + " at " + placeName(from))
+    log("fetching up to " + goodsText(load, goods) + " at " + placeName(from))
   }
 }
 

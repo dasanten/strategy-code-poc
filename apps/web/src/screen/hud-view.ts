@@ -301,3 +301,13 @@ export function sideWidth(wanted: number): number {
 export function rememberedSideWidth(stored: string | null): number {
   return stored === null ? SIDE_WIDTH.initial : sideWidth(Number.parseFloat(stored))
 }
+
+/**
+ * The top bar's button while the realm has no heir (`CONTEXT.md`: Heir): it says it names one and
+ * how, as a click on it opens the Residents list to pick them from.
+ */
+export const NO_HEIR = {
+  label: 'No heir: name one',
+  title:
+    'Your realm has no heir. Pick a resident from the list this opens, then Leader and heir… on their card names them heir.',
+} as const
