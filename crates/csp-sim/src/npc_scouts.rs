@@ -386,6 +386,9 @@ fn nearest_tile_in(
     best.map(|b| (b.0, b.1))
 }
 
+mod begun_by_another;
+#[cfg(test)]
+mod begun_by_another_tests;
 mod given_up;
 #[cfg(test)]
 mod given_up_tests;

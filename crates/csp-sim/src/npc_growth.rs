@@ -444,24 +444,6 @@ pub fn project_site(
     })
 }
 
-/// Whether the site of a city's project is a workplace another NPC city laid out (`CONTEXT.md`:
-/// NPC city): both picked the node while it was free, and the other began first. The node is no
-/// longer free, so the city leaves it to the other; its builders and theirs would otherwise each
-/// fetch the site's materials, every city seeing only its own (`one-fetcher-at-a-time`).
-pub fn begun_by_another_city(world: &WorldState, city: &City, project: &CityProject) -> bool {
-    let CityProject::Build { building, x, y, material } = project else { return false };
-    project_site(world, *building, *material, *x, *y)
-        .is_some_and(|site| another_citys_workplace(world, &city.id, &site.id))
-}
-
-/// Whether the building `id` is one of the workplaces of an NPC city other than `city_id`
-/// (`City.workplace_ids`): one it laid out on a node, or took.
-pub fn another_citys_workplace(world: &WorldState, city_id: &str, id: &str) -> bool {
-    world.cities.iter().any(|c| {
-        c.id != city_id && c.workplace_ids.as_ref().is_some_and(|ids| ids.iter().any(|w| w == id))
-    })
-}
-
 fn is_wall_kind(kind: BuildingKind) -> bool {
     matches!(kind, BuildingKind::Wall | BuildingKind::Gate)
 }
@@ -1587,7 +1569,5 @@ pub fn farm_tile(
 mod dry_tests;
 #[cfg(test)]
 mod needs_grow_tests;
-#[cfg(test)]
-mod shared_node_tests;
 #[cfg(test)]
 mod tests;

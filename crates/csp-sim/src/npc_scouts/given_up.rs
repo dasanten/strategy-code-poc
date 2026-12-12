@@ -17,6 +17,7 @@ use csp_shared::world::{
 };
 use serde_json::Value;
 
+use super::begun_by_another::{begun_by_another_city, builds_for_another_city};
 use super::{add_all, scouted, sector_of};
 use crate::npc_behaviour::{npc_home, stop_work, walk_to};
 use crate::npc_growth::on_node;
@@ -51,8 +52,12 @@ pub fn gave_up_site(world: &WorldState, city: &City, b: &Building) -> bool {
         && nodes_under(world, placed(b)).iter().any(|n| given_up(city, n))
 }
 
-/// Whether a project builds on a node the city gave up.
+/// Whether a project builds on a node the city gave up, or on one another NPC city began its
+/// workplace on (`begun_by_another_city`).
 pub fn gave_up_project(world: &WorldState, city: &City, project: &CityProject) -> bool {
+    if begun_by_another_city(world, city, project) {
+        return true;
+    }
     let CityProject::Build { building, x, y, .. } = project else { return false };
     gave_any_up(city)
         && on_node(*building)
@@ -87,8 +92,9 @@ fn site_ahead(r: &Resident) -> Option<(BuildingKind, (i32, i32))> {
 
 /// What becomes of a builder whose walk to a node's site found no way (`WayFinder::no_way`): from
 /// the city, the city gives the node up; from outside its area they come home first, as the way
-/// may be one only they lack. One on their way to a node given up meanwhile is free again. Whether
-/// the city gave a node up.
+/// may be one only they lack. One on their way to a node given up meanwhile is free again, and so
+/// is one building a site another NPC city began (`builds_for_another_city`). Whether the city gave
+/// a node up.
 pub fn judge_way(
     world: &mut WorldState,
     city_id: &str,
@@ -98,6 +104,11 @@ pub fn judge_way(
 ) -> bool {
     let r = &world.residents[i];
     if on_road_work(r) {
+        return false;
+    }
+    let built = r.script.as_ref().filter(|s| s.script_id == 0 && s.task == Some(Task::Build));
+    if built.is_some_and(|s| builds_for_another_city(world, city_id, &s.memory)) {
+        stop_work(&mut world.residents[i]);
         return false;
     }
     let Some((kind, at)) = site_ahead(r) else { return false };
