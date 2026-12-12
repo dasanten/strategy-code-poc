@@ -1256,7 +1256,7 @@ describe('what the first hour tells (`CONTEXT.md`: Realm log)', () => {
     expect(line({ ...finished, city: 'Ashford' })).toEqual({
       text: 'The quarry of Ashford is finished.',
       tone: 'info',
-      places: [{ name: 'Quarry', x: 4, y: 9 }],
+      places: [{ name: 'quarry', x: 4, y: 9 }],
     })
     expect(line(finished).text).toBe('The quarry is finished.')
   })
