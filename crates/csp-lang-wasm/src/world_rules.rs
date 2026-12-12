@@ -14,7 +14,7 @@ use csp_shared::world::{
 use csp_sim::mirror::{Known, SightMirror};
 use csp_sim::queries::building::{self, TerrainLookup};
 use csp_sim::queries::horses::HorseOwner;
-use csp_sim::queries::{breeding, driving, leader, riding, vessels};
+use csp_sim::queries::{breeding, driving, leader, npc_gates, riding, vessels};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -189,6 +189,13 @@ pub fn rule(mirror: &mut SightMirror, name: &str, json: &str) -> Result<Value, S
                 return no("boat");
             };
             problem(vessels::board_vessel_problem(w, r, v, as_crew))
+        }
+        // An NPC city's gates, shut to an armed outsider (`CONTEXT.md`: NPC city; #1878). The
+        // mirror sees only the part of a wall in sight: a city with a finished gate counts as walled.
+        "gatesShutTo" => {
+            let (who, x, y): (String, i32, i32) = args(name, json)?;
+            let Some(r) = resident(w, &who) else { return no("resident") };
+            problem(npc_gates::gates_shut_to(w, size, |_| true, r, (x, y)))
         }
         // Breeding (`CONTEXT.md`): why not, and the pair the stable keeps that they carry on with.
         "breedProblem" | "keptPair" => {

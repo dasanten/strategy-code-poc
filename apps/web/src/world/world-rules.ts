@@ -146,6 +146,15 @@ export function mountOffProblems(
   return askAll(thieves.map((id) => ['mountOffProblem', [id, horseId, realmId]] as const))
 }
 
+/**
+ * Why `residentId` can't go to (x, y) (`gatesShutTo`, `CONTEXT.md`: NPC city): it is inside the
+ * walls of an NPC city that closes its gates to armed outsiders as they come near, and they are
+ * one (#1878).
+ */
+export function gatesShutTo(residentId: string, x: number, y: number): Problem {
+  return ask('gatesShutTo', residentId, Math.floor(x), Math.floor(y))
+}
+
 /** Why `thiefId` can't row off in another organization's boat (`rowOffProblem`). */
 export function rowOffProblem(thiefId: string, vesselId: string, realmId: string): Problem {
   return ask('rowOffProblem', thiefId, vesselId, realmId)

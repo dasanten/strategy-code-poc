@@ -2,16 +2,11 @@ import { REALM_LOG_LENGTH } from '@csp/balance'
 import { TRADE_ORG_NAME } from '@csp/shared-types'
 import { timeLeft } from '../residents/estimates.js'
 import { gameTime } from '@csp/lang-wasm'
-import type {
-  DeliveryView,
-  HeirLapse,
-  PunishmentEnd,
-  RealmEvent,
-  StandingMove,
-} from '@csp/shared-types'
+import type { DeliveryView, PunishmentEnd, RealmEvent, StandingMove } from '@csp/shared-types'
 import { BUILDING_NAMES } from '../city/city-view.js'
 import { NODE_NAMES } from '../map/palette.js'
 import { formatMove } from '../diplomacy/standing-view.js'
+import { heirLapsedText } from './heir-lines.js'
 
 /** How bad an event is, for its colour in the log. */
 type EventTone = 'bad' | 'warn' | 'info'
@@ -791,6 +786,11 @@ export function describeEvent(e: RealmEvent, realmId?: string): EventLine {
         text: `${e.name}’s queue asks about a place that is gone or no longer yours: the condition counts as false.`,
         tone: 'warn',
       }
+    case 'gatesShut':
+      return {
+        text: `${e.name} found the gates of ${e.city} shut: it closes them to armed outsiders. Take off the weapon to go in.`,
+        tone: 'warn',
+      }
     case 'relocateFailed':
       return {
         text:
@@ -1136,24 +1136,6 @@ function punishedLine(e: Extract<RealmEvent, { kind: 'punished' }>): EventLine {
                 : `${army} was lost on its way home from ${e.city}, with ${taking}.`,
         tone: 'info',
       }
-  }
-}
-
-/** Why the heir lapsed, in words (`CONTEXT.md`: Heir). */
-function heirLapsedText(heir: string, why: HeirLapse): string {
-  switch (why) {
-    case 'died':
-      return `Your heir ${heir} died; your realm has no heir.`
-    case 'leftRealm':
-      return `Your heir ${heir} is no longer of your realm; it has no heir.`
-    case 'homeless':
-      return `Your heir ${heir} lives in no city of your realm now; it has no heir.`
-    case 'lent':
-      return `Your heir ${heir} is lent out by a mercenary contract; your realm has no heir.`
-    case 'allianceArmy':
-      return `Your heir ${heir} went to the alliance army; your realm has no heir.`
-    case 'becameLeader':
-      return `Your heir ${heir} is your Leader now; your realm has no heir.`
   }
 }
 
