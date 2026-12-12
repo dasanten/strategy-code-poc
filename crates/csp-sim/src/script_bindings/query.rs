@@ -220,7 +220,9 @@ impl<'a> ScriptBindings<'a> {
                                 .and_then(Json::as_str)
                                 .unwrap_or_default()
                                 .to_string();
-                            Json::Object(as_view(world, merge(rest, self.own_memory(&id))))
+                            // The same resident as `residents()` gives, `equipped` and all (#1888).
+                            let extras = self.resident_extras(&id);
+                            Json::Object(as_view(world, merge(rest, Some(extras))))
                         })
                         .collect(),
                 )
