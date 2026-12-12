@@ -7,7 +7,7 @@ import { InTheirDay } from '../residents/in-their-day.js'
 import { CardSheet, SelectionCard } from '../screen/SelectionCard.js'
 import { BuildMenu } from '../building/BuildMenu.js'
 import { WhoList } from './WhoList.js'
-import { WHO_SUGGESTS } from './who-list-view.js'
+import { whoSuggests } from './who-list-view.js'
 import { realmRelocateChoices, relocateAt } from './realm-orders-view.js'
 import { RealmRelocateCard, RealmScriptCard } from './RealmOrders.js'
 import { useWorld } from '../world/useWorld.js'
@@ -132,7 +132,7 @@ export function RealmOrderCards(props: RealmOrderCardsProps) {
             suggest={
               realmOrder.step === 'vehicle'
                 ? vehicleSuggests(realmOrder.order)
-                : WHO_SUGGESTS[who.order.kind]
+                : whoSuggests(who.order, world.residents)
             }
             // Shift on Confirm arms Build, a line and Walk to again (`confirmRealmOrder`, `confirmPlace`).
             armable={

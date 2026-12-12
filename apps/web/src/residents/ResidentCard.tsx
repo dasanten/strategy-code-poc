@@ -4,7 +4,8 @@ import { type ReactNode, useContext, useEffect } from 'react'
 import { carryLine, CARD_TABS, CARD_TAB_LABELS, statLine } from './residents-view.js'
 import {
   type ActionId,
-  residentOrders,
+  residentRows,
+  NO_STORAGE_TO_FETCH,
   orderGroupOf,
   type CardAction,
   riddenHorseLine,
@@ -180,7 +181,11 @@ export function ResidentCard(card: ResidentCardProps) {
     (d) =>
       d.id !== r.id && isDown(d) && d.x === r.x && d.y === r.y && goodsIn(d.carried).length > 0,
   )
-  const { actions, missing } = residentOrders({
+  const {
+    rows: fixed,
+    actions,
+    missing,
+  } = residentRows({
     adult: !child,
     busy: !!(r.order || r.script),
     inCity: r.cityId !== null,
@@ -203,6 +208,9 @@ export function ResidentCard(card: ResidentCardProps) {
     makeLeader,
     ...(relocate ? { relocate: { problem: relocate.problem } } : {}),
     renamable: !!rename,
+    ...(card.fetchFrom
+      ? { fetch: { problem: card.fetchFrom.length > 0 ? undefined : NO_STORAGE_TO_FETCH } }
+      : {}),
     // Only the Player's own Leader rallies the crew (`CONTEXT.md`: Rallying the crew).
     ...(r.id === leaderId && r.owner === realmId && zeal !== undefined
       ? { rally: { problem: rallyProblem(building, zeal, r.order) } }
@@ -232,7 +240,7 @@ export function ResidentCard(card: ResidentCardProps) {
     downCarrying: downHere.map((d) => d.carried),
   })
   // Each row keeps its slot while the card is open (ADR 0019).
-  const rows = useKeptRows(actions, missing, orderGroupOf)
+  const rows = useKeptRows(fixed, missing, orderGroupOf)
   const tab = sections.tab
   const shown = actions.some((a) => a.id === sections.panel) ? sections.panel : undefined
   useEscapeClosesPanel(tab === 'orders' && shown !== undefined, () => setPanel(undefined))

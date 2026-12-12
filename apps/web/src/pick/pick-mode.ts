@@ -93,6 +93,7 @@ const RESIDENT_PROMPTS: Record<Exclude<Picking, false>, string> = {
   roadTo: 'where the road ends',
   wallFrom: 'where the wall starts',
   wallTo: 'where the wall ends',
+  buildAt: 'where to build it, or a site of it to join',
   creativeMove: 'where to move them at once (creative)',
 }
 
@@ -138,6 +139,7 @@ const RESIDENT_HINTS: Partial<Record<Exclude<Picking, false>, string>> = {
   roadTo: `Builds road along the line, straight or diagonal, at most ${ROAD_LINE_MAX_TILES} tiles, fetching stone from storage; with none, the sites are laid out for later.`,
   wallFrom: 'Then where it ends; the resident walks there and builds along the line.',
   creativeMove: 'They stand there at once, their way and work dropped, what they carry kept.',
+  buildAt: 'They walk there and build it, fetching its materials from your storages.',
   wallTo: `Builds wall along the line, straight or diagonal, at most ${ROAD_LINE_MAX_TILES} tiles, past tiles with a wall or gate, fetching wood or stone from storage; with none, the sites are laid out for later.`,
 }
 

@@ -421,6 +421,52 @@ describe('the card for a tile', () => {
     ])
   })
 
+  it('says who works a workplace beyond any city, never "Nobody’s" (CONTEXT.md: Holding a workplace)', () => {
+    const quarry = building({ kind: 'quarry' })
+    const worker = (id: string, owner: string) =>
+      ({
+        id,
+        name: id,
+        owner,
+        cityId: null,
+        order: { kind: 'workAt', buildingId: quarry.id, at: { x: 0, y: 0 }, progress: 0 },
+        stats: { strength: { base: 10, trained: 0 } },
+        skills: {},
+        bornAt: 0,
+      }) as unknown as SeenResident
+    const empty = tile({ buildings: [quarry] })
+    expect(empty.title).toBe('Quarry')
+    expect(empty.lines[0]).toBe('Nobody works it')
+    const ours = tile({
+      buildings: [quarry],
+      residents: [worker('Ana', 'me')],
+      realmName: 'Ashford',
+    })
+    expect(ours.lines[0]).toBe('Worked by Ashford')
+    const both = tile({
+      buildings: [quarry],
+      residents: [worker('Ana', 'me'), worker('Bo', 'r-other')],
+      realmName: 'Ashford',
+      realms: [{ realmId: 'r-other', realm: 'Northam' }],
+    })
+    expect(both.lines[0]).toBe('Worked by Ashford and Northam')
+  })
+
+  it('says how far home a workplace or site beyond the realm’s cities is (CONTEXT.md: Storage)', () => {
+    const far = 10 * TICKS_PER_GAME_DAY
+    const quarry = tile({ buildings: [building({ kind: 'quarry' })], tripHome: () => far })
+    expect(quarry.lines).toContain(
+      'Far from a storage: a storage built beside it saves the walks home',
+    )
+    const site = building({ kind: 'mine', site: { work: 0, delivered: {} } })
+    expect(tile({ buildings: [site], tripHome: () => far }).lines.join()).toMatch(/Trip to the/)
+    // The realm's own buildings in its cities, and storages, say nothing of it.
+    const farm = building({ kind: 'farm', cityId: 'c-me' })
+    expect(tile({ buildings: [farm], tripHome: () => far }).lines.join()).not.toMatch(/Trip/)
+    const storage = building({ kind: 'storage', site: { work: 0, delivered: {} } })
+    expect(tile({ buildings: [storage], tripHome: () => far }).lines.join()).not.toMatch(/Trip/)
+  })
+
   it('shows a storage’s goods as the goods grid, and what they weigh', () => {
     const storage = building({ kind: 'storage', cityId: 'c-me', stock: { wood: 5, food: 3 } })
     const card = tile({ buildings: [storage] })

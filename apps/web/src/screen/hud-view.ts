@@ -1,5 +1,5 @@
 import { buildingRealm } from '../city/city.js'
-import type { Building, City, Good } from '@csp/shared-types'
+import type { Building, City, Good, OnTheWay, Stock } from '@csp/shared-types'
 import { agoText } from '../building/last-seen.js'
 
 /**
@@ -300,6 +300,45 @@ export function sideWidth(wanted: number): number {
 /** The width the browser remembered, or the initial one when it has none (or nonsense). */
 export function rememberedSideWidth(stored: string | null): number {
   return stored === null ? SIDE_WIDTH.initial : sideWidth(Number.parseFloat(stored))
+}
+
+/** One key good on its way to the storages (`CONTEXT.md`: Goods in the top bar), in whole units. */
+export interface GoodOnTheWay {
+  /** On the piles of the workplaces the realm's residents work. */
+  piles: number
+  /** Carried by the realm's residents, Food beyond their own food. */
+  carried: number
+}
+
+/**
+ * The key goods on their way to the storages (`CONTEXT.md`: Goods in the top bar), as the server
+ * works them out (`OnTheWay`): for the picked city, or with no pick the entire realm. Whole units,
+ * rounded down as the stored amounts are.
+ */
+export function goodsOnTheWay(
+  onTheWay: OnTheWay | undefined,
+  pick: GoodsPick,
+): Record<KeyGood, GoodOnTheWay> {
+  const part = pick === null ? onTheWay?.realm : onTheWay?.cities[pick]
+  const of = (stock: Stock | undefined, g: KeyGood) => Math.floor(stock?.[g] ?? 0)
+  return Object.fromEntries(
+    KEY_GOODS.map((g) => [g, { piles: of(part?.piles, g), carried: of(part?.carried, g) }]),
+  ) as Record<KeyGood, GoodOnTheWay>
+}
+
+/** The "on the way" number beside a good's stored amount: "+12", or none while nothing is. */
+export function onTheWayMark(way: GoodOnTheWay): string | undefined {
+  const total = way.piles + way.carried
+  return total > 0 ? `+${total}` : undefined
+}
+
+/** Its split, on hover or tap: "Wood on the way: 8 on workplace piles, 4 carried". */
+export function onTheWaySplit(label: string, way: GoodOnTheWay): string {
+  const parts = [
+    ...(way.piles > 0 ? [`${way.piles} on workplace piles`] : []),
+    ...(way.carried > 0 ? [`${way.carried} carried`] : []),
+  ]
+  return `${label} on the way: ${parts.join(', ')}`
 }
 
 /**

@@ -306,6 +306,8 @@ a world, the tick order), `world_index` (lookups kept between ticks: above),
 `new_veins`, `vein_stands` (how a vein stands, in words), `spoilage`, `stock_floor`,
 `goods_made` (goods that came into the world this tick, for the invariant), `holders` (where
 goods are kept, by position), `carrying` (take and put), `storing` (store and fetch),
+`errands` (a fetch from the card that returns the resident to their work, run at the end of
+`apply_waiting`), `goods_on_the_way` (what the top bar shows on workplace piles and carried),
 `hauling` and `water_hauling` (haul routes), `loading` (a ship at its haven), `transfers`
 (between realms), `deliveries`.
 

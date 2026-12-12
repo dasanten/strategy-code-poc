@@ -20,6 +20,8 @@ export type Picking =
   | 'roadTo'
   | 'wallFrom'
   | 'wallTo'
+  /** Where to build the kind picked on their card's Build menu (`CONTEXT.md`: Build menu). */
+  | 'buildAt'
   /** Creative mode: where to move them at once (`CONTEXT.md`: Creative mode). */
   | 'creativeMove'
 

@@ -26,6 +26,7 @@ import type { ReactNode } from 'react'
 import type { CardSections } from './residents-view.js'
 import type { ActionId } from '../screen/selection-view.js'
 import type { PlanItem } from '../queue/plan-blocks.js'
+import type { FetchChoice } from './fetch-view.js'
 import type { QueuePlan } from '../queue/queue-view.js'
 
 /** What a resident card shows and the orders it gives (`ResidentCard`). */
@@ -167,6 +168,15 @@ export interface ResidentCardProps {
   node: KnownNode | undefined
   /** Orders the resident to build on their tile, or to join the site there. */
   onBuild: (kind: BuildingKind, material?: WallMaterial) => void
+  /** Starts picking a tile on the map to build `kind` there (`buildAt`). */
+  onBuildElsewhere?: (kind: BuildingKind, material?: WallMaterial) => void
+  /**
+   * The realm's storages they can fetch from, nearest first, with what each holds
+   * (`fetchChoices`); undefined for others' residents.
+   */
+  fetchFrom?: FetchChoice[]
+  /** Sends them to fetch a good from a storage as an errand (`CONTEXT.md`: Errand). */
+  onFetch?: (storageId: string, good: Good) => void
   /** Why a kind can't be laid out from the resident's tile, as far as the Player knows. */
   buildProblem?: (kind: BuildingKind, material?: WallMaterial) => string | undefined
   /** Residents in sight working the building on the resident's tile. */

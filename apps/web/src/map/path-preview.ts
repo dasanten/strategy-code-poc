@@ -1,4 +1,4 @@
-import { CARRIAGE_SPEED, DIAGONAL_STEP, TERRAIN_SPEED } from '@csp/balance'
+import { CARRIAGE_SPEED, DIAGONAL_STEP, TERRAIN_SPEED, WALK_TICKS_PER_TILE } from '@csp/balance'
 import { Terrain, wrap, wrapDelta } from '../world/terrain.js'
 import { roadLine } from '../building/building.js'
 
@@ -101,6 +101,29 @@ export function searchPath(
     }
   }
   return open.size === 0 ? 'none' : 'gaveUp'
+}
+
+/**
+ * About how many ticks an unloaded resident of average Agility takes on foot along `path` from
+ * `from` (`WALK_TICKS_PER_TILE`): each step at what its tile takes to cross, as `searchPath`
+ * weighs it, a diagonal step `DIAGONAL_STEP` times as long. For a card's trip, not one resident's
+ * arrival (that is `arrivalTicks`).
+ */
+export function footTicks(
+  size: number,
+  from: { x: number; y: number },
+  path: readonly Point[],
+  ground: (x: number, y: number) => Terrain | undefined,
+): number {
+  let ticks = 0
+  let [x, y] = [from.x, from.y]
+  for (const [nx, ny] of path) {
+    const speed = TERRAIN_SPEED[ground(nx, ny) ?? Terrain.Plains] || TERRAIN_SPEED[Terrain.Plains]!
+    const diagonal = wrapDelta(x, nx, size) !== 0 && wrapDelta(y, ny, size) !== 0
+    ticks += (WALK_TICKS_PER_TILE / speed) * (diagonal ? DIAGONAL_STEP : 1)
+    ;[x, y] = [nx, ny]
+  }
+  return ticks
 }
 
 /** The tiles from the start to tile `t`, without the start. */

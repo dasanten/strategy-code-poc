@@ -92,6 +92,45 @@
 .hud-menu-goods .hud-goods-old-words {
   display: inline;
 }
+/* What is on its way to the storages (`CONTEXT.md`: Goods in the top bar): a small "+N" beside
+   each stored amount, its split on hover, and on a tap as lines under the goods. */
+.hud-goods {
+  position: relative;
+}
+.hud-good-way {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--ui-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: help;
+}
+.hud-goods-way-split {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 5;
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  list-style: none;
+  background: var(--ui-panel);
+  border: 2px solid var(--ui-ink);
+  /* The top bar's light text would vanish on the panel. */
+  color: var(--ui-ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.hud-menu-goods .hud-goods-way-split {
+  position: static;
+  flex: 1 0 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  white-space: normal;
+}
 .hud-goods-pick {
   max-width: 130px;
   height: 24px;

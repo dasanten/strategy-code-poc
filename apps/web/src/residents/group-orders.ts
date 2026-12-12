@@ -22,7 +22,8 @@ import type {
   WallMaterial,
 } from '@csp/shared-types'
 import { appendRequests, storeAll } from '../queue/queue-view.js'
-import { ACTION_KEYS, type ActionId, type CardAction, type OrderGroup } from '../screen/selection-view.js'
+import { ACTION_KEYS, type ActionId } from '../screen/selection-view.js'
+import type { CardAction, OrderGroup } from '../screen/selection-view.js'
 
 /**
  * One command for a group (`CONTEXT.md`: Group): the orders the group card offers, each sent to
@@ -888,15 +889,13 @@ export type ResidentOrderId = Exclude<
   | 'push'
 >
 
+type Counterpart = readonly GroupButton[] | { none: string }
 /**
  * For each order a resident card offers, the group card's buttons that give it (`CONTEXT.md`:
  * Group: every order a resident card offers is on the group card too), or why it can't go to a
  * group: orders about one resident in particular.
  */
-export const GROUP_COUNTERPARTS: Record<
-  ResidentOrderId,
-  readonly GroupButton[] | { none: string }
-> = {
+export const GROUP_COUNTERPARTS: Record<ResidentOrderId, Counterpart> = {
   walk: ['walk'],
   stop: ['stop'],
   ride: ['mount', 'dismount'],
@@ -922,6 +921,7 @@ export const GROUP_COUNTERPARTS: Record<
   tearDown: ['tearDown'],
   breed: ['breed'],
   goods: ['store', 'storeAt', 'fetch', 'drop', 'equip'],
+  fetch: ['fetch'],
   attack: ['attack'],
   walls: ['attack', 'climb'],
   script: ['script'],
