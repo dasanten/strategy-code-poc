@@ -1,9 +1,10 @@
-import { TERRAIN_SPEED, TICKS_PER_GAME_YEAR, WALK_TICKS_PER_TILE } from '@csp/balance'
+import { OWN_FOOD, TERRAIN_SPEED, TICKS_PER_GAME_YEAR, WALK_TICKS_PER_TILE } from '@csp/balance'
 import { Terrain } from '../world/terrain.js'
 import { UNEXPLORED } from '@csp/shared-types'
 import type { Building, ResidentOrder, ScriptSummary } from '@csp/shared-types'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mirrorOf } from '../world/test-mirror.js'
+import { GOODS } from '../world/world.js'
 import { arrivalOf, doingLine, interruptedLine, scriptLine, type DoingOf } from './doing-view.js'
 
 const summary = (id: number, task: ScriptSummary['task']): ScriptSummary => ({
@@ -276,6 +277,23 @@ describe('doingLine', () => {
     }
     expect(line({ order: fromCarriage })).toBe('Fetching food from the carriage')
     expect(line({ order: { ...store, phase: 'refilling' } })).toBe('Taking food along')
+  })
+
+  it('names only the goods they carry when storing them all (#1881)', () => {
+    const all = Object.fromEntries(GOODS.map((g) => [g, null]))
+    const storeAll = { ...store, goods: all, to: { kind: 'storage' as const, storageId: 's1' } }
+    const food = OWN_FOOD + 8
+    expect(line({ order: storeAll, carried: { food } })).toBe('Carrying food to the storage')
+    expect(line({ order: storeAll, carried: { food, wood: 2, iron: 0, spear: 1 } })).toBe(
+      'Carrying food, wood and spear to the storage',
+    )
+    // Their own food stays with them, so it is not named (`CONTEXT.md`: Store).
+    expect(line({ order: storeAll, carried: { food: OWN_FOOD, wood: 2 } })).toBe(
+      'Carrying wood to the storage',
+    )
+    expect(line({ order: { ...storeAll, ownFood: 0 }, carried: { food: OWN_FOOD } })).toBe(
+      'Carrying food to the storage',
+    )
   })
 
   it('shows a script’s own order lines without a task, and Idle without an order', () => {
