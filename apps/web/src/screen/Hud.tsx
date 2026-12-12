@@ -37,6 +37,7 @@ import type { ConnectionStatus } from '../world/useWorld.js'
 import { WIKI_PATH } from '../wiki/wiki-view.js'
 import { Icon } from '../ui/Icon.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
+import { PhoneGoods } from './PhoneGoods.js'
 import { TAB_ICONS, type UiIconName } from '../ui/ui-icons.js'
 
 /**
@@ -191,10 +192,7 @@ export function TopBar({
         </span>
       )}
       {tick !== undefined && (
-        <span
-          className="hud-clock mono"
-          title={CLOCK_TITLE}
-        >
+        <span className="hud-clock mono" title={CLOCK_TITLE}>
           {/* A phone has room only for the short form (`formatGameTimeShort`). */}
           <span className="hud-clock-long">{formatGameTime(tick)}</span>
           <span className="hud-clock-short">{formatGameTimeShort(tick)}</span>
@@ -208,6 +206,7 @@ export function TopBar({
       </span>
       <span className="grow" />
       {goods && <Goods goods={goods} className="hud-goods" />}
+      {phone && goods && <PhoneGoods goods={goods} />}
       {leader && (
         <span className="hud-leader" title="Your Leader">
           <Icon name="crown" size={16} /> {leader}

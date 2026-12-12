@@ -12,7 +12,7 @@ import {
 } from './camera.js'
 import { drawCities, drawCityGrounds, drawCityHover, drawCityPick } from './cities-draw.js'
 import { overviewOf } from './city-reach.js'
-import { MARKER_RADIUS, farMarkers } from './far.js'
+import { MARKER_RADIUS, farMarkers, regionNamesShown } from './far.js'
 import type { LabelLayer } from './labels.js'
 import type { LandLabel } from './land.js'
 import { workSway, type Motion } from './motion.js'
@@ -101,7 +101,7 @@ export function drawOverlay(
   let drawn: { spots?: Map<string, Spot>; again: boolean } = { again: false }
   if (tier === 'far') drawFar(layers, frame)
   else drawn = drawMiddle(layers, frame)
-  if (tier !== 'close') drawLand(layers, frame)
+  if (tier !== 'close') drawLand(layers, frame, regionNamesShown(tier))
   drawWaypoints(layers, frame)
   if (frame.marks) drawMarks(g, frame.cam, frame.view, frame.mapSize, frame.marks)
   regionNames.end()
@@ -160,15 +160,16 @@ function drawFar(layers: OverlayLayers, frame: OverlayFrame) {
 }
 
 /**
- * The land the Player knows (`CONTEXT.md`: Region) at the middle and far tiers: each region's
- * name over a tile of it they explored, and a mark on each pass and land bridge.
+ * The land the Player knows (`CONTEXT.md`: Region) at the middle and far tiers: a mark on each
+ * pass and land bridge, and far out (`names`) each region's name over a tile of it they explored.
  */
 function drawLand(
   { regionNames, over: g }: OverlayLayers,
   { cam, view, mapSize, land }: OverlayFrame,
+  names: boolean,
 ) {
   if (!land) return
-  for (const l of land.labels) {
+  for (const l of names ? land.labels : []) {
     const [sx, sy] = tileToScreen(cam, view, mapSize, l.x + 0.5, l.y + 0.5)
     if (sx < -200 || sy < -20 || sx > view.width + 200 || sy > view.height + 20) continue
     regionNames.place(l.name, sx, sy)
