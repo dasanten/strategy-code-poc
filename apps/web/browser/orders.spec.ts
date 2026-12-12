@@ -233,6 +233,7 @@ test('at 1024 px the draft stays readable and startable beside Add step (#1879)'
   await expectInReach(page, start)
   const button = (await start.boundingBox())!
   expect(button.x + button.width).toBeLessThanOrEqual(palette.x + 0.5)
-  await start.click()
+  // Discarded, not started: the flows after this one find the farm's crew as it was.
+  await draft.getByRole('button', { name: 'Discard draft' }).click()
   await expect(draft).toHaveCount(0)
 })
