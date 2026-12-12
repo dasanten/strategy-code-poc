@@ -541,6 +541,7 @@ export interface Balance {
   readonly CARAVAN_FOOD_PER_ESCORT: number
   readonly CARAVAN_GUARD_RANGE: number
   readonly CARAVAN_FOOD: number
+  readonly CARAVAN_WAY_FOOD: number
   readonly WAY_FOOD_MARGIN: number
   readonly HQ_PEOPLE_FOOD_DAYS: number
   readonly WAITING_HORSE_FOOD: number

@@ -34,7 +34,10 @@ const QUESTIONS: &[(&[&str], &str)] = &[
     (&["admin_map.rs"], "the admin sees everything"),
     (&["alarms.rs"], "an alarm asks who stands where, once someone attacked, robbed or came in"),
     (&["alliances.rs"], "a change of command or sides reaches everyone it concerns"),
-    (&["caravans.rs"], "a caravan looks for hands, goods and who threatens it, whoever rests"),
+    (
+        &["caravans.rs", "caravans/food.rs"],
+        "a caravan looks for hands, goods and who threatens it, whoever rests",
+    ),
     (&["cities.rs"], "run when a city is founded, changes or ends, over all that is or was its"),
     (
         &[

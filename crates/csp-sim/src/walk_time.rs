@@ -2,7 +2,9 @@
 //! the straight way, at the resident's pace on each tile's terrain, Plains where they haven't
 //! explored.
 
-use csp_shared::terrain::{terrain_at, wrap, wrap_delta, Terrain, TerrainMap, DIAGONAL_STEP};
+use csp_shared::terrain::{
+    step_length, terrain_at, wrap, wrap_delta, Terrain, TerrainMap, DIAGONAL_STEP,
+};
 use csp_shared::world::{Resident, WorldState};
 
 use crate::queries::estimates::food_per_tick;
@@ -41,6 +43,34 @@ pub fn way_food(
     along_way(world, terrain, explored, r, a, b, &mut |ticks, ground| {
         food += ticks * food_per_tick(r, ground, tick, horse);
     });
+    food
+}
+
+/// About how many units of Food a resident on foot eats along a found `path` from where they
+/// stand: each step at their pace on its tile's terrain and what they eat a tick there, roads left
+/// out (#1892: a trader's way over mountains took more than twice what the crow's way at plains
+/// pace said).
+pub fn path_food(
+    world: &WorldState,
+    terrain: &TerrainMap,
+    r: &Resident,
+    path: &[(f64, f64)],
+) -> f64 {
+    let tick = world.tick as f64;
+    let slowest = walk_speed(r, Terrain::Mountain as u8, tick);
+    let mut at = (r.x as i32, r.y as i32);
+    let mut food = 0.0;
+    for &(x, y) in path {
+        let to = (x as i32, y as i32);
+        let ground = terrain_at(terrain, to.0, to.1);
+        let speed = match walk_speed(r, ground, tick) {
+            0.0 => slowest,
+            s => s,
+        };
+        let length = step_length(terrain.size, at.0, at.1, to.0, to.1);
+        food += length / speed * food_per_tick(r, ground, tick, None);
+        at = to;
+    }
     food
 }
 

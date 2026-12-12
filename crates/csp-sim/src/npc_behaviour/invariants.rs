@@ -10,7 +10,7 @@ use indexmap::IndexMap;
 
 use super::{haul, run_by_npc_city};
 use crate::npc_plan::{runners, violation};
-use crate::npc_posts::{free_soldiers, stands_posts};
+use crate::npc_posts::{free_soldiers, soldier_posts, stands_posts};
 use crate::npc_roads::npc_road_crew;
 use crate::queries::city::town_hall_of;
 use crate::queries::goods::units_that_fit;
@@ -157,7 +157,8 @@ pub fn npc_road_crew_sized(world: &WorldState) -> Vec<InvariantViolation> {
 }
 
 /// Invariant `npc-soldiers-on-posts` (`CONTEXT.md`: Soldier posts): the tick after a pass, its
-/// soldiers do not crowd the storage, and someone armed holds or is going to the town hall.
+/// soldiers do not crowd the storage, and someone armed holds or is going to the town hall: one whose
+/// post it is and who puts a load into the city's storage first is on their way (#1892).
 pub fn npc_soldiers_on_posts(world: &WorldState, terrain: &TerrainMap) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     let tick = world.tick as f64;
@@ -217,6 +218,28 @@ pub fn npc_soldiers_on_posts(world: &WorldState, terrain: &TerrainMap) -> Vec<In
             is_armed(r)
                 && (is_at((r.x as i32, r.y as i32), placed(hall), size) || on_the_way(&r.order))
         });
+        let held_hall = held_hall || {
+            let stores: Vec<&Building> = world
+                .buildings
+                .iter()
+                .filter(|b| b.city_id.as_deref() == Some(city.id.as_str()) && b.site.is_none())
+                .filter(|b| matches!(b.kind, BuildingKind::Storage | BuildingKind::Warehouse))
+                .collect();
+            let stowing = |order: &Option<ResidentOrder>| match order {
+                Some(ResidentOrder::WalkTo(o)) => {
+                    let at = (o.target.x as i32, o.target.y as i32);
+                    stores.iter().any(|b| is_at(at, placed(b), size))
+                }
+                Some(ResidentOrder::Drop(_)) => true,
+                _ => false,
+            };
+            let free = free_soldiers(world, city, &adults);
+            let posts = soldier_posts(world, city, &free, size, Some(terrain));
+            free.iter().map(|&i| &world.residents[i]).any(|r| {
+                stowing(&r.order)
+                    && posts.get(&r.id).is_some_and(|p| is_at(p.at, placed(hall), size))
+            })
+        };
         if !held_hall {
             let message = format!("nobody holds or is going to the town hall of {}", city.id);
             let mut ids = vec![hall.id.clone()];
