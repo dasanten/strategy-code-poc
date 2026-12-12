@@ -11,7 +11,8 @@ export type FirstHourActions = Partial<Record<FirstHourStep, { label: string; ru
  * a new Player otherwise finds on their own, each ticked once the server sees it done in the
  * world. The step in focus (the first still to do, or one pressed) says why it matters and where
  * to click; the others say it on hover. ✕ hides it for now; the top bar opens it again. On a
- * phone it is one line: how far along, and the step in focus.
+ * phone it is one line: how far along and the step in focus, which says why and where once
+ * pressed.
  */
 export function FirstHourCard({
   card,
@@ -52,7 +53,9 @@ export function FirstHourCard({
             return (
               <li
                 key={s.step}
-                className={s.done ? 'done' : open ? 'next' : undefined}
+                className={
+                  s.done ? 'done' : open ? (picked === s.step ? 'next picked' : 'next') : undefined
+                }
                 aria-label={s.done ? `${s.label}: done` : undefined}
               >
                 <span className="first-hour-line">

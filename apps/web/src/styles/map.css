@@ -555,7 +555,7 @@
   margin-left: 4px;
 }
 /* On a phone the card is one line as the first-day card's: the step in focus, its why and where
-   left to the wider screen and the Wiki. */
+   below it only once the Player presses it. */
 .game.phone .first-hour ul {
   display: block;
 }
@@ -564,6 +564,22 @@
 }
 .game.phone .first-hour-more {
   display: none;
+}
+/* Pressed, the step takes a row of its own under how far along and ✕, its why and where wrapped. */
+.game.phone .notice.first-hour:has(li.picked) {
+  flex-wrap: wrap;
+}
+.game.phone .notice.first-hour:has(li.picked) .first-day-head > .grow {
+  flex: 1 1 auto;
+}
+.game.phone .notice.first-hour:has(li.picked) .first-day-body {
+  order: 3;
+  flex-basis: 100%;
+}
+.game.phone .first-hour li.picked .first-hour-more {
+  display: grid;
+  margin: 2px 0 0;
+  white-space: normal;
 }
 .game.phone .first-hour-line {
   min-width: 0;
