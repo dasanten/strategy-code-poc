@@ -91,10 +91,25 @@ function Goods({ goods, className }: { goods: GoodsShown; className: string }) {
   const label = goodsLabel(goods.pick, goods.cities, goods.oldText)
   // The split of what is on the way, opened by a tap on a "+N" (there is no hover on a phone).
   const [split, setSplit] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  // A tap anywhere else, or Escape, closes it again.
+  useEffect(() => {
+    if (!split) return
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setSplit(false)
+    }
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setSplit(false)
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [split])
   const way = goods.onTheWay
   const coming = way ? KEY_GOODS.filter((g) => onTheWayMark(way[g]) !== undefined) : []
   return (
-    <div className={className} role="group" aria-label={label}>
+    <div className={className} role="group" aria-label={label} ref={box}>
       <select
         className="hud-goods-pick"
         aria-label="Show the goods of"
@@ -222,10 +237,7 @@ export function TopBar({
         </span>
       )}
       {tick !== undefined && (
-        <span
-          className="hud-clock mono"
-          title={CLOCK_TITLE}
-        >
+        <span className="hud-clock mono" title={CLOCK_TITLE}>
           {/* A phone has room only for the short form (`formatGameTimeShort`). */}
           <span className="hud-clock-long">{formatGameTime(tick)}</span>
           <span className="hud-clock-short">{formatGameTimeShort(tick)}</span>

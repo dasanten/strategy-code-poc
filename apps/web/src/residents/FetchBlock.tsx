@@ -63,8 +63,7 @@ export function FetchBlock({
         </button>
       </PanelFoot>
       <p className="muted small">
-        They fetch as much as fits and bring it back to where they were, then go back to what they
-        were doing.
+        They fetch as much as fits, then go back to what they were doing, carrying it.
       </p>
     </section>
   )

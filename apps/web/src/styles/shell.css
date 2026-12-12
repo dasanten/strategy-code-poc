@@ -116,6 +116,8 @@
   list-style: none;
   background: var(--ui-panel);
   border: 2px solid var(--ui-ink);
+  /* The top bar's light text would vanish on the panel. */
+  color: var(--ui-ink);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -126,6 +128,7 @@
   padding: 0;
   border: 0;
   background: none;
+  color: inherit;
   white-space: normal;
 }
 .hud-goods-pick {

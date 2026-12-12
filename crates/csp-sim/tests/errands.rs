@@ -106,7 +106,6 @@ impl Setup {
         self.world.residents.iter().find(|r| r.id == id).unwrap()
     }
 
-
     fn working_on(&self, id: &str) -> Option<String> {
         match &self.r(id).order {
             Some(ResidentOrder::WorkAt(o)) => Some(o.building_id.clone()),

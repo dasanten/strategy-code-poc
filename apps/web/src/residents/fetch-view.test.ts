@@ -9,7 +9,7 @@ describe('a single resident’s Fetch panel', () => {
   it('lists the realm’s storages nearest first, leaving out those holding nothing', () => {
     const choices = fetchChoices(64, { x: 10, y: 10 }, true, [far, empty, near])
     expect(choices.map((c) => c.id)).toEqual(['near', 'far'])
-    expect(choices[0]!.label).toBe('Storage at (12, 10) in Ashford, 2 tiles away')
+    expect(choices[0]!.label).toBe('Ashford (12, 10) · 2 tiles')
   })
 
   it('offers only the goods the chosen storage holds, in whole units', () => {

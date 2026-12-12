@@ -42,6 +42,7 @@ pub fn start(r: &mut Resident, kept: Errand) {
 /// A script goes on with its memory and finds its own way back (the Work default walks back to
 /// its workplace); a plain order where it was, its way found again; a queue at its step.
 pub fn return_from_errands(world: &mut WorldState) {
+    // all: anyone may be on an errand, asleep or not, and few are.
     for i in 0..world.residents.len() {
         let r = &world.residents[i];
         let Some(_) = &r.errand else { continue };

@@ -40,7 +40,8 @@ export function fetchChoices(
     .sort((a, b) => a.d - b.d)
     .map(({ s, d }) => ({
       id: s.id,
-      label: `Storage at (${s.x}, ${s.y})${s.city ? ` in ${s.city}` : ''}, ${Math.round(d)} tiles away`,
+      // Short enough for a phone's select: "Dunmere (346, 310) · 15 tiles".
+      label: `${s.city ?? 'Storage'} (${s.x}, ${s.y}) · ${Math.round(d)} tiles`,
       goods: allowed
         .map((good) => ({ good, amount: Math.floor(s.stock?.[good] ?? 0) }))
         .filter((g) => g.amount > 0),

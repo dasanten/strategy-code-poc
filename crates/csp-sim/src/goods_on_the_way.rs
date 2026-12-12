@@ -41,6 +41,7 @@ pub fn goods_on_the_way(world: &WorldState, realm_id: &str) -> OnTheWay {
     let mut out = OnTheWay::default();
     // Each workplace worked, with the cities of those who work it, in the order first found.
     let mut worked: Vec<(&str, Vec<&str>)> = Vec::new();
+    // all: the realm's residents wherever they are, awake or not; asked once per client and tick.
     for r in world.residents.iter().filter(|r| living(r) && r.owner.as_deref() == Some(realm_id)) {
         let city = r.city_id.as_deref();
         for (good, units) in carried_on_the_way(r) {
