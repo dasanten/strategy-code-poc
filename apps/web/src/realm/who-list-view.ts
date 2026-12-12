@@ -459,7 +459,7 @@ export function tickedHidden(ticked: readonly string[], shown: readonly Pick<Who
  */
 export function whoSuggests(
   order: WhoOrder,
-  residents: readonly Pick<Resident, 'order' | 'script'>[],
+  residents: readonly { order?: Resident['order'] | null; script?: { params?: { workplace?: unknown } } | null }[],
 ): number {
   if (order.kind !== 'work') return WHO_SUGGESTS[order.kind]
   const max = MAX_WORKERS[order.workplace.kind]

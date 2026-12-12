@@ -29,6 +29,9 @@ import {
   type GoodsPick,
   type KeyGood,
   type OpenTab,
+  onTheWayMark,
+  onTheWaySplit,
+  type GoodOnTheWay,
 } from './hud-view.js'
 import { dockCovers } from './dock-view.js'
 import { groupSentLine, type Skipped } from '../residents/group-orders.js'
@@ -73,6 +76,8 @@ const STATUS_CHIPS: Record<ConnectionStatus, string> = {
 /** The goods the top bar shows and the picker beside them (`CONTEXT.md`: Goods in the top bar). */
 export interface GoodsShown {
   totals: Record<KeyGood, number>
+  /** What is on its way to the storages, beside each stored amount (`goodsOnTheWay`). */
+  onTheWay?: Record<KeyGood, GoodOnTheWay>
   /** How old part of the totals is, in words; null when all of it is in sight now. */
   oldText: string | null
   /** The cities of the realm to pick from, by name. */
@@ -84,6 +89,10 @@ export interface GoodsShown {
 /** The goods and their picker, in the top bar and the phone menu alike. */
 function Goods({ goods, className }: { goods: GoodsShown; className: string }) {
   const label = goodsLabel(goods.pick, goods.cities, goods.oldText)
+  // The split of what is on the way, opened by a tap on a "+N" (there is no hover on a phone).
+  const [split, setSplit] = useState(false)
+  const way = goods.onTheWay
+  const coming = way ? KEY_GOODS.filter((g) => onTheWayMark(way[g]) !== undefined) : []
   return (
     <div className={className} role="group" aria-label={label}>
       <select
@@ -99,11 +108,33 @@ function Goods({ goods, className }: { goods: GoodsShown; className: string }) {
           </option>
         ))}
       </select>
-      {KEY_GOODS.map((g) => (
-        <span key={g} className="hud-good mono" title={GOOD_LABELS[g]}>
-          <GoodIcon good={g} /> {Math.floor(goods.totals[g])}
-        </span>
-      ))}
+      {KEY_GOODS.map((g) => {
+        const mark = way && onTheWayMark(way[g])
+        return (
+          <span key={g} className="hud-good mono" title={GOOD_LABELS[g]}>
+            <GoodIcon good={g} /> {Math.floor(goods.totals[g])}
+            {way && mark && (
+              <button
+                type="button"
+                className="hud-good-way"
+                title={onTheWaySplit(GOOD_LABELS[g], way[g])}
+                aria-label={onTheWaySplit(GOOD_LABELS[g], way[g])}
+                aria-expanded={split}
+                onClick={() => setSplit((s) => !s)}
+              >
+                {mark}
+              </button>
+            )}
+          </span>
+        )
+      })}
+      {split && way && coming.length > 0 && (
+        <ul className="hud-goods-way-split">
+          {coming.map((g) => (
+            <li key={g}>{onTheWaySplit(GOOD_LABELS[g], way[g])}</li>
+          ))}
+        </ul>
+      )}
       {/* The label above says it for those who can't see this. */}
       {goods.oldText && (
         <span className="hud-goods-old" title={goods.oldText} aria-hidden="true">

@@ -21,6 +21,7 @@ use csp_shared::terrain::TerrainMap;
 use csp_shared::world::protocol::{OrderRequest, Remembered};
 use csp_shared::world::WorldState;
 use csp_sim::explored::{ExploredTerrain, REVEAL_USER};
+use csp_sim::goods_on_the_way::goods_on_the_way;
 use csp_sim::last_seen::{
     last_seen_in_sight, last_seen_on_cadence, last_seen_out_of_sight, LastSeenState, OutOfSight,
     OutOfSightDiff,
@@ -178,6 +179,9 @@ struct Client {
     /// What the Player was last told of drifters (`CONTEXT.md`: Drifters on the city card), as
     /// JSON.
     last_drifters: String,
+    /// The goods on the way the Player was last told of (`CONTEXT.md`: Goods in the top bar), as
+    /// JSON.
+    last_on_the_way: String,
     /// The veins the Player was last sent (`CONTEXT.md`: Running dry), as JSON.
     last_veins: String,
     last_waypoints: String,
@@ -436,6 +440,7 @@ fn build_welcome(
         last_work_settings: String::new(),
         last_veins: String::new(),
         last_drifters: String::new(),
+        last_on_the_way: String::new(),
         last_waypoints: json_of(
             &world.waypoints.get(&(user_id as u64)).cloned().unwrap_or_default(),
         ),
@@ -479,6 +484,8 @@ fn build_welcome(
     client.last_veins = json_of(&veins);
     let drifters = json!(csp_sim::drifters::drifter_card(world, &realm.id));
     client.last_drifters = json_of(&drifters);
+    let on_the_way = json!(goods_on_the_way(world, &realm.id));
+    client.last_on_the_way = json_of(&on_the_way);
     let mut cache = None;
     if let Some(territory) = view.territory {
         RegionCache::update(&mut cache, world, territory, size);
@@ -514,6 +521,7 @@ fn build_welcome(
         "workSettings": work_settings,
         "veins": veins,
         "drifters": drifters,
+        "onTheWay": on_the_way,
     });
     let mut message = message;
     // Explored terrain: the chunks with their counts, or the plain list for an older client.
@@ -1120,6 +1128,14 @@ impl Realtime {
                 if drifters_json != client.last_drifters {
                     client.last_drifters = drifters_json;
                     tick.insert("drifters".into(), drifters);
+                }
+                // The goods on the way to its storages, only when they changed (`CONTEXT.md`:
+                // Goods in the top bar).
+                let on_the_way = json!(goods_on_the_way(world, &client.realm_id));
+                let on_the_way_json = json_of(&on_the_way);
+                if on_the_way_json != client.last_on_the_way {
+                    client.last_on_the_way = on_the_way_json;
+                    tick.insert("onTheWay".into(), on_the_way);
                 }
                 // Only the Player's own waypoints, only when they changed (`CONTEXT.md`: Waypoint).
                 let waypoints =

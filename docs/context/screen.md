@@ -164,6 +164,11 @@
   counts with what the Player last saw in it (Last seen), and the total says so when part of it is
   that old.
   The pick is kept per browser; a city no longer the realm's goes back to Entire realm. Only the UI.
+  **On the way** (Daniel, 2026-12-12): beside each good's stored amount a "+N" says what lies on
+  the piles of the workplaces the realm's residents work and what its residents carry (Food beyond
+  their own food), with the split on hover or tap. For a picked city: its residents' goods and the
+  piles its residents work. The server works it out and sends it with the realm's other news;
+  what counts as the realm's stock (costs, scripts) stays what the storages hold.
 - **Minimap:** a small map in the map dock bottom right of the screen (ADR 0008, 0044): the Player's explored terrain
   at a glance with their home city, their other cities, their residents and carriages away from
   home and the cities they know (Last seen), each a dot in its relationship colour, and the

@@ -16,6 +16,9 @@ import {
   goodsPickOf,
   isScreen,
   keyGoods,
+  goodsOnTheWay,
+  onTheWayMark,
+  onTheWaySplit,
   openDiplomacy,
   rememberGoodsPick,
   rememberedGoodsPick,
@@ -413,5 +416,28 @@ describe('sidebar width', () => {
     expect(rememberedSideWidth('wide')).toBe(SIDE_WIDTH.initial)
     expect(rememberedSideWidth('500')).toBe(500)
     expect(rememberedSideWidth('9999')).toBe(SIDE_WIDTH.max)
+  })
+})
+
+describe('goods on the way in the top bar (CONTEXT.md: Goods in the top bar)', () => {
+  const onTheWay = {
+    realm: { piles: { wood: 8.6, stone: 3 }, carried: { wood: 4, food: 2.5 } },
+    cities: { 'c-a': { piles: { wood: 8.6 }, carried: {} } },
+  }
+
+  it('shows what lies on worked piles and is carried beside each stored amount, split on hover', () => {
+    const way = goodsOnTheWay(onTheWay, null)
+    expect(way.wood).toEqual({ piles: 8, carried: 4 })
+    expect(onTheWayMark(way.wood)).toBe('+12')
+    expect(onTheWaySplit('Wood', way.wood)).toBe('Wood on the way: 8 on workplace piles, 4 carried')
+    expect(onTheWaySplit('Food', way.food)).toBe('Food on the way: 2 carried')
+    // Nothing on the way: no mark.
+    expect(onTheWayMark(way.coins)).toBeUndefined()
+  })
+
+  it('shows a picked city’s part, and nothing before the server says', () => {
+    expect(goodsOnTheWay(onTheWay, 'c-a').wood).toEqual({ piles: 8, carried: 0 })
+    expect(goodsOnTheWay(onTheWay, 'c-b').wood).toEqual({ piles: 0, carried: 0 })
+    expect(goodsOnTheWay(undefined, null).stone).toEqual({ piles: 0, carried: 0 })
   })
 })

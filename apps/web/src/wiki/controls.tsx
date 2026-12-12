@@ -270,6 +270,12 @@ export function ControlsSection() {
         back to Entire realm.
       </p>
       <p>
+        Beside each amount a small +N says what is on its way: what lies on the piles of the
+        workplaces your residents work, and what your residents carry (Food beyond their own food).
+        Hover it, or tap it on a phone, for the split. It isn’t stock yet: a cost or a script counts
+        only what the storages hold.
+      </p>
+      <p>
         On a phone the command bar is a sheet at the bottom of the screen. Drag its handle to show
         just its header, half the screen or all of it; a tap on the handle goes one step up. While
         an order waits for a target the card drops to its header. The menu button at the top left

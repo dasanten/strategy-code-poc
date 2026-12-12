@@ -335,6 +335,7 @@ pub fn resident(r: SeenResident) -> Resident {
         aboard: r.aboard,
         down_until: r.down_until.or(r.down.filter(|d| *d).map(|_| DOWN_UNTIL_UNSEEN)),
         up: r.up,
+        errand: None,
     }
 }
 
