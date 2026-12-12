@@ -73,23 +73,10 @@ use csp_sim::tick::TickReporter;
 use tracing::Level;
 
 mod cards;
+pub use crate::session_cookie::SESSION_COOKIE;
+use crate::session_cookie::{clear_cookie, cookie_value, start_cookie};
 use cards::{first_day_dismiss, first_day_mark, first_hour_hide};
 
-/// The session cookie's name (`SESSION_COOKIE`) on a server with secure cookies: the live one.
-pub const SESSION_COOKIE: &str = "csp_session";
-
-/// The session cookie's name for a server on `port`: [`SESSION_COOKIE`] with secure cookies (the
-/// live server, so no Player is logged out by the change), else one of its own per port. A browser
-/// keeps cookies per host and ignores the port, so two servers on `localhost` (checkouts side by
-/// side, a play test next to a browser flow) would share one cookie: each login would end the
-/// other's session for every HTTP request while its socket played on (#1889).
-pub fn session_cookie_name(secure_cookies: bool, port: u16) -> String {
-    if secure_cookies {
-        SESSION_COOKIE.to_owned()
-    } else {
-        format!("{SESSION_COOKIE}_{port}")
-    }
-}
 /// Where the admin map asks for the world's seed and size (`ADMIN_MAP_INFO_PATH`).
 pub const ADMIN_MAP_INFO_PATH: &str = "/api/admin/map";
 
@@ -211,7 +198,7 @@ pub struct AppOptions {
     /// The HTTP side's own connection to the database.
     pub db: Connection,
     pub secure_cookies: bool,
-    /// The session cookie's name ([`session_cookie_name`]).
+    /// The session cookie's name (`session_cookie_name`).
     pub session_cookie: String,
     pub trust_proxy: bool,
     /// The built client to serve; dev leaves this to Vite.
@@ -429,44 +416,6 @@ impl User {
     }
 }
 
-/// The value of percent-encoded `s`, or `s` as sent if it isn't valid percent-encoding (as the
-/// `cookie` package's `decode` falls back).
-fn percent_decode(s: &str) -> String {
-    if !s.contains('%') {
-        return s.to_owned();
-    }
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            let hex = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok());
-            let Some(b) = hex else { return s.to_owned() };
-            out.push(b);
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).unwrap_or_else(|_| s.to_owned())
-}
-
-/// The named cookie in a `Cookie` header, as `@fastify/cookie` parses it: the first one of the
-/// name, its value unquoted and percent-decoded.
-pub fn cookie_value(header: Option<&str>, name: &str) -> Option<String> {
-    for pair in header?.split(';') {
-        let Some((key, value)) = pair.split_once('=') else { continue };
-        if key.trim() != name {
-            continue;
-        }
-        let value = value.trim();
-        let value = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')).unwrap_or(value);
-        return Some(percent_decode(value));
-    }
-    None
-}
-
 fn session_token(state: &AppState, headers: &HeaderMap) -> Option<String> {
     let header = headers.get(header::COOKIE).and_then(|v| v.to_str().ok());
     cookie_value(header, &state.session_cookie)
@@ -600,10 +549,7 @@ fn public_account(state: &AppState, u: &SessionUser) -> Account {
 /// The session cookie for a new session (`startSession`).
 fn session_cookie(state: &AppState, token: &str) -> HeaderValue {
     let max_age = SESSION_DAYS * 24 * 60 * 60;
-    let secure = if state.secure_cookies { "; Secure" } else { "" };
-    let name = &state.session_cookie;
-    let cookie =
-        format!("{name}={token}; Max-Age={max_age}; Path=/; HttpOnly{secure}; SameSite=Lax");
+    let cookie = start_cookie(&state.session_cookie, token, max_age, state.secure_cookies);
     HeaderValue::from_str(&cookie).expect("a token is a valid header value")
 }
 
@@ -677,11 +623,7 @@ async fn logout(State(state): State<Shared>, headers: HeaderMap) -> ApiResult<Re
     let mut res = no_content();
     res.headers_mut().insert(
         header::SET_COOKIE,
-        HeaderValue::from_str(&format!(
-            "{}=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
-            state.session_cookie
-        ))
-        .expect("a cookie name is a valid header value"),
+        HeaderValue::from_str(&clear_cookie(&state.session_cookie)).expect("a valid header value"),
     );
     Ok(res)
 }
@@ -1392,8 +1334,8 @@ fn reveal_session(
 ) -> ApiResult<(Arc<dyn SessionSockets + Send + Sync>, String)> {
     user.creative(state)?;
     let sockets = state.sockets().ok_or_else(|| fail(ApiErrorCode::NotFound, "Not found."))?;
-    let token =
-        session_token(state, headers).ok_or_else(|| fail(ApiErrorCode::NotLoggedIn, "Not logged in."))?;
+    let token = session_token(state, headers)
+        .ok_or_else(|| fail(ApiErrorCode::NotLoggedIn, "Not logged in."))?;
     Ok((sockets, hash_token(&token)))
 }
 
@@ -1681,14 +1623,15 @@ pub fn build_app(opts: AppOptions) -> Router {
         tower_http::compression::CompressionLayer::new().gzip(true).zstd(true).no_br().no_deflate(),
     );
     if let (Some(rt), Some(game)) = (opts.realtime.clone(), state.game.clone()) {
-        let cookie = state.session_cookie.clone();
+        let st = Arc::clone(&state);
         app = app.route(
             crate::realtime::WS_PATH,
             get(
                 move |headers: HeaderMap,
                       axum::extract::RawQuery(query): axum::extract::RawQuery,
                       ws: axum::extract::ws::WebSocketUpgrade| {
-                    crate::realtime::upgrade(rt, game, headers, query, ws, cookie.clone())
+                    let token = session_token(&st, &headers);
+                    crate::realtime::upgrade(rt, game, headers, query, ws, token)
                 },
             ),
         );
@@ -1715,22 +1658,6 @@ pub fn build_app(opts: AppOptions) -> Router {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn reads_the_session_cookie_as_fastify_cookie_does() {
-        assert_eq!(
-            cookie_value(Some("a=1; csp_session=abc"), "csp_session").as_deref(),
-            Some("abc")
-        );
-        assert_eq!(cookie_value(Some("csp_session=a%2Bb"), "csp_session").as_deref(), Some("a+b"));
-        // Not valid percent-encoding: kept as sent, so it matches no session (#512).
-        assert_eq!(
-            cookie_value(Some("csp_session=%E0%A4%A"), "csp_session").as_deref(),
-            Some("%E0%A4%A")
-        );
-        assert_eq!(cookie_value(Some("other=1"), "csp_session"), None);
-        assert_eq!(cookie_value(None, "csp_session"), None);
-    }
 
     #[test]
     fn counts_attempts_in_a_fixed_minute() {

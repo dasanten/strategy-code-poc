@@ -117,7 +117,7 @@ export function CreativeBar({ tick }: { tick: number | undefined }) {
  * every tile and thing as the admin map does, until switched off. The server keeps it per
  * session, never in the world, and reloads the game view when it is switched.
  */
-function Reveal({ onError }: { onError: (e: string) => void }) {
+function Reveal({ onError }: { onError: (e: string | undefined) => void }) {
   const [on, setOn] = useState<boolean>()
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -147,7 +147,10 @@ function Reveal({ onError }: { onError: (e: string) => void }) {
         // The server closes this session's sockets and the game view loads again with it.
         api
           .creativeSetReveal(!on)
-          .then((r) => setOn(r.on))
+          .then((r) => {
+            setOn(r.on)
+            onError(undefined)
+          })
           .catch((e: unknown) => onError(message(e)))
           .finally(() => setBusy(false))
       }}
