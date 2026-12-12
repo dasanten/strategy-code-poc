@@ -139,6 +139,9 @@ struct Request {
     table: usize,
     /// The cheapest a step can cost, for the heuristic.
     cheapest: f64,
+    /// The cheapest a step can cost off the roads, for the detour limit (`PATH_DETOUR_LIMIT`): a
+    /// road built anywhere only makes ways cheaper, so it never takes one away (#1892).
+    cheapest_off_road: f64,
     /// The start's tile index.
     start: usize,
     /// Whether the search starts stuck on a wall (`stranded_on_wall`).
@@ -419,9 +422,10 @@ impl Search {
         self.up.clear();
         self.clipped = false;
         let l = (wrap(fy - self.y0, size) * self.side + wrap(fx - self.x0, size)) as usize;
-        let best = steps_to(req, size, fx, fy) * req.cheapest;
-        self.limit =
-            PATH_DETOUR_LIMIT * best + PATH_DETOUR_SLACK * table.get(Terrain::Plains as u8);
+        let steps = steps_to(req, size, fx, fy);
+        let best = steps * req.cheapest;
+        self.limit = PATH_DETOUR_LIMIT * steps * req.cheapest_off_road
+            + PATH_DETOUR_SLACK * table.get(Terrain::Plains as u8);
         // One who starts up on a walk starts from its node (`CONTEXT.md`: Wall walk).
         if let Some(side) = req.start_up {
             let id = self.up_id(l, side);
@@ -792,6 +796,7 @@ impl PathFinder {
             to,
             table,
             cheapest: f64::INFINITY,
+            cheapest_off_road: f64::INFINITY,
             start: 0,
             stranded: false,
             start_up: None,
@@ -967,15 +972,19 @@ impl PathFinder {
             return Some(PathResult::Unreachable);
         }
         // A road is the cheapest ground, but only counts while there are any: the heuristic stays
-        // as sharp as it can, so searches stay short.
+        // as sharp as it can, so searches stay short. The detour limit leaves roads out, so a road
+        // built far off a way never pulls the limit below it (#1892).
         let table = &self.tables[req.table].costs;
-        let mut cheapest = f64::INFINITY;
+        let mut off_road = f64::INFINITY;
         for (t, &cost) in table.0.iter().enumerate() {
-            if t != Terrain::Road as usize || self.ground.has_roads() {
-                cheapest = cheapest.min(cost);
+            if t != Terrain::Road as usize {
+                off_road = off_road.min(cost);
             }
         }
-        req.cheapest = cheapest;
+        let road = table.get(Terrain::Road as u8);
+        req.cheapest = if self.ground.has_roads() { off_road.min(road) } else { off_road };
+        // Where only roads can be entered, the limit goes by them.
+        req.cheapest_off_road = if off_road.is_finite() { off_road } else { req.cheapest };
         None
     }
 

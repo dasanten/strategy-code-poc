@@ -273,6 +273,41 @@ mod settling_requests_before_any_search {
         assert_eq!(find(&mut finder, (0, 50), (40, 50)), PathResult::Unreachable);
     }
 
+    /// A road built anywhere on the map never takes a way away (#1892: a city's builder walked to a
+    /// mine site by a way found before the map had any road, and was refused the same way home
+    /// once a road stood somewhere else, and starved there). Roads only make ways cheaper.
+    #[test]
+    fn a_road_far_off_the_way_leaves_it_within_the_detour_limit() {
+        // A lake wall between the ends, with its one gap far to the south. Lake round the edges,
+        // so no way leads across the joins.
+        let size = 400;
+        let mut map = blank(size, Terrain::Plains);
+        for i in 0..size {
+            paint(&mut map, i, 0, Terrain::Lake);
+            paint(&mut map, i, size - 1, Terrain::Lake);
+            paint(&mut map, 0, i, Terrain::Lake);
+            paint(&mut map, size - 1, i, Terrain::Lake);
+        }
+        for y in 1..size - 1 {
+            if y != 393 {
+                paint(&mut map, 40, y, Terrain::Lake);
+            }
+        }
+        let mut finder = PathFinder::new(Arc::new(map));
+        let (from, to) = ((20, 10), (60, 10));
+        let found = find(&mut finder, from, to);
+        // Dearer than the limit would be if every step could be a road's, within it on plains.
+        let crow = 40.0;
+        let by_road =
+            PATH_DETOUR_LIMIT * crow * walking().get(Terrain::Road as u8) + PATH_DETOUR_SLACK;
+        let on_plains = PATH_DETOUR_LIMIT * crow + PATH_DETOUR_SLACK;
+        assert!(by_road < cost_of(&found) && cost_of(&found) < on_plains, "{}", cost_of(&found));
+        // One road tile, far from the way.
+        finder.set_roads([300 * size as usize + 300]);
+        assert!(close(cost_of(&find(&mut finder, from, to)), cost_of(&found), 3));
+        assert_eq!(find(&mut finder, to, from).status(), "found");
+    }
+
     /// An ask that found no way costs nothing asked again (#1839: an NPC city's builders asked for
     /// the same way across the water each tick, and took most of the tick's time for ways), until a
     /// road or a wall changes.
