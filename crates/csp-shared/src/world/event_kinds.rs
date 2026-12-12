@@ -539,9 +539,8 @@ pub enum RealmEventWhat {
         x: f64,
         y: f64,
     },
-    /// A building or construction site of the realm was finished: one it laid out, or a carriage,
-    /// boat or siege machine it built (`CONTEXT.md`: Realm log). Not a road or wall tile, of which
-    /// a line finishes many.
+    /// A building or site of the realm was finished (`CONTEXT.md`: Realm log); a carriage, boat or
+    /// siege machine too, not a road or wall tile, of which a line finishes many.
     BuildingFinished {
         building_id: String,
         building: BuildingKind,
