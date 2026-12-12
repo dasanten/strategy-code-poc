@@ -746,6 +746,7 @@ fn copies_nothing_and_makes_no_json_on_a_quiet_tick_however_much_is_remembered()
 }
 
 /// The realm log's `citySeen` lines of a Player: (city, whose, owner, by).
+#[allow(clippy::wildcard_enum_match_arm)]
 fn cities_seen(
     world: &WorldState,
     user: u64,

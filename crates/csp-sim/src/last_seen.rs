@@ -298,9 +298,9 @@ pub fn refresh_last_seen(
         let seen: Vec<RealmEventWhat> = first_seen
             .iter()
             .filter_map(|id| {
-                memory.iter().find_map(|e| match e {
-                    Remembered::City(c) if &c.id == id => city_seen(world, size, realm_id, c),
-                    _ => None,
+                memory.iter().find_map(|e| {
+                    let Remembered::City(c) = e else { return None };
+                    (&c.id == id).then(|| city_seen(world, size, realm_id, c)).flatten()
                 })
             })
             .collect();

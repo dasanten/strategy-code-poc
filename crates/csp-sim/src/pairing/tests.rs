@@ -515,6 +515,7 @@ fn a_pair_starts_carrying_after_5_game_days_and_a_child_is_grown_after_56() {
 }
 
 #[test]
+#[allow(clippy::wildcard_enum_match_arm)]
 fn the_realm_log_says_who_started_carrying_a_child_with_whom_and_when_it_is_due_once() {
     let (mut world, ids) = setup(100_000.0);
     let (a, b) = (&ids[0], &ids[1]);

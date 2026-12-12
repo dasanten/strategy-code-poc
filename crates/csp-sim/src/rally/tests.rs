@@ -532,6 +532,7 @@ fn a_leader_aboard_a_carriage_gets_off_first_to_rally() {
 }
 
 /// The `rallyEnded` lines in Mara's realm log, by why.
+#[allow(clippy::wildcard_enum_match_arm)]
 fn rally_ends(world: &WorldState) -> Vec<RallyEndWhy> {
     world
         .events

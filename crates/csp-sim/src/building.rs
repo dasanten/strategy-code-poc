@@ -614,6 +614,7 @@ mod finished_tests {
         world
     }
 
+    #[allow(clippy::wildcard_enum_match_arm)]
     fn finished(world: &WorldState) -> Vec<(u64, BuildingKind, Option<String>)> {
         world
             .events
