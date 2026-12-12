@@ -3,7 +3,8 @@
 
 use crate::world_index::horse_by_id;
 use csp_shared::balance::{
-    CARAVAN_ESCORTS, CARAVAN_FOOD, CARAVAN_FOOD_PER_ESCORT, CARRIAGE_HALF_LOAD, CARRIAGE_LIGHT_LOAD,
+    CARAVAN_ESCORTS, CARAVAN_FOOD, CARAVAN_FOOD_PER_ESCORT, CARRIAGE_HALF_LOAD,
+    CARRIAGE_LIGHT_LOAD, TRADER_ESCORTS, TRADER_FOOD,
 };
 use csp_shared::protocol::LoadLevel;
 use csp_shared::world::{Carriage, Horse, Resident, Stock, WorldState};
@@ -100,10 +101,16 @@ pub fn load_level(load: &Stock, capacity: f64) -> LoadLevel {
     }
 }
 
-/// The Food a caravan or trader with `escorts` escorts keeps on board for its crew
+/// The Food a caravan with `escorts` escorts keeps on board for its crew
 /// (`caravanFoodFor`).
 pub fn caravan_food_for(escorts: f64) -> f64 {
     CARAVAN_FOOD + CARAVAN_FOOD_PER_ESCORT * (escorts - CARAVAN_ESCORTS).max(0.0)
+}
+
+/// The most Food a wandering trader with `escorts` escorts waits for before a leg
+/// (`CONTEXT.md`: Waiting for Food; #1884).
+pub fn trader_food_for(escorts: f64) -> f64 {
+    TRADER_FOOD + CARAVAN_FOOD_PER_ESCORT * (escorts - TRADER_ESCORTS).max(0.0)
 }
 
 #[cfg(test)]

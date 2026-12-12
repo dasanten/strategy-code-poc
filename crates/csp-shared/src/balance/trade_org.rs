@@ -190,9 +190,9 @@ pub const CARAVAN_FOOD: f64 = 72.0;
 /// crosses slower ground. On the new land (ADR 0035) a trader's leg took 1.7 to 2.7 times the plain
 /// walk in a game year's run (T100.8), its way going round Mountain ranges to a pass; 1.5 starved a
 /// crew short of its post. On a 63-city land a trader's first leg, from the HQ to the far side of
-/// its loop, took 3.3 times: it set off with the 60 Food 3.0 asked, and its crew starved at its
-/// first stop on day 28 (#1884). A full-size map's longest ways want all of `CARAVAN_FOOD`, its cap.
-pub const WAY_FOOD_MARGIN: f64 = 4.0;
+/// its loop, took 3.3 times, on rough ground where a crew eats a tenth more: it set off with the 60
+/// Food 3.0 asked and starved short of its post (#1884). The longest ways want all a carriage keeps.
+pub const WAY_FOOD_MARGIN: f64 = 4.5;
 
 /// What a carriage leaves in the HQ's storage (`CONTEXT.md`: Waiting for Food), in game days of what
 /// its people off the carriages eat. No more than `NPC_FOOD_SHORT_DAYS`, below which the HQ puts
@@ -223,6 +223,14 @@ pub const TRADERS: f64 = 6.0;
 /// Residents of the Trade Org HQ who walk along with each wandering trader as its escort, besides
 /// its driver (`CONTEXT.md`: Wandering trader), before it was ever robbed: a caravan's.
 pub const TRADER_ESCORTS: f64 = CARAVAN_ESCORTS;
+
+/// The most Food a wandering trader waits for before a leg, for its crew and its horse, in units
+/// (`CONTEXT.md`: Waiting for Food); what it keeps from sale is a caravan's. More than a
+/// caravan's `CARAVAN_FOOD`, as a trader's legs run from post to post round the whole land: on a
+/// 63-city land its first leg, from the HQ to the far side of its loop, took 30 game days on rough
+/// ground, where a crew eats some 2.5 a day, and 72 left it starving short of its post (#1884).
+/// About 48 game days.
+pub const TRADER_FOOD: f64 = 108.0;
 
 /// How often a wandering trader's drive to a stop may end short of it before it goes on to the next
 /// post (`CONTEXT.md`: Wandering trader), say out of reach of carriages, so one post can't hold up

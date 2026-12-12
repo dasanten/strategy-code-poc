@@ -28,7 +28,9 @@ use crate::caravans::{
 };
 use crate::goods_deps::new_id;
 use crate::names::resident_names_taken;
-use crate::queries::carriages::{caravan_food_for, carriage_capacity, crew_ids_of};
+use crate::queries::carriages::{
+    caravan_food_for, carriage_capacity, crew_ids_of, trader_food_for,
+};
 use crate::queries::city::town_hall_of;
 use crate::queries::city_area::{in_city_area, is_city_building};
 use crate::queries::goods::{units_that_fit, units_that_fit_carriage};
@@ -279,7 +281,8 @@ fn way_food_to(world: &WorldState, t: &Trader, stop_id: &str, ki: usize, size: i
     let Some(to) = place_of(world, stop_id) else { return 0.0 };
     let k = &world.carriages[ki];
     let stops = calls_on_the_way(world, (k.x, k.y), to, size).len() as f64;
-    food_for_way(t.escort_ids.len() as f64, dist(size, (k.x, k.y), to), stops)
+    let escorts = t.escort_ids.len() as f64;
+    food_for_way(escorts, dist(size, (k.x, k.y), to), stops, trader_food_for(escorts))
 }
 
 /// Whether carriage `ki` stands at the storage or goods warehouse of post `post_id`.
