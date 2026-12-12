@@ -157,7 +157,19 @@ pub fn bench_land(
             waits,
         };
         if watch.checks {
-            for v in csp_sim::invariants::check_all(&game.world, &game.terrain) {
+            // With the ledger of the tick's defence, as the game checks them.
+            let ledgers = csp_sim::invariants::Ledgers {
+                soldiers_kept: Some(&game.scratch.soldiers_kept),
+                ..Default::default()
+            };
+            let all = csp_sim::invariants::world_invariants();
+            let found = csp_sim::invariants::check_invariants_with(
+                &game.world,
+                &game.terrain,
+                &all,
+                &ledgers,
+            );
+            for v in found {
                 out(&format!("day {on} invariant {}: {}", v.invariant, v.message));
             }
             let now = said.0.lock().expect("the log").clone();
@@ -272,7 +284,7 @@ fn row(day: usize, world: &WorldState, of: &LandDay) -> Vec<String> {
 }
 
 /// What `bench_land` watches besides time, from the environment: `BENCH_LAND_CHECKS=1` runs every
-/// invariant after each game day, says new warnings by day and names each resident who starves;
+/// invariant after each game day (with the defence's ledger), says new warnings by day and names each resident who starves;
 /// `BENCH_LAND_SAVE_DIR` saves the world there every `BENCH_LAND_SAVE_EVERY` days (10), as a
 /// database `bench-sim save` and `save_from` read.
 struct Watch {

@@ -33,8 +33,9 @@ pub type SoldiersKept = HashMap<String, Kept>;
 /// order, no script), away from its storage, than the soldiers it keeps by its size: the extra
 /// stand down. They do so at the next tick of its defence: in the tick it loses people after its
 /// defence counted them (a founding party become its daughter's), or soldiers come free after it
-/// (an alarm over), only those it could stand down then, beyond those it `kept`, are too many. At
-/// rest no next tick of its defence comes, so there it is the soldiers it keeps as it is now.
+/// (an alarm over), only those it could stand down then, beyond those it `kept`, are too many; one
+/// that woke after its defence, which passed it by as resting, is left to the next tick's (#1892).
+/// At rest no next tick of its defence comes, so there it is the soldiers it keeps as it is now.
 pub fn npc_soldiers_stand_down(
     world: &WorldState,
     kept: Option<&SoldiersKept>,
@@ -63,8 +64,12 @@ pub fn npc_soldiers_stand_down(
             .filter(|&i| can_work(world.residents[i].born_at, tick))
             .collect();
         let target = npc_city_soldier_target(city, grown.len() as f64);
-        let defended =
-            kept.filter(|_| rest_of(world, &city.id).is_none()).and_then(|k| k.get(&city.id));
+        let awake = rest_of(world, &city.id).is_none();
+        let defended = kept.filter(|_| awake).and_then(|k| k.get(&city.id));
+        // Awake, but not to its defence this tick: it woke after it (#1892).
+        if kept.is_some() && awake && defended.is_none() {
+            continue;
+        }
         let target = defended.map_or(target, |k| k.keeps.max(target));
         let party: HashSet<String> =
             founding_party(world.city_plans.get(&city.id)).into_iter().collect();
