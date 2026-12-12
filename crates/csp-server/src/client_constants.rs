@@ -42,7 +42,7 @@ fn line_order() -> LineOrder {
 
 /// Every constant, in the order the file lists them.
 fn constants() -> Vec<Constant> {
-    use crate::{auth, first_day, realtime};
+    use crate::{auth, first_day, first_hour, realtime};
     use csp_shared::chunks;
     use csp_sim::queries::{
         alliance_rules, army, building, city, contract, npc_trade, player_land, standing,
@@ -104,6 +104,14 @@ fn constants() -> Vec<Constant> {
         c("CLIENT_FIRST_DAY_LINES", "The lines the client reports (`FIRST_DAY_PATH`); the server sees the others itself, as the orders come in, and ignores a report of them.",
             AsConst,
             first_day::CLIENT_FIRST_DAY_LINES.map(|l| l.name()),
+        ),
+        c("FIRST_HOUR_PATH", "Where the client hides the first hour card or opens it again (POST `{ hidden }`).",
+            Inferred,
+            first_hour::FIRST_HOUR_PATH,
+        ),
+        c("FIRST_HOUR_STEPS", "The first hour card's steps, in its order.",
+            AsConst,
+            first_hour::FIRST_HOUR_STEPS.map(|s| s.name()),
         ),
         c(
             "ADMIN_MAP_INFO_PATH",

@@ -39,6 +39,7 @@ export type ActionId =
   | 'makeLeader'
   | 'rename'
   | 'sendHere'
+  | 'workHere'
   | 'gate'
   | 'openCity'
   | 'tradeHere'
@@ -50,6 +51,24 @@ export type ActionId =
   | 'ram'
   | 'throw'
   | 'rally'
+
+/** The tile card's actions: those about a place, not one resident (the resident card has none). */
+export type TileCardActionId = Extract<
+  ActionId,
+  | 'sendHere'
+  | 'workHere'
+  | 'gate'
+  | 'openCity'
+  | 'tradeHere'
+  | 'renameCity'
+  | 'renameHorse'
+  | 'addWaypoint'
+  | 'repair'
+  | 'crew'
+  | 'ram'
+  | 'throw'
+  | 'push'
+>
 
 /** The key that runs each action; fixed per action, so it is the same whatever is selected. */
 export const ACTION_KEYS: Record<ActionId, string> = {
@@ -90,6 +109,7 @@ export const ACTION_KEYS: Record<ActionId, string> = {
   makeLeader: 'L',
   rename: 'N',
   sendHere: 'W',
+  workHere: 'E',
   gate: 'O',
   openCity: 'C',
   tradeHere: 'T',
@@ -160,6 +180,7 @@ const ORDER_GROUP: Partial<Record<ActionId, OrderGroup>> = {
   tearDown: 'work',
   breed: 'work',
   rally: 'work',
+  workHere: 'work',
   goods: 'goods',
   fetch: 'goods',
   feed: 'goods',

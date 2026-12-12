@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { FOOD_LOW_DAYS } from '@csp/balance'
+import { foodDaysLine } from './selection/building-lines.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
 import { GOOD_LABELS } from '../ui/goods-grid.js'
 import {
@@ -12,7 +14,8 @@ import {
 } from './hud-view.js'
 
 // The goods in the top bar and the phone menu, with what is on its way (`CONTEXT.md`: Goods in
-// the top bar); part of `Hud.tsx`.
+// the top bar) and the town hall's Food outlook beside the Food (`CONTEXT.md`: Food outlook);
+// part of `Hud.tsx`.
 
 /** The goods the top bar shows and the picker beside them (`CONTEXT.md`: Goods in the top bar). */
 export interface GoodsShown {
@@ -25,6 +28,28 @@ export interface GoodsShown {
   cities: readonly { id: string; name: string }[]
   pick: GoodsPick
   onPick: (pick: GoodsPick) => void
+  /**
+   * The town hall's Food outlook for the city drifters come to (`CONTEXT.md`: Food outlook): how
+   * many game days its Food lasts, beside the Food, whatever city is picked.
+   */
+  food?: { days: number; city: string }
+}
+
+/**
+ * The town hall's Food outlook beside the Food (`CONTEXT.md`: Food outlook): "(8 game days)",
+ * marked once it falls below `FOOD_LOW_DAYS`; its title says it in full, with the city.
+ */
+function FoodOutlook({ days, city }: { days: number; city: string }) {
+  const line = `${foodDaysLine(days)} in ${city}`
+  return (
+    <span
+      className={`hud-food-days${days < FOOD_LOW_DAYS ? ' low' : ''}`}
+      title={`${line}, as its town hall card says`}
+      aria-label={line}
+    >
+      ({days < 1 ? '<1' : days} game {days === 1 ? 'day' : 'days'})
+    </span>
+  )
 }
 
 /** The goods and their picker, in the top bar and the phone menu alike. */
@@ -67,21 +92,24 @@ export function Goods({ goods, className }: { goods: GoodsShown; className: stri
       {KEY_GOODS.map((g) => {
         const mark = way && onTheWayMark(way[g])
         return (
-          <span key={g} className="hud-good mono" title={GOOD_LABELS[g]}>
-            <GoodIcon good={g} /> {Math.floor(goods.totals[g])}
-            {way && mark && (
-              <button
-                type="button"
-                className="hud-good-way"
-                title={onTheWaySplit(GOOD_LABELS[g], way[g])}
-                aria-label={onTheWaySplit(GOOD_LABELS[g], way[g])}
-                aria-expanded={split}
-                onClick={() => setSplit((s) => !s)}
-              >
-                {mark}
-              </button>
-            )}
-          </span>
+          <Fragment key={g}>
+            <span className="hud-good mono" title={GOOD_LABELS[g]}>
+              <GoodIcon good={g} /> {Math.floor(goods.totals[g])}
+              {way && mark && (
+                <button
+                  type="button"
+                  className="hud-good-way"
+                  title={onTheWaySplit(GOOD_LABELS[g], way[g])}
+                  aria-label={onTheWaySplit(GOOD_LABELS[g], way[g])}
+                  aria-expanded={split}
+                  onClick={() => setSplit((s) => !s)}
+                >
+                  {mark}
+                </button>
+              )}
+            </span>
+            {g === 'food' && goods.food && <FoodOutlook {...goods.food} />}
+          </Fragment>
         )
       })}
       {split && way && coming.length > 0 && (

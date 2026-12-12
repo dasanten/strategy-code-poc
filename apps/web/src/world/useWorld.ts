@@ -8,6 +8,7 @@ import type {
   SeenCity,
   Diplomacy,
   FirstDay,
+  FirstHour,
   SeenHorse,
   MapInfo,
   OrderRequest,
@@ -103,6 +104,8 @@ export interface ClientWorld {
   waypoints: Waypoint[]
   /** The Player's first-day card (`CONTEXT.md`: First day). */
   firstDay: FirstDay
+  /** The Player's first-hour card (`CONTEXT.md`: First hour). */
+  firstHour: FirstHour
   /** The realm's Workplace settings (`CONTEXT.md`), by building id. */
   workSettings: Readonly<Record<string, WorkplaceSettings>>
   /**
@@ -251,6 +254,7 @@ export function useWorld(onLoggedOut: () => void) {
             zeal: msg.zeal,
             waypoints: msg.waypoints,
             firstDay: msg.firstDay,
+            firstHour: msg.firstHour,
             workSettings: msg.workSettings,
             veins: msg.veins,
             drifters: msg.drifters,
@@ -274,6 +278,8 @@ export function useWorld(onLoggedOut: () => void) {
           setScriptLogs((m) => new Map(m).set(msg.id, msg.lines))
         } else if (msg.type === 'firstDay') {
           setWorld((w) => w && { ...w, firstDay: msg.firstDay })
+        } else if (msg.type === 'firstHour') {
+          setWorld((w) => w && { ...w, firstHour: msg.firstHour })
         } else if (msg.type === 'ack' || msg.type === 'rejected') {
           const answer = answers.current.get(msg.requestId)
           answers.current.delete(msg.requestId)
@@ -435,6 +441,11 @@ export function useWorld(onLoggedOut: () => void) {
     setWorld((w) => w && { ...w, firstDay })
   }, [])
 
+  /** Takes the first-hour card the server answered a request with (`api.hideFirstHour`). */
+  const setFirstHour = useCallback((firstHour: FirstHour) => {
+    setWorld((w) => w && { ...w, firstHour })
+  }, [])
+
   return {
     world,
     founding,
@@ -448,5 +459,6 @@ export function useWorld(onLoggedOut: () => void) {
     watchCity,
     watchEnded,
     setFirstDay,
+    setFirstHour,
   }
 }

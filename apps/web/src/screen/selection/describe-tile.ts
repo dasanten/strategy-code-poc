@@ -235,6 +235,20 @@ export function describeTile(t: TileThings, goodLabels: Record<string, string>):
     if (condition) lines.push(condition)
     if (live && repairable(live))
       repair = { buildingId: live.id, name: name.toLowerCase(), ...rebuildOf(live) }
+    // A workplace or a site of one, of nobody's or of the Player's own city: the resident picked
+    // last can be sent to work it, as the realm order's who-list sends them (`CONTEXT.md`: Work
+    // here).
+    if (
+      live &&
+      live.kind !== 'road' &&
+      MAX_WORKERS[live.kind] !== undefined &&
+      (!live.cityId || cityOf(live)?.realmId === t.viewer.realmId)
+    )
+      card.workHere = {
+        buildingId: live.id,
+        name: name.toLowerCase(),
+        ...(live.kind === 'smithy' ? { smithy: true as const } : {}),
+      }
     const rallyHere = live && rallyAt(live, t)
     if (rallyHere) {
       card.rally = rallyHere

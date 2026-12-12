@@ -139,6 +139,8 @@ fn client_roots(cfg: &Config) -> io::Result<()> {
         crate::first_day::ClientFirstDayLine,
         crate::first_day::FirstDay,
         crate::first_day::FirstDayLine,
+        crate::first_hour::FirstHour,
+        crate::first_hour::FirstHourStep,
         crate::scripts::ScriptDetail,
         crate::scripts::ScriptSummary,
         crate::scripts::ScriptVersion,

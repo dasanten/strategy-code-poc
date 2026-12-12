@@ -170,6 +170,7 @@ describe('the rows of a card that stays open', () => {
       // The tile card's actions and the own resident's orders never come and go on a card.
       const tileCard = [
         'sendHere',
+        'workHere',
         'gate',
         'openCity',
         'tradeHere',

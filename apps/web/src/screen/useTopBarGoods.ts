@@ -12,6 +12,7 @@ import {
 } from './hud-view.js'
 
 import type { ClientWorld } from '../world/useWorld.js'
+import { foodOutlook } from '../realm/useFirstHour.js'
 
 /**
  * The goods in the top bar (`CONTEXT.md`: Goods in the top bar): their totals in the cities
@@ -36,7 +37,15 @@ export function useTopBarGoods(world: ClientWorld | null, knownCities: SeenCity[
     }
     const { totals, old } = keyGoods(seen, world.home.realmId, pick)
     const onTheWay = goodsOnTheWay(world.onTheWay, pick)
-    return { totals, onTheWay, oldText: goodsOldText(old, world.tick), cities, pick, onPick }
+    return {
+      totals,
+      onTheWay,
+      oldText: goodsOldText(old, world.tick),
+      cities,
+      pick,
+      onPick,
+      food: foodOutlook(world),
+    }
   })()
   return goods
 }

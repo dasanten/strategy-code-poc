@@ -18,7 +18,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use csp_shared::chunks::encode_explored_counts;
 use csp_shared::terrain::TerrainMap;
-use csp_shared::world::protocol::{OrderRequest, Remembered};
+use csp_shared::world::protocol::Remembered;
 use csp_shared::world::WorldState;
 use csp_sim::explored::{ExploredTerrain, REVEAL_USER};
 use csp_sim::goods_on_the_way::goods_on_the_way;
@@ -54,11 +54,14 @@ use crate::app::{cookie_value, GameHandle, GameView, SESSION_COOKIE};
 use crate::auth::{get_session_user, hash_token, now_ms, session_alive, SessionSockets};
 use crate::config::{Origins, RealtimeLimits};
 use crate::diplomacy::{carried_ways_for, diplomacy_for, realms_seen, storages_seen};
-use crate::first_day::{first_day_line_of, mark_first_day, read_first_day, FirstDay};
+use crate::first_day::FirstDay;
+use crate::first_hour::{FirstHour, FirstHourStep};
 use crate::sync::{ClientView, HasId, SyncRound};
 
+mod cards;
 mod region_cache;
 mod watching;
+use cards::{first_hour_ticked, look_for_first_hour, read_cards, FirstHourLook};
 use region_cache::RegionCache;
 use watching::{end_watching, send_script_logs, send_script_memory};
 
@@ -188,6 +191,9 @@ struct Client {
     last_trader_visits: String,
     /// The Zeal the Player was last sent (`CONTEXT.md`: Zeal).
     last_zeal: f64,
+    /// The steps of the Player's first-hour card ticked so far (`CONTEXT.md`: First hour): the
+    /// others are looked for in the world each tick until every one is ticked.
+    first_hour_done: Vec<FirstHourStep>,
     /// Its session reveals the whole map (`CONTEXT.md`: Creative mode, reveal): it is sent
     /// everything in the world and every tile, and nothing of Last seen, which is all in sight.
     revealed: bool,
@@ -426,7 +432,7 @@ fn build_welcome(
     realm_id: &str,
     user_id: i64,
     account: &Value,
-    first_day: Option<FirstDay>,
+    (first_day, first_hour): (Option<FirstDay>, Option<FirstHour>),
     (protocol, revealed): (u32, bool),
 ) -> Option<Welcome> {
     let realm = world.realms.iter().find(|r| r.id == realm_id)?;
@@ -455,6 +461,7 @@ fn build_welcome(
         ),
         last_trader_visits: json_of(&trader_visits_to(world, &realm.id)),
         last_zeal: zeal_of(world, user_id as u64),
+        first_hour_done: first_hour_ticked(first_hour.as_ref()),
         revealed,
     };
     // The view starts at the town hall of the realm's first city, or with the Leader if it has
@@ -527,6 +534,7 @@ fn build_welcome(
         "traderVisits": trader_visits_to(world, &realm.id),
         "zeal": client.last_zeal,
         "firstDay": first_day,
+        "firstHour": first_hour,
         "workSettings": work_settings,
         "veins": veins,
         "drifters": drifters,
@@ -552,9 +560,9 @@ pub fn welcome_message(
     realm_id: &str,
     user_id: i64,
     account: &Value,
-    first_day: Option<FirstDay>,
+    cards: (Option<FirstDay>, Option<FirstHour>),
 ) -> Option<Value> {
-    build_welcome(from, realm_id, user_id, account, first_day, (PROTOCOL_VERSION, false))
+    build_welcome(from, realm_id, user_id, account, cards, (PROTOCOL_VERSION, false))
         .map(|w| w.message)
 }
 
@@ -782,12 +790,11 @@ impl Realtime {
         }
         let world = &*g.world;
         let index = world_index(&mut g.scratch.index, world, size);
-        let first_day = read_first_day(&self.db(), user_id).ok();
+        let cards = read_cards(&self.db(), user_id);
         let view = TickView { territory: g.territory, explored: &*g.explored };
         let parts = (world, size, index, view);
         let client_of = (protocol, revealed);
-        let Some(welcome) = build_welcome(parts, realm_id, user_id, user, first_day, client_of)
-        else {
+        let Some(welcome) = build_welcome(parts, realm_id, user_id, user, cards, client_of) else {
             return;
         };
         // A reveal sends what lies outside the Player's sight on purpose: the checks are for theirs.
@@ -805,23 +812,6 @@ impl Realtime {
         if let Some(s) = hub.sessions.get(&socket) {
             s.send(welcome.message.to_string());
             hub.clients.insert(socket, welcome.client);
-        }
-    }
-
-    /// Ticks the first-day line an accepted order of the Player's ticks, if any, and tells every
-    /// tab of theirs when that changed their card (`tickFirstDayFor`).
-    fn tick_first_day_for(&self, user_id: i64, order: &Value) {
-        let Ok(order) = serde_json::from_value::<OrderRequest>(order.clone()) else { return };
-        let Some(line) = first_day_line_of(&order) else { return };
-        let Ok(Some(card)) = mark_first_day(&self.db(), user_id, line) else { return };
-        let msg = json!({ "type": "firstDay", "firstDay": card }).to_string();
-        let hub = self.hub();
-        for (socket, client) in &hub.clients {
-            if client.user_id == user_id {
-                if let Some(s) = hub.sessions.get(socket) {
-                    s.send(msg.clone());
-                }
-            }
         }
     }
 
@@ -987,6 +977,9 @@ impl Realtime {
         let changes = cadence.take_changes();
         let cadence = &*cadence;
         let index = world_index(index, world, size);
+        // The first-hour steps the world shows done this tick, by Player, written down once the
+        // hub is free (`CONTEXT.md`: First hour).
+        let mut first_hour: Vec<FirstHourLook> = Vec::new();
         with_sight(sight.as_mut(), size, |cache| {
             let mut round = SyncRound::<Seen>::default();
             let mut hub = self.hub();
@@ -1137,6 +1130,8 @@ impl Realtime {
                     client.last_zeal = zeal;
                     tick.insert("zeal".into(), json!(zeal));
                 }
+                // First-hour steps the world shows done (`CONTEXT.md`: First hour).
+                first_hour.extend(look_for_first_hour(client, world, view.explored, size));
                 // `changed` and `gone` go last, as the JSON the realm's sockets in step share.
                 let rest = Value::Object(tick).to_string();
                 let fragment = round.fragment(&diff);
@@ -1148,6 +1143,9 @@ impl Realtime {
             // A realm with no socket left starts afresh when one connects again.
             out_of_sight.retain(|realm, _| remembered_now.contains_key(realm));
         });
+        for look in first_hour {
+            self.tick_first_hour_for(look);
+        }
     }
 
     /// Closes every socket with [`WS_CLOSE_RELOAD`]: the world was swapped for a checkpoint

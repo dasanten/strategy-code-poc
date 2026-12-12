@@ -24,6 +24,7 @@ pub mod demand;
 pub mod direct_offer;
 pub mod driving;
 pub mod estimates;
+pub mod first_hour;
 pub mod goods;
 pub mod guard;
 pub mod horse_market;

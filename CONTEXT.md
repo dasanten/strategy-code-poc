@@ -96,5 +96,6 @@ and "below" in an entry can mean another file of the same section.
   notices): Sidebar, Cities tab, Realm log, Screen, Pixel frontier, Resident card, Art style,
   Goods on cards, Motion on the map, Way on the map, Places of the picked, Planned building,
   Picking a target, Picking on the map, Control mode, Unit control mode, Realm control mode, Realm
-  order, Who-list, Build menu, Residents list, Notices, First day, Goods in the top bar, Minimap,
-  Region map, Roads far out, Waypoint, Overview, City view.
+  order, Who-list, Build menu, Residents list, Notices, First day, First hour, Pairing prompt,
+  Food prompt, Work here, Goods in the top bar, Food outlook, Minimap, Region map, Roads far out,
+  Waypoint, Overview, City view.
