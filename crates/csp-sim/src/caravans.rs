@@ -173,7 +173,7 @@ pub fn post_end(world: &WorldState, post_id: &str) -> RouteEnd {
 }
 
 /// The HQ's town hall's middle tile, the round layout's middle.
-fn hq_middle(world: &WorldState) -> Option<(i32, i32)> {
+pub(super) fn hq_middle(world: &WorldState) -> Option<(i32, i32)> {
     let hall = town_hall_of(world, trade_org_hq(world)?)?;
     Some(middle_of(placed(hall), MAP_SIZE))
 }

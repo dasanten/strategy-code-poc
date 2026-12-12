@@ -6,7 +6,7 @@ use csp_shared::footprint::middle_of;
 use csp_shared::terrain::wrap_distance;
 use csp_shared::world::{Good, GoodsSpot, Heading, Stock, WorldState};
 
-use super::{caravan_crew, food_for_way, hq_end, take, Convoy, Onto, RouteEnd};
+use super::{caravan_crew, food_for_way, hq_end, hq_middle, take, Convoy, Onto, RouteEnd};
 use crate::queries::carriages::{caravan_food_for, caravan_way_food_for};
 use crate::queries::city::town_hall_of;
 use crate::queries::goods::{units_that_fit, units_that_fit_carriage};
@@ -67,14 +67,24 @@ pub(super) fn caravan_way_food(world: &WorldState, ci: usize, ki: usize, size: i
     food_for_way(c.escort_ids.len() as f64, tiles, 0.0, caravan_way_food_for)
 }
 
-/// The Food a caravan wants on board at the storage or warehouse of its route's end: at the HQ, what
-/// it keeps or, more, what its way to its post wants (#1892); at its post, what it keeps.
+/// The Food a caravan wants on board to leave its post for the HQ (#1892).
+fn caravan_back_food(world: &WorldState, ci: usize, ki: usize, size: i32) -> f64 {
+    let k = &world.carriages[ki];
+    let tiles =
+        hq_middle(world).map_or(0.0, |hq| wrap_distance(size, (k.x as i32, k.y as i32), hq));
+    food_for_way(world.caravans[ci].escort_ids.len() as f64, tiles, 0.0, caravan_way_food_for)
+}
+
+/// The Food a caravan wants on board at the storage or warehouse of its route's end: what it keeps
+/// or, more, what its way to the other end wants (#1892).
 pub(super) fn caravan_food_wanted(world: &WorldState, ci: usize, ki: usize, size: i32) -> f64 {
     let keeps = caravan_food_for(world.caravans[ci].escort_ids.len() as f64);
-    if world.caravans[ci].heading != Heading::Hq {
-        return keeps;
-    }
-    keeps.max(caravan_way_food(world, ci, ki, size))
+    let way = if world.caravans[ci].heading == Heading::Hq {
+        caravan_way_food(world, ci, ki, size)
+    } else {
+        caravan_back_food(world, ci, ki, size)
+    };
+    keeps.max(way)
 }
 
 /// Whether a caravan at the HQ holds too little Food to leave (`shortOfFood`).

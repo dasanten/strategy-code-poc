@@ -195,7 +195,7 @@ fn a_caravan_waits_at_the_hq_for_food_for_its_way_to_a_far_post() {
     // #1892: on the land of seed 1 the HQ stands at (2544, 4680) and a post at (960, 1039). Its
     // caravan, wanting only the 72 Food it keeps, drove some 35 game days, its crew and horse eating
     // 2.25 a day, and its crew went Down short of the post.
-    use csp_shared::balance::{CARAVAN_ESCORTS, MAP_SIZE};
+    use csp_shared::balance::MAP_SIZE;
     let terrain = plains(MAP_SIZE);
     let mut w = create_world(&terrain, 1);
     let mut m = Mulberry32::new(5.0);
@@ -215,7 +215,27 @@ fn a_caravan_waits_at_the_hq_for_food_for_its_way_to_a_far_post() {
     let driver = w.caravans[ci].driver_id.clone();
     let ri = w.residents.iter().position(|r| Some(&r.id) == driver.as_ref()).unwrap();
     assert!(top_up_food(&mut w, Convoy::Caravan(ci), ri, storage, ki, Some(want)));
-    // At its post it keeps what it did.
+}
+
+#[test]
+fn a_caravan_takes_food_at_its_far_post_for_its_way_back() {
+    // #1892: the same caravan, at its post with the 72 Food it keeps, drove home and its crew went
+    // Down some 200 tiles short of the HQ.
+    use csp_shared::balance::{CARAVAN_ESCORTS, MAP_SIZE};
+    let terrain = plains(MAP_SIZE);
+    let mut w = create_world(&terrain, 1);
+    let mut m = Mulberry32::new(5.0);
+    found_trade_org_hq(&mut w, &terrain, 2544, 4680, &mut || m.next());
+    found_trading_post(&mut w, &terrain, 960, 1039, None, &mut || m.next());
+    place_caravans(&mut w);
+    let ci = 0;
+    let ki = w.carriages.iter().position(|k| k.id == w.caravans[ci].carriage_id).unwrap();
     w.caravans[ci].heading = Heading::Post;
+    (w.carriages[ki].x, w.carriages[ki].y) = (960.0, 1039.0);
+    let eaten = 35.0 * 2.25;
+    let want = caravan_food_wanted(&w, ci, ki, MAP_SIZE);
+    assert!(want >= eaten && want > CARAVAN_FOOD, "{want}");
+    // A post near the HQ: what it keeps is enough.
+    (w.carriages[ki].x, w.carriages[ki].y) = (2544.0, 4400.0);
     assert_eq!(caravan_food_wanted(&w, ci, ki, MAP_SIZE), caravan_food_for(CARAVAN_ESCORTS));
 }
