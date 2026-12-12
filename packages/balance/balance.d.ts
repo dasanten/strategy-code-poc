@@ -548,6 +548,7 @@ export interface Balance {
   readonly CARAVAN_SPREAD: number
   readonly TRADERS: number
   readonly TRADER_ESCORTS: number
+  readonly TRADER_FOOD: number
   readonly TRADER_DRIVE_TRIES: number
   readonly TRADER_STOP_REACH: number
   readonly TRADER_STOP_TICKS: number

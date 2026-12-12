@@ -253,6 +253,7 @@ export const SET_OFF_FOOD_SLACK = balance.SET_OFF_FOOD_SLACK
 export const CARAVAN_SPREAD = balance.CARAVAN_SPREAD
 export const TRADERS = balance.TRADERS
 export const TRADER_ESCORTS = balance.TRADER_ESCORTS
+export const TRADER_FOOD = balance.TRADER_FOOD
 export const TRADER_DRIVE_TRIES = balance.TRADER_DRIVE_TRIES
 export const TRADER_STOP_REACH = balance.TRADER_STOP_REACH
 export const TRADER_STOP_TICKS = balance.TRADER_STOP_TICKS
