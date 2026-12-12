@@ -151,4 +151,8 @@ pub fn rest_city(world: &mut WorldState, city: &str, residents: &[String]) {
     };
     world.city_rests.insert(city.to_string(), csp_shared::world::CityRest::Resting(rest));
     world.rest_changes += 1;
+    // As a city goes to rest: its NPC plan, if it has one, passed in the step just done (#1899).
+    if let Some(plan) = world.city_plans.get_mut(city) {
+        plan.planned_at = world.tick as f64 - 1.0;
+    }
 }

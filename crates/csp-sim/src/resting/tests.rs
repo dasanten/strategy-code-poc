@@ -18,9 +18,13 @@ use crate::npc_test_world::{village, Runner, Village};
 use crate::queries::reach::Reaches;
 use crate::test_support::{building, resident, world_with_city};
 
-/// The day the city rests on, which it must.
+/// The day the city rests on, which it must, or keeps until its plan passes on it (#1899).
 fn measured<'w>(world: &'w WorldState, city: &str) -> &'w MeasuredDay {
-    &days::rest_of(world, city).expect("a resting city").day
+    match world.city_rests.get(city) {
+        Some(CityRest::Resting(r)) => &r.day,
+        Some(CityRest::Measured(day)) => day,
+        other => panic!("a resting city: {other:?}"),
+    }
 }
 
 /// The day that ended with the latest tick.
@@ -91,7 +95,14 @@ fn a_generated_village_measures_a_day_and_the_result_is_what_changed() {
     let mut v = village(None);
     let mut runner = Runner::new(&v.terrain);
     let mut turns: BTreeMap<u64, WorldState> = BTreeMap::new();
-    while days::rest_of(&v.world, &v.city).is_none() {
+    let city = v.city.clone();
+    // Its day, as it rests on it or keeps it until its plan passes on it (#1899).
+    let kept = |w: &WorldState| match w.city_rests.get(&city) {
+        Some(CityRest::Resting(r)) => Some(r.day.clone()),
+        Some(CityRest::Measured(day)) => Some(day.clone()),
+        Some(CityRest::Measuring(_)) | None => None,
+    };
+    while kept(&v.world).is_none() {
         runner.step(&mut v.world, &v.terrain);
         assert_eq!(broken(&v.world, &v.terrain, &runner.scratch), Vec::<String>::new());
         if v.world.tick.is_multiple_of(DAY) {
@@ -99,12 +110,20 @@ fn a_generated_village_measures_a_day_and_the_result_is_what_changed() {
         }
         assert!(v.world.tick < 10 * DAY, "a village left alone measures a day");
     }
-    let day = measured(&v.world, &v.city);
+    let day = kept(&v.world).expect("its day");
     assert_eq!((day.from + DAY, day.to), (day.to, v.world.tick));
     assert_eq!(day.stood.len(), v.world.residents.len());
     same_as_the_world(&turns[&day.from], &v.world, &runner.scratch);
     let change = &just_measured(&runner.scratch).change;
     assert!(goods_of(change).values().any(|n| *n != 0.0), "the village did something");
+    // It rests on it once its plan passed, within the hour.
+    while days::rest_of(&v.world, &v.city).is_none() {
+        runner.step(&mut v.world, &v.terrain);
+        assert!(v.world.tick <= day.to + TICKS_PER_GAME_HOUR as u64, "it rests");
+    }
+    assert_eq!(measured(&v.world, &v.city).adds, day.adds);
+    let planned = v.world.city_plans[&v.city].planned_at;
+    assert_eq!(planned + 1.0, days::rest_of(&v.world, &v.city).unwrap().since as f64);
     let counts = CityRestCounts::of(&v.world);
     assert_eq!(counts, CityRestCounts { awake: 0, measuring: 0, resting: 1 });
 }

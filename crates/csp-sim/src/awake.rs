@@ -485,6 +485,8 @@ mod tests {
         assert_ne!(awake, before);
         let all: Vec<String> = v.world.residents.iter().map(|r| r.id.clone()).collect();
         rest(&mut v.world, &all);
+        // Its plan passed in the step it went to rest in.
+        before.city_plans.clone_from(&v.world.city_plans);
         for _ in 0..40 {
             runner.step(&mut v.world, &v.terrain);
         }
