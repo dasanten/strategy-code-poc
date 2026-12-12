@@ -16,6 +16,7 @@
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 
+use csp_shared::balance::{MAX_HUNGER, MEAL_UNITS};
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{Good, RunningScript, Stock, Task, WorldState};
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,7 @@ use crate::queries::building::build_materials_of;
 use crate::queries::residents::can_work;
 use crate::ruins::standing;
 use crate::script_runner::Waiting;
+use crate::survival::FILL_PER_FOOD;
 
 /// How far from the full plays a rested city may be: so many units of a good and this share of it.
 const UNITS: f64 = 3.0;
@@ -262,6 +264,38 @@ pub fn more_food(world: &mut WorldState, city: Option<&str>, more: f64) {
     *held = (*held + more).max(0.0);
 }
 
+/// Who of `city` (or of every city) rests at home: their hunger meters stand still at the turn of
+/// the day until the city wakes.
+pub fn at_home(world: &WorldState, city: Option<&str>) -> BTreeSet<String> {
+    let rests = world.city_rests.iter().filter(|(id, _)| city.is_none_or(|c| c == id.as_str()));
+    let stood = rests.filter_map(|(_, rest)| match rest {
+        CityRest::Resting(rest) => Some(rest.day.stood.keys().cloned()),
+        CityRest::Measuring(_) | CityRest::Measured(_) => None,
+    });
+    stood.flatten().collect()
+}
+
+/// The meals of the full play with `more` Food (Daniel, 2026-12-12; #1884): but in the one with
+/// none more, each of `home` is set elsewhere on their meal round, up to one meal on, at a place of
+/// it fixed by `more`. At rest their meters stand still at the turn of the day, so the rested city
+/// wakes with each of them up to a meal from where the day played in full would have them, and
+/// they eat at other hours (a village's builder gathered 15 Wood that none of the full plays did).
+/// A fed meter goes round between a meal below full and full; one hungrier than that stays as it is.
+pub fn other_meals(world: &mut WorldState, home: &BTreeSet<String>, more: f64) {
+    if more == 0.0 {
+        return;
+    }
+    let meal = MEAL_UNITS * FILL_PER_FOOD;
+    let fed = MAX_HUNGER - meal;
+    let mut m = crate::random::Mulberry32::new(1000.0 + more);
+    for r in world.residents.iter_mut().filter(|r| home.contains(&r.id)) {
+        let on = m.next() * meal;
+        if r.hunger >= fed {
+            r.hunger = fed + (r.hunger - fed + on).rem_euclid(meal);
+        }
+    }
+}
+
 /// Where a rested city came out furthest from the full plays: what of it, and how much of the
 /// tolerance that takes. 0 is between them, over 1 is too far.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -403,6 +437,7 @@ fn sample_with(
         }
         _ => BTreeSet::new(),
     };
+    let home = at_home(world, Some(city));
     let in_full = |more: f64| {
         let mut world = world.clone();
         let mut scratch = Scratch::default();
@@ -411,6 +446,7 @@ fn sample_with(
             wake(&mut world, &mut scratch, &id, Why::Changed);
         }
         more_food(&mut world, Some(city), more);
+        other_meals(&mut world, &home, more);
         let mut play = Play::new(world, terrain, Some(city), true).with_away(&away);
         while play.days.len() <= days + 2 {
             play.tick();

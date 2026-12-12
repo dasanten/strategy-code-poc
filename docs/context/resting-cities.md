@@ -9,6 +9,10 @@ the game works out each tick: it works out only what is awake.
   resting city must fare about as it would have fared played in full. Every kind of city rests by
   the same rule: a Player's, an NPC city, a trading post, the Trade Org HQ. A Player is not told
   which cities rest and can't tell from what they hold.
+- **About as in full:** what a rested city holds lies within what the same city held played in full
+  several times from the same moment, give or take a little. The plays differ in a few Food more or
+  less and in when its people eat, each up to a meal earlier or later, since at rest their hunger
+  stands still and they wake to eat at other hours. (Daniel, 2026-12-12, #1884.)
 - **Awake:** a city played tick by tick, as every city was before. A city is awake while it is
   watched, while a traveller is in its reach, while it is under attack or an alarm runs, and
   until its next measured day is done. One of its own people sent out beyond its reach is a

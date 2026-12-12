@@ -5,7 +5,9 @@ use csp_shared::balance::NPC_TOWN;
 use csp_shared::terrain::{tile_index, Terrain, TerrainMap};
 use csp_shared::world::{ResourceKind, ResourceNode, WorldState};
 
-use super::shortcut::{apart, beyond, more_food, only, Fares, Play, FEW, FOOD};
+use super::shortcut::{
+    apart, at_home, beyond, more_food, only, other_meals, Fares, Play, FEW, FOOD,
+};
 use super::*;
 use crate::npc_cities::found_npc_city;
 use crate::npc_slow::room_for_daughters_at;
@@ -56,6 +58,7 @@ fn compare(world: WorldState, terrain: &TerrainMap, warm: u64, at: &[usize], foo
     let mut rested = Play::new(rests, terrain, None, false);
     rested.game.scratch = wakes;
     let days = *at.last().expect("a day to compare");
+    let home = at_home(&rested.game.world, None);
     let in_full: Vec<Vec<Fares>> = food
         .iter()
         .map(|more| {
@@ -63,6 +66,7 @@ fn compare(world: WorldState, terrain: &TerrainMap, warm: u64, at: &[usize], foo
             world.city_rests.clear();
             world.rest_changes += 1;
             more_food(&mut world, None, *more);
+            other_meals(&mut world, &home, *more);
             let mut play = Play::new(world, terrain, None, true);
             for _ in 0..(days as u64 + 2) * DAY {
                 play.tick();
@@ -106,12 +110,14 @@ fn compare_each_rest(world: WorldState, terrain: &TerrainMap, warm: u64, days: u
         if play.rests() && !rested {
             rests += 1;
             let world = &play.game.world;
+            let home = at_home(world, None);
             let after = |more: Option<f64>| {
                 let mut world = world.clone();
                 if let Some(more) = more {
                     world.city_rests.clear();
                     world.rest_changes += 1;
                     more_food(&mut world, None, more);
+                    other_meals(&mut world, &home, more);
                 }
                 let mut play = Play::new(world, terrain, None, more.is_some());
                 for _ in 0..7 * DAY {
