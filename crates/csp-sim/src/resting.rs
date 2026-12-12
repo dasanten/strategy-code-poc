@@ -337,11 +337,10 @@ pub fn step_resting(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut 
 /// at the end of a step), so it has not planned on what the city holds since (#1899), though it
 /// runs: it passed in the hour before `now`. A plan nobody is left to run for passes no more.
 fn plan_behind(world: &WorldState, city: &str, since: u64, now: u64) -> bool {
-    std::env::var_os("NO_1899").is_none()
-        && world.city_plans.get(city).is_some_and(|p| {
-            let passed = p.planned_at + 1.0;
-            passed < since as f64 && passed + NPC_PLAN_TICKS >= now as f64
-        })
+    world.city_plans.get(city).is_some_and(|p| {
+        let passed = p.planned_at + 1.0;
+        passed < since as f64 && passed + NPC_PLAN_TICKS >= now as f64
+    })
 }
 
 /// A city whose day holds, but whose NPC plan did not pass in this step, keeps its day awake until
