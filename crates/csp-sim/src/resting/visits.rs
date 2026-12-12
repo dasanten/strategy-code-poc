@@ -27,6 +27,9 @@ struct Holds {
     hunger: Option<f64>,
     /// In the reach of the city, not only near it.
     inside: bool,
+    /// In the reach of another city: what they take, bring or eat there is that city's, as a
+    /// scout's Food for the way from their own storage.
+    elsewhere: bool,
 }
 
 /// The visitors of a city by id: people, their carriages and vessels, and the horses near.
@@ -91,6 +94,9 @@ fn changed_hands(world: &WorldState, before: &Party, now: &Party) -> bool {
             }
             continue;
         };
+        if was.elsewhere || is.elsewhere {
+            continue;
+        }
         for (good, n) in &is.goods {
             *more.entry(*good).or_default() += n;
         }
@@ -115,9 +121,11 @@ fn parties(world: &WorldState, reaches: &Reaches) -> BTreeMap<String, Party> {
         return out;
     }
     let business = on_business(world, reaches);
-    let mut put = |city: &str, id: &str, goods: Stock, hunger, inside: bool| {
+    // `at`: the city whose reach they are in.
+    let mut put = |city: &str, id: &str, goods: Stock, hunger, at: Option<&str>| {
         if let Some(party) = out.get_mut(city) {
-            party.insert(id.to_string(), Holds { goods, hunger, inside });
+            let (inside, elsewhere) = (at == Some(city), at.is_some_and(|at| at != city));
+            party.insert(id.to_string(), Holds { goods, hunger, inside, elsewhere });
         }
     };
     let home = AtHome::new(world, reaches);
@@ -130,7 +138,7 @@ fn parties(world: &WorldState, reaches: &Reaches) -> BTreeMap<String, Party> {
         // Whoever was sent out is no visitor of their own city (`goings`).
         let own = r.city_id.as_deref();
         for city in near.into_iter().filter(|c| own != Some(*c)) {
-            put(city, &r.id, r.carried.clone(), Some(r.hunger), inside == Some(city));
+            put(city, &r.id, r.carried.clone(), Some(r.hunger), inside);
         }
     }
     // The city's own carriages stay out of it, but for those that go from city to city.
@@ -142,19 +150,21 @@ fn parties(world: &WorldState, reaches: &Reaches) -> BTreeMap<String, Party> {
         let inside = reaches.city_at(k.x as i32, k.y as i32);
         for city in reaches.cities_near(k.x as i32, k.y as i32) {
             if own != Some(city) {
-                put(city, &k.id, k.load.clone(), None, inside == Some(city));
+                put(city, &k.id, k.load.clone(), None, inside);
             }
         }
     }
+    // A vessel or horse comes no further than near.
+    let near_only = |city, x: f64, y: f64| reaches.city_at(x as i32, y as i32).filter(|c| *c != city);
     for v in world.vessels.iter().filter(|v| v.rower_id.is_some() || !v.crew_ids.is_empty()) {
         for city in reaches.cities_near(v.x as i32, v.y as i32) {
-            put(city, &v.id, v.load.clone(), None, false);
+            put(city, &v.id, v.load.clone(), None, near_only(city, v.x, v.y));
         }
     }
     for h in awake::horses(world) {
         for city in reaches.cities_near(h.x as i32, h.y as i32) {
             if h.city_id.as_deref() != Some(city) {
-                put(city, &h.id, Stock::new(), Some(h.hunger), false);
+                put(city, &h.id, Stock::new(), Some(h.hunger), near_only(city, h.x, h.y));
             }
         }
     }
