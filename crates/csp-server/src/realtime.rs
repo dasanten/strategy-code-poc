@@ -54,7 +54,10 @@ use crate::auth::{get_session_user, hash_token, now_ms, session_alive, SessionSo
 use crate::config::{Origins, RealtimeLimits};
 use crate::diplomacy::{carried_ways_for, diplomacy_for, realms_seen, storages_seen};
 use crate::first_day::{first_day_line_of, mark_first_day, read_first_day, FirstDay};
-use crate::first_hour::{mark_first_hour, newly_done, read_first_hour, FirstHour, FirstHourStep, FIRST_HOUR_EVERY, FIRST_HOUR_STEPS};
+use crate::first_hour::{
+    mark_first_hour, newly_done, read_first_hour, FirstHour, FirstHourStep, FIRST_HOUR_EVERY,
+    FIRST_HOUR_STEPS,
+};
 use crate::sync::{ClientView, HasId, SyncRound};
 
 mod region_cache;
@@ -779,7 +782,8 @@ impl Realtime {
         let view = TickView { territory: g.territory, explored: &*g.explored };
         let parts = (world, size, index, view);
         let client_of = (protocol, revealed);
-        let Some(welcome) = build_welcome(parts, realm_id, user_id, user, (first_day, first_hour), client_of)
+        let Some(welcome) =
+            build_welcome(parts, realm_id, user_id, user, (first_day, first_hour), client_of)
         else {
             return;
         };
@@ -1160,8 +1164,14 @@ impl Realtime {
                     && world.tick % FIRST_HOUR_EVERY == 0
                 {
                     let explored = |x: i32, y: i32| view.explored.is_explored(user_id, x, y);
-                    let new =
-                        newly_done(&client.first_hour_done, world, &client.realm_id, user_id, &explored, size);
+                    let new = newly_done(
+                        &client.first_hour_done,
+                        world,
+                        &client.realm_id,
+                        user_id,
+                        &explored,
+                        size,
+                    );
                     if !new.is_empty() {
                         client.first_hour_done.extend(new.iter().copied());
                         first_hour.push((client.user_id, new));

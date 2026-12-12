@@ -80,13 +80,15 @@ pub fn has_pair(world: &WorldState, realm_id: &str) -> bool {
 /// drifters come to (`CONTEXT.md`: Drifter).
 pub fn food_surplus(world: &WorldState, realm_id: &str) -> bool {
     let Some(realm) = world.realms.iter().find(|r| r.id == realm_id) else { return false };
-    crate::drifters::leader_city(world, realm).is_some_and(|ci| has_food_surplus(world, &world.cities[ci]))
+    crate::drifters::leader_city(world, realm)
+        .is_some_and(|ci| has_food_surplus(world, &world.cities[ci]))
 }
 
 /// Whether a resident or army of the realm runs a script of the Player's own: one with no task,
 /// so not a task's default nor its copy.
 pub fn runs_own_script(world: &WorldState, realm_id: &str) -> bool {
-    let own = |s: &Option<csp_shared::world::RunningScript>| s.as_ref().is_some_and(|s| s.task.is_none());
+    let own =
+        |s: &Option<csp_shared::world::RunningScript>| s.as_ref().is_some_and(|s| s.task.is_none());
     world.residents.iter().any(|r| r.owner.as_deref() == Some(realm_id) && own(&r.script))
         || world.armies.iter().any(|a| a.realm_id == realm_id && own(&a.script))
 }
@@ -96,7 +98,9 @@ pub fn runs_own_script(world: &WorldState, realm_id: &str) -> bool {
 /// Organization, Swap, Horse market).
 pub fn traded(world: &WorldState, user_id: u64) -> bool {
     world.events.iter().filter(|e| e.user_id == user_id).any(|e| match &e.what {
-        RealmEventWhat::Traded { units, .. } | RealmEventWhat::Swapped { units, .. } => *units > 0.0,
+        RealmEventWhat::Traded { units, .. } | RealmEventWhat::Swapped { units, .. } => {
+            *units > 0.0
+        }
         RealmEventWhat::HorseBought { problem, .. } | RealmEventWhat::HorseSold { problem, .. } => {
             problem.is_none()
         }
@@ -143,7 +147,8 @@ mod tests {
         let site = |w: &mut WorldState, id: &str, kind, x, realm: &str| {
             let b = building(w, id, kind, None, x, 50.0);
             w.buildings[b].realm_id = Some(realm.into());
-            w.buildings[b].site = Some(ConstructionSite { delivered: Default::default(), work: 0.0 });
+            w.buildings[b].site =
+                Some(ConstructionSite { delivered: Default::default(), work: 0.0 });
         };
         // Beside the town hall, in the city's area.
         site(&mut w, "near", BuildingKind::Quarry, 52.0, "r");
@@ -172,7 +177,8 @@ mod tests {
         let mut w = world();
         let s = building(&mut w, "store", BuildingKind::Storage, Some("c"), 47.0, 47.0);
         assert!(!food_surplus(&w, "r"));
-        w.buildings[s].stock = Some(serde_json::from_value(serde_json::json!({ "food": 1000 })).unwrap());
+        w.buildings[s].stock =
+            Some(serde_json::from_value(serde_json::json!({ "food": 1000 })).unwrap());
         assert!(food_surplus(&w, "r"));
     }
 

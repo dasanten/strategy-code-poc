@@ -59,11 +59,11 @@ use crate::creative::{
     CreativeAction, CreativeDone, CreativeReveal, CreativeSkipRequest, CreativeSpeedRequest,
     CreativeState, TimeControls,
 };
-use crate::first_hour::{hide_first_hour, FIRST_HOUR_PATH};
 use crate::first_day::{
     dismiss_first_day, mark_first_day, read_first_day, FirstDayLine, FIRST_DAY_DISMISS_PATH,
     FIRST_DAY_PATH,
 };
+use crate::first_hour::{hide_first_hour, FIRST_HOUR_PATH};
 use crate::log::log_event;
 use crate::monitoring::{ServerReporter, TracingLog};
 use crate::script_edits::wake_where_it_runs;

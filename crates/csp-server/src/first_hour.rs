@@ -106,10 +106,9 @@ pub fn read_first_hour(conn: &Connection, user_id: i64) -> rusqlite::Result<Firs
         .optional()?;
     Ok(match row {
         None => FirstHour { done: Vec::new(), hidden: true },
-        Some((done, hidden)) => FirstHour {
-            done: done.split(',').filter_map(FirstHourStep::parse).collect(),
-            hidden,
-        },
+        Some((done, hidden)) => {
+            FirstHour { done: done.split(',').filter_map(FirstHourStep::parse).collect(), hidden }
+        }
     })
 }
 
@@ -137,8 +136,15 @@ pub fn mark_first_hour(
 }
 
 /// The Player hid the card for now, or opened it again.
-pub fn hide_first_hour(conn: &Connection, user_id: i64, hidden: bool) -> rusqlite::Result<FirstHour> {
-    conn.execute("UPDATE users SET first_hour_hidden = ?1 WHERE id = ?2", params![hidden, user_id])?;
+pub fn hide_first_hour(
+    conn: &Connection,
+    user_id: i64,
+    hidden: bool,
+) -> rusqlite::Result<FirstHour> {
+    conn.execute(
+        "UPDATE users SET first_hour_hidden = ?1 WHERE id = ?2",
+        params![hidden, user_id],
+    )?;
     read_first_hour(conn, user_id)
 }
 
