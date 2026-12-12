@@ -14,6 +14,8 @@ mod army_scripts;
 mod awake;
 #[path = "boat_building.rs"]
 mod boat_building;
+#[path = "build_alarm.rs"]
+mod build_alarm;
 #[path = "build_haul_started_directly.rs"]
 mod build_haul_started_directly;
 #[path = "building.rs"]

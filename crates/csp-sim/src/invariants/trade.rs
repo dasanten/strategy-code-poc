@@ -27,6 +27,7 @@ pub(super) const INVARIANTS: &[Invariant] = &[
     invariant("transfers-sound", |w, _| crate::transfers::transfers_sound(w)),
     invariant("caravans-sound", |w, t| crate::caravans::caravans_sound(w, t.size)),
     invariant("traders-sound", crate::traders::traders_sound),
+    invariant("crews-walk-on-sound", |w, _| crate::caravans::walk_on::crews_walk_on_sound(w)),
     invariant("trader-stops-sound", |w, _| crate::trader_stops::trader_stops_sound(w)),
     ledgered("trader-trades-keep-food", |_, l| {
         empty(l.trades, crate::trading::trader_trades_keep_food)

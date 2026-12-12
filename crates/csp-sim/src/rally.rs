@@ -18,7 +18,8 @@
 use csp_shared::balance::{MAP_SIZE, RALLY_PACE, ZEAL_PER_RALLIED_TICK};
 use csp_shared::footprint::is_at;
 use csp_shared::world::{
-    Building, BuildingKind, OrderRequest, RallyOrder, Resident, ResidentOrder, WorldState,
+    Building, BuildingKind, OrderRequest, RallyEndWhy, RallyEnded, RallyOrder, RealmEventWhat,
+    Resident, ResidentOrder, WorldState,
 };
 
 use crate::awake;
@@ -121,25 +122,51 @@ fn leader_of(world: &WorldState, r: &Resident) -> Option<u64> {
 /// Why the rally of the resident at `i` ends now, before anyone works this tick, if it does: no
 /// longer the Leader, Down, the building gone or done, the Leader not at it, or no Zeal left.
 fn ends(world: &WorldState, i: usize, o: &RallyOrder) -> bool {
+    end_why(world, i, o).is_some()
+}
+
+/// Why the rally of the resident at `i` ends now, if it does (`ends`).
+fn end_why(world: &WorldState, i: usize, o: &RallyOrder) -> Option<RallyEndWhy> {
     let r = &world.residents[i];
-    let Some(user_id) = leader_of(world, r) else { return true };
-    if is_down(r.down_until) || zeal_of(world, user_id) <= 0.0 {
-        return true;
+    let Some(user_id) = leader_of(world, r) else { return Some(RallyEndWhy::NotLeader) };
+    if is_down(r.down_until) {
+        return Some(RallyEndWhy::Down);
+    }
+    if zeal_of(world, user_id) <= 0.0 {
+        return Some(RallyEndWhy::NoZeal);
     }
     let Some(b) = building_index(world, &o.building_id).map(|bi| &world.buildings[bi]) else {
-        return true;
+        return Some(RallyEndWhy::Done);
     };
-    !rallies_at(b) || !is_at((r.x as i32, r.y as i32), placed(b), MAP_SIZE)
+    if !rallies_at(b) {
+        return Some(RallyEndWhy::Done);
+    }
+    (!is_at((r.x as i32, r.y as i32), placed(b), MAP_SIZE)).then_some(RallyEndWhy::Left)
 }
 
 /// Ends the rallies that can't go on (`CONTEXT.md`: Rallying the crew): run each tick after the
-/// blows and before anyone works.
+/// blows and before anyone works. The realm log says so, and why.
 pub fn end_rallies(world: &mut WorldState) {
     for i in awake::resident_indices(world) {
         let Some(ResidentOrder::Rally(o)) = &world.residents[i].order else { continue };
-        if ends(world, i, &o.clone()) {
-            world.residents[i].order = None;
-        }
+        let o = o.clone();
+        let Some(why) = end_why(world, i, &o) else { continue };
+        world.residents[i].order = None;
+        let r = &world.residents[i];
+        // A site finished this tick is the building now, under the same id; one gone is named by
+        // where the Leader stands.
+        let place = building_index(world, &o.building_id).map(|bi| &world.buildings[bi]);
+        let (building, x, y) = place.map_or((None, r.x, r.y), |b| (Some(b.kind), b.x, b.y));
+        let what = RealmEventWhat::RallyEnded(RallyEnded {
+            resident_id: r.id.clone(),
+            name: r.name.clone(),
+            building,
+            x,
+            y,
+            why,
+        });
+        let realm = r.owner.clone();
+        crate::events::record_event(world, realm.as_deref(), what);
     }
 }
 

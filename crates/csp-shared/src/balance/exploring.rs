@@ -14,6 +14,21 @@ pub const WAYPOINTS_MAX: f64 = 50.0;
 /// the real way still gets them there.
 pub const EXPLORE_FOOD_MARGIN: f64 = OWN_FOOD + 1.0;
 
+/// The game days of Food an explorer sets out with (`CONTEXT.md`: Explore), never more than they
+/// can carry. Taking as much as they could carry sent a first scout off with 29 of a starting
+/// city's 100 Food (play test 2026-12-12); twenty days is a third of that on foot and still takes
+/// them a week's walk out and back.
+pub const EXPLORE_FOOD_DAYS: f64 = 20.0;
+
+/// The Food a walker sets out exploring with, in whole units: `EXPLORE_FOOD_DAYS` of their own
+/// eating (`FOOD_PER_DAY`), rounded up.
+pub const EXPLORE_FOOD_TAKE: f64 = ceil(EXPLORE_FOOD_DAYS * FOOD_PER_DAY);
+
+/// The Food a rider sets out exploring with, in whole units: `EXPLORE_FOOD_DAYS` of their own
+/// eating and their horse's (`HORSE_FOOD_PER_DAY`), as the horse eats from what they carry.
+pub const EXPLORE_RIDER_FOOD_TAKE: f64 =
+    ceil(EXPLORE_FOOD_DAYS * (FOOD_PER_DAY + HORSE_FOOD_PER_DAY));
+
 /// How far around a place the edge of a Player's explored terrain is looked for (`exploredEdge`),
 /// in tiles along each direction. Sight reaches `SIGHT_RANGE`, so an explorer finds the edge well
 /// inside it; this only bounds the search where none is near.

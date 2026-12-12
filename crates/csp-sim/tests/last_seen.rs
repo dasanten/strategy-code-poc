@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use csp_shared::balance::LAST_SEEN_EVERY_TICKS;
 use csp_shared::footprint::Placed;
 use csp_shared::terrain::TerrainMap;
-use csp_shared::world::{BuildingKind, Good, Remembered, WorldState};
+use csp_shared::world::{BuildingKind, CitySeen, Good, RealmEventWhat, Remembered, WorldState};
 use csp_sim::last_seen::{
     last_seen_in_sight, last_seen_on_cadence, last_seen_out_of_sight, last_seen_turn,
     refresh_last_seen, step_last_seen, LastSeenState, MemoryChanges, OutOfSight, OutOfSightDiff,
@@ -743,4 +743,47 @@ fn copies_nothing_and_makes_no_json_on_a_quiet_tick_however_much_is_remembered()
     assert_eq!(refreshed, 3);
     assert!(t.world.last_seen[&2].len() > 5_000);
     assert_eq!((kept.made_json, kept.copied), made);
+}
+
+/// The realm log's `citySeen` lines of a Player: (city, whose, owner, by).
+#[allow(clippy::wildcard_enum_match_arm)]
+fn cities_seen(
+    world: &WorldState,
+    user: u64,
+) -> Vec<(String, String, Option<String>, Option<String>)> {
+    world
+        .events
+        .iter()
+        .filter(|e| e.user_id == user)
+        .filter_map(|e| match &e.what {
+            RealmEventWhat::CitySeen(CitySeen { city_id, whose, owner, by, .. }) => Some((
+                city_id.clone(),
+                serde_json::to_value(whose).unwrap().as_str().unwrap().to_string(),
+                owner.clone(),
+                by.clone(),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_realm_log_says_once_which_city_a_resident_first_saw_and_whose_it_is() {
+    let mut t = two_realms();
+    t.step();
+    // Tobin's scout by Mara's storage sees her city: whose it is, and who saw it. Neither realm is
+    // told of its own city.
+    let mara_realm = t.world.realms.iter().find(|r| r.id == t.mara).unwrap();
+    let owner = csp_sim::queries::alliance::realm_name(&t.world, &mara_realm.id);
+    let scout = t.world.residents[t.scout].name.clone();
+    let seen = cities_seen(&t.world, 2);
+    assert_eq!(seen, [(t.city.clone(), "player".to_string(), Some(owner), Some(scout))]);
+    assert!(cities_seen(&t.world, 1).iter().all(|(id, ..)| id != &t.city));
+    // Seen again, out of sight and back: no new line.
+    t.go_home();
+    t.step();
+    t.scout_to(t.back);
+    t.step();
+    t.step();
+    assert_eq!(cities_seen(&t.world, 2).len(), 1);
 }

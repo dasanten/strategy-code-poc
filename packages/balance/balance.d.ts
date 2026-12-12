@@ -1687,6 +1687,9 @@ export interface Balance {
   readonly WAYPOINT_NAME_MAX_LENGTH: number
   readonly WAYPOINTS_MAX: number
   readonly EXPLORE_FOOD_MARGIN: number
+  readonly EXPLORE_FOOD_DAYS: number
+  readonly EXPLORE_FOOD_TAKE: number
+  readonly EXPLORE_RIDER_FOOD_TAKE: number
   readonly EXPLORED_EDGE_RANGE: number
   readonly EXPLORE_SKIP_RANGE: number
   readonly DEMAND_NOTE_MAX_LENGTH: number

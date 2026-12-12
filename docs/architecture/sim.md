@@ -228,9 +228,12 @@ walked and woke the resting cities they came to (`resting::visits::met`).
 
 ### `step_rest`
 
-1. `request_carrying`, `request_storing`, `request_hauling`, `request_water_hauling`,
-   `request_road_materials`, `convoy_loading::loading`, `resolve_carrying_on`: every take and put,
-   resolved together; which caravans and traders are at it is asked before.
+1. `explore_food::put_back_explore_food` (Food left over from exploring goes back into a storage
+   of the resident's own they stand at, so a fetch there has the room), then `request_carrying`,
+   `request_storing`, `request_hauling`, `request_water_hauling`, `request_road_materials` (what a
+   builder or line builder carries goes into their site), `convoy_loading::loading`,
+   `resolve_carrying_on`: every take and put, resolved together; which caravans and traders are at
+   it is asked before.
 2. `haul_on`: haulers, caravans and traders (`convoy_loading`) load and unload by hand in the
    tick's other fine steps too.
 3. `equipment::settle_all`: gear picked up or put down fills its slot at once.
@@ -321,7 +324,8 @@ saved), `alliances`, `buying` (buying a city), `capture`, `relocating`, `renamin
 `events` (realm logs).
 
 **The Trade Organization.** `trade_org` (the HQ's layout), `hq_growth`, `hq_fall`,
-`trading_posts`, `caravans`, `traders` and `trader_stops` (wandering traders), `trading` (buy,
+`trading_posts`, `caravans` (`caravans::walk_on`: a crew whose horse is Down walks on for Food),
+`traders` and `trader_stops` (wandering traders), `trading` (buy,
 sell, swap, horse market), `offers` (offers and direct offers), `trade_org_army`,
 `trade_org_buying`, `trade_org_punishment`, `trade_org_debt`, `trade_org_wrecks`,
 `trade_org_takes`, `supply_wagons`, `directives` (admin directives), `directive` (their queries).
@@ -343,8 +347,8 @@ contracts).
 **Crime and reputation.** `crimes`, `standing`, `persuasion`, `stealing`, `demands` (ADR 0024).
 
 **People and residents.** `leader`, `heir`, `zeal`, `rally` (ADR 0042), `residents`, `aging`,
-`survival`, `reviving`, `pairing`, `drifters`, `teaching`, `training`, `creative` (creative
-mode's actions, ADR 0043).
+`survival`, `reviving`, `pairing`, `drifters`, `teaching`, `training`, `explore_food` (an
+explorer's Food, put back once home), `creative` (creative mode's actions, ADR 0043).
 
 **Transport and water.** `horses`, `horse_grant`, `breeding`, `riding`, `driving`, `passengers`,
 `rowing`, `sailing`, `walking` (walk, drive and ride along paths), `pathfinding` (an ask that found

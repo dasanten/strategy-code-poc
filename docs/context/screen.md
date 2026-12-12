@@ -14,7 +14,16 @@
   Every row whose town hall the Player knows has **Show**, which moves the overview's camera to the
   city, out of a city view if the map is in one (Daniel, 2026-12-12).
 - **Realm log:** what happened in a Player's realm (residents going hungry, deaths, Food
-  spoiling), shown only to that Player, also what happened while they were offline.
+  spoiling), shown only to that Player, also what happened while they were offline. It also says
+  what the start of a realm waits for (play test 2026-12-12), each once: a building or site of the
+  realm finished (one it laid out, or a carriage, boat or siege machine; not a road or wall tile,
+  of which a line finishes many); a city the realm first sees, through any of its eyes, with its
+  name, its kind and whose it is (an NPC city with its temperament, another Player's or an ally's
+  realm, the Trade Organization's, a self-managed city) and the nearest resident of the realm,
+  never its own cities, and again only if it was forgotten (Last seen) and seen anew; the Leader's
+  rally ending by itself, and why (Rallying the crew); a resident starting to carry a child
+  (Carrying). These are lines of the log only: none fits a notice (Notices) as they stand (Daniel
+  to confirm).
 - **Screen:** how the game screen is laid out (ADR 0044, replacing the layout of ADR 0008 and
   0012; built in Epic 119). The map fills the screen, with four fixed places over
   it. The **top bar** (control mode, realm, clock, goods, Leader, Zeal, heir). The **sidebar** on

@@ -5,11 +5,11 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{
-    AllianceLeftWhy, BuildingKind, CarriedNote, ContractSide, ContractWhat, CrimeKind, DeathCause,
-    DebtWhat, DeliveryKind, DemandHandedOver, DemandOtherIs, DemandSide, DemandTerms, DemandWhat,
-    DirectOfferWhat, DroppedFieldScript, EndedWithHq, Good, HeirLapse, HorsesWhere, OfferEnd,
-    PricedGood, PunishedWhat, PunishedWhere, PunishmentEnd, ResourceKind, SelfManagedCity,
-    StandingMove, Stock, SwapPlace, TradeSide, TransferStuckWhy, VeinWord,
+    AllianceLeftWhy, BuildingKind, CarriedNote, CitySeen, ContractSide, ContractWhat, CrimeKind,
+    DeathCause, DebtWhat, DeliveryKind, DemandHandedOver, DemandOtherIs, DemandSide, DemandTerms,
+    DemandWhat, DirectOfferWhat, DroppedFieldScript, EndedWithHq, Good, HeirLapse, HorsesWhere,
+    OfferEnd, PricedGood, PunishedWhat, PunishedWhere, PunishmentEnd, RallyEnded, ResourceKind,
+    SelfManagedCity, StandingMove, Stock, SwapPlace, TradeSide, TransferStuckWhy, VeinWord,
 };
 
 /// What happened, by kind (`RealmEventWhat`); the rest of a `RealmEvent` says when and for whom.
@@ -538,6 +538,29 @@ pub enum RealmEventWhat {
         city: String,
         x: f64,
         y: f64,
+    },
+    /// A building or site of the realm was finished (`CONTEXT.md`: Realm log); a carriage, boat or
+    /// siege machine too, not a road or wall tile, of which a line finishes many.
+    BuildingFinished {
+        building_id: String,
+        building: BuildingKind,
+        x: f64,
+        y: f64,
+        /// The city it belongs to, by name, if any.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        city: Option<String>,
+    },
+    /// The realm first saw a city, through one of its residents (`CONTEXT.md`: Realm log).
+    CitySeen(CitySeen),
+    /// The Leader's rally ended by itself, and why (`CONTEXT.md`: Rallying the crew).
+    RallyEnded(RallyEnded),
+    /// A resident of the realm started carrying a child (`CONTEXT.md`: Carrying), born at `due`.
+    CarryingChild {
+        resident_id: String,
+        name: String,
+        partner: String,
+        due: f64,
     },
     HorseDied {
         horse_id: String,

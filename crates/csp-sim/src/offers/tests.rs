@@ -157,6 +157,7 @@ impl Setup {
     fn events(&self, user_id: u64) -> Vec<Value> {
         events_for(&self.world, user_id, 0)
             .into_iter()
+            .filter(crate::events::not_city_seen)
             .map(|e| serde_json::to_value(e).unwrap())
             .collect()
     }

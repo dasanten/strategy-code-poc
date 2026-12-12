@@ -9,7 +9,8 @@ use csp_shared::balance::{
 };
 use csp_shared::terrain::{Terrain, TerrainMap};
 use csp_shared::world::{
-    Building, Carriage, City, Good, Realm, Resident, ResourceKind, Stock, WorldState,
+    Building, Carriage, City, Good, Realm, RealmEventWhat, Resident, ResourceKind, Stock,
+    WorldState,
 };
 use serde_json::{json, Value};
 
@@ -205,8 +206,11 @@ impl Setup {
         assert_eq!(broken, []);
     }
 
+    /// The last line of the realm log, but for the cities they first saw on the way.
     fn last_event(&self) -> Value {
-        serde_json::to_value(self.world.events.last().expect("an event")).unwrap()
+        let mut lines = self.world.events.iter().rev();
+        let last = lines.find(|e| !matches!(e.what, RealmEventWhat::CitySeen(_)));
+        serde_json::to_value(last.expect("an event")).unwrap()
     }
 }
 

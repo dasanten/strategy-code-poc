@@ -34,7 +34,7 @@ and "below" in an entry can mean another file of the same section.
   NPC city, Swap, Offer, NPC cities at an offer, Direct offer, Trade section, Stock floor, Price
   anchor.
 - [Trade Organization: caravans](docs/context/caravans.md) (caravans, deliveries, what it does
-  when robbed, admin directives): Caravan, Waiting for Food, Caravan crew lost, Wandering trader,
+  when robbed, admin directives): Caravan, Waiting for Food, Caravan crew lost, Crew walks on, Wandering trader,
   Trader stop, Lost post found out, Delivery, Transfer, Guaranteed carriage, Self-interest,
   Punishment trip, Admin directive.
 - [Organizations and territory](docs/context/organizations-and-territory.md) (realms, cities and

@@ -46,6 +46,8 @@ mod saves;
 mod scripts;
 #[path = "server.rs"]
 mod server;
+#[path = "session_cookie.rs"]
+mod session_cookie;
 #[path = "shadow.rs"]
 mod shadow;
 #[path = "waking.rs"]

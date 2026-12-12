@@ -8,7 +8,8 @@ mod default_scripts_host;
 use std::sync::{Arc, Mutex};
 
 use csp_shared::balance::{
-    AVERAGE_HORSE_STATS, MAX_HEALTH, MAX_HUNGER, SIGHT_RANGE, WAYPOINTS_MAX,
+    AVERAGE_HORSE_STATS, EXPLORE_FOOD_TAKE, EXPLORE_RIDER_FOOD_TAKE, MAX_HEALTH, MAX_HUNGER,
+    OWN_FOOD, SIGHT_RANGE, WAYPOINTS_MAX,
 };
 use csp_shared::terrain::{Terrain, TerrainMap};
 use csp_shared::world::{
@@ -389,7 +390,7 @@ fn ends_when_the_edge_is_beyond_the_food_they_can_carry() {
     s.explored.lock().unwrap().explore(7, HOME.0 as i32, HOME.1 as i32, 190);
     give(&mut s, json!({ "toward": "north" }));
     run(&mut s, &terrain, 5_000, Some(&mut |s| w1(s).script.is_none()));
-    assert_eq!(logged(&s).last().unwrap(), "nothing unexplored in reach of the Food I can carry");
+    assert_eq!(logged(&s).last().unwrap(), "nothing unexplored in reach of the Food I take along");
 }
 
 #[test]
@@ -541,4 +542,49 @@ fn is_for_grown_residents() {
         answer,
         OrderReply::Rejected { request_id: "q".into(), reason: "children can’t explore".into() }
     );
+}
+
+#[test]
+fn sets_out_with_food_for_the_set_days_not_all_they_can_carry() {
+    // Room for 30 Food: a walker takes Food for EXPLORE_FOOD_DAYS, a rider for their horse too.
+    let terrain = plains(1000);
+    let mut s = setup(&terrain, HOME, 0.0);
+    give(&mut s, json!({ "toward": "north" }));
+    run(&mut s, &terrain, 1, None);
+    let take = format!("setting out: fetching {EXPLORE_FOOD_TAKE} Food at the storage at 500,960");
+    assert_eq!(logged(&s), [take]);
+    run(&mut s, &terrain, 50, Some(&mut |s| walking_to(s).is_some()));
+    assert_eq!(w1(&s).carried.get(&Good::Food), Some(&EXPLORE_FOOD_TAKE));
+    let mut s = setup(&terrain, HOME, 0.0);
+    mounted(&mut s.world);
+    give(&mut s, json!({ "toward": "north" }));
+    run(&mut s, &terrain, 50, Some(&mut |s| walking_to(s).is_some()));
+    assert_eq!(w1(&s).carried.get(&Good::Food), Some(&EXPLORE_RIDER_FOOD_TAKE));
+}
+
+#[test]
+fn puts_the_food_left_over_back_at_the_storage_they_end_at() {
+    // Room for 30 Food: they take 10, find the gold ore 120 tiles north and come home with Food
+    // left over, which goes back into the storage the tick they end there.
+    let terrain = hilly();
+    let mut s = setup(&terrain, HOME, 0.0);
+    s.world.nodes.push(gold("n1", 840.0));
+    let mut most = 0.0_f64;
+    give(&mut s, json!({ "find": "goldOre", "toward": "north" }));
+    run(
+        &mut s,
+        &terrain,
+        20_000,
+        Some(&mut |s| {
+            most = most.max(w1(s).carried.get(&Good::Food).copied().unwrap_or(0.0));
+            w1(s).script.is_none()
+        }),
+    );
+    assert_eq!(most, EXPLORE_FOOD_TAKE);
+    assert_eq!((w1(&s).x, w1(&s).y), HOME);
+    assert_eq!(w1(&s).carried.get(&Good::Food), Some(&OWN_FOOD));
+    assert_eq!(w1(&s).explore_food, None);
+    // 100 Food in the storage at first: what they took came back, but for what they ate.
+    let stored = s.world.buildings.iter().find(|b| b.id == "s1").unwrap().stock.clone().unwrap();
+    assert!(stored[&Good::Food] > 100.0 - EXPLORE_FOOD_TAKE, "{stored:?}");
 }

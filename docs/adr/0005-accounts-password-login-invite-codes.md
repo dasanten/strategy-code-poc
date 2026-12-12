@@ -8,7 +8,9 @@ Status: decided (2026-10-18, with Daniel). Addendum 2026-10-30: login timing and
 - A login creates a **session**: a random token in an `httpOnly`, `SameSite=Lax` cookie (`Secure`
   in production), stored hashed in SQLite. It lasts 30 days and renews while in use. The
   WebSocket authenticates with the same cookie when it connects; without a valid session the
-  socket is refused.
+  socket is refused. The cookie is `csp_session` with secure cookies (the live server); without
+  them it is `csp_session_<port>`, as a browser shares a host's cookies across ports and two
+  local servers would end each other's sessions (#1889, `crates/csp-server/src/session_cookie.rs`).
 - **Admin** is a flag on an account. The first admin is created with a server command
   (`pnpm --filter @csp/server admin:create`); admins create invite codes and reset passwords.
 - Login and sign-up are rate-limited per IP. Passwords need at least 10 characters.

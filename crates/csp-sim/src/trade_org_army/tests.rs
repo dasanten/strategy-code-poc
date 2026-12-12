@@ -300,7 +300,7 @@ fn declines_a_price_below_its_own() {
     assert_eq!(order(&mut s, ask(2.0, 2.0 * TRADE_ORG_ARMY.price_per_soldier_week - 1.0)), "ack");
     run(&mut s, 1, &never);
     assert!(s.world.contracts.is_empty());
-    assert!(matches!(&s.world.events.last().unwrap().what,
+    assert!(matches!(&crate::events::last_but_cities_seen(&s.world).unwrap().what,
         RealmEventWhat::Contract { what: ContractWhat::Declined, residents, .. } if *residents == 2.0));
 }
 
@@ -411,7 +411,7 @@ fn hires_mercenaries_itself_after_heavy_losses() {
         (TRADE_ORG_ARMY.hire_days, 3.0 * TRADE_ORG_ARMY.hire_price_per_soldier_week, "s1")
     );
     assert!(matches!(
-        &s.world.events.last().unwrap().what,
+        &crate::events::last_but_cities_seen(&s.world).unwrap().what,
         RealmEventWhat::Contract { what: ContractWhat::Offered, lender: true, .. }
     ));
     // Asked once: the next day it waits for the answer.

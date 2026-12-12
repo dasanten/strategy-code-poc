@@ -20,7 +20,6 @@ use serde_json::json;
 use crate::npc_behaviour::{default_script, npc_home};
 use crate::queries::building::{node_corner, node_pick_distance};
 use crate::queries::city::{city_residents, in_city_area, stored_food};
-use crate::queries::goods::units_that_fit;
 use crate::queries::names::held;
 use crate::queries::npc_trade::npc_reserve;
 use crate::random::hash_str;
@@ -182,7 +181,7 @@ pub fn pick_scouts(
     };
     let mut sorted = unneeded.to_vec();
     sorted.sort_by_key(|&i| rank(i));
-    // A new scout sets out with as much Food as they can carry (`CONTEXT.md`: Explore), and only
+    // A new scout sets out with the Food an explorer takes (`CONTEXT.md`: Explore), and only
     // from what lies above the reserve: scouting is spare hands' work, so sending one never makes
     // Food short of the reserve (`CONTEXT.md`: Scout).
     let tick = world.tick as f64;
@@ -194,7 +193,7 @@ pub fn pick_scouts(
             break;
         }
         if rank(i) != 0 {
-            let takes = units_that_fit(&world.residents[i], Good::Food, tick);
+            let takes = crate::explore_food::explore_food_take(&world.residents[i], tick);
             if takes > spare_food {
                 continue;
             }
