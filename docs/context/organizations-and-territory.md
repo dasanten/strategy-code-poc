@@ -71,7 +71,10 @@
 - **Food surplus:** a city has one when its storage holds more Food than all its residents eat
   in a set number of game days. Food that residents carry doesn't count.
 - **Storage:** a building where goods are kept. In a city's area it is that city's storage and goes
-  with the city.
+  with the city. The card of a workplace or construction site outside the realm's cities says how
+  long a trip on foot to the realm's nearest storage takes (real time and game time, for an
+  unloaded resident of average Agility), and beyond a balance number of game hours suggests
+  building a storage beside it (Daniel, 2026-12-12; only the card's words).
 - **Outpost storage:** a storage that is part of no city. It belongs to the realm whose residents
   finished it, like a town hall does, and counts as a storage of that realm everywhere (Store,
   Fetch, Carrying the output, Fetching materials, carriage stops). It founds no city and has no

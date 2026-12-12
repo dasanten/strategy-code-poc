@@ -256,6 +256,24 @@ pub struct SeenCity {
     pub horses_to_sell: Option<Vec<NpcHorseOffer>>,
 }
 
+/// Goods on their way to a realm's storages (`CONTEXT.md`: Goods in the top bar): what lies on the
+/// piles of the workplaces its residents work, and what its residents carry beyond their own food.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct GoodsOnTheWay {
+    pub piles: Stock,
+    pub carried: Stock,
+}
+
+/// The goods on the way for the whole realm and for each of its cities, by city id: a resident's
+/// goods count for their city, a pile for the city of each who works it (`goods_on_the_way`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct OnTheWay {
+    pub realm: GoodsOnTheWay,
+    pub cities: IndexMap<String, GoodsOnTheWay>,
+}
+
 /// What the realm's Player is told of drifters (`CONTEXT.md`: Drifters on the city card): for the
 /// city its Leader lives in, and only for that Player, in `welcome` and in a tick once it changed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

@@ -2,6 +2,7 @@
 import type { AlarmScriptId } from "./AlarmScriptId.js";
 import type { Carrying } from "./Carrying.js";
 import type { Equipment } from "./Equipment.js";
+import type { Errand } from "./Errand.js";
 import type { GivenUnderAttack } from "./GivenUnderAttack.js";
 import type { Good } from "./Good.js";
 import type { Interrupted } from "./Interrupted.js";
@@ -34,4 +35,9 @@ defenceScriptId?: number, alarmScriptId?: AlarmScriptId, scriptParams?: { [key i
  * Up on the wall walk (`CONTEXT.md`: Wall walk), with the side they came up from, the side
  * they come down to; on the ground when absent.
  */
-up?: UpSide, };
+up?: UpSide, 
+/**
+ * What they were doing when the Player sent them on an errand from their card, kept until
+ * it is done (`CONTEXT.md`: Errand): then they go back to it.
+ */
+errand?: Errand, };

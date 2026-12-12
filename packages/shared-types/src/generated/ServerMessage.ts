@@ -5,6 +5,7 @@ import type { DrifterCard } from "./DrifterCard.js";
 import type { FirstDay } from "./FirstDay.js";
 import type { LastSeenChange } from "./LastSeenChange.js";
 import type { MapInfo } from "./MapInfo.js";
+import type { OnTheWay } from "./OnTheWay.js";
 import type { RealmEvent } from "./RealmEvent.js";
 import type { RegionMap } from "./RegionMap.js";
 import type { Remembered } from "./Remembered.js";
@@ -74,7 +75,11 @@ veins: { [key in string]: VeinWord },
  * Whether drifters come to the city the Leader lives in, for this Player only; null while
  * the Leader lives in none (`CONTEXT.md`: Drifters on the city card).
  */
-drifters: DrifterCard | null, } | { "type": "tick", tick: number, changed: Array<SeenEntity>, gone: Array<string>, lastSeen?: LastSeenChange, explored: Array<number>, 
+drifters: DrifterCard | null, 
+/**
+ * The goods on their way to the realm's storages (`CONTEXT.md`: Goods in the top bar).
+ */
+onTheWay: OnTheWay, } | { "type": "tick", tick: number, changed: Array<SeenEntity>, gone: Array<string>, lastSeen?: LastSeenChange, explored: Array<number>, 
 /**
  * The new counts of the chunks in `explored`, as `encode_explored_counts` lists them: to a
  * client of `COUNTS_FROM_VERSION` or later, when some grew.
@@ -96,7 +101,11 @@ veins?: { [key in string]: VeinWord },
  * What the Player is told of drifters, once it changed: null once their Leader lives in
  * no city (`CONTEXT.md`: Drifters on the city card).
  */
-drifters?: DrifterCard | null, waypoints?: Array<Waypoint>, traderVisits?: Array<TraderVisit>, 
+drifters?: DrifterCard | null, 
+/**
+ * The goods on the way, once they changed.
+ */
+onTheWay?: OnTheWay, waypoints?: Array<Waypoint>, traderVisits?: Array<TraderVisit>, 
 /**
  * The Player's Zeal, once it changed.
  */

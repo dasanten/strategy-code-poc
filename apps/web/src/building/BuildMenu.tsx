@@ -123,6 +123,7 @@ export function KindDetail({
   planning,
   onBuild,
   problemOf,
+  onPickPlace,
 }: {
   item: BuildMenuKind
   terrain?: number
@@ -131,6 +132,8 @@ export function KindDetail({
   onBuild: (kind: BuildingKind, material?: WallMaterial) => void
   /** Why it can't go here of a material: a stone wall may go on a wooden one (`buildProblem`). */
   problemOf?: (kind: BuildingKind, material?: WallMaterial) => string | undefined
+  /** Picks where it goes on the map instead (a single resident's card): offered here or not. */
+  onPickPlace?: (kind: BuildingKind, material?: WallMaterial) => void
 }) {
   const { kind, name } = item
   const ref = useRef<HTMLDivElement>(null)
@@ -141,6 +144,7 @@ export function KindDetail({
   const problem = picked === 'stone' && problemOf ? problemOf(kind, 'stone') : item.problem
   const label = picked === 'stone' ? `stone ${name.toLowerCase()}` : name.toLowerCase()
   const build = () => onBuild(kind, picked === 'stone' ? 'stone' : undefined)
+  const pickPlace = () => onPickPlace?.(kind, picked === 'stone' ? 'stone' : undefined)
   // On a phone the grid can fill the sheet, so the detail under it might open out of sight.
   useEffect(() => {
     ref.current?.scrollIntoView({ block: 'nearest' })
@@ -185,11 +189,16 @@ export function KindDetail({
           {workFactor(kind, terrain) > 1 && ' here on Mountain'}
         </span>
       </div>
-      {canChooseKind({ ...item, problem }, planning) && (
+      {canChooseKind({ ...item, problem }, planning) ? (
         <PanelFoot>
           <button type="button" className="primary" disabled={blocked} onClick={build}>
             {planning ? 'Add: build' : 'Build'} {label}
           </button>
+          {onPickPlace && (
+            <button type="button" disabled={blocked} onClick={pickPlace}>
+              Elsewhere…
+            </button>
+          )}
           <CustomiseButton
             order={taskStart('build')}
             of={`Build ${label}`}
@@ -197,6 +206,14 @@ export function KindDetail({
             give={build}
           />
         </PanelFoot>
+      ) : (
+        onPickPlace && (
+          <PanelFoot>
+            <button type="button" className="primary" disabled={blocked} onClick={pickPlace}>
+              Pick where to build the {label}…
+            </button>
+          </PanelFoot>
+        )
       )}
     </div>
   )
@@ -217,6 +234,7 @@ export function BuildMenu({
   planning = false,
   anywhere = false,
   onBuild,
+  onPickPlace,
 }: {
   /** The resource node on this tile, if the Player knows one. */
   node: Pick<ResourceNode, 'kind'> | undefined
@@ -231,6 +249,8 @@ export function BuildMenu({
   /** No tile picked yet (realm control mode): every kind is offered, judged once it is picked. */
   anywhere?: boolean
   onBuild: (kind: BuildingKind, material?: WallMaterial) => void
+  /** A single resident's card: any kind can be built on a tile picked on the map instead. */
+  onPickPlace?: (kind: BuildingKind, material?: WallMaterial) => void
 }) {
   const [open, setOpen] = useState<BuildingKind | undefined>()
   const groups = buildMenuGroups(node, buildProblem, anywhere)
@@ -267,6 +287,7 @@ export function BuildMenu({
           planning={planning}
           onBuild={onBuild}
           problemOf={buildProblem}
+          {...(onPickPlace ? { onPickPlace } : {})}
         />
       )}
     </>

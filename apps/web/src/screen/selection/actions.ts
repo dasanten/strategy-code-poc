@@ -30,6 +30,7 @@ export type ActionId =
   | 'repair'
   | 'breed'
   | 'goods'
+  | 'fetch'
   | 'pair'
   | 'attack'
   | 'feed'
@@ -79,6 +80,8 @@ export const ACTION_KEYS: Record<ActionId, string> = {
   repair: 'R',
   breed: 'F',
   goods: 'G',
+  // As on the group card.
+  fetch: 'J',
   pair: 'P',
   attack: 'A',
   feed: 'O',
@@ -128,7 +131,10 @@ export const ORDER_GROUP_LABELS: Record<OrderGroup, string> = {
   other: 'Other',
 }
 
-/** Which kind each action is grouped under; an action not listed goes under Other. */
+/**
+ * Which kind each action is grouped under; an action not listed goes under Other, the thefts too:
+ * they come and go with what stands beside them, at the card's end where they move nothing else.
+ */
 const ORDER_GROUP: Partial<Record<ActionId, OrderGroup>> = {
   walk: 'move',
   relocate: 'move',
@@ -139,13 +145,11 @@ const ORDER_GROUP: Partial<Record<ActionId, OrderGroup>> = {
   hitch: 'move',
   drive: 'move',
   row: 'move',
-  driveOff: 'move',
-  rowOff: 'move',
-  hitchOff: 'move',
-  stealHorse: 'move',
   haul: 'move',
   explore: 'move',
   work: 'work',
+  // Up with Work and Build, where a new Player looks for it (play test, 2026-12-12).
+  pair: 'work',
   gather: 'work',
   feedStable: 'work',
   teach: 'work',
@@ -157,6 +161,7 @@ const ORDER_GROUP: Partial<Record<ActionId, OrderGroup>> = {
   breed: 'work',
   rally: 'work',
   goods: 'goods',
+  fetch: 'goods',
   feed: 'goods',
   script: 'scripts',
 }

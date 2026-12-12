@@ -82,7 +82,9 @@
   for Food while they still have what the walk home eats, not once they have none (Daniel, #1379:
   Larkspur's quarry workers 270 tiles out set off home with nothing and went Down on the way).
 - **Holding a workplace:** whoever physically works and guards a workplace gets its output.
-  There is no ownership flag. Drive out the workers, move your own in, and it's yours.
+  There is no ownership flag. Drive out the workers, move your own in, and it's yours. Its card
+  says who works it: "Quarry, worked by Ashford" while a realm's residents work it, "Quarry,
+  nobody works it" while nobody does, never "Nobody's".
 - **Gathering** (Epic 114, settled with Daniel on 2026-11-19): a grown resident takes Wood or Food
   from a Forest tile they stand on, or Stone from a Hills tile, straight into their hands, with no
   resource node and no workplace. For each resident it goes faster than working a poor node and

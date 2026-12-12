@@ -23,12 +23,8 @@ import {
   DIPLOMACY_TABS,
   NO_HEIR,
   sidebarGroups,
-  KEY_GOODS,
-  goodsLabel,
   type DiplomacyTab,
   type SideTabId,
-  type GoodsPick,
-  type KeyGood,
   type OpenTab,
 } from './hud-view.js'
 import { dockCovers } from './dock-view.js'
@@ -37,23 +33,16 @@ import { laneSpot, skippedByWhy, traderVisitLine } from './notices-view.js'
 import type { ConnectionStatus } from '../world/useWorld.js'
 import { WIKI_PATH } from '../wiki/wiki-view.js'
 import { Icon } from '../ui/Icon.js'
-import { GoodIcon } from '../ui/GoodsGrid.js'
 import { PhoneGoods } from './PhoneGoods.js'
 import { TAB_ICONS, type UiIconName } from '../ui/ui-icons.js'
+import { Goods, type GoodsShown } from './HudGoods.js'
+
+export type { GoodsShown }
 
 /**
  * The HUD over the full-screen map (ADR 0044): the top bar, notices and dialogs; the sidebar is in
  * `Sidebar.tsx`.
  */
-
-const GOOD_LABELS: Record<KeyGood, string> = {
-  food: 'Food',
-  wood: 'Wood',
-  stone: 'Stone',
-  coal: 'Coal',
-  steel: 'Steel',
-  coins: 'Coins',
-}
 
 const STATUS_LABELS: Record<ConnectionStatus, string> = {
   open: 'live',
@@ -70,51 +59,6 @@ const STATUS_CHIPS: Record<ConnectionStatus, string> = {
   closed: 'r',
   throttled: 'r',
   updated: 'r',
-}
-
-/** The goods the top bar shows and the picker beside them (`CONTEXT.md`: Goods in the top bar). */
-export interface GoodsShown {
-  totals: Record<KeyGood, number>
-  /** How old part of the totals is, in words; null when all of it is in sight now. */
-  oldText: string | null
-  /** The cities of the realm to pick from, by name. */
-  cities: readonly { id: string; name: string }[]
-  pick: GoodsPick
-  onPick: (pick: GoodsPick) => void
-}
-
-/** The goods and their picker, in the top bar and the phone menu alike. */
-function Goods({ goods, className }: { goods: GoodsShown; className: string }) {
-  const label = goodsLabel(goods.pick, goods.cities, goods.oldText)
-  return (
-    <div className={className} role="group" aria-label={label}>
-      <select
-        className="hud-goods-pick"
-        aria-label="Show the goods of"
-        value={goods.pick ?? ''}
-        onChange={(e) => goods.onPick(e.target.value || null)}
-      >
-        <option value="">Entire realm</option>
-        {goods.cities.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
-      </select>
-      {KEY_GOODS.map((g) => (
-        <span key={g} className="hud-good mono" title={GOOD_LABELS[g]}>
-          <GoodIcon good={g} /> {Math.floor(goods.totals[g])}
-        </span>
-      ))}
-      {/* The label above says it for those who can't see this. */}
-      {goods.oldText && (
-        <span className="hud-goods-old" title={goods.oldText} aria-hidden="true">
-          <span className="hud-goods-old-mark mono">≈</span>
-          <span className="hud-goods-old-words">{goods.oldText}</span>
-        </span>
-      )}
-    </div>
-  )
 }
 
 /**

@@ -83,7 +83,7 @@ and "below" in an entry can mean another file of the same section.
 - [Starting city](docs/context/starting-city.md): Starting site, Starting city.
 - [Control: orders and scripts](docs/context/control.md) (orders, scripts, default, defence and
   alarm scripts, actions and ticks): Order, Script, Waiting, Deleting versions, Library cap,
-  Script parameter, Starting at once, Before it starts, Param comment, Store, Fetch, Default
+  Script parameter, Starting at once, Before it starts, Param comment, Store, Fetch, Errand, Default
   script, Started directly, Working a site, Workplace settings, Explore, Defence script, A
   Player's order under attack, On a carriage under attack (Defend default), Alarm, Alarm script,
   The Alarm default, Doing, Estimates, Memory, Script log, Debugging a script, Step budget, Value

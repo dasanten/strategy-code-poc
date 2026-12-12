@@ -151,6 +151,21 @@ describe('a realm order picking a road or wall line', () => {
   })
 })
 
+describe('building from a resident’s card on a tile picked on the map (play test, 2026-12-12)', () => {
+  it('asks where to build and says they walk there', () => {
+    const target = pickTarget({
+      picking: 'buildAt',
+      groupPicking: false,
+      isGroup: false,
+      armyPick: undefined,
+      paramPick: undefined,
+    })
+    expect(target).toEqual({ kind: 'resident', mode: 'buildAt' })
+    expect(pickPrompt(target!, false)).toBe('Click where to build it, or a site of it to join')
+    expect(pickHint(target!)).toMatch(/walk there and build it/)
+  })
+})
+
 describe('pickTakesCity', () => {
   it('takes a city’s emblem for a place to go: its town hall', () => {
     expect(pickTakesCity({ kind: 'resident', mode: 'walk' })).toBe(true)
