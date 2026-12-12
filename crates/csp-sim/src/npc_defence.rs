@@ -24,7 +24,7 @@ use crate::crimes::{city_organization, known_thieves};
 use crate::npc_behaviour::{stop_work, walk_to};
 use crate::npc_founding::founding_party;
 use crate::npc_growth::no_storage_yet;
-use crate::npc_posts::free_soldiers;
+use crate::npc_posts::{free_soldiers, soldier_posts};
 use crate::queries::alliance::contract_of;
 use crate::queries::building::{building_pile, recipe_for, recipe_input, work_problem};
 use crate::queries::city::{for_sale, in_city_area};
@@ -371,12 +371,15 @@ fn arm_one_more(world: &mut WorldState, city: &City, adults: &[usize], storage: 
 /// With more armed `adults` than the `target` soldiers it keeps, an NPC city stands the extra down
 /// (`CONTEXT.md`: Soldiers in peace): first those free and walking to `storage` already, such as a
 /// smith carrying the smithy's weapons there, then those free on a post, archers last, by id from
-/// the last, always leaving those who hold its town hall (`NPC_SOLDIERS_ON_HALL`, at most
-/// `target`). One standing down walks to the storage and there puts their weapons, armour and
-/// Arrows into it, and is a spare hand again at the city's next pass. Those on a round, escorting,
-/// training, teaching, on alarm, fighting or about anything else stay soldiers for now. Only orders
-/// a Player could give (ADR 0002). Returns those standing down, and the ids of all it could choose
-/// from.
+/// the last, never those its posts put on its town hall (`soldier_posts`, the first `target` of
+/// them); a city that stands no posts leaves `NPC_SOLDIERS_ON_HALL` of them, at most `target`.
+/// (#1892: it kept a number back, not those on the hall, so with its archers kept it stood down all
+/// its others, and its pass sent the last of them, still armed on the way to the storage, to the
+/// hall nobody then held.) One standing down walks to the storage and there puts their weapons,
+/// armour and Arrows into it, and is a spare hand again at the city's next pass. Those on a round,
+/// escorting, training, teaching, on alarm, fighting or about anything else stay soldiers for now.
+/// Only orders a Player could give (ADR 0002). Returns those standing down, and the ids of all it
+/// could choose from.
 fn stand_down(
     world: &mut WorldState,
     city: &City,
@@ -392,7 +395,18 @@ fn stand_down(
     }
     let (sx, sy) = (world.buildings[st].x, world.buildings[st].y);
     let to_store = |r: &Resident| matches!(&r.order, Some(ResidentOrder::WalkTo(w)) if w.target.x == sx && w.target.y == sy);
-    let mut free: Vec<usize> = free_soldiers(world, city, adults)
+    let posted = free_soldiers(world, city, adults);
+    let hall = crate::queries::city::town_hall_of(world, city).map(placed);
+    let keeps = NPC_SOLDIERS_ON_HALL.min(target) as usize;
+    let mut on_hall: Vec<String> = soldier_posts(world, city, &posted, MAP_SIZE, None)
+        .into_iter()
+        .filter(|(_, post)| hall.is_some_and(|h| is_at(post.at, h, MAP_SIZE)))
+        .map(|(id, _)| id)
+        .collect();
+    // The first by id, as the posts go: one keeping fewer than the hall takes holds it alone.
+    on_hall.sort();
+    on_hall.truncate(keeps);
+    let mut free: Vec<usize> = posted
         .into_iter()
         .filter(|&i| {
             let r = &world.residents[i];
@@ -405,9 +419,11 @@ fn stand_down(
             .cmp(&(!to_store(rb), is_npc_archer(rb)))
             .then_with(|| rb.id.cmp(&ra.id))
     });
-    let hold = (NPC_SOLDIERS_ON_HALL.min(target) as usize).min(free.len());
-    let most = (extra as usize).min(free.len() - hold);
     let could = free.iter().map(|&i| world.residents[i].id.clone()).collect();
+    let hold = if on_hall.is_empty() { keeps } else { 0 };
+    free.retain(|&i| !on_hall.contains(&world.residents[i].id));
+    let hold = hold.min(free.len());
+    let most = (extra as usize).min(free.len() - hold);
     let chosen: Vec<usize> = free.into_iter().take(most).collect();
     for &i in &chosen {
         let r = &world.residents[i];
