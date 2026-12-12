@@ -97,7 +97,7 @@
   anyone with them in sight sees a drifter, and whatever is done to them is no crime. Stepping
   into the city's area they become a resident of that city and its realm, standing idle, and the
   realm log names them. Founding more cities brings no more drifters. NPC cities (self-managed
-  ones too), trading posts and the HQ draw none. Decided while planning, Daniel to confirm: when
+  ones too), trading posts and the HQ draw none. Decided while planning, Daniel confirmed 2026-12-12: when
   on arrival the city has no free housing, is no longer that realm's, or the realm has reached
   the cap, the drifter turns round and is gone once out of every Player's sight.
 - **Drifters on the city card:** the card of the city the Leader lives in has a line saying

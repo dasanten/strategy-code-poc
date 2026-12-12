@@ -77,7 +77,7 @@
   none. A resident sent to a workplace sets out with Food for the walk there and the first days
   of work, not a fixed amount, so they last until the carrier's first round trip. An NPC
   city's builders of a site beyond its node reach from its storage set out with the same, and go back for
-  more while they still have what the walk home eats (decided overnight, Daniel to confirm).
+  more while they still have what the walk home eats (decided overnight, Daniel confirmed 2026-12-12).
   So do its workers at a workplace beyond its node reach: they set out with that too, and go home
   for Food while they still have what the walk home eats, not once they have none (Daniel, #1379:
   Larkspur's quarry workers 270 tiles out set off home with nothing and went Down on the way).
@@ -96,7 +96,7 @@
   Wood, Mining for Stone, Farming for Food) and Tools count as at a workplace, and gathering
   teaches that skill as working there does. Iron ore, Gold ore and Coal are never gathered. A tile
   under a building, a construction site or a resource node gives nothing; a road counts as a
-  building (decided while Daniel was away, Daniel to confirm). A gatherer gathers until their
+  building (decided while Daniel was away, Daniel confirmed 2026-12-12). A gatherer gathers until their
   hands are full or the patch is gone, and their order then says which.
 - **Patch:** what a Forest or Hills tile still holds for gathering: about one resident's load (a
   balance number), on a Forest tile used up by Wood and Food alike, and the same for everyone who
@@ -104,7 +104,7 @@
   steadily over some game days (a balance number). A patch grows back only once nobody has
   gathered there for a while (a balance number, about a game day), so a tile being gathered runs
   out rather than growing about as fast as one gatherer takes from it (decided while Daniel was
-  away, Daniel to confirm). So the land near a city empties and gatherers
+  away, Daniel confirmed 2026-12-12). So the land near a city empties and gatherers
   walk further out, while a workplace on a node never runs out. A Player sees on the tile card
   and on the map whether a tile in sight is picked over, and scripts see it.
 - **Gather:** a task (default script "Gather") for a grown resident. Its params: `good` (Wood,
@@ -115,7 +115,7 @@
   balance number) of where they started, they end and say why, first storing what they carry of
   it. "Nearest" counts from where they started, so they work outward from it; a tile out of
   sight counts as not picked over until they get there and see it (decided while Daniel was
-  away, Daniel to confirm). Scripts have `gather(good)` for the
+  away, Daniel confirmed 2026-12-12). Scripts have `gather(good)` for the
   tile they stand on (ADR 0002). Only Players' residents gather: NPC cities, trading posts and
   the HQ keep to their workplaces for now.
 - **Tools** (Epic 97): a good a smithy makes from Iron and Wood. A resident carrying Tools works a
@@ -130,7 +130,7 @@
   Iron and Wood above its reserve, and its smithy forges them only once its soldiers are armed. So
   a big city forging a set for every worker still counts as full, founds, lays roads and trains. A
   trading post's or the HQ's workers fetch theirs from its warehouse, only what it holds above its
-  floor of Tools (all decided overnight, Daniel to confirm).
+  floor of Tools (all decided overnight, Daniel confirmed 2026-12-12).
 - **Spoilage:** Food slowly goes bad. Other goods don't (but see Wear and Decay).
 - **Coins:** money, and just another good. Made from Gold ore at a **Mint**, which anyone can
   build. No special currency rules.

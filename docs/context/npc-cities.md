@@ -8,8 +8,8 @@
   soldiers by its size first; then farmers, as many as feed everyone (one farmer feeds about
   four) and one more while it has no food surplus; with its Food below its reserve but not yet
   running short, as many more as win back what it lacks in a few game days (a balance number;
-  decided overnight, Daniel to confirm), if that is more; building a farm when those it keeps don't
-  fit, or when Food is short of its reserve, or with nothing else keeping it from being full of the Food surplus its founding waits on (Full city; decided overnight, Daniel to confirm), with every farm at its full crew (below); then builders while it has a project, at most two in a village and more as it grows (a balance
+  decided overnight, Daniel confirmed 2026-12-12), if that is more; building a farm when those it keeps don't
+  fit, or when Food is short of its reserve, or with nothing else keeping it from being full of the Food surplus its founding waits on (Full city; decided overnight, Daniel confirmed 2026-12-12), with every farm at its full crew (below); then builders while it has a project, at most two in a village and more as it grows (a balance
   number); everyone else is its **spare hands**. Its planning pass gives each free adult the job
   that scores highest (ADR 0029). A worker stays where they are until another job beats theirs by a
   margin, so nobody goes back and forth. Beyond that it is driven by its
@@ -67,7 +67,7 @@
   balance number that grows with its residents). Once every good they could work for is at its cap,
   they work on past it, the good least far past its cap first, up to a few times the cap (a balance
   number), farms aside, and only those left once its founding party has gathered its materials, so a city with no one to sell to and no room to found stays busy while wear
-  and decay use its goods up (decided overnight, Daniel to confirm). With a crew full and its good
+  and decay use its goods up (decided overnight, Daniel confirmed 2026-12-12). With a crew full and its good
   below the cap, a big
   city opens a second workplace of that kind on a node it knows. What is short, its traders and a
   founding party still take them first, and they count as spare hands for a Full city: Food short
@@ -77,7 +77,7 @@
 - **Goods on a pile:** an NPC city that is short of a good, has none of it in its stores and has
   some on a pile in its reach sends someone to fetch it (Daniel, 2026-12-10, #1814), one at a time.
   In its reach is a pile within its set reach of its home or at one of its workplaces. How the game
-  reads the rest (Daniel to confirm): not a pile on another city's ground or on anyone else's
+  reads the rest (Daniel confirmed 2026-12-12): not a pile on another city's ground or on anyone else's
   building; and what a workplace's workers use there stays: its inputs, its crew's Food and what a
   farm keeps for refills. The fodder on the ground by its horses it may fetch and eat once it
   has no Food in its stores (Daniel, 2026-12-11). A pile with no way to it from its home is passed over for the
@@ -123,7 +123,7 @@
   tiles) or with no way through is given up. A road two cities would each build between them is
   built by only one. Streets first goes for what the crew starts from the city: one of them out on
   a way, with a tile's materials and the Food for it in hand, lays the tiles nearest them before
-  walking home to a street owed meanwhile (decided overnight, Daniel to confirm). The crew takes
+  walking home to a street owed meanwhile (decided overnight, Daniel confirmed 2026-12-12). The crew takes
   Food along, never starts a tile with too little to walk home
   on, and fetches more by Getting food.
 - **Scout:** a spare hand an NPC city sends exploring: a few at a time by its size (a balance
@@ -145,7 +145,7 @@
   way to is given up, and the city no longer counts on the nodes there. Within its set reach it is
   the one node that is given up, not the land round it: a node across the water can be the nearest
   as the crow flies. The city then goes by what it still knows: the next nearest node, or its
-  trader. How the game reads that (#1839, Daniel to confirm): a node is given up once a builder finds no way to it from the city itself; one who finds none from further out walks home
+  trader. How the game reads that (#1839, Daniel confirmed 2026-12-12): a node is given up once a builder finds no way to it from the city itself; one who finds none from further out walks home
   and tries from there. A site begun on it is left, and builders on the way there turn to other work.
   After 10 game days (a balance number) the city counts on the node again, should a road lead there
   by then or a wall round it be gone. It stops scouting once it
@@ -162,7 +162,7 @@
   for plains and went Down coming home; Daniel, 2026-12-12). A village sends one
   trader at a time, a bigger city more by its size (a balance number),
   each on their own run; with no trading post in reach it sends none and keeps its surplus (Daniel
-  to confirm). They spread over the goods with surplus, and only with no other good to
+  confirmed 2026-12-12). They spread over the goods with surplus, and only with no other good to
   sell does one take a second load of a good already on the road. Nothing protects them on the way but what they carry and their escort.
 - **Escort** (Epic 97): soldiers an NPC city sends along with its own people on the road. A town's
   trader takes one soldier per run (a village's goes alone); a founding party takes soldiers in
@@ -178,7 +178,7 @@
   such as a smith carrying the smithy's weapons to its storage, stands down: they put their
   weapons, armour and Arrows into its storage and go back to work, never those holding its town
   hall; those on a round, escorting, training or on alarm stay soldiers until they are free
-  (decided overnight, Daniel to confirm).
+  (decided overnight, Daniel confirmed 2026-12-12).
 - **Full city:** an NPC city that for a whole game week, less the bigger it is (a balance number), has had spare hands (idle, on a road crew, scouting or working for surplus) and nothing
   short of what founding needs, holds a food surplus, and holds its founding party's materials
   above its reserve. What founding needs is Food, Wood and Stone (Daniel, 2026-11-18, #1379):
@@ -208,7 +208,7 @@
   day, though nothing sets out during one. A full city founds a daughter (Founding).
 - **Founding:** how a full NPC city spreads out. It picks a free Plains site the usual distance
   from every city (the same on every map: since T134.10 it is what a map of half the game's side had
-  by Daniel's scaling of 2026-11-15, T100.8; decided overnight, Daniel to confirm), within a set reach of itself and on no realm's territory, nearest a node of
+  by Daniel's scaling of 2026-11-15, T100.8; decided overnight, Daniel confirmed 2026-12-12), within a set reach of itself and on no realm's territory, nearest a node of
   the good it is short of and has no node for. Its party comes from its spare hands and its
   workers near home first, then from its farmers beyond those who feed it (Daniel, 2026-11-18,
   #1379); while too few are at hand, its workers far out and its scouts (Daniel, 2026-12-11,

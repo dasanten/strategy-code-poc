@@ -21,7 +21,7 @@
   residents stay where they are, and its residents are homeless (a Player can Relocate
   theirs).
 - **City building:** a town hall, house, storage, wall, gate or tower (and later ones of their kind;
-  a tower since T109.3, decided overnight, Daniel to confirm);
+  a tower since T109.3, decided overnight, Daniel confirmed 2026-12-12);
   not farms, workplaces or stables. It is part of a city when it lies within a short distance of
   the city's town hall or of another building already part of that city, so a city grows outward
   in a chain. A building belongs to at most one city: the one whose town hall is nearer (the
@@ -50,7 +50,7 @@
   It is broken like a wall and holds out longer; those up on it fall when it does. An NPC city
   with a stone wall builds one by each gate, then at its corners; its wall posts fill its towers
   first. While it waits to found a daughter (Full city) it starts no new one, so founding
-  comes first (decided overnight, Daniel to confirm).
+  comes first (decided overnight, Daniel confirmed 2026-12-12).
 - **House:** a building in a city's area where a fixed number of residents live (the number is in `crates/csp-shared/src/balance/` and the Wiki). A city's **free housing** is
   its houses' room minus its residents. Houses are the only housing for now; later buildings
   (a palace, a castle) may add room the same way.
@@ -111,7 +111,7 @@
   and knows of no recent crime by them against it; leaves on its own when its standing toward
   any member falls too low. It keeps its own behaviour. It also invites on its own (Acting first).
 - **New realm's shelter:** no NPC city sends a demand to, or marches on, a realm in its first game
-  weeks. Players can. Decided overnight 2026-11-17, Daniel to confirm: a realm's weeks count from
+  weeks. Players can. Decided overnight 2026-11-17, Daniel confirmed 2026-12-12: a realm's weeks count from
   when it began; a realm from before that was kept has none.
 - **Alliance army:** soldiers and carriages members hand over to the alliance leader's command.
   They stay in their own realm but take orders only from the alliance leader. Their owner can
