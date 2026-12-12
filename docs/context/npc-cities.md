@@ -95,7 +95,7 @@
   stand on the free ground around its hall. Once on a stretch of wall they stay, so a new one moves
   nobody. Its archers stand on its wall and leave the hall and the gates to the others; with only
   archers left among its free soldiers, the first of them by id hold the hall, as many as it takes,
-  and the rest stay on the wall (Daniel, 2026-12-11; #1848). They eat where they stand (Refilling at home), and keep any spare Food on them. When those on the hall or at a gate are called
+  and the rest stay on the wall (Daniel, 2026-12-11; #1848). Those on its hall never fetch a Bow: it arms its archers from its other soldiers (#1892, decided overnight, Daniel to confirm). They eat where they stand (Refilling at home), and keep any spare Food on them. When those on the hall or at a gate are called
   away or die, the next by id take their place at the city's next pass. Some of those on its wall (a
   share of them, at most a balance number whatever its size) walk a round along it and its roads
   inside it, and back to where they set out, in turns by id. They refill as they walk, and one low on

@@ -368,6 +368,21 @@ fn arm_one_more(world: &mut WorldState, city: &City, adults: &[usize], storage: 
     }
 }
 
+/// Those of a city's free soldiers (`free_soldiers`) its posts put on its town hall (`soldier_posts`),
+/// in order of id; none in a city that stands no posts.
+fn on_its_hall(world: &WorldState, city: &City, free: &[usize]) -> Vec<String> {
+    let Some(hall) = crate::queries::city::town_hall_of(world, city).map(placed) else {
+        return Vec::new();
+    };
+    let mut on: Vec<String> = soldier_posts(world, city, free, MAP_SIZE, None)
+        .into_iter()
+        .filter(|(_, post)| is_at(post.at, hall, MAP_SIZE))
+        .map(|(id, _)| id)
+        .collect();
+    on.sort();
+    on
+}
+
 /// With more armed `adults` than the `target` soldiers it keeps, an NPC city stands the extra down
 /// (`CONTEXT.md`: Soldiers in peace): first those free and walking to `storage` already, such as a
 /// smith carrying the smithy's weapons there, then those free on a post, archers last, by id from
@@ -396,15 +411,9 @@ fn stand_down(
     let (sx, sy) = (world.buildings[st].x, world.buildings[st].y);
     let to_store = |r: &Resident| matches!(&r.order, Some(ResidentOrder::WalkTo(w)) if w.target.x == sx && w.target.y == sy);
     let posted = free_soldiers(world, city, adults);
-    let hall = crate::queries::city::town_hall_of(world, city).map(placed);
     let keeps = NPC_SOLDIERS_ON_HALL.min(target) as usize;
-    let mut on_hall: Vec<String> = soldier_posts(world, city, &posted, MAP_SIZE, None)
-        .into_iter()
-        .filter(|(_, post)| hall.is_some_and(|h| is_at(post.at, h, MAP_SIZE)))
-        .map(|(id, _)| id)
-        .collect();
+    let mut on_hall = on_its_hall(world, city, &posted);
     // The first by id, as the posts go: one keeping fewer than the hall takes holds it alone.
-    on_hall.sort();
     on_hall.truncate(keeps);
     let mut free: Vec<usize> = posted
         .into_iter()
@@ -731,7 +740,7 @@ fn upgrade_soldiers(
         return;
     }
     let stock = world.buildings[st].stock.clone();
-    if archers > 0.0 && arm_archers(world, st, soldiers, &free, archers) {
+    if archers > 0.0 && arm_archers(world, city, st, soldiers, &free, archers) {
         return;
     }
     for g in kit {
@@ -757,10 +766,11 @@ fn upgrade_soldiers(
 /// The archers' part of `upgrade_soldiers` (`CONTEXT.md`: Ranged combat, NPC reserve): an archer
 /// with fewer than half `NPC_ARCHER_ARROWS` fetches that half from the storage as far as it holds
 /// them; else, with fewer archers among its `soldiers` than it wants, one of its `free` soldiers
-/// who is none, by id, fetches a Bow and up to `NPC_ARCHER_ARROWS`, while the storage holds a Bow
+/// who is none, by id, but none its posts put on its hall (#1892), fetches a Bow and up to `NPC_ARCHER_ARROWS`, while the storage holds a Bow
 /// and Arrows. Whether one is on it.
 fn arm_archers(
     world: &mut WorldState,
+    city: &City,
     st: usize,
     soldiers: &[usize],
     free: &[usize],
@@ -788,8 +798,16 @@ fn arm_archers(
     if now >= archers || held_in(stock.as_ref(), Good::Bow) < 1.0 {
         return false;
     }
-    let mut others: Vec<usize> =
-        free.iter().copied().filter(|&i| !is_npc_archer(&world.residents[i])).collect();
+    // Those on its hall stay off the wall (#1892): with a Bow they would leave the hall.
+    let on_hall = on_its_hall(world, city, &free_soldiers(world, city, soldiers));
+    let mut others: Vec<usize> = free
+        .iter()
+        .copied()
+        .filter(|&i| {
+            let r = &world.residents[i];
+            !is_npc_archer(r) && !on_hall.contains(&r.id)
+        })
+        .collect();
     others.sort_by(|&a, &b| world.residents[a].id.cmp(&world.residents[b].id));
     if others.is_empty() {
         return false;
