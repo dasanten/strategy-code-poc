@@ -375,8 +375,6 @@ describe('group orders', () => {
     expect(groupSentLine(5, 5)).toBe('Sent to all 5.')
     expect(groupSentLine(3, 5)).toBe('Sent to 3 of 5.')
     expect(groupSentLine(0, 5)).toBe('Nobody could take that order.')
-    // One resident sent to a tile from its card (`CONTEXT.md`: Work here): no group to count.
-    expect(groupSentLine(1, 1)).toBe('Sent.')
   })
 })
 

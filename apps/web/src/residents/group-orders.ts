@@ -801,7 +801,7 @@ export function groupNumberParams(
 /** The line a group order's report notice shows once it went out: how many it went to. */
 export function groupSentLine(sent: number, of: number): string {
   if (sent === 0) return 'Nobody could take that order.'
-  return sent < of ? `Sent to ${sent} of ${of}.` : of === 1 ? 'Sent.' : `Sent to all ${of}.`
+  return sent === of ? `Sent to all ${of}.` : `Sent to ${sent} of ${of}.`
 }
 
 /** An order button on the group card's Orders tab. */
