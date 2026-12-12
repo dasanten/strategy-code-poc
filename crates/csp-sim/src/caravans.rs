@@ -30,7 +30,9 @@ use crate::goods_deps::new_id;
 use crate::horses::{new_horse, NewHorse};
 use crate::names::resident_names_taken;
 use crate::queries::alliance::contract_of;
-use crate::queries::carriages::{caravan_food_for, carriage_capacity, crew_ids_of};
+use crate::queries::carriages::{
+    caravan_food_for, caravan_way_food_for, carriage_capacity, crew_ids_of,
+};
 use crate::queries::city::town_hall_of;
 use crate::queries::goods::{units_that_fit, units_that_fit_carriage};
 use crate::queries::names::{good_of, held, held_in, placed, ALL_GOODS};
@@ -747,12 +749,18 @@ fn food_to_spare(world: &WorldState, stop: usize, on_board: f64) -> f64 {
     (food - left).floor().max(food.min(WAITING_HORSE_FOOD - on_board))
 }
 
-/// The driver takes the Food the crew keep on board from storage `stop` (`topUpFood`). Whether
-/// there was any to take.
-pub fn top_up_food(world: &mut WorldState, c: Convoy, ri: usize, stop: usize, ki: usize) -> bool {
+/// The driver takes the Food the crew keep on board from storage `stop` (`topUpFood`), up to
+/// `want` on board. Whether there was any to take.
+pub fn top_up_food(
+    world: &mut WorldState,
+    c: Convoy,
+    ri: usize,
+    stop: usize,
+    ki: usize,
+    want: f64,
+) -> bool {
     let on_board = held(&world.carriages[ki].load, Good::Food);
-    let escorts = c.escort_ids(world).len() as f64;
-    let food = (caravan_food_for(escorts) - on_board)
+    let food = (want - on_board)
         .min(food_to_spare(world, stop, on_board))
         .min(units_that_fit(&world.residents[ri], Good::Food, world.tick as f64))
         .min(units_that_fit_carriage(world, &world.carriages[ki], Good::Food));
@@ -774,7 +782,17 @@ fn caravan_way_food(world: &WorldState, ci: usize, ki: usize, size: i32) -> f64 
         let (mx, my) = middle_of(placed(h), MAP_SIZE);
         wrap_distance(size, (k.x as i32, k.y as i32), (mx, my))
     });
-    food_for_way(c.escort_ids.len() as f64, tiles, 0.0, caravan_food_for)
+    food_for_way(c.escort_ids.len() as f64, tiles, 0.0, caravan_way_food_for)
+}
+
+/// The Food a caravan wants on board at the storage or warehouse of its route's end: at the HQ, what
+/// it keeps or, more, what its way to its post wants (#1892); at its post, what it keeps.
+fn caravan_food_wanted(world: &WorldState, ci: usize, ki: usize, size: i32) -> f64 {
+    let keeps = caravan_food_for(world.caravans[ci].escort_ids.len() as f64);
+    if world.caravans[ci].heading != Heading::Hq {
+        return keeps;
+    }
+    keeps.max(caravan_way_food(world, ci, ki, size))
 }
 
 /// Whether a caravan at the HQ holds too little Food to leave (`shortOfFood`).
@@ -861,7 +879,8 @@ pub(crate) fn run_caravan(world: &mut WorldState, ci: usize, ri: usize, ki: usiz
     let hands = |world: &WorldState, g: Good| units_that_fit(&world.residents[ri], g, tick);
     let carried = carried_goods();
     if at_storage {
-        if top_up_food(world, c, ri, stop, ki) {
+        let want = caravan_food_wanted(world, ci, ki, size);
+        if top_up_food(world, c, ri, stop, ki, want) {
             return;
         }
         let unloaded = carried.iter().all(|g| held(&world.carriages[ki].load, *g) <= 0.0);
@@ -880,8 +899,8 @@ pub(crate) fn run_caravan(world: &mut WorldState, ci: usize, ri: usize, ki: usiz
             }
         }
         if short_of_food(world, ci, ki, size) {
-            let escorts = world.caravans[ci].escort_ids.len() as f64;
-            let food = (caravan_food_for(escorts) - held(&world.carriages[ki].load, Good::Food))
+            let want = caravan_food_wanted(world, ci, ki, size);
+            let food = (want - held(&world.carriages[ki].load, Good::Food))
                 .min(warehouse_food(world, Some(stop)))
                 .min(hands(world, Good::Food))
                 .min(units_that_fit_carriage(world, &world.carriages[ki], Good::Food));
