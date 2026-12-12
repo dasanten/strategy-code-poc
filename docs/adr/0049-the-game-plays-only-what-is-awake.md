@@ -653,6 +653,51 @@ takes 40 of them (#1839): with one such city, in a full land of 118 NPC cities, 
 290 ways a day were waited for instead of about ten. With that fixed, 200 or 160 tiles between cities would be the
 next step, and big towns that rest (#1832) the one after.
 
+### The world at rest after the review, and a year on the generated land (2026-12-12)
+
+**At rest.** The 132 ms of T134.8 was measured before the review's fixes. Measured again with `resting-*`
+(400 ticks after the warm-up) on two saved worlds of 1,000 cities and one of 3,000, in turns with the merge of T134.8 (#1828),
+it had become slower: since #1838 a city kept awake on its measured day saw its day ended by what a
+traveller of another city took, brought or lost to spoilage near it. Far fewer cities went back to rest,
+and a tick of 3,000 cities doubled (#1877). #1891 fixed that. Counts after 415 ticks do not depend on the
+machine; the times below were taken beside other sessions' builds (load 12 to 100 %), so compare them only
+within a row.
+
+| `resting-*`, 400 ticks                    |            T134.8 (#1828) |            `dev` before #1891 |          `dev` with #1891 |
+| ----------------------------------------- | ------------------------: | ----------------------------: | ------------------------: |
+| 1,000 cities: resting / measuring / awake |            741 / 27 / 232 |               643 / 154 / 203 |            750 / 47 / 203 |
+| 1,000 cities: ms a tick, mean (p95)       |   132 to 174 (178 to 270) |       182 to 218 (254 to 337) |   165 to 199 (228 to 308) |
+| 3,000 cities: resting / measuring / awake |       1,460 / 150 / 1,390 |           975 / 1,000 / 1,025 |       1,515 / 309 / 1,176 |
+| 3,000 cities: ms a tick, mean (p95)       | 491 to 712 (691 to 1,180) | 989 to 1,014 (1,851 to 1,857) | 568 to 679 (890 to 1,215) |
+
+So a world at rest takes again what it took at T134.8: under the 500 ms of the budget at 1,000 cities, about
+it at 3,000, where the slowest ticks (1.2 to 1.8 s) pass the 1,000 ms on a loaded machine as before.
+
+**A year on the generated land.** `bench-land 420 5 1` on `dev` af4ae412 (before #1891): the land of seed 1
+with 63 NPC cities, five Players watching their starting cities and giving no orders, 151,200 ticks, release
+build at high priority; other sessions worked on the machine at times. Each game day once, after its last
+tick, every invariant was checked, and whoever died of hunger was counted.
+
+| game days | NPC cities at the end | residents at the end | ms a tick, mean | worst p95 of a day |
+| --------- | --------------------: | -------------------: | --------------: | -----------------: |
+| 1–60      |                    63 |                1,002 |              44 |                130 |
+| 61–120    |                    67 |                1,246 |              68 |                173 |
+| 121–180   |                    69 |                1,584 |              86 |                185 |
+| 181–240   |                    77 |                2,085 |             113 |                214 |
+| 241–300   |                    80 |                2,726 |             164 |                349 |
+| 301–360   |                    81 |                3,542 |             226 |                442 |
+| 361–420   |                    83 |                4,547 |             263 |                538 |
+
+- Over the year a tick took 138 ms on average; half the days had a p95 under 182 ms, the worst 538. One
+  tick took 1,361 ms (day 307); every other stayed under 1,000 (961 at most).
+- The land grows from 63 NPC cities to 83 (all with residents; 104 cities in all) and from 783 residents to
+  4,547. Only 0 to 35 cities are at rest at the turn of a day, 10 to 20 over the last 60 days.
+- **At the grown size, 4,500 residents, a tick takes 228 to 355 ms (mean of a day, the last 20 days), not the 200 ms worked out
+  above for 5,000**: more than the estimate, still under the budget of 500. The world phase (113 ms on
+  average over the year, p95 250) and the NPCs (71, p95 158) take most of it.
+- 11 residents starved in 4 cities, `npc-soldiers-stand-down` failed on 3 of the 420 days, and 8 towns
+  were for a while without anybody holding or going to their town hall (#1892).
+
 ## Alternatives
 
 - **Rates are the rules** (Travian, OGame): production as a number per building and worker,
