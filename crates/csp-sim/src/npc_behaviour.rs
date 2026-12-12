@@ -148,6 +148,8 @@ pub use run::step_npc_cities;
 #[cfg(test)]
 mod crew_food_tests;
 #[cfg(test)]
+mod far_way_food_tests;
+#[cfg(test)]
 mod far_work_food_tests;
 #[cfg(test)]
 mod kept_going_tests;

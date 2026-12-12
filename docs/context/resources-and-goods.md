@@ -81,6 +81,10 @@
   So do its workers at a workplace beyond its node reach: they set out with that too, and go home
   for Food while they still have what the walk home eats, not once they have none (Daniel, #1379:
   Larkspur's quarry workers 270 tiles out set off home with nothing and went Down on the way).
+  Beyond its node reach goes by the way they walk, not only as the crow flies: one whose way to
+  a nearer site or workplace turns out longer, round water or mountains, takes that Food at the
+  storage first too (#1892: a town's builders of a mine 158 tiles out walked 1,100 tiles round with
+  2 Food and went Down; decided overnight, Daniel to confirm).
 - **Holding a workplace:** whoever physically works and guards a workplace gets its output.
   There is no ownership flag. Drive out the workers, move your own in, and it's yours. Its card
   says who works it: "Quarry, worked by Ashford" while a realm's residents work it, "Quarry,

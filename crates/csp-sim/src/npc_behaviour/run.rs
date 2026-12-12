@@ -152,6 +152,10 @@ fn run_city(
             far_work_food(world, i, &place, storage, terrain);
         }
     }
+    // One whose way out turned out long, round water or mountains, gets the far Food too (#1892).
+    for &i in &adults {
+        far_by_the_way(world, i, storage);
+    }
     for &i in &adults {
         // On alarm, they get back to all this when their Alarm script hands back.
         if world.residents[i].script.as_ref().is_some_and(|s| s.task == Some(Task::Alarm)) {
@@ -797,6 +801,57 @@ fn far_work_food(
     let num = csp_lang::plain::number_json;
     script.memory.insert("foodAt".into(), num(at));
     script.memory.insert("foodTake".into(), num(take));
+}
+
+/// A builder or worker walking out to a site or workplace within `NPC_NODE_REACH` of the storage
+/// as the crow flies, whose found way there is longer than that, is far out all the same
+/// (`CONTEXT.md`: Crew food; #1892: city2800's builders of a mine 158 tiles out walked 1,100
+/// tiles round with 2 Food and went Down on the way). Their default's `foodAt` and `foodTake`
+/// are set by the way's length as `far_site_food` sets them by the crow's, and while they carry
+/// less than the walk there and back and their first days of work eat, they fetch it at the
+/// storage first.
+fn far_by_the_way(world: &mut WorldState, i: usize, storage: Option<usize>) {
+    use csp_shared::balance::{road_crew_food, NPC_NODE_REACH};
+    use csp_shared::world::{FetchOrder, FetchPhase, GoodsPlace};
+    let Some(s) = storage else { return };
+    let r = &world.residents[i];
+    let Some(script) = r.script.as_ref().filter(|s| s.script_id == 0) else { return };
+    if !matches!(script.task, Some(Task::Build | Task::Work))
+        || script.memory.get("foodAt").is_some()
+    {
+        return;
+    }
+    let Some(ResidentOrder::WalkTo(o)) = &r.order else { return };
+    let Some(path) = &o.path else { return };
+    let at = |k: &str| script.memory.get("at").and_then(|a| a.get(k)).and_then(Value::as_f64);
+    if at("x") != Some(o.target.x) || at("y") != Some(o.target.y) {
+        return;
+    }
+    let tiles = path.len() as f64;
+    if tiles <= NPC_NODE_REACH {
+        return;
+    }
+    let walk = tiles * WALK_TICKS_PER_TILE;
+    let food_at = road_crew_food(walk);
+    let want = set_out_food(walk) + food_at;
+    let num = csp_lang::plain::number_json;
+    let short = (want - held(&r.carried, Good::Food)).ceil();
+    let in_store = held_in(world.buildings[s].stock.as_ref(), Good::Food).floor();
+    let units = short.min(in_store).min(units_that_fit(r, Good::Food, world.tick as f64).floor());
+    let storage_id = world.buildings[s].id.clone();
+    let r = &mut world.residents[i];
+    let memory = &mut r.script.as_mut().expect("its default").memory;
+    memory.insert("foodAt".into(), num(food_at));
+    memory.insert("foodTake".into(), num(want));
+    if units >= 1.0 {
+        r.order = Some(ResidentOrder::Fetch(FetchOrder {
+            goods: [(Good::Food, Some(units))].into_iter().collect(),
+            from: GoodsPlace::Storage { storage_id },
+            phase: FetchPhase::Walking,
+            path: None,
+            progress: 0.0,
+        }));
+    }
 }
 
 /// Before a resident sets out for a workplace, they take the Food for the walk there and back and
