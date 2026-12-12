@@ -30,9 +30,7 @@ pub fn step_spoilage(world: &mut WorldState) {
         if food <= 0.0 {
             return;
         }
-        let due = food * FOOD_SPOIL_PER_DAY;
-        let extra = if chance(seed, tick, holder) < due % 1.0 { 1.0 } else { 0.0 };
-        let units = food.min(due.floor() + extra);
+        let units = spoils(seed, tick, holder, food);
         let left = food - units;
         if left > 0.0 {
             stock.insert(Good::Food, left);
@@ -82,6 +80,14 @@ pub fn step_spoilage(world: &mut WorldState) {
 /// A number in [0, 1) that depends only on its inputs (`chance`: FNV-1a hash of
 /// `${seed}:${tick}:${id}`, then an integer mix). `for (const ch of text)` walks code points, and
 /// `ch.charCodeAt(0)` is the first UTF-16 unit of each.
+/// The units of `food` that `holder` holds which go bad at the end of the day whose last tick is
+/// `tick`.
+pub fn spoils(seed: i64, tick: u64, holder: &str, food: f64) -> f64 {
+    let due = food * FOOD_SPOIL_PER_DAY;
+    let extra = if chance(seed, tick, holder) < due % 1.0 { 1.0 } else { 0.0 };
+    food.min(due.floor() + extra)
+}
+
 fn chance(seed: i64, tick: u64, id: &str) -> f64 {
     let mut h = 0x811c_9dc5_u32 as i32;
     for ch in format!("{seed}:{tick}:{id}").chars() {
