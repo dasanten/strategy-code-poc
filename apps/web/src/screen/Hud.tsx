@@ -12,13 +12,7 @@ import { CLOCK_TITLE, formatGameTimeShort } from '../world/time.js'
 import { useMapDockHeight } from './Dock.js'
 import type { TraderVisit } from '@csp/shared-types'
 import { PanelStatus } from '../ui/panel-head.js'
-import { zealShown } from '../realm/zeal.js'
-import {
-  REALM_BAR_HINT,
-  REALM_BAR_ORDERS,
-  type ControlMode,
-  type RealmBarOrder,
-} from '../realm/control-mode.js'
+import { REALM_BAR_HINT, REALM_BAR_ORDERS, type RealmBarOrder } from '../realm/control-mode.js'
 import {
   DIPLOMACY_TABS,
   NO_HEIR,
@@ -36,6 +30,13 @@ import { Icon } from '../ui/Icon.js'
 import { PhoneGoods } from './PhoneGoods.js'
 import { TAB_ICONS, type UiIconName } from '../ui/ui-icons.js'
 import { Goods, type GoodsShown } from './HudGoods.js'
+import {
+  ControlSwitch,
+  FirstHourButton,
+  ZealMeter,
+  type ControlShown,
+  type FirstHourShown,
+} from './HudControls.js'
 
 export type { GoodsShown }
 
@@ -77,6 +78,7 @@ export function TopBar({
   onPickHeir,
   onLogout,
   onWiki,
+  firstHour,
   control,
   zeal,
   zealDraining,
@@ -99,8 +101,10 @@ export function TopBar({
   onLogout: () => void
   /** The Wiki link was followed (`CONTEXT.md`: First day). */
   onWiki?: () => void
+  /** The hidden first-hour card, how far along, to open again (`CONTEXT.md`: First hour). */
+  firstHour?: FirstHourShown
   /** The Unit | Realm switch (`CONTEXT.md`: Control mode), once the world has come. */
-  control?: { mode: ControlMode; onSwitch: (mode: ControlMode) => void }
+  control?: ControlShown
   /** The Player's own Zeal in game hours (`CONTEXT.md`: Zeal), once the world has come. */
   zeal?: number
   /** The Leader rallies the crew: the Zeal doesn't fill and drains while the crew works (`CONTEXT.md`: Zeal). */
@@ -159,6 +163,7 @@ export function TopBar({
       )}
       {zeal !== undefined && <ZealMeter zeal={zeal} draining={zealDraining} />}
       {heir !== undefined && <HeirShown heir={heir} onPickHeir={onPickHeir} />}
+      {firstHour && <FirstHourButton {...firstHour} className="btn sm dk" />}
       {/* A new tab, so the game keeps running behind it (`CONTEXT.md`: Wiki). */}
       <a
         className="hud-wiki btn sm dk"
@@ -176,61 +181,6 @@ export function TopBar({
         Log out
       </button>
     </header>
-  )
-}
-
-/** The Player's Zeal in the top bar (`CONTEXT.md`: Zeal): how full, and about how long until full. */
-function ZealMeter({ zeal, draining = false }: { zeal: number; draining?: boolean }) {
-  const shown = zealShown(zeal, draining)
-  return (
-    <span className={`hud-zeal${shown.draining ? ' draining' : ''}`} title={shown.title}>
-      <span aria-hidden="true">Zeal</span>
-      <span
-        className="hud-zeal-bar mt bl"
-        role="meter"
-        aria-label="Zeal"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.floor(shown.share * 100)}
-      >
-        <span className="hud-zeal-fill" style={{ width: `${shown.share * 100}%` }} />
-      </span>
-      <span className="mono">{shown.label}</span>
-    </span>
-  )
-}
-
-/**
- * The Unit | Realm switch at the start of the top bar (`CONTEXT.md`: Control mode), on a phone
- * too; Tab flips it as well.
- */
-function ControlSwitch({
-  mode,
-  onSwitch,
-}: {
-  mode: ControlMode
-  onSwitch: (mode: ControlMode) => void
-}) {
-  const option = (m: ControlMode, label: string, title: string) => (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={mode === m}
-      className={mode === m ? 'btn sm on' : 'btn sm dk'}
-      title={title}
-      onClick={() => onSwitch(m)}
-    >
-      {label}
-    </button>
-  )
-  return (
-    <span className="hud-control" role="radiogroup" aria-label="Control mode (Tab)">
-      {option('unit', 'Unit', 'Unit control: pick residents, then say what they do (Tab)')}
-      {option('realm', 'Realm', 'Realm control: say what is to be done and where, then who (Tab)')}
-      <span className="hud-control-key k" aria-hidden="true">
-        Tab
-      </span>
-    </span>
   )
 }
 
@@ -334,6 +284,7 @@ export function PhoneMenu({
   account,
   onLogout,
   onWiki,
+  firstHour,
   zeal,
   zealDraining,
 }: {
@@ -351,6 +302,8 @@ export function PhoneMenu({
   onLogout: () => void
   /** The Wiki link was followed (`CONTEXT.md`: First day). */
   onWiki?: () => void
+  /** The hidden first-hour card, to open again (`CONTEXT.md`: First hour). */
+  firstHour?: FirstHourShown
   /** The Player's Zeal (`CONTEXT.md`: Zeal): on a phone the top bar has no room for it. */
   zeal?: number
   zealDraining?: boolean
@@ -425,6 +378,13 @@ export function PhoneMenu({
               </Fragment>
             ))}
             <div className="hud-menu-links">
+              {firstHour && (
+                <FirstHourButton
+                  {...firstHour}
+                  className="btn lg"
+                  onBefore={() => setShown(false)}
+                />
+              )}
               <a
                 className="hud-wiki btn lg"
                 href={WIKI_PATH}

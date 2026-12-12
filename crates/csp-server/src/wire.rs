@@ -18,6 +18,7 @@ use ts_rs::TS;
 
 use crate::app::Account;
 use crate::first_day::FirstDay;
+use crate::first_hour::FirstHour;
 
 /// The realm and the city the view starts on (`welcome.home`).
 #[derive(Debug, Clone, PartialEq, TS)]
@@ -84,6 +85,8 @@ pub enum ServerMessage {
         /// The Player's own Zeal, in game hours of rallying (`CONTEXT.md`: Zeal); nobody else's.
         zeal: f64,
         first_day: FirstDay,
+        /// The Player's first-hour card (`CONTEXT.md`: First hour).
+        first_hour: FirstHour,
         /// The realm's Workplace settings by building id; only its own.
         work_settings: IndexMap<String, WorkplaceSettings>,
         /// How the veins of the workplaces its realm or an ally works stand, by building id
@@ -173,6 +176,10 @@ pub enum ServerMessage {
     /// The Player's first-day card, when an order of theirs ticked one of its lines.
     FirstDay {
         first_day: FirstDay,
+    },
+    /// The Player's first-hour card, when the world showed a step of it done.
+    FirstHour {
+        first_hour: FirstHour,
     },
     Ack {
         request_id: String,

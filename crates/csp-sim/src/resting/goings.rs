@@ -168,37 +168,50 @@ impl Goings {
     /// something.
     pub fn ended(&self, world: &WorldState, now: &Goings) -> Vec<(String, &'static str)> {
         let mut out = Vec::new();
+        // Each by city in one go: there may be thousands of them.
+        let moved = self.moved(now);
+        let joined = self.joined(now);
+        let carried = self.carried(world, now);
         for (city, rest) in &world.city_rests {
             if !now.cities.contains(city) {
                 continue;
             }
-            if self.joined(city, rest, now) {
+            let of = |id: &String| now.people.get(id).is_some_and(|p| p.city == *city);
+            let traded =
+                moved.get(city.as_str()).is_some_and(|m| m.as_ref().is_none_or(Moved::trades));
+            if !routine(rest).all(of)
+                || (self.cities.contains(city) && joined.contains(city.as_str()))
+            {
                 out.push((city.clone(), "somebody was born, died or joined within the day"));
-            } else if self.traded(city, rest, now) {
+            } else if traded || carried.contains(city.as_str()) {
                 out.push((city.clone(), "one of its own took or brought goods within the day"));
             }
         }
         out
     }
 
-    fn joined(&self, city: &str, rest: &CityRest, now: &Goings) -> bool {
-        let of =
-            |all: &IndexMap<String, Seen>, id: &str| all.get(id).is_some_and(|p| p.city == city);
-        let comes = |(id, p): (&String, &Seen)| p.city == city && !of(&self.people, id);
-        routine(rest).any(|id| !of(&now.people, id))
-            || (self.cities.contains(city) && now.people.iter().any(comes))
+    /// The cities somebody was not one of at the last look is one of now.
+    fn joined<'a>(&self, now: &'a Goings) -> HashSet<&'a str> {
+        let comes =
+            |(id, p): &(&String, &Seen)| self.people.get(*id).is_none_or(|was| was.city != p.city);
+        now.people.iter().filter(comes).map(|(_, p)| p.city.as_str()).collect()
     }
 
-    /// What its people sent out and its carriages took in its reach since the last look. None when one
-    /// of them died in it: what they had lies there now.
-    fn moved(&self, city: &str, now: &Goings) -> Option<Moved> {
-        let mut out = Moved::default();
+    /// What the people each city sent out and its carriages took in its reach since the last look. None
+    /// when one of them died in it: what they had lies there now. A city none of them moved in is not
+    /// listed.
+    fn moved<'a>(&'a self, now: &Goings) -> HashMap<&'a str, Option<Moved>> {
+        let mut all: HashMap<&str, Option<Moved>> = HashMap::new();
         let people = self.people.iter().map(|(id, was)| (was, now.people.get(id), true));
         let carriages = self.carriages.iter().map(|(id, was)| (was, now.carriages.get(id), false));
-        for (was, is, person) in people.chain(carriages).filter(|(was, ..)| was.city == city) {
+        for (was, is, person) in people.chain(carriages) {
+            let Some(out) = all.entry(was.city.as_str()).or_insert_with(|| Some(Moved::default()))
+            else {
+                continue;
+            };
             let Some(is) = is else {
                 if was.inside && !was.home {
-                    return None;
+                    all.insert(was.city.as_str(), None);
                 }
                 continue;
             };
@@ -223,32 +236,33 @@ impl Goings {
                 out.on_the_way += food;
             }
         }
-        Some(out)
+        all
     }
 
-    fn traded(&self, city: &str, rest: &CityRest, now: &Goings) -> bool {
-        if self.moved(city, now).is_none_or(|moved| moved.trades()) {
-            return true;
-        }
-        // Whoever sets out with what they took while at home, or comes home with a load.
-        let carried = |(id, is): (&String, &Seen)| {
-            is.city == city && is.home != of_routine(rest, id) && has_goods(&is.holds)
+    /// The cities one of whose own sets out with what they took while at home, or comes home with a
+    /// load.
+    fn carried<'a>(&self, world: &WorldState, now: &'a Goings) -> HashSet<&'a str> {
+        let carried = |(id, is): &(&String, &Seen)| {
+            let rest = world.city_rests.get(&is.city);
+            rest.is_some_and(|rest| is.home != of_routine(rest, id)) && has_goods(&is.holds)
         };
-        let driven = |(id, is): (&String, &Seen)| {
-            is.city == city
-                && self.was_home(&self.carriages, id, city).is_some_and(|was| was != is.home)
+        let driven = |(id, is): &(&String, &Seen)| {
+            self.was_home(&self.carriages, id, &is.city).is_some_and(|was| was != is.home)
                 && (has_goods(&is.holds) || held(&is.holds, Good::Food) > OWN_FOOD)
         };
-        now.people.iter().any(carried) || now.carriages.iter().any(driven)
+        let people = now.people.iter().filter(carried);
+        people.chain(now.carriages.iter().filter(driven)).map(|(_, is)| is.city.as_str()).collect()
     }
 
     /// Has the day of each city go on without whom it sent out and with whoever came home since the
     /// last look.
     pub fn step(&mut self, world: &mut WorldState, now: Goings) {
         let mut rests = std::mem::take(&mut world.city_rests);
+        let moved = self.moved(&now);
         for (city, rest) in &mut rests {
             let CityRest::Measuring(m) = rest else { continue };
-            let took = self.moved(city, &now).map_or(0.0, |moved| moved.for_the_way());
+            let moved = moved.get(city.as_str()).and_then(Option::as_ref);
+            let took = moved.map_or(0.0, Moved::for_the_way);
             if took != 0.0 {
                 more(m, Good::Food, -took);
             }

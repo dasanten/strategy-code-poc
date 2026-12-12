@@ -1,5 +1,8 @@
 import { firstDayPlaces, firstDayShown } from '../realm/first-day.js'
 import { FirstDayCard } from '../realm/FirstDayCard.js'
+import { FirstHourCard, PromptNotice, type FirstHourActions } from '../realm/FirstHourCard.js'
+import { firstHourShown } from '../realm/first-hour.js'
+import type { FirstHourState } from '../realm/useFirstHour.js'
 import { useCityAlarms } from '../city/useCityAlarms.js'
 import type { Account } from '@csp/shared-types'
 import { CreativeBar } from '../creative/CreativeBar.js'
@@ -47,6 +50,9 @@ interface GameNoticesProps {
   tabs: SidebarTabs
   notices: Notices
   firstDay: ReturnType<typeof useFirstDay>
+  firstHour: FirstHourState
+  /** Picks residents: one shows their card (`Game`). */
+  select: (ids: string[]) => void
   selectedIds: readonly string[]
   groupOrders: Pick<GroupOrders, 'groupReport' | 'setGroupReport'>
   city: OpenCity
@@ -62,6 +68,7 @@ export function GameNotices(props: GameNoticesProps) {
     props.notices
   const { dismissedVisits, setDismissedVisits } = props.notices
   const { reportFirstDay, dismissFirstDay } = props.firstDay
+  const firstHour = props.firstHour
   const { groupReport, setGroupReport } = props.groupOrders
   const { setOpenCityId, setTradeAt } = props.city
   const alarms = useCityAlarms(world, cityView.cityId)
@@ -90,6 +97,18 @@ export function GameNotices(props: GameNoticesProps) {
     world &&
     cityView.cityId &&
     knownOf(world.cities, world.lastSeen.cities).find((c) => c.id === cityView.cityId)
+  // The farm of the city drifters come to (`CONTEXT.md`: Food prompt), to show.
+  const foodCityId = world && (world.drifters?.cityId ?? world.home.cityId)
+  const farm = world?.buildings.find((b) => b.kind === 'farm' && b.cityId === foodCityId)
+  const showFarm = farm && { label: 'Show the farm', run: () => cityView.showOnMap(farm.x, farm.y) }
+  // Where each first-hour step is done, where a button can take the Player there.
+  const firstHourActions: FirstHourActions = {
+    pair: { label: 'Residents', run: () => setOpenTab('residents') },
+    ...(showFarm ? { foodSurplus: showFarm } : {}),
+    script: { label: 'Scripts', run: () => setOpenTab('scripts') },
+    trade: { label: 'Cities', run: () => setOpenTab('cities') },
+  }
+  const pair = firstHour.pairPrompt
   return (
     <NoticeLane phone={phone}>
       {/* First in the lane under the top bar, so the notices stack below it. */}
@@ -101,6 +120,9 @@ export function GameNotices(props: GameNoticesProps) {
         demand: demandNotice !== undefined,
         incoming: incomingNotice !== undefined,
         firstDay: world !== null && firstDayShown(world.firstDay),
+        firstHour: world !== null && firstHourShown(world.firstHour, world.firstDay),
+        pairPrompt: firstHour.pairPrompt !== undefined,
+        foodPrompt: firstHour.foodPrompt !== undefined,
         cityAlarm: alarms.shown.length > 0,
         traderVisit: world?.traderVisits.some((v) => !dismissedVisits.has(visitKey(v))),
         groupReport: groupReport !== undefined,
@@ -159,6 +181,35 @@ export function GameNotices(props: GameNoticesProps) {
             onShow={(at) => cityView.showOnMap(at.x, at.y, at.cityId)}
             onWiki={() => reportFirstDay('openWiki')}
             onDismiss={dismissFirstDay}
+          />
+        ) : kind === 'firstHour' && world ? (
+          <FirstHourCard
+            key={kind}
+            card={world.firstHour}
+            actions={firstHourActions}
+            onHide={() => firstHour.hideFirstHour(true)}
+          />
+        ) : kind === 'pairPrompt' && pair ? (
+          <PromptNotice
+            key={kind}
+            kind="pair"
+            line={`Nobody is paired: pair ${pair[0].name} and ${pair[1].name}, and in time a child comes.`}
+            action={{
+              label: 'Pair them',
+              run: () => {
+                void sendOrder({ kind: 'pair', residentId: pair[0].id, partnerId: pair[1].id })
+                firstHour.dismissPrompt('pair')
+              },
+            }}
+            onDismiss={() => firstHour.dismissPrompt('pair')}
+          />
+        ) : kind === 'foodPrompt' && firstHour.foodPrompt ? (
+          <PromptNotice
+            key={kind}
+            kind="food"
+            line={firstHour.foodPrompt}
+            action={showFarm}
+            onDismiss={() => firstHour.dismissPrompt('food')}
           />
         ) : kind === 'cityAlarm' ? (
           alarms.shown.map((a) => (

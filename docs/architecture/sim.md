@@ -157,9 +157,11 @@ and what keeps cities awake, by kind of city.
 
 **Visitors** are `resting::visits`. Walking notes who takes a step, and after each fine step `met`
 wakes the resting cities (`Why::Traveller`) that one of them is in or within `REST_WAKE_MARGIN` of
-(`Reaches::cities_near`), so before they strike or touch anything. Whoever got there otherwise is
+(`Reaches::cities_near`), so before they strike or touch anything; whoever is on their own city's
+land comes to no other city (`Comes::to`). Whoever got there otherwise is
 found at the tick's end (`home::stirred`). A visit leaves the measured day true until a visitor's
-goods change other than by a meal of their own (`Visits::touched`), a blow falls (`struck`), or the
+goods change other than by a meal of their own, in another city's reach or as their Food spoils
+at the end of a day (`Visits::touched`), a blow falls (`struck`), or the
 city's people do (`goings`); on the way back to rest `measure::still_holds` asks for the same
 buildings, people and jobs. **Something new a visitor does that moves no goods of theirs and strikes
 no blow has to wake the city with `Why::Changed` itself.**

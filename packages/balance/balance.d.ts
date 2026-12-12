@@ -672,6 +672,7 @@ export interface Balance {
   }
   readonly ENDURANCE_TERRAIN_EFFECT: number
   readonly FOOD_SURPLUS_DAYS: number
+  readonly FOOD_LOW_DAYS: number
   readonly CHILD_STAT_SPREAD: number
   readonly DRIFTER_REALM_CAP: number
   readonly DRIFTER_WAIT_DAYS: number
@@ -705,6 +706,7 @@ export interface Balance {
   readonly CARRIAGE_MAX_CAPACITY: number
   readonly PASSENGER_WEIGHT: number
   readonly FAR_FROM_STORAGE_GAME_HOURS: number
+  readonly STORAGE_BESIDE_TILES: number
   readonly BOAT_CAPACITY: number
   readonly SHIP_CAPACITY: number
   readonly SHIP_MIN_CREW: number

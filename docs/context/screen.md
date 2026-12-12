@@ -183,6 +183,34 @@
   in the starting city's view: the town hall the horses come to, a resident. Each line is ticked when the game sees it done;
   the card goes for good once all are ticked or the Player dismisses it. Kept per Player, not per
   realm: a Player who dismissed it never sees it again, also after a Leader death.
+- **First hour:** once the first-day card is done or dismissed, a second checklist card carries a
+  new Player through their first hour (Daniel, 2026-12-12, from the first-hour play test): find
+  Stone (a Stone node on ground they explored), build a workplace away from the city (a site of a
+  workplace the realm laid out outside its cities' areas), build a storage beside a far workplace
+  (a storage of the realm outside its cities' areas, laid out or finished, within a balance number
+  of tiles of a workplace there; Daniel, 2026-12-12: its workers and builders otherwise walk home
+  for every load and meal), pair two residents, reach a Food surplus
+  in the Leader's city so drifters come, write a script and run it (a resident or army of the realm
+  runs a script of the Player's own, or their version of a default once they edited it; an
+  unedited default does not count), and trade with an NPC city or a trading post (a
+  buy, sell, swap or horse trade went through). The server ticks each step once the world shows it
+  done, and it stays ticked. Each step says why it matters and where to click. The Player can hide
+  it for now and open it again from the top bar (the menu on a phone); it goes for good once every
+  step is ticked. Kept per Player on their account, as the first-day card. Only the UI.
+- **Pairing prompt:** after the first day, a notice when nobody of the realm is paired or carrying
+  a child and two grown residents of one city could pair; its button pairs them. Only the UI.
+- **Food prompt:** after the first day, a notice when the Leader's city has no Food surplus, so no
+  drifters come, or Food for fewer than `FOOD_LOW_DAYS` game days. A prompt comes up at most once
+  a game day: dismissed, or gone because its reason went, it is back the next game day at the
+  soonest while its reason holds. Kept per browser. Only the UI.
+- **Work here:** a workplace's (or its site's) tile card, of the Player's own city or nobody's,
+  offers the resident picked last **Send … to work here**: the same order the realm order's
+  who-list gives (they walk there first). Walking there alone is **Only walk … here**, and someone
+  who stands Idle at a workplace says so ("Idle at the farm · not working it"). Only the UI.
+- **Food outlook:** the town hall card's "Food for N game days": how long the Food in a city's
+  storages lasts its residents, as far as the Player sees them. The top bar shows it beside the Food
+  (on a phone, in the menu's goods) for the city drifters come to, marked once below
+  `FOOD_LOW_DAYS`. Only the UI.
 - **Goods in the top bar:** the top bar shows the Food, Wood, Stone, Coal, Steel and Coins held in storages, for
   what is picked beside them: **Entire realm** (the default: every storage of the realm, outpost
   storages included) or one city of the realm by name. Stables, carriages and piles don't count. A storage out of sight

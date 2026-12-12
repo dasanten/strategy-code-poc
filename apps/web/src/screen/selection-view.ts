@@ -12,6 +12,7 @@ export {
   actionForKey,
   escapeStep,
   type ActionId,
+  type TileCardActionId,
   type CardAction,
   type OrderGroup,
 } from './selection/actions.js'

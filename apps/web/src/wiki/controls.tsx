@@ -1,8 +1,8 @@
-import { WALK_TICKS_PER_TILE, aboutTime } from '@csp/balance'
+import { FOOD_LOW_DAYS, WALK_TICKS_PER_TILE, aboutTime } from '@csp/balance'
 import { WHO_PAGE, WHO_SUGGESTS } from '../realm/who-list-view.js'
 import { GROUP_SLOTS } from '../residents/saved-groups.js'
 import { Table } from './parts.js'
-import { num } from './wiki-view.js'
+import { days, num } from './wiki-view.js'
 
 export function ControlsSection() {
   return (
@@ -25,6 +25,25 @@ export function ControlsSection() {
         Scripts on the sidebar opens the <b>script workshop</b>, a screen of its own over the map,
         with your script library and its editor.
       </p>
+      <h3>Your first day and first hour</h3>
+      <p>
+        A new realm starts with the <b>first-day card</b> under the top bar: claim the horses, pick a
+        resident, give them an order, open this Wiki. Once it is done (or dismissed), the{' '}
+        <b>first-hour card</b> takes its place, with what a new realm needs next and you would
+        otherwise find on your own: find Stone, build a workplace away from the city and a
+        storage beside it, pair two residents, reach a Food surplus so drifters come, write a script and run it, and trade with
+        an NPC city or a trading post. Each step ticks itself once the game sees it done in your
+        realm, and stays ticked. Press a step to read why it matters and where to click. ✕ hides
+        the card for now; <b>First hour</b> in the top bar (in the menu on a phone) opens it again,
+        until every step is ticked.
+      </p>
+      <p>
+        After the first day, two gentle notices come up when they matter: one when nobody of your
+        realm is paired and two could be (<b>Pair them</b> pairs them), and one when drifters stay
+        away for want of a Food surplus, or Food lasts your city fewer than{' '}
+        {days(FOOD_LOW_DAYS)}. ✕ puts one away; it comes up again a game day later at the soonest,
+        while its reason holds.
+      </p>
       <h3>Picking and orders</h3>
       <p>
         Click one of your residents on the map to pick them and open their card in the command bar.
@@ -45,6 +64,12 @@ export function ControlsSection() {
         goods it holds. It is an errand: once they have fetched it, they go back to what they were
         doing, the work and its script, or their queue, as they left it. Another order on the way
         drops the errand. An idle resident stays idle with what they fetched.
+      </p>
+      <p>
+        With a resident picked, a tile’s card sends them there. At a workplace (or a site of one)
+        of yours or nobody’s, <b>Send … to work here</b> walks them there and sets them to work, as
+        Work here on the realm order’s who-list does; <b>Only walk … here</b> just walks them, and
+        once there they stand Idle, which their card says: “Idle at the farm · not working it”.
       </p>
       <p>
         Escape leaves the top-most thing first: picking a target on the map, then a panel open on

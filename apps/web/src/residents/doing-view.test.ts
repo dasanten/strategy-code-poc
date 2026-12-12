@@ -71,6 +71,18 @@ const haul: ResidentOrder = {
 const line = (r: DoingOf) => doingLine(r, { scripts, buildings })
 
 describe('doingLine', () => {
+  it('says someone Idle at a workplace is not working it (`CONTEXT.md`: Work here)', () => {
+    const farm = { id: 'f1', kind: 'farm' as const, x: 10, y: 10 }
+    const seen = { buildings: [farm, { id: 'h1', kind: 'house' as const, x: 20, y: 20 }] }
+    expect(doingLine({ order: null, x: 11.5, y: 10.5 }, seen)).toBe(
+      'Idle at the farm · not working it',
+    )
+    // Elsewhere, at a house, or with something to do, it is the plain line.
+    expect(doingLine({ order: null, x: 30.5, y: 30.5 }, seen)).toBe('Idle')
+    expect(doingLine({ order: null, x: 20.5, y: 20.5 }, seen)).toBe('Idle')
+    expect(doingLine({ order: walk, x: 11.5, y: 10.5 }, seen)).not.toContain('not working')
+  })
+
   it('says someone is Down, and how long is left when that is seen (`CONTEXT.md`: Down)', () => {
     const until = 5000 + 23 * 3600
     expect(doingLine({ order: null, downUntil: until }, { tick: 5000 })).toBe(

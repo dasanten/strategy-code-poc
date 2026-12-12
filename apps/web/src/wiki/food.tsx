@@ -7,6 +7,7 @@ import {
   WAKE_HEALTH,
   FOOD_SPOIL_PER_DAY,
   FOOD_SURPLUS_DAYS,
+  FOOD_LOW_DAYS,
   GET_FOOD_AT,
   GET_FOOD_TAKE,
   HEAL_DAYS,
@@ -102,7 +103,10 @@ export function FoodSection() {
       <p>
         Food spoils: {pct(FOOD_SPOIL_PER_DAY)} of every stock goes bad each game day, half of it in{' '}
         {days(foodHalfLifeDays)}. A city has a food surplus when its storages hold more Food than
-        its residents eat in {days(FOOD_SURPLUS_DAYS)}.
+        its residents eat in {days(FOOD_SURPLUS_DAYS)}. The town hall's card says how many game days
+        the Food in its storages lasts its residents (its <b>Food outlook</b>); the top bar shows it
+        beside your Food (on a phone, in the menu's goods), for the city drifters come to, in red
+        below {days(FOOD_LOW_DAYS)}.
       </p>
       <p>
         <b>One average farmer feeds {num(residentsPerFarmer())} residents</b>, themselves included:

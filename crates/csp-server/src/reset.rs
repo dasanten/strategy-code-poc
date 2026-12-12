@@ -129,6 +129,7 @@ pub fn reset_world(
         tx.execute("DELETE FROM terrain", [])?;
         tx.execute("DELETE FROM explored", [])?;
         tx.execute("UPDATE users SET first_day_done = '', first_day_dismissed = 0", [])?;
+        tx.execute("UPDATE users SET first_hour_done = '', first_hour_hidden = 0", [])?;
         save_terrain(&tx, seed, &terrain)?;
         tx.commit()
     };

@@ -92,6 +92,11 @@ pub const PASSENGER_WEIGHT: f64 = 70.0;
 /// 6 game hours, 90 real seconds, about 45 plains tiles one way. Only the card's words; nothing
 /// in the world changes by it.
 pub const FAR_FROM_STORAGE_GAME_HOURS: f64 = 6.0;
+
+/// How near a workplace away from the realm's cities a storage must lie, in tiles, for the
+/// first-hour card to count it as built beside it (`CONTEXT.md`: First hour): 10 tiles, a trip of
+/// well under a game hour. Only the card; nothing in the world changes by it.
+pub const STORAGE_BESIDE_TILES: f64 = 10.0;
 }
 
 /// Whether a carriage can enter ground of the given kind (`groundAt`): passable land or a road, but

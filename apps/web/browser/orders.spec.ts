@@ -108,7 +108,8 @@ test('a resident set to a workplace; the storage shows its goods', async ({ page
   )
   await card(page).getByRole('tab', { name: 'Orders' }).click()
   await card(page).getByRole('button', { name: 'Stop' }).click()
-  await expect(card(page).getByText('Idle', { exact: true })).toBeVisible()
+  // Stopped at the farm, they stand there without working it (`CONTEXT.md`: Work here).
+  await expect(card(page).getByText('Idle at the farm · not working it')).toBeVisible()
 
   // Work, with the workplace and the storage picked on the map in its start form.
   await card(page).getByRole('button', { name: 'Run script…' }).click()

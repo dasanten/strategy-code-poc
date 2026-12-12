@@ -12,6 +12,7 @@ use csp_server::app::{build_app, AppOptions};
 use csp_server::auth::{create_admin, create_session, delete_session, hash_token, now_ms};
 use csp_server::config::{Origins, RealtimeLimits};
 use csp_server::db::open_db;
+use csp_server::first_hour::{read_first_hour, FirstHourStep};
 use csp_server::monitoring::LogSink;
 use csp_server::realtime::{
     Realtime, RealtimeOptions, TickView, COUNTS_FROM_VERSION, MIN_PROTOCOL_VERSION,
@@ -21,7 +22,7 @@ use csp_server::realtime::{
 use csp_server::server::{Game, GameThread, TickSettings};
 use csp_shared::terrain::{Terrain, TerrainMap};
 use csp_shared::world::protocol::OrderRequest;
-use csp_shared::world::{Realm, WorldState};
+use csp_shared::world::{Pair, Realm, RunningScript, WorldState};
 use csp_sim::explored::ExploredTerrain;
 use csp_sim::order_sender::OrderSender;
 use csp_sim::orders::{OrderKind, OrderKinds, OrderQueue};
@@ -1039,6 +1040,70 @@ async fn ticks_the_first_day_card_as_the_player_claims_their_horses_and_gives_an
     a.send(json!({ "type": "order", "requestId": "c3", "order": { "kind": "claimHorses", "ticks": 0 } })).await;
     a.next("ack").await;
     assert!(a.quiet().await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ticks_a_first_hour_step_once_the_world_shows_it_done_in_every_tab_and_keeps_it() {
+    let s = start(StartOptions::default()).await;
+    let mut a = connect(&s).await;
+    let welcome = a.next("welcome").await;
+    assert_eq!(welcome["firstHour"], json!({ "done": [], "hidden": false }));
+    let mut b = connect(&s).await;
+    b.next("welcome").await;
+    // Two of the realm pair (`CONTEXT.md`: Pairing): the next look in the world sees it.
+    s.world(|w| {
+        w.tick = 0;
+        for (id, partner) in [("a1", "a2"), ("a2", "a1")] {
+            let r = w.residents.iter_mut().find(|r| r.id == id).unwrap();
+            r.pair = Some(Pair { partner_id: partner.into(), since: 0.0 });
+        }
+    })
+    .await;
+    s.broadcast().await;
+    let card = json!({ "type": "firstHour", "firstHour": { "done": ["pair"], "hidden": false } });
+    assert_eq!(a.next("firstHour").await, card);
+    assert_eq!(b.next("firstHour").await, card);
+    // Kept on the account: it stays ticked once the pair is gone, and a new tab is welcomed with it.
+    s.world(|w| w.residents.iter_mut().for_each(|r| r.pair = None)).await;
+    s.broadcast().await;
+    let mut c = connect(&s).await;
+    assert_eq!(c.next("welcome").await["firstHour"]["done"], json!(["pair"]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ticks_the_script_step_for_a_script_the_player_wrote_not_their_version_of_a_default() {
+    let s = start(StartOptions::default()).await;
+    let (default_work, own): (i64, i64) = {
+        let conn = s.conn();
+        let row = |sql: &str| conn.query_row(sql, [s.user_id], |r| r.get(0)).unwrap();
+        (
+            row("INSERT INTO scripts (user_id, name, task, follows_default) \
+                 VALUES (?1, 'Work', 'work', 1) RETURNING id"),
+            row("INSERT INTO scripts (user_id, name) VALUES (?1, 'Scout') RETURNING id"),
+        )
+    };
+    let mut c = connect(&s).await;
+    c.next("welcome").await;
+    fn run(id: i64) -> RunningScript {
+        serde_json::from_value(json!({ "scriptId": id, "memory": {} })).unwrap()
+    }
+    // Every resident runs the Player's version of a default: nothing they wrote.
+    s.world(move |w| {
+        w.tick = 0;
+        w.residents.iter_mut().for_each(|r| r.script = Some(run(default_work)));
+    })
+    .await;
+    s.broadcast().await;
+    let ticked = read_first_hour(&s.conn(), s.user_id).unwrap().done;
+    assert!(!ticked.contains(&FirstHourStep::Script), "not for a default: {ticked:?}");
+    s.world(move |w| {
+        w.tick = 10;
+        w.residents.iter_mut().find(|r| r.id == "a1").unwrap().script = Some(run(own));
+    })
+    .await;
+    s.broadcast().await;
+    let msg = c.next("firstHour").await;
+    assert_eq!(msg["firstHour"]["done"], json!(["script"]));
 }
 
 #[tokio::test(flavor = "multi_thread")]

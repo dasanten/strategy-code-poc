@@ -14,6 +14,7 @@ pub mod diplomacy;
 pub mod explored;
 pub mod field_check;
 pub mod first_day;
+pub mod first_hour;
 pub mod game_scripts;
 pub mod log;
 pub mod map_tools;

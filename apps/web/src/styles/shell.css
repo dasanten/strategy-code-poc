@@ -92,6 +92,19 @@
 .hud-menu-goods .hud-goods-old-words {
   display: inline;
 }
+/* The town hall's Food outlook beside the Food (`FoodOutlook`): small, and in the warning
+   colour once it is low. */
+.hud-food-days {
+  margin-left: -4px;
+  color: var(--ui-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: help;
+}
+.hud-food-days.low {
+  color: var(--ui-bad);
+  font-weight: 700;
+}
 /* What is on its way to the storages (`CONTEXT.md`: Goods in the top bar): a small "+N" beside
    each stored amount, its split on hover, and on a tap as lines under the goods. */
 .hud-goods {
@@ -404,6 +417,7 @@
 .game.phone .hud-top .hud-heir,
 .game.phone .hud-top .hud-zeal,
 .game.phone .hud-top .hud-wiki,
+.game.phone .hud-top .hud-first-hour,
 .game.phone .hud-top .hud-logout,
 .game.phone .hud-top .hud-muted,
 .game.phone .hud-control-key {

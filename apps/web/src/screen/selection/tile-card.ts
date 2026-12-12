@@ -200,6 +200,12 @@ export interface TileCard {
    * the crew, greyed with why when it can't be given, or Stop while they rally it.
    */
   rally?: { leaderId: string; rallying: boolean; problem?: string }
+  /**
+   * A workplace or its site on the tile (`CONTEXT.md`: Work here): the resident picked last walks
+   * there and works it, as from the realm order's who-list, where Send here only walks them. A
+   * smithy's work is picked on each one's card instead.
+   */
+  workHere?: { buildingId: string; name: string; smithy?: true }
   stealHorse?: {
     horseId: string
     residents: { id: string; name: string; problem: string | undefined }[]

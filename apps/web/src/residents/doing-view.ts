@@ -6,7 +6,8 @@ import { worldMirror } from '../world/world-mirror.js'
 import { drivenCarriageId } from '../transport/carriages.js'
 import { isVesselId } from '../transport/vessels.js'
 import { isDown } from '../world/world.js'
-import { roadTiles } from '../building/building.js'
+import { MAX_WORKERS, roadTiles } from '../building/building.js'
+import { covers } from '../building/footprint.js'
 import type {
   Building,
   City,
@@ -49,6 +50,9 @@ export interface DoingOf {
   up?: UpSide
   /** Their queue (`CONTEXT.md`: Queue), if they work through one. */
   queue?: unknown
+  /** Where they stand: Idle at a workplace says they are not working it (`CONTEXT.md`: Work here). */
+  x?: number
+  y?: number
 }
 
 /** The Doing line of someone up on a wall walk with nothing to do (`CONTEXT.md`: Wall walk). */
@@ -121,7 +125,7 @@ function downLine(r: { downUntil?: number }, tick?: number): string {
 /** What else the Doing line is worked out from (`doingLine`). */
 interface DoingSeen {
   scripts?: readonly ScriptSummary[]
-  buildings?: readonly Pick<Building, 'id' | 'kind'>[]
+  buildings?: readonly (Pick<Building, 'id' | 'kind'> & Partial<Pick<Building, 'x' | 'y'>>)[]
   residents?: readonly Pick<Resident, 'order'>[]
   /** The cities the Player knows, to name where a resident relocates to (`CONTEXT.md`: Relocate). */
   cities?: readonly Pick<City, 'id' | 'name'>[]
@@ -233,6 +237,9 @@ function doingOfOrder(
   if (r.aboard !== undefined && !r.order) return aboardLine(r, residents)
   if (r.up && !r.order) return UP_ON_THE_WALL
   if (r.carrying && !r.order) return 'Carrying a child'
+  // Walked to a workplace and left there: say they are not working it (`CONTEXT.md`: Work here).
+  const idleAt = !r.order && !r.script && !r.queue ? workplaceAt(r, buildings) : undefined
+  if (idleAt) return `Idle at the ${BUILDING_NAMES[idleAt].toLowerCase()} · not working it`
   const task = r.script && taskOf(r.script, scripts)
   const step = stepLine(r.order, buildings, horses, r.carried)
   if (!task) return step ?? orderDoing(r, arrives, cities)
@@ -460,4 +467,24 @@ export function arrivalOf(
       Uint8Array.from(path, ([x, y]) => ground(x, y)),
     )
   }
+}
+
+/**
+ * The kind of workplace (or site of one) someone stands at, if any (`CONTEXT.md`: Work here):
+ * standing there Idle, they are not working it, which a plain walk there leaves them.
+ */
+function workplaceAt(
+  r: { x?: number; y?: number },
+  buildings: readonly (Pick<Building, 'kind'> & Partial<Pick<Building, 'x' | 'y'>>)[],
+): Building['kind'] | undefined {
+  if (r.x === undefined || r.y === undefined) return undefined
+  const [x, y] = [Math.floor(r.x), Math.floor(r.y)]
+  return buildings.find(
+    (b) =>
+      b.kind !== 'road' &&
+      MAX_WORKERS[b.kind] !== undefined &&
+      b.x !== undefined &&
+      b.y !== undefined &&
+      covers({ kind: b.kind, x: b.x, y: b.y }, x, y),
+  )?.kind
 }
