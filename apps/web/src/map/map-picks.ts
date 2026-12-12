@@ -85,7 +85,7 @@ export interface TapChoice {
  * Picking on the map): on a phone, which has no hover outline to tell, both are offered. None
  * otherwise; `onTile` is what the tile holds (`tilePick`).
  */
-export function tapChoice(pick: MapPick, onTile: MapPick): TapChoice | undefined {
+function tapChoice(pick: MapPick, onTile: MapPick): TapChoice | undefined {
   if (pick.kind !== 'resident' && pick.kind !== 'group') return undefined
   if (onTile.kind !== 'tile' || onTile.on?.kind !== 'building') return undefined
   return { building: { x: onTile.x, y: onTile.y, kind: onTile.on.building.kind }, people: pick }
@@ -142,7 +142,7 @@ export function pickedPlace(
  * The tile a click at a screen point picks while picking: the waypoint's whose pin it falls on
  * (`CONTEXT.md`: Waypoint, a place like a tile), else the tile under it.
  */
-export function pickedTile(
+function pickedTile(
   { cam, view, mapSize, world }: PickScene,
   sx: number,
   sy: number,

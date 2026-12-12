@@ -141,10 +141,7 @@ export function MapView({
     tap?: { touch: boolean },
     pressed?: { x: number; y: number },
   ) => void
-  /**
-   * Called while `picking` with a city drawn as its emblem, clicked on its emblem or ground
-   * (`CONTEXT.md`: Picking a target), instead of the tile under it.
-   */
+  /** A city drawn as its emblem, clicked while `picking`: its pick, never previewed. */
   onPickCity?: (cityId: string, tap: { touch: boolean }) => void
   /** A phone's tap on a tile with both a building and the Player's residents (`TapChoice`). */
   onChoose?: MapInputProps['onChoose']
@@ -636,7 +633,6 @@ export function MapView({
       })
       pointer = { x: sx, y: sy }
       updateHover()
-      // Over a city's emblem the pick is the city's, not the tile's under it: nothing to preview.
       const place = pickingRef.current ? pickedPlace(scene(), sx, sy, wx, wy) : undefined
       pointTo(place?.cityId === undefined ? place : undefined)
     }
