@@ -73,7 +73,8 @@ export function ResidentsSection() {
         them. If by then the city has no free housing, is no longer yours, or your realm has reached
         the cap, they turn round and are gone once nobody sees them. Residents on their way (a
         drifter, those relocating, children being carried) count toward the free housing and the
-        cap. The town hall of your Leader’s city says when the next drifter comes, or why none does.
+        cap, and the town hall’s free housing counts them the same way. The town hall of your
+        Leader’s city says when the next drifter comes, or why none does.
       </p>
       <p>
         <b>Names.</b> A name the game gives a resident, in a starting city, at birth or when they
@@ -97,11 +98,11 @@ export function ResidentsSection() {
         serves no one else (no mercenary contract or offer naming them, not in the alliance army),
         the same residents a Leader handover allows, but they need not stand by your Leader. You
         have one heir: naming another replaces the first, and <strong>Clear heir</strong> or{' '}
-        <code>clearHeir()</code> leaves you with none. The top bar shows your heir, or “No heir” to
-        pick one; their card and the Residents list mark them. Only you and your allies see who it
-        is. The heir lapses, with a line in your realm log, when they die, leave your realm (their
-        city changes hands, or they are handed over), become homeless, are lent out or handed to the
-        alliance army, or become your Leader by a handover; then name another.
+        <code>clearHeir()</code> leaves you with none. The top bar shows your heir, or “No heir:
+        name one”, to pick one; their card and the Residents list mark them. Only you and your
+        allies see who it is. The heir lapses, with a line in your realm log, when they die, leave
+        your realm (their city changes hands, or they are handed over), become homeless, are lent
+        out or handed to the alliance army, or become your Leader by a handover; then name another.
       </p>
       <p>
         <b>When your Leader dies</b> and you have a living heir (one who is Down counts), the heir

@@ -728,6 +728,14 @@ pub enum RealmEventWhat {
         name: String,
         place_id: String,
     },
+    /// A resident's way ended outside an NPC city that shut its gates to them, armed
+    /// (`CONTEXT.md`: NPC city; #1878).
+    GatesShut {
+        resident_id: String,
+        name: String,
+        city_id: String,
+        city: String,
+    },
     RelocateFailed {
         resident_id: String,
         name: String,

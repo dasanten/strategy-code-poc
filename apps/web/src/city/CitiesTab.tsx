@@ -62,15 +62,15 @@ export function CitiesTab(props: CitiesTabProps) {
       onTransfer={async (transfer) =>
         setOrderError(await giveOrder({ kind: 'transfer', ...transfer }))
       }
-      onSend={async ({ residentId, carriageId, x, y }) =>
-        setOrderError(
-          await giveOrder(
-            carriageId
-              ? { kind: 'drive', residentId, carriageId, x, y }
-              : { kind: 'walkTo', residentId, x, y },
-          ),
+      onSend={async ({ residentId, carriageId, x, y }) => {
+        const why = await giveOrder(
+          carriageId
+            ? { kind: 'drive', residentId, carriageId, x, y }
+            : { kind: 'walkTo', residentId, x, y },
         )
-      }
+        setOrderError(why)
+        return why
+      }}
       arrivesIn={arrivesIn || undefined}
       directives={world.diplomacy.directives}
       debt={world.diplomacy.debt ?? 0}
@@ -81,6 +81,15 @@ export function CitiesTab(props: CitiesTabProps) {
         problem: (id) => enterProblem(world, id),
         enter: cityView.enter,
         leave: cityView.leave,
+        // Show on the map: the overview over the city, out of a city view if the map is in one.
+        show: (id) => {
+          const at = cityPlace(id, knownCities, knownBuildings)
+          if (!at) return undefined
+          return () => {
+            cityView.leave()
+            setToShow({ ...at, zoom: cityScale })
+          }
+        },
       }}
       openId={openCityId}
       onOpen={(id) => {

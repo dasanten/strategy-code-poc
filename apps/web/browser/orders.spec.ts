@@ -6,6 +6,7 @@ import {
   controlMode,
   dockCard,
   enterCity,
+  expectInReach,
   findSpot,
   openTab,
   pickBanner,
@@ -207,4 +208,32 @@ test('an order given in realm control mode', async ({ page }) => {
   const row = sidebar(page).getByRole('button', { name: new RegExp(`^${name} `) })
   await expect(row).toContainText(`Walking to ${spot.tile.x}, ${spot.tile.y}`)
   await expect(page.getByRole('radio', { name: 'Realm' })).toBeChecked()
+})
+
+test('at 1024 px the draft stays readable and startable beside Add step (#1879)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await logIn(page)
+  await pickResident(page, { doing: 'Working the farm', nth: 2 })
+  await card(page).getByRole('tab', { name: 'Queue' }).click()
+  const addStep = card(page).getByRole('region', { name: 'Add step' })
+  await addStep.getByRole('button', { name: 'Add step' }).click()
+  await addStep.getByRole('button', { name: 'Walk to', exact: true }).click()
+  const plains = ({ readout }: { readout: string }) => readout.startsWith('Plains')
+  await clickSpot(page, await findSpot(page, plains, { from: 3 }))
+  // The palette stays open beside the draft, which keeps room to be read.
+  await expect(addStep.getByRole('button', { name: 'Walk to', exact: true })).toBeVisible()
+  // The planner (region Draft) holds the steps' column and the palette beside it.
+  const draft = card(page).getByRole('region', { name: 'Draft' })
+  const steps = (await draft.locator('.queue-list').boundingBox())!
+  const palette = (await draft.locator('.queue-palette').boundingBox())!
+  expect(steps.width).toBeGreaterThanOrEqual(240)
+  const start = draft.getByRole('button', { name: 'Start queue' })
+  await expectInReach(page, start)
+  const button = (await start.boundingBox())!
+  expect(button.x + button.width).toBeLessThanOrEqual(palette.x + 0.5)
+  // Discarded, not started: the flows after this one find the farm's crew as it was.
+  await draft.getByRole('button', { name: 'Discard draft' }).click()
+  await expect(draft).toHaveCount(0)
 })

@@ -49,8 +49,8 @@ describe('game time', () => {
   })
 
   it('formats short for a phone', () => {
-    expect(formatGameTimeShort(0)).toBe('Y1 · D1 · 00:00')
+    expect(formatGameTimeShort(0)).toBe('Y1 D1 00:00')
     const tick = TICKS_PER_GAME_YEAR + 130 * TICKS_PER_GAME_DAY + 14 * TICKS_PER_GAME_HOUR + 5
-    expect(formatGameTimeShort(tick)).toBe('Y2 · D131 · 14:20')
+    expect(formatGameTimeShort(tick)).toBe('Y2 D131 14:20')
   })
 })

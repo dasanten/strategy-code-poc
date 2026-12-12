@@ -1460,13 +1460,14 @@ button.card-list-row:hover {
 }
 
 /* The planner (`QueueBlock`): the toolbar, the steps in their brackets and the foot on the left,
-   the Add step palette and its ask beside them. */
+   the Add step palette and its ask beside them. The steps keep room to be read, the palette
+   narrows and wraps first where the command bar is short of room (#1879). */
 .queue-planner {
   flex: 1 1 auto;
   min-height: 0;
   margin: -8px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(min(280px, 50%), 1fr) auto;
 }
 .queue-list {
   min-width: 0;
@@ -1722,13 +1723,16 @@ button.card-list-row:hover {
 .queue-foot {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
   border-top: 2px solid var(--tan);
 }
+/* Its note goes on a row of its own above the buttons once the column is narrow (#1879). */
 .queue-foot p {
-  flex: 1 1 0;
+  flex: 1 1 260px;
   min-width: 0;
   margin: 0;
 }

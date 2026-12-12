@@ -266,13 +266,22 @@ export function groupCard<R extends Pick<Resident, 'name'>>(
   }
 }
 
-/** Whether a resident is idle: with neither an order nor a script. */
-export function isIdle(r: Pick<Resident, 'order' | 'script'>): boolean {
-  return !r.order && !r.script
+/** What `isIdle` reads of a resident. */
+type IdleOf = Pick<Resident, 'order' | 'script' | 'carrying'>
+
+/**
+ * Whether a resident is idle: with neither an order nor a script, and not carrying a child, which
+ * keeps them from work (`CONTEXT.md`: Carrying).
+ */
+export function isIdle(r: IdleOf): boolean {
+  return !r.order && !r.script && !r.carrying
 }
 
-/** How many of the residents are busy (with an order or a script) and how many idle. */
-export function busyAndIdle(residents: readonly Pick<Resident, 'order' | 'script'>[]): {
+/**
+ * How many of the residents are busy (with an order or a script, or carrying a child) and how
+ * many idle.
+ */
+export function busyAndIdle(residents: readonly IdleOf[]): {
   busy: number
   idle: number
 } {
@@ -281,7 +290,7 @@ export function busyAndIdle(residents: readonly Pick<Resident, 'order' | 'script
 }
 
 /** The Residents tab's head: "8 residents · 7 busy · 1 idle". */
-export function residentsCount(residents: readonly Pick<Resident, 'order' | 'script'>[]): string {
+export function residentsCount(residents: readonly IdleOf[]): string {
   if (residents.length === 0) return 'No residents'
   const { busy, idle } = busyAndIdle(residents)
   const all = residents.length === 1 ? '1 resident' : `${residents.length} residents`

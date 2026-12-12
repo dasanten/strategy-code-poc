@@ -2,16 +2,11 @@ import { REALM_LOG_LENGTH } from '@csp/balance'
 import { TRADE_ORG_NAME } from '@csp/shared-types'
 import { timeLeft } from '../residents/estimates.js'
 import { gameTime } from '@csp/lang-wasm'
-import type {
-  DeliveryView,
-  HeirLapse,
-  PunishmentEnd,
-  RealmEvent,
-  StandingMove,
-} from '@csp/shared-types'
+import type { DeliveryView, PunishmentEnd, RealmEvent, StandingMove } from '@csp/shared-types'
 import { BUILDING_NAMES } from '../city/city-view.js'
 import { NODE_NAMES } from '../map/palette.js'
 import { formatMove } from '../diplomacy/standing-view.js'
+import { heirLapsedText } from './heir-lines.js'
 
 /** How bad an event is, for its colour in the log. */
 type EventTone = 'bad' | 'warn' | 'info'
@@ -791,6 +786,11 @@ export function describeEvent(e: RealmEvent, realmId?: string): EventLine {
         text: `${e.name}’s queue asks about a place that is gone or no longer yours: the condition counts as false.`,
         tone: 'warn',
       }
+    case 'gatesShut':
+      return {
+        text: `${e.name} found the gates of ${e.city} shut: it closes them to armed outsiders. Take off the weapon to go in.`,
+        tone: 'warn',
+      }
     case 'relocateFailed':
       return {
         text:
@@ -874,7 +874,8 @@ export function describeEvent(e: RealmEvent, realmId?: string): EventLine {
     case 'contract': {
       const them = e.other === TRADE_ORG_NAME ? e.other : `the realm of ${e.other}`
       const n = e.residents === 1 ? '1 mercenary' : `${e.residents} mercenaries`
-      const weeks = e.weeks === 1 ? '1 week' : `${e.weeks} weeks`
+      const weeks = e.weeks === 1 ? '1 game week' : `${e.weeks} game weeks`
+      const unpaid = 'left a game week unpaid'
       const walk = e.residents === 1 ? 'walks' : 'walk'
       switch (e.what) {
         case 'offered':
@@ -891,10 +892,8 @@ export function describeEvent(e: RealmEvent, realmId?: string): EventLine {
             : { text: `You paid ${them} ${weeks} for ${n}.`, tone: 'info' }
         case 'ended':
           if (e.leaderDied) {
-            const whose =
-              e.leaderDied === (e.lender ? 'lender' : 'hirer')
-                ? 'Your Leader died'
-                : `The Leader of ${them} died`
+            const yours = e.leaderDied === (e.lender ? 'lender' : 'hirer')
+            const whose = yours ? 'Your Leader died' : `The Leader of ${them} died`
             return {
               text: `${whose}, ending the contract for ${n}: the ${n} ${walk} home.`,
               tone: 'warn',
@@ -906,8 +905,8 @@ export function describeEvent(e: RealmEvent, realmId?: string): EventLine {
           }
         case 'broken':
           return e.lender
-            ? { text: `${cap(them)} left a week unpaid: your ${n} ${walk} home.`, tone: 'warn' }
-            : { text: `You left a week unpaid: the ${n} from ${them} ${walk} home.`, tone: 'warn' }
+            ? { text: `${cap(them)} ${unpaid}: your ${n} ${walk} home.`, tone: 'warn' }
+            : { text: `You ${unpaid}: the ${n} from ${them} ${walk} home.`, tone: 'warn' }
         case 'declined':
           return { text: `${cap(them)} declined to rent you ${n}.`, tone: 'warn' }
       }
@@ -1137,24 +1136,6 @@ function punishedLine(e: Extract<RealmEvent, { kind: 'punished' }>): EventLine {
                 : `${army} was lost on its way home from ${e.city}, with ${taking}.`,
         tone: 'info',
       }
-  }
-}
-
-/** Why the heir lapsed, in words (`CONTEXT.md`: Heir). */
-function heirLapsedText(heir: string, why: HeirLapse): string {
-  switch (why) {
-    case 'died':
-      return `Your heir ${heir} died; your realm has no heir.`
-    case 'leftRealm':
-      return `Your heir ${heir} is no longer of your realm; it has no heir.`
-    case 'homeless':
-      return `Your heir ${heir} lives in no city of your realm now; it has no heir.`
-    case 'lent':
-      return `Your heir ${heir} is lent out by a mercenary contract; your realm has no heir.`
-    case 'allianceArmy':
-      return `Your heir ${heir} went to the alliance army; your realm has no heir.`
-    case 'becameLeader':
-      return `Your heir ${heir} is your Leader now; your realm has no heir.`
   }
 }
 

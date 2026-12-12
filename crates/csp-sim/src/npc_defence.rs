@@ -25,9 +25,9 @@ use crate::npc_behaviour::{stop_work, walk_to};
 use crate::npc_founding::founding_party;
 use crate::npc_growth::no_storage_yet;
 use crate::npc_posts::free_soldiers;
-use crate::queries::alliance::{allied, contract_of};
+use crate::queries::alliance::contract_of;
 use crate::queries::building::{building_pile, recipe_for, recipe_input, work_problem};
-use crate::queries::city::{for_sale, in_city_area, npc_city_refuses};
+use crate::queries::city::{for_sale, in_city_area};
 use crate::queries::city_area::{defends_city, occupiers_of};
 use crate::queries::names::{good_name, good_of, held, held_in, placed};
 use crate::queries::npc_trade::{
@@ -36,8 +36,6 @@ use crate::queries::npc_trade::{
 };
 use crate::queries::residents::best_weapon;
 use crate::queries::residents::{can_work, carry_capacity, is_armed, stock_weight};
-use crate::queries::standing::TRADE_ORG;
-use crate::queries::walls::wall_side;
 use crate::queries::warehouse::{stock_floor, warehouse_keeps};
 use crate::running::RunningOrder;
 use crate::sight::InvariantViolation;
@@ -62,6 +60,7 @@ fn raise_occupied(world: &mut WorldState, city: &City, occupier: &str, size: i32
     crate::alarms::raise_occupied(world, &city.id, occupier, size);
 }
 
+use crate::queries::npc_gates::{army_let_past, shuts_gates_to};
 use crate::queries::trade_org::trade_org_army_wanted;
 
 /// One tick of NPC cities defending themselves (`stepNpcDefence`). Run before `step_npc_cities`, so
@@ -542,32 +541,6 @@ fn smithing(
     true
 }
 
-/// The Trade Org army an NPC city keeps its gates open for, by id (`armyLetPast`).
-fn army_let_past(world: &WorldState, city: &City) -> HashSet<String> {
-    let mut ids = HashSet::new();
-    if npc_city_refuses(world, city, TRADE_ORG) {
-        return ids;
-    }
-    let org = city_organization(city);
-    let aimed_here = |pid: Option<&String>| {
-        pid.and_then(|id| world.punishments.iter().find(|p| &p.id == id))
-            .is_some_and(|p| p.culprit_org == org)
-    };
-    for p in &world.punishments {
-        if p.culprit_org != org {
-            ids.extend(p.members.iter().map(|m| m.resident_id.clone()));
-        }
-    }
-    for w in &world.supply_wagons {
-        if let Some(d) = &w.driver_id {
-            if !aimed_here(w.punishment_id.as_ref()) {
-                ids.insert(d.clone());
-            }
-        }
-    }
-    ids
-}
-
 /// An NPC city closes its gates while an armed outsider stands within `NPC_GATE_WATCH_RANGE` of one
 /// of them, and opens them again once none does (`watchGates`).
 fn watch_gates(world: &mut WorldState, city: &City, size: i32) {
@@ -584,11 +557,8 @@ fn watch_gates(world: &mut WorldState, city: &City, size: i32) {
         let gate = (world.buildings[g].x as i32, world.buildings[g].y as i32);
         crate::crowd::near(world, gate, watched.ceil() as i32, size).into_iter().any(|i| {
             let r = &world.residents[i];
-            r.health > 0.0
-                && is_armed(r)
-                && wrap_distance(size, (r.x as i32, r.y as i32), gate) <= watched
-                && !let_past.contains(&r.id)
-                && !allied(world, &city.id, wall_side(r).unwrap_or(""))
+            wrap_distance(size, (r.x as i32, r.y as i32), gate) <= watched
+                && shuts_gates_to(world, city, &let_past, r)
         })
     });
     for g in gates {

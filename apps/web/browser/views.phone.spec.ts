@@ -6,6 +6,7 @@ import {
   clickSpot,
   closeTab,
   enterCity,
+  expectInReach,
   findSpot,
   IN_REACH,
   leaveCity,
@@ -23,6 +24,10 @@ import {
 
 test('overview, city, order, overview on a phone', async ({ page }) => {
   await logIn(page)
+  // The top bar has room for Food and the two goods the realm is shortest of (Daniel, 2026-12-12).
+  const goods = page.getByRole('group', { name: /^Goods: / })
+  await expect(goods).toHaveAccessibleName(/^Goods: Food \d+, [A-Za-z]+ \d+, [A-Za-z]+ \d+/)
+  await expectInReach(page, goods)
   await enterCity(page)
   await leaveCity(page)
 

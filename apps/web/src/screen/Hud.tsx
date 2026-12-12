@@ -21,6 +21,7 @@ import {
 } from '../realm/control-mode.js'
 import {
   DIPLOMACY_TABS,
+  NO_HEIR,
   sidebarGroups,
   KEY_GOODS,
   goodsLabel,
@@ -37,6 +38,7 @@ import type { ConnectionStatus } from '../world/useWorld.js'
 import { WIKI_PATH } from '../wiki/wiki-view.js'
 import { Icon } from '../ui/Icon.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
+import { PhoneGoods } from './PhoneGoods.js'
 import { TAB_ICONS, type UiIconName } from '../ui/ui-icons.js'
 
 /**
@@ -191,10 +193,7 @@ export function TopBar({
         </span>
       )}
       {tick !== undefined && (
-        <span
-          className="hud-clock mono"
-          title={CLOCK_TITLE}
-        >
+        <span className="hud-clock mono" title={CLOCK_TITLE}>
           {/* A phone has room only for the short form (`formatGameTimeShort`). */}
           <span className="hud-clock-long">{formatGameTime(tick)}</span>
           <span className="hud-clock-short">{formatGameTimeShort(tick)}</span>
@@ -208,6 +207,7 @@ export function TopBar({
       </span>
       <span className="grow" />
       {goods && <Goods goods={goods} className="hud-goods" />}
+      {phone && goods && <PhoneGoods goods={goods} />}
       {leader && (
         <span className="hud-leader" title="Your Leader">
           <Icon name="crown" size={16} /> {leader}
@@ -834,10 +834,7 @@ export function GroupReportNotice({
   )
 }
 
-/**
- * The realm's heir beside the Leader (`CONTEXT.md`: Heir): their name, or with none a line that
- * the realm has no heir, a button that opens the Residents list to pick one.
- */
+/** The realm's heir beside the Leader (`CONTEXT.md`: Heir), or a button to name one (`NO_HEIR`). */
 function HeirShown({ heir, onPickHeir }: { heir: string | null; onPickHeir?: () => void }) {
   if (heir !== null) {
     return (
@@ -850,10 +847,10 @@ function HeirShown({ heir, onPickHeir }: { heir: string | null; onPickHeir?: () 
     <button
       type="button"
       className="hud-heir none btn sm gold"
-      title="Your realm has no heir: pick a resident and name them heir"
+      title={NO_HEIR.title}
       onClick={onPickHeir}
     >
-      No heir
+      {NO_HEIR.label}
     </button>
   )
 }

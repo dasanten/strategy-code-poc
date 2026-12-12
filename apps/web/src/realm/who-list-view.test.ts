@@ -99,6 +99,20 @@ describe('the who-list’s rows', () => {
     ])
   })
 
+  it('greys out an armed outsider an NPC city shuts its gates to, saying why (#1878)', () => {
+    const shut = 'Northam IV closes its gates to armed outsiders: take off the weapon to go in'
+    const list = rows(
+      [resident('tobin', 10, 12), resident('ana', 20, 10)],
+      ways([], { tobin: { noWay: shut } }),
+    )
+    expect(list.map((r) => [r.id, r.why])).toEqual([
+      ['ana', undefined],
+      ['tobin', shut],
+    ])
+    expect(list[1]).toMatchObject({ tiles: 2 })
+    expect(suggested(list, 2)).toEqual(['ana'])
+  })
+
   it('measures the short way round the map', () => {
     const list = rows([resident('a', 62, 10), resident('b', 25, 10)])
     expect(list[0]).toMatchObject({ id: 'a', tiles: 12 })

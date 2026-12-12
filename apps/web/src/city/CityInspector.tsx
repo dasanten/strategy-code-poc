@@ -71,6 +71,8 @@ interface CityViewing {
   problem: (cityId: string) => string | undefined
   enter: (cityId: string) => void
   leave: () => void
+  /** Moves the overview's camera to the city, leaving a city view; undefined while its place is unknown. */
+  show: (cityId: string) => (() => void) | undefined
 }
 
 /** What the city inspector is given (`CityInspector`); its Trade section takes it too. */
@@ -107,7 +109,7 @@ export interface CityInspectorProps {
   /** Orders a transfer from one of the Player's cities to another realm's city. */
   onTransfer: (transfer: TransferRequest) => void
   /** Sends one of the Player's residents, or a carriage they drive, to a warehouse or storage. */
-  onSend: (send: SendRequest) => void
+  onSend: (send: SendRequest) => Promise<string | undefined> | void
   /** About how many ticks until a resident arrives where they walk, ride or drive (`arrivalTicks`). */
   arrivesIn: ((r: Resident) => number | undefined) | undefined
   /** The admin directives in force; one naming the Player's realm may be bought off here. */
@@ -236,6 +238,16 @@ export function CityInspector(props: CityInspectorProps) {
     if (section) section.open = true
     at?.scrollIntoView({ block: 'start' })
   }, [scrollTo])
+  // A city opened from the map, its emblem clicked, comes into sight in the list; not when Trade
+  // here opened it, which lands on its Trade section above.
+  const scrolledTo = useRef(scrollTo)
+  useEffect(() => {
+    const traded = scrolledTo.current !== scrollTo
+    scrolledTo.current = scrollTo
+    if (!openId || traded) return
+    const row = list.current?.querySelector(`[data-city="${CSS.escape(openId)}"]`)
+    row?.scrollIntoView({ block: 'nearest' })
+  }, [openId, scrollTo])
   /** A city in sight, Player's own or another's, opened in sections (`CONTEXT.md`: Cities tab). */
   const inSightItem = (row: CityRow) => {
     const v = views.find((c) => c.id === row.id)!
@@ -418,8 +430,9 @@ function CityRowHead({
   cityView: CityViewing
 }) {
   const facts = row.goods || row.ago || row.occupation
+  const show = cityView.show(row.id)
   return (
-    <div className={open ? 'city-row sel' : 'city-row'}>
+    <div className={open ? 'city-row sel' : 'city-row'} data-city={row.id}>
       <div className="city-row-head">
         <button
           type="button"
@@ -440,6 +453,17 @@ function CityRowHead({
           </span>
           <span aria-hidden="true">{open ? '▾' : '▸'}</span>
         </button>
+        {show && (
+          <button
+            type="button"
+            className="btn sm"
+            aria-label={`Show ${row.name} on the map`}
+            title="Show on the map (the overview)"
+            onClick={show}
+          >
+            Show
+          </button>
+        )}
         {cityView.cityId === row.id ? (
           <button
             type="button"
