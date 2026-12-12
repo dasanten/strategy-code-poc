@@ -3,6 +3,7 @@ import type { Account } from "./Account.js";
 import type { Diplomacy } from "./Diplomacy.js";
 import type { DrifterCard } from "./DrifterCard.js";
 import type { FirstDay } from "./FirstDay.js";
+import type { FirstHour } from "./FirstHour.js";
 import type { LastSeenChange } from "./LastSeenChange.js";
 import type { MapInfo } from "./MapInfo.js";
 import type { RealmEvent } from "./RealmEvent.js";
@@ -62,6 +63,10 @@ goneNodes: Array<[number, number]>, waypoints: Array<Waypoint>, traderVisits: Ar
  */
 zeal: number, firstDay: FirstDay, 
 /**
+ * The Player's first-hour card (`CONTEXT.md`: First hour).
+ */
+firstHour: FirstHour, 
+/**
  * The realm's Workplace settings by building id; only its own.
  */
 workSettings: { [key in string]: WorkplaceSettings }, 
@@ -100,4 +105,4 @@ drifters?: DrifterCard | null, waypoints?: Array<Waypoint>, traderVisits?: Array
 /**
  * The Player's Zeal, once it changed.
  */
-zeal?: number, } | { "type": "scriptMemory", id: string, memory: { [key in string]: JsonValue } | null, } | { "type": "scriptRun", id: string, run: ScriptRunSeen | null, } | { "type": "scriptLog", id: string, lines: Array<ScriptLogLine> | null, } | { "type": "watching", cityId: string | null, ended?: string, reason?: string, } | { "type": "firstDay", firstDay: FirstDay, } | { "type": "ack", requestId: string, } | { "type": "rejected", requestId: string, reason: string, };
+zeal?: number, } | { "type": "scriptMemory", id: string, memory: { [key in string]: JsonValue } | null, } | { "type": "scriptRun", id: string, run: ScriptRunSeen | null, } | { "type": "scriptLog", id: string, lines: Array<ScriptLogLine> | null, } | { "type": "watching", cityId: string | null, ended?: string, reason?: string, } | { "type": "firstDay", firstDay: FirstDay, } | { "type": "firstHour", firstHour: FirstHour, } | { "type": "ack", requestId: string, } | { "type": "rejected", requestId: string, reason: string, };

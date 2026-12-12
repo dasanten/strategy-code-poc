@@ -59,6 +59,7 @@ use crate::creative::{
     CreativeAction, CreativeDone, CreativeReveal, CreativeSkipRequest, CreativeSpeedRequest,
     CreativeState, TimeControls,
 };
+use crate::first_hour::{hide_first_hour, FIRST_HOUR_PATH};
 use crate::first_day::{
     dismiss_first_day, mark_first_day, read_first_day, FirstDayLine, FIRST_DAY_DISMISS_PATH,
     FIRST_DAY_PATH,
@@ -698,6 +699,21 @@ async fn first_day_dismiss(
 ) -> ApiResult<Response> {
     let id = user.logged_in()?.id;
     let card = state.db(move |conn| Ok(dismiss_first_day(conn, id)?)).await?;
+    Ok(Json(card).into_response())
+}
+
+/// Hides the first-hour card for now, or opens it again (`CONTEXT.md`: First hour).
+async fn first_hour_hide(
+    State(state): State<Shared>,
+    Extension(user): Extension<User>,
+    body: Bytes,
+) -> ApiResult<Response> {
+    let id = user.logged_in()?.id;
+    let b = JsonBody::parse(&body)?;
+    let Some(hidden) = b.get("hidden").and_then(Value::as_bool) else {
+        return Err(fail(ApiErrorCode::InvalidInput, "Say whether the card is hidden."));
+    };
+    let card = state.db(move |conn| Ok(hide_first_hour(conn, id, hidden)?)).await?;
     Ok(Json(card).into_response())
 }
 
@@ -1638,6 +1654,7 @@ pub fn build_app(opts: AppOptions) -> Router {
         .route("/api/me", get(me))
         .route(FIRST_DAY_PATH, post(first_day_mark))
         .route(FIRST_DAY_DISMISS_PATH, post(first_day_dismiss))
+        .route(FIRST_HOUR_PATH, post(first_hour_hide))
         .route("/api/scripts", get(scripts_list))
         .route("/api/scripts/{id}", get(scripts_get))
         .route("/api/admin/invites", post(admin_invites))

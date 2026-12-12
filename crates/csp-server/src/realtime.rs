@@ -54,6 +54,7 @@ use crate::auth::{get_session_user, hash_token, now_ms, session_alive, SessionSo
 use crate::config::{Origins, RealtimeLimits};
 use crate::diplomacy::{carried_ways_for, diplomacy_for, realms_seen, storages_seen};
 use crate::first_day::{first_day_line_of, mark_first_day, read_first_day, FirstDay};
+use crate::first_hour::{mark_first_hour, newly_done, read_first_hour, FirstHour, FirstHourStep, FIRST_HOUR_EVERY, FIRST_HOUR_STEPS};
 use crate::sync::{ClientView, HasId, SyncRound};
 
 mod region_cache;
@@ -184,6 +185,9 @@ struct Client {
     last_trader_visits: String,
     /// The Zeal the Player was last sent (`CONTEXT.md`: Zeal).
     last_zeal: f64,
+    /// The steps of the Player's first-hour card ticked so far (`CONTEXT.md`: First hour): the
+    /// others are looked for in the world each tick until every one is ticked.
+    first_hour_done: Vec<FirstHourStep>,
     /// Its session reveals the whole map (`CONTEXT.md`: Creative mode, reveal): it is sent
     /// everything in the world and every tile, and nothing of Last seen, which is all in sight.
     revealed: bool,
@@ -413,7 +417,7 @@ fn build_welcome(
     realm_id: &str,
     user_id: i64,
     account: &Value,
-    first_day: Option<FirstDay>,
+    (first_day, first_hour): (Option<FirstDay>, Option<FirstHour>),
     (protocol, revealed): (u32, bool),
 ) -> Option<Welcome> {
     let realm = world.realms.iter().find(|r| r.id == realm_id)?;
@@ -441,6 +445,10 @@ fn build_welcome(
         ),
         last_trader_visits: json_of(&trader_visits_to(world, &realm.id)),
         last_zeal: zeal_of(world, user_id as u64),
+        // With no card to tick (no account row), nothing is looked for.
+        first_hour_done: first_hour
+            .as_ref()
+            .map_or_else(|| FIRST_HOUR_STEPS.to_vec(), |c| c.done.clone()),
         revealed,
     };
     // The view starts at the town hall of the realm's first city, or with the Leader if it has
@@ -511,6 +519,7 @@ fn build_welcome(
         "traderVisits": trader_visits_to(world, &realm.id),
         "zeal": client.last_zeal,
         "firstDay": first_day,
+        "firstHour": first_hour,
         "workSettings": work_settings,
         "veins": veins,
         "drifters": drifters,
@@ -535,9 +544,9 @@ pub fn welcome_message(
     realm_id: &str,
     user_id: i64,
     account: &Value,
-    first_day: Option<FirstDay>,
+    cards: (Option<FirstDay>, Option<FirstHour>),
 ) -> Option<Value> {
-    build_welcome(from, realm_id, user_id, account, first_day, (PROTOCOL_VERSION, false))
+    build_welcome(from, realm_id, user_id, account, cards, (PROTOCOL_VERSION, false))
         .map(|w| w.message)
 }
 
@@ -766,10 +775,11 @@ impl Realtime {
         let world = &*g.world;
         let index = world_index(&mut g.scratch.index, world, size);
         let first_day = read_first_day(&self.db(), user_id).ok();
+        let first_hour = read_first_hour(&self.db(), user_id).ok();
         let view = TickView { territory: g.territory, explored: &*g.explored };
         let parts = (world, size, index, view);
         let client_of = (protocol, revealed);
-        let Some(welcome) = build_welcome(parts, realm_id, user_id, user, first_day, client_of)
+        let Some(welcome) = build_welcome(parts, realm_id, user_id, user, (first_day, first_hour), client_of)
         else {
             return;
         };
@@ -970,6 +980,9 @@ impl Realtime {
         let changes = cadence.take_changes();
         let cadence = &*cadence;
         let index = world_index(index, world, size);
+        // The first-hour steps the world shows done this tick, by Player, written down once the
+        // hub is free (`CONTEXT.md`: First hour).
+        let mut first_hour: Vec<(i64, Vec<FirstHourStep>)> = Vec::new();
         with_sight(sight.as_mut(), size, |cache| {
             let mut round = SyncRound::<Seen>::default();
             let mut hub = self.hub();
@@ -1141,6 +1154,19 @@ impl Realtime {
                     client.last_zeal = zeal;
                     tick.insert("zeal".into(), json!(zeal));
                 }
+                // The first-hour steps still open, looked for in the world now and then; each one
+                // seen stays ticked (`CONTEXT.md`: First hour).
+                if client.first_hour_done.len() < FIRST_HOUR_STEPS.len()
+                    && world.tick % FIRST_HOUR_EVERY == 0
+                {
+                    let explored = |x: i32, y: i32| view.explored.is_explored(user_id, x, y);
+                    let new =
+                        newly_done(&client.first_hour_done, world, &client.realm_id, user_id, &explored, size);
+                    if !new.is_empty() {
+                        client.first_hour_done.extend(new.iter().copied());
+                        first_hour.push((client.user_id, new));
+                    }
+                }
                 // `changed` and `gone` go last, as the JSON the realm's sockets in step share.
                 let rest = Value::Object(tick).to_string();
                 let fragment = round.fragment(&diff);
@@ -1152,6 +1178,27 @@ impl Realtime {
             // A realm with no socket left starts afresh when one connects again.
             out_of_sight.retain(|realm, _| remembered_now.contains_key(realm));
         });
+        for (user_id, steps) in first_hour {
+            self.tick_first_hour_for(user_id, &steps);
+        }
+    }
+
+    /// Ticks first-hour steps the world showed done on the Player's card, and tells every tab of
+    /// theirs when that changed it.
+    fn tick_first_hour_for(&self, user_id: i64, steps: &[FirstHourStep]) {
+        let Ok(Some(card)) = mark_first_hour(&self.db(), user_id, steps) else { return };
+        let msg = json!({ "type": "firstHour", "firstHour": card }).to_string();
+        let mut hub = self.hub();
+        let Hub { sessions, clients, .. } = &mut *hub;
+        for (socket, client) in clients.iter_mut() {
+            if client.user_id == user_id {
+                // Another tab of theirs learns of them too, so it doesn't look again.
+                client.first_hour_done.clone_from(&card.done);
+                if let Some(s) = sessions.get(socket) {
+                    s.send(msg.clone());
+                }
+            }
+        }
     }
 
     /// Closes every socket with [`WS_CLOSE_RELOAD`]: the world was swapped for a checkpoint

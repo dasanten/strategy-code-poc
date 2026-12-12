@@ -41,6 +41,12 @@ export const FIRST_DAY_LINES = ["claimHorses","pickResident","giveOrder","openWi
 /** The lines the client reports (`FIRST_DAY_PATH`); the server sees the others itself, as the orders come in, and ignores a report of them. */
 export const CLIENT_FIRST_DAY_LINES = ["pickResident","openWiki"] as const;
 
+/** Where the client hides the first hour card or opens it again (POST `{ hidden }`). */
+export const FIRST_HOUR_PATH = "/api/first-hour";
+
+/** The first hour card's steps, in its order. */
+export const FIRST_HOUR_STEPS = ["findStone","buildAway","pair","foodSurplus","script","trade"] as const;
+
 /** Where an admin loads the map they draw: its seed and size (`MapInfo`). */
 export const ADMIN_MAP_INFO_PATH = "/api/admin/map";
 

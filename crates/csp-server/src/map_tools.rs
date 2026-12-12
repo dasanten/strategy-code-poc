@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 use crate::auth::now_ms;
 use crate::explored::{load_explored, save_explored};
 use crate::first_day::read_first_day;
+use crate::first_hour::read_first_hour;
 use crate::realtime::{welcome_message, TickView};
 use crate::saves::{gzip, latest_save, load_terrain};
 use crate::world_format::{migrate_world, MigrationContext};
@@ -186,9 +187,9 @@ pub fn map_stats(conn: &Connection) -> Result<Vec<PlayerMap>, String> {
             .map_err(|e| e.to_string())?;
         let (name, is_admin) = account.unwrap_or_else(|| (format!("#{user_id}"), false));
         let account = json!({ "name": name, "isAdmin": is_admin });
-        let first_day = read_first_day(conn, user_id).ok();
+        let cards = (read_first_day(conn, user_id).ok(), read_first_hour(conn, user_id).ok());
         let from = (&world, size, index, view);
-        let Some(welcome) = welcome_message(from, &realm.id, user_id, &account, first_day) else {
+        let Some(welcome) = welcome_message(from, &realm.id, user_id, &account, cards) else {
             continue;
         };
         let holders = welcome["region"]["holders"].as_array().cloned().unwrap_or_default();
