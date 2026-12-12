@@ -2,7 +2,7 @@
 import type { AllianceLeftWhy } from "./AllianceLeftWhy.js";
 import type { BuildingKind } from "./BuildingKind.js";
 import type { CarriedNote } from "./CarriedNote.js";
-import type { CitySeenWhose } from "./CitySeenWhose.js";
+import type { CitySeen } from "./CitySeen.js";
 import type { ContractSide } from "./ContractSide.js";
 import type { ContractWhat } from "./ContractWhat.js";
 import type { CrimeKind } from "./CrimeKind.js";
@@ -25,12 +25,11 @@ import type { PricedGood } from "./PricedGood.js";
 import type { PunishedWhat } from "./PunishedWhat.js";
 import type { PunishedWhere } from "./PunishedWhere.js";
 import type { PunishmentEnd } from "./PunishmentEnd.js";
-import type { RallyEndWhy } from "./RallyEndWhy.js";
+import type { RallyEnded } from "./RallyEnded.js";
 import type { ResourceKind } from "./ResourceKind.js";
 import type { SelfManagedCity } from "./SelfManagedCity.js";
 import type { StandingMove } from "./StandingMove.js";
 import type { SwapPlace } from "./SwapPlace.js";
-import type { Temperament } from "./Temperament.js";
 import type { TradeSide } from "./TradeSide.js";
 import type { TransferStuckWhy } from "./TransferStuckWhy.js";
 import type { VeinWord } from "./VeinWord.js";
@@ -79,19 +78,7 @@ heartland?: string, } | { "kind": "heirTookOver", heirId: string, heir: string, 
 /**
  * The city it belongs to, by name, if any.
  */
-city?: string, } | { "kind": "citySeen", cityId: string, city: string, x: number, y: number, whose: CitySeenWhose, 
-/**
- * The realm's name for a Player's city, the Trade Organization's for one of its own.
- */
-owner?: string, 
-/**
- * An NPC city's temperament (`CONTEXT.md`: Temperament).
- */
-temperament?: Temperament, by?: string, } | { "kind": "rallyEnded", residentId: string, name: string, 
-/**
- * The workplace or site rallied; none once it is gone.
- */
-building?: BuildingKind, x: number, y: number, why: RallyEndWhy, } | { "kind": "carryingChild", residentId: string, name: string, partner: string, due: number, } | { "kind": "horseDied", horseId: string, name?: string, } | { "kind": "horseDown", horseId: string, name: string, until: number, } | { "kind": "horseHungry", horseId: string, residentId: string, name: string, horseName?: string, } | { "kind": "horsesGranted", horseIds: Array<string>, where: HorsesWhere, city?: string, x: number, y: number, } | { "kind": "horsesClaimed", horseIds: Array<string>, where: HorsesWhere, city?: string, x: number, y: number, } | { "kind": "foaled", horseId: string, stableId: string, name?: string, } | { "kind": "allianceInvited", allianceId: string, name: string, } | { "kind": "allianceJoined", allianceId: string, name: string, realmId: string, realm: string, city?: true, } | { "kind": "allianceLeft", allianceId: string, name: string, realmId: string, realm: string, why: AllianceLeftWhy, city?: true, } | { "kind": "allianceDeclined", allianceId: string, name: string, realmId: string, realm: string, } | { "kind": "allianceLeader", allianceId: string, name: string, realmId: string, realm: string, } | { "kind": "scriptError", name: string, 
+city?: string, } | { "kind": "citySeen" } & CitySeen | { "kind": "rallyEnded" } & RallyEnded | { "kind": "carryingChild", residentId: string, name: string, partner: string, due: number, } | { "kind": "horseDied", horseId: string, name?: string, } | { "kind": "horseDown", horseId: string, name: string, until: number, } | { "kind": "horseHungry", horseId: string, residentId: string, name: string, horseName?: string, } | { "kind": "horsesGranted", horseIds: Array<string>, where: HorsesWhere, city?: string, x: number, y: number, } | { "kind": "horsesClaimed", horseIds: Array<string>, where: HorsesWhere, city?: string, x: number, y: number, } | { "kind": "foaled", horseId: string, stableId: string, name?: string, } | { "kind": "allianceInvited", allianceId: string, name: string, } | { "kind": "allianceJoined", allianceId: string, name: string, realmId: string, realm: string, city?: true, } | { "kind": "allianceLeft", allianceId: string, name: string, realmId: string, realm: string, why: AllianceLeftWhy, city?: true, } | { "kind": "allianceDeclined", allianceId: string, name: string, realmId: string, realm: string, } | { "kind": "allianceLeader", allianceId: string, name: string, realmId: string, realm: string, } | { "kind": "scriptError", name: string, 
 /**
  * A script id (see `RunningScript::script_id`).
  */

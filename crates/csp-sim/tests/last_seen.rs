@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use csp_shared::balance::LAST_SEEN_EVERY_TICKS;
 use csp_shared::footprint::Placed;
 use csp_shared::terrain::TerrainMap;
-use csp_shared::world::{BuildingKind, Good, RealmEventWhat, Remembered, WorldState};
+use csp_shared::world::{BuildingKind, CitySeen, Good, RealmEventWhat, Remembered, WorldState};
 use csp_sim::last_seen::{
     last_seen_in_sight, last_seen_on_cadence, last_seen_out_of_sight, last_seen_turn,
     refresh_last_seen, step_last_seen, LastSeenState, MemoryChanges, OutOfSight, OutOfSightDiff,
@@ -755,7 +755,7 @@ fn cities_seen(
         .iter()
         .filter(|e| e.user_id == user)
         .filter_map(|e| match &e.what {
-            RealmEventWhat::CitySeen { city_id, whose, owner, by, .. } => Some((
+            RealmEventWhat::CitySeen(CitySeen { city_id, whose, owner, by, .. }) => Some((
                 city_id.clone(),
                 serde_json::to_value(whose).unwrap().as_str().unwrap().to_string(),
                 owner.clone(),

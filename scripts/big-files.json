@@ -1,7 +1,7 @@
 {
   "apps/web/src/city/city-view.ts": 880,
   "apps/web/src/queue/plan-step.ts": 858,
-  "apps/web/src/realm/realm-log.ts": 1184,
+  "apps/web/src/realm/realm-log.ts": 1113,
   "apps/web/src/residents/group-orders.ts": 1112,
   "apps/web/src/screen/Hud.tsx": 859,
   "crates/csp-lang/src/interpreter.rs": 1024,

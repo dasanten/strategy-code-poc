@@ -538,7 +538,7 @@ fn rally_ends(world: &WorldState) -> Vec<RallyEndWhy> {
         .iter()
         .filter(|e| e.user_id == MARA)
         .filter_map(|e| match &e.what {
-            RealmEventWhat::RallyEnded { why, name, building, .. } => {
+            RealmEventWhat::RallyEnded(RallyEnded { why, name, building, .. }) => {
                 assert_eq!(name, &live(world, LEADER).name);
                 assert_eq!(*building, Some(BuildingKind::Farm));
                 Some(*why)

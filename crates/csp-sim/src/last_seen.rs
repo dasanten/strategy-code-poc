@@ -10,7 +10,7 @@ use csp_shared::footprint::Placed;
 use csp_shared::protocol::SeenEntity;
 use csp_shared::terrain::{wrap_distance, TerrainMap};
 use csp_shared::world::{
-    protocol::RememberedCity, CitySeenWhose, RealmEventWhat, Remembered, WorldState,
+    protocol::RememberedCity, CitySeen, CitySeenWhose, RealmEventWhat, Remembered, WorldState,
 };
 use serde_json::Value;
 
@@ -345,7 +345,7 @@ fn city_seen(
         .filter(|(_, d)| *d <= reach)
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(r, _)| r.name.clone());
-    Some(RealmEventWhat::CitySeen {
+    Some(RealmEventWhat::CitySeen(CitySeen {
         city_id: c.id.clone(),
         city: c.name.clone(),
         x,
@@ -354,7 +354,7 @@ fn city_seen(
         owner,
         temperament: c.temperament.filter(|_| whose == CitySeenWhose::Npc),
         by,
-    })
+    }))
 }
 
 /// What a Player remembers that is out of their sight now (`lastSeenOutOfSight`): their sight

@@ -18,8 +18,8 @@
 use csp_shared::balance::{MAP_SIZE, RALLY_PACE, ZEAL_PER_RALLIED_TICK};
 use csp_shared::footprint::is_at;
 use csp_shared::world::{
-    Building, BuildingKind, OrderRequest, RallyEndWhy, RallyOrder, RealmEventWhat, Resident,
-    ResidentOrder, WorldState,
+    Building, BuildingKind, OrderRequest, RallyEndWhy, RallyEnded, RallyOrder, RealmEventWhat,
+    Resident, ResidentOrder, WorldState,
 };
 
 use crate::awake;
@@ -157,14 +157,14 @@ pub fn end_rallies(world: &mut WorldState) {
         // where the Leader stands.
         let place = building_index(world, &o.building_id).map(|bi| &world.buildings[bi]);
         let (building, x, y) = place.map_or((None, r.x, r.y), |b| (Some(b.kind), b.x, b.y));
-        let what = RealmEventWhat::RallyEnded {
+        let what = RealmEventWhat::RallyEnded(RallyEnded {
             resident_id: r.id.clone(),
             name: r.name.clone(),
             building,
             x,
             y,
             why,
-        };
+        });
         let realm = r.owner.clone();
         crate::events::record_event(world, realm.as_deref(), what);
     }

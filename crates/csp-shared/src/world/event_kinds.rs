@@ -5,12 +5,11 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{
-    AllianceLeftWhy, BuildingKind, CarriedNote, CitySeenWhose, ContractSide, ContractWhat,
-    CrimeKind, DeathCause, DebtWhat, DeliveryKind, DemandHandedOver, DemandOtherIs, DemandSide,
-    DemandTerms, DemandWhat, DirectOfferWhat, DroppedFieldScript, EndedWithHq, Good, HeirLapse,
-    HorsesWhere, OfferEnd, PricedGood, PunishedWhat, PunishedWhere, PunishmentEnd, RallyEndWhy,
-    ResourceKind, SelfManagedCity, StandingMove, Stock, SwapPlace, Temperament, TradeSide,
-    TransferStuckWhy, VeinWord,
+    AllianceLeftWhy, BuildingKind, CarriedNote, CitySeen, ContractSide, ContractWhat, CrimeKind,
+    DeathCause, DebtWhat, DeliveryKind, DemandHandedOver, DemandOtherIs, DemandSide, DemandTerms,
+    DemandWhat, DirectOfferWhat, DroppedFieldScript, EndedWithHq, Good, HeirLapse, HorsesWhere,
+    OfferEnd, PricedGood, PunishedWhat, PunishedWhere, PunishmentEnd, RallyEnded, ResourceKind,
+    SelfManagedCity, StandingMove, Stock, SwapPlace, TradeSide, TransferStuckWhy, VeinWord,
 };
 
 /// What happened, by kind (`RealmEventWhat`); the rest of a `RealmEvent` says when and for whom.
@@ -553,39 +552,10 @@ pub enum RealmEventWhat {
         #[ts(optional)]
         city: Option<String>,
     },
-    /// The realm first saw a city, through one of its residents (`CONTEXT.md`: Realm log): its
-    /// name, its kind and whose it is, and the nearest of the realm's residents to it then.
-    CitySeen {
-        city_id: String,
-        city: String,
-        x: f64,
-        y: f64,
-        whose: CitySeenWhose,
-        /// The realm's name for a Player's city, the Trade Organization's for one of its own.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        owner: Option<String>,
-        /// An NPC city's temperament (`CONTEXT.md`: Temperament).
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        temperament: Option<Temperament>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        by: Option<String>,
-    },
-    /// The Leader's rally ended by itself, and why (`CONTEXT.md`: Rallying the crew); not when the
-    /// Player stopped it or gave another order.
-    RallyEnded {
-        resident_id: String,
-        name: String,
-        /// The workplace or site rallied; none once it is gone.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        building: Option<BuildingKind>,
-        x: f64,
-        y: f64,
-        why: RallyEndWhy,
-    },
+    /// The realm first saw a city, through one of its residents (`CONTEXT.md`: Realm log).
+    CitySeen(CitySeen),
+    /// The Leader's rally ended by itself, and why (`CONTEXT.md`: Rallying the crew).
+    RallyEnded(RallyEnded),
     /// A resident of the realm started carrying a child (`CONTEXT.md`: Carrying), born at `due`.
     CarryingChild {
         resident_id: String,
