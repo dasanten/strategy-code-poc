@@ -52,15 +52,24 @@ pub fn bench_land(
     out: &mut Out<'_>,
 ) -> Vec<LandDay> {
     let from = Instant::now();
-    let terrain = generate_terrain(seed, size);
-    let mut world = generate_world(&terrain, seed);
+    let resumed = std::env::var_os("BENCH_LAND_FROM")
+        .map(|p| save_from(std::path::Path::new(&p)).expect("the checkpoint"));
+    let (terrain, mut world) = match resumed {
+        Some(scene) => (scene.terrain, scene.world),
+        None => {
+            let terrain = generate_terrain(seed, size);
+            let world = generate_world(&terrain, seed);
+            (terrain, world)
+        }
+    };
+    let start = (world.tick / TICKS_PER_GAME_DAY as u64) as usize;
     out(&format!(
         "land {size}x{size}, seed {seed}, {players} Players, made in {:.1} s: {}",
         from.elapsed().as_secs_f64(),
         machine_line()
     ));
     let db = with_accounts(players);
-    for user in 1..=players {
+    for user in (1..=players).filter(|_| start == 0) {
         csp_sim::starting_city::found_starting_city(&mut world, &terrain, user as u64, None);
     }
     // The session `Realtime::attach` gives its sockets, or they are closed within a minute.
@@ -101,7 +110,10 @@ pub fn bench_land(
     assert_eq!(realtime.watched_cities().len(), players, "each Player watches their city");
     let saves = with_accounts(players);
     let settings = TickSettings {
-        invariant_sample_rate: LIVE_INVARIANT_SAMPLE_RATE,
+        invariant_sample_rate: std::env::var("BENCH_LAND_SAMPLE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(LIVE_INVARIANT_SAMPLE_RATE),
         slow_tick_ms: f64::INFINITY,
         save_every_ticks: 30,
     };
@@ -111,11 +123,18 @@ pub fn bench_land(
     let mut waiting: HashMap<String, u64> = HashMap::new();
     let mut all = Vec::with_capacity(days);
     let mut rows = Vec::with_capacity(days);
+    let watch = Watch::from_env();
+    let mut said_before: BTreeMap<String, usize> = BTreeMap::new();
     for day in 1..=days {
+        let on = start + day;
         let mut ticks = Vec::with_capacity(TICKS_PER_GAME_DAY as usize);
         let mut waits = Vec::new();
         for _ in 0..TICKS_PER_GAME_DAY as usize {
+            let starving = if watch.checks { starving(&game.world) } else { Vec::new() };
             let health = game.tick(&saves, settings).expect("the tick failed");
+            for line in starved(&game.world, starving) {
+                out(&format!("day {on} tick {}: starved {line}", game.world.tick));
+            }
             ticks.push(health.duration_ms);
             for (p, xs) in &mut phases {
                 xs.push(health.phases.get(*p));
@@ -137,6 +156,26 @@ pub fn bench_land(
             rest: CityRestCounts::of(&game.world),
             waits,
         };
+        if watch.checks {
+            for v in csp_sim::invariants::check_all(&game.world, &game.terrain) {
+                out(&format!("day {on} invariant {}: {}", v.invariant, v.message));
+            }
+            let now = said.0.lock().expect("the log").clone();
+            for (message, times) in &now {
+                let new = times - said_before.get(message).copied().unwrap_or(0);
+                if new > 0 {
+                    out(&format!("day {on} said {new} times: {message}"));
+                }
+            }
+            said_before = now;
+        }
+        if let Some(dir) = &watch.save_dir {
+            if on % watch.save_every == 0 {
+                let path = dir.join(format!("day-{on:03}.db"));
+                let conn = open_db(&path, None).expect("a checkpoint");
+                crate::saves::save_world(&conn, &game.world).expect("the checkpoint");
+            }
+        }
         rows.push(row(day, &game.world, &done));
         out(&rows[day - 1].join(" | "));
         all.push(done);
@@ -230,4 +269,67 @@ fn row(day: usize, world: &WorldState, of: &LandDay) -> Vec<String> {
         fmt(p95(&of.waits)),
         fmt(most(&of.waits)),
     ]
+}
+
+/// What `bench_land` watches besides time, from the environment: `BENCH_LAND_CHECKS=1` runs every
+/// invariant after each game day, says new warnings by day and names each resident who starves;
+/// `BENCH_LAND_SAVE_DIR` saves the world there every `BENCH_LAND_SAVE_EVERY` days (10), as a
+/// database `bench-sim save` and `save_from` read.
+struct Watch {
+    checks: bool,
+    save_dir: Option<PathBuf>,
+    save_every: usize,
+}
+
+impl Watch {
+    fn from_env() -> Self {
+        let save_dir = std::env::var_os("BENCH_LAND_SAVE_DIR").map(PathBuf::from);
+        if let Some(dir) = &save_dir {
+            std::fs::create_dir_all(dir).expect("the checkpoint folder");
+        }
+        Self {
+            checks: std::env::var("BENCH_LAND_CHECKS").is_ok_and(|v| v == "1"),
+            save_dir,
+            save_every: std::env::var("BENCH_LAND_SAVE_EVERY")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(10)
+                .max(1),
+        }
+    }
+}
+
+/// The residents who are Down with nothing left of their hunger: who among them is gone after the
+/// tick starved.
+fn starving(world: &WorldState) -> Vec<(String, String)> {
+    world
+        .residents
+        .iter()
+        .filter(|r| r.down_until.is_some() && r.hunger <= 0.0)
+        .map(|r| {
+            let order = r.order.as_ref().map(|o| format!("{o:?}").chars().take(160).collect::<String>());
+            let line = format!(
+                "{} ({}) of {} at ({:.0}, {:.0}), owner {:?}, script {:?}, order {:?}, carried {:?}",
+                r.id,
+                r.name,
+                r.city_id.as_deref().unwrap_or("no city"),
+                r.x,
+                r.y,
+                r.owner,
+                r.script.as_ref().map(|s| (s.script_id, s.task)),
+                order,
+                r.carried,
+            );
+            (r.id.clone(), line)
+        })
+        .collect()
+}
+
+fn starved(world: &WorldState, starving: Vec<(String, String)>) -> Vec<String> {
+    if starving.is_empty() {
+        return Vec::new();
+    }
+    let alive: std::collections::HashSet<&str> =
+        world.residents.iter().map(|r| r.id.as_str()).collect();
+    starving.into_iter().filter(|(id, _)| !alive.contains(id.as_str())).map(|(_, l)| l).collect()
 }
