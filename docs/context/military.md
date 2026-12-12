@@ -43,7 +43,7 @@
   carried by its workers, or carried by anyone of their side standing on it, so a soldier brings
   their worn sword there. An NPC city's soldier with worn gear takes it to the city's smithy with
   what mending it takes and waits there; one of its smiths mends, or with none, an idle hand, else
-  a worker from another of its workplaces (a farm's last). (Decided overnight, Daniel to confirm.)
+  a worker from another of its workplaces (a farm's last). (Decided overnight, Daniel confirmed 2026-12-12.)
 - **Army:** a named group of a realm's residents moving and fighting together under one order or
   script, at the pace of the slowest. A resident leaves it when given an order of their own.
   Needs a supply line or it starves far from home.
@@ -95,7 +95,7 @@
     within a long reach, beyond a bow's from a wall. It hits buildings only, not people. Its crew
     stands in the open. The Stone it throws is what its crew on its tile carry, then what lies in
     the pile on its tile (the machine itself holds no goods); out of Stone it stops. It is aimed
-    at a building or at a tile of one. _(Decided overnight, Daniel to confirm.)_
+    at a building or at a tile of one. _(Decided overnight, Daniel confirmed 2026-12-12.)_
   - **Ramming and throwing attack:** swinging a ram or throwing with a catapult at a city's wall,
     gate or tower strikes its owner, as a blow or a climb does: striking its crew there is no
     aggression, an NPC city counts them as attackers, and residents lent by an NPC city never ram

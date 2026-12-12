@@ -330,7 +330,7 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
   200, 219 at 160). 240 tiles is also what the year runs have always had on their map of half the
   game's side, so NPC cities are known to grow, feed and found at that distance.
 - **Daughters keep the same distance on every map.** The scaling of T100.8 for smaller maps is gone,
-  as the full-size map now has what it gave the half-size one. Daniel to confirm.
+  as the full-size map now has what it gave the half-size one. Daniel confirmed 2026-12-12.
 - **The size is chosen from cities awake, not resting:** in the week played below only 7 to 15 of 82
   cities rested at the turn of a day.
 
