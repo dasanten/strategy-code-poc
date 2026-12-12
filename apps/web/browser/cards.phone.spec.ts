@@ -1,12 +1,14 @@
 import { expect, logIn, test } from './fixtures.js'
 import {
   card,
+  closeTab,
   clickSpot,
   controlMode,
   dockCard,
   enterCity,
   expectInReach,
   findSpot,
+  openTab,
   pickResident,
   press,
   sheetHandle,
@@ -106,4 +108,30 @@ test('the menu holds every sidebar tab, each full-screen', async ({ page }) => {
     await press(page, panel.getByRole('button', { name: `Close ${name}` }))
     await expect(panel).toBeHidden()
   }
+})
+
+test('in realm control every row of Residents is in reach, none under the realm bar (#1880)', async ({
+  page,
+}) => {
+  await logIn(page)
+  await controlMode(page, 'Realm')
+  await openTab(page, 'Residents')
+  const list = sidebar(page).getByRole('region', { name: 'Residents', exact: true }).last()
+  const rows = list.getByRole('button', { name: /years/ })
+  expect(await rows.count()).toBeGreaterThan(3)
+  for (const row of await rows.all()) await expectInReach(page, row)
+  // Nothing of the realm bar lies over the open tab.
+  const panel = (await list.boundingBox())!
+  for (const bar of await page.getByRole('region', { name: 'Realm bar' }).all()) {
+    const box = await bar.boundingBox()
+    if (!box) continue
+    const over =
+      box.x < panel.x + panel.width &&
+      panel.x < box.x + box.width &&
+      box.y < panel.y + panel.height &&
+      panel.y < box.y + box.height
+    expect(over, 'the realm bar over the Residents tab').toBe(false)
+  }
+  await closeTab(page)
+  await controlMode(page, 'Unit')
 })
