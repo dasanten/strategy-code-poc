@@ -367,9 +367,10 @@ fn only_what_visitors_give_or_take_ends_a_day() {
     assert!(changed_hands(&world, &before, &Party::new()), "both died there");
 }
 
-/// The next city's scout, sent out, who takes Food for the way at its storage within sight of
-/// the village kept on its day; or, with `on_the_land`, one who takes it out on nobody's reach.
-fn a_scout_takes_food_near_the_village(on_the_land: bool) -> Vec<String> {
+/// Somebody of `of` sent out who takes Food for the way at the next city's storage, within sight of
+/// the village kept on its day, or with `off_its_reach` just off that city's reach: whether they come
+/// to the village, and the cities that counts as given something.
+fn takes_food_near_the_village(of: &str, off_its_reach: bool) -> (bool, Vec<String>) {
     let mut v = visit(&[], false);
     let Game { world, scratch, terrain, .. } = &mut v.game;
     wake(world, scratch, &v.city, Why::Traveller);
@@ -382,41 +383,50 @@ fn a_scout_takes_food_near_the_village(on_the_land: bool) -> Vec<String> {
     let reaches = loop {
         world.buildings.last_mut().expect("the next storage").x += 1.0;
         let reaches = Reaches::of(world, terrain.size);
-        let at = |x: f64| {
-            (reaches.city_at(x as i32, v.at.1 as i32), reaches.cities_near(x as i32, v.at.1 as i32))
-        };
-        let (inside, near) = at(world.buildings.last().expect("the next storage").x);
-        if inside == Some("next") && near.contains(&v.city.as_str()) {
+        let x = world.buildings.last().expect("the next storage").x as i32;
+        let y = v.at.1 as i32;
+        if reaches.city_at(x, y) == Some("next") && reaches.cities_near(x, y).contains(&&*v.city) {
             break reaches;
         }
     };
     let next = world.buildings.last().expect("the next storage").clone();
     let mut scout = resident("scout");
-    (scout.x, scout.y, scout.city_id) = (next.x, next.y, Some("next".into()));
-    if on_the_land {
+    (scout.x, scout.y, scout.city_id) = (next.x, next.y, Some(of.into()));
+    if off_its_reach {
         while reaches.city_at(scout.x as i32, scout.y as i32).is_some() {
             scout.x -= 1.0;
         }
-        assert!(reaches.cities_near(scout.x as i32, scout.y as i32).contains(&v.city.as_str()));
+        assert_eq!(reaches.city_of(Some("next"), scout.x, scout.y), Some("next"), "on its land");
+        assert!(reaches.cities_near(scout.x as i32, scout.y as i32).contains(&&*v.city));
     }
     let target = csp_shared::world::Tile { x: next.x + FAR, y: next.y };
     let walk = csp_shared::world::WalkOrder { target, path: None, progress: 0.0, army: None };
     scout.order = Some(ResidentOrder::WalkTo(walk));
     scout.carried = Stock::from([(Good::Food, 2.0)]);
     world.residents.push(scout);
+    let comes = Comes::new(world, &reaches).to(world.residents.last().expect("the scout"));
+    let comes = comes.contains(&&*v.city);
     let visits = &mut scratch.rest.visits;
     assert_eq!(visits.touched(world, &reaches), Vec::<String>::new());
     world.residents.last_mut().expect("the scout").carried.insert(Good::Food, 28.0);
-    visits.touched(world, &reaches)
+    (comes, visits.touched(world, &reaches))
 }
 
-/// Found by `bench-sim resting-1000` (#1877): scouts of the cities around, sent out and so
-/// travellers from the moment they were sent, took their Food for the way at home within sight of
-/// cities kept on their day, and every one of those had to measure a day anew.
+/// Found by `bench-sim resting-1000` (#1877): travellers took Food for the way at the storage of the
+/// next city within sight of cities kept on their day, and every one of those had to measure a day
+/// anew.
 #[test]
 fn what_one_takes_in_the_next_city_is_none_of_a_city_kept_on_its_day() {
-    assert_eq!(a_scout_takes_food_near_the_village(false), Vec::<String>::new());
-    assert_eq!(a_scout_takes_food_near_the_village(true).len(), 1, "taken on nobody's reach");
+    assert_eq!(takes_food_near_the_village("a third city", false).1, Vec::<String>::new());
+    let (comes, touched) = takes_food_near_the_village("a third city", true);
+    assert!(comes && touched.len() == 1, "taken on nobody's reach");
+}
+
+/// Found by `bench-sim resting-1000` (#1877): scouts, builders and drivers sent out, travellers from
+/// the moment they were sent, kept the cities around awake while still on their own city's land.
+#[test]
+fn one_sent_out_comes_to_the_cities_around_only_once_off_their_own_citys_land() {
+    assert_eq!(takes_food_near_the_village("next", true), (false, Vec::new()));
 }
 
 /// Found by `bench-sim resting-1000` (#1877): Food that went bad on travellers in sight of a city

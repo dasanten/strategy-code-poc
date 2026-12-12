@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use csp_shared::world::{CityRest, Good, Resident, ResidentOrder, Stock, WorldState};
 
 use super::goings::Goings;
-use super::home::{errand_of, in_own_reach, on_business, AtHome};
+use super::home::{errand_of, in_own_reach, AtHome};
 use super::{wake, Why, DAY};
 use crate::awake;
 use crate::combat::StrikeAction;
@@ -129,7 +129,6 @@ fn parties(world: &WorldState, reaches: &Reaches) -> BTreeMap<String, Party> {
     if out.is_empty() {
         return out;
     }
-    let business = on_business(world, reaches);
     // `at`: the city whose reach they are in.
     let mut put = |city: &str, id: &str, goods: Stock, (hunger, spoils), at: Option<&str>| {
         if let Some(party) = out.get_mut(city) {
@@ -137,16 +136,12 @@ fn parties(world: &WorldState, reaches: &Reaches) -> BTreeMap<String, Party> {
             party.insert(id.to_string(), Holds { goods, hunger, inside, elsewhere, spoils });
         }
     };
-    let home = AtHome::new(world, reaches);
+    let comes = Comes::new(world, reaches);
     for r in awake::residents(world) {
-        let near = reaches.cities_near(r.x as i32, r.y as i32);
-        if near.is_empty() || (!business.contains(&r.id) && home.city(r).is_some()) {
-            continue;
-        }
         let inside = reaches.city_at(r.x as i32, r.y as i32);
         // Whoever was sent out is no visitor of their own city (`goings`).
         let own = r.city_id.as_deref();
-        for city in near.into_iter().filter(|c| own != Some(*c)) {
+        for city in comes.to(r).into_iter().filter(|c| own != Some(*c)) {
             put(city, &r.id, r.carried.clone(), (Some(r.hunger), true), inside);
         }
     }
@@ -192,22 +187,17 @@ impl<'w> Comes<'w> {
         Comes { reaches, home: AtHome::new(world, reaches) }
     }
 
-    /// The cities a resident comes to as a traveller: those whose reach they are in or near. Their
-    /// own only once they are in its reach, and then only that. None for who is on the land between
-    /// their city and a workplace and was not sent out.
+    /// The cities a resident comes to as a traveller: those whose reach they are in or near. On their
+    /// own city's land, its reach and the land between it and its workplaces, none but their own, and
+    /// that only in its reach: whoever was sent out travels from there on, but comes to the cities
+    /// around only once they have left it (`CONTEXT.md`: Waking; #1877).
     pub fn to(&self, r: &Resident) -> Vec<&'w str> {
         let own = r.city_id.as_deref();
-        if let Some(home) = own.and(self.reaches.city_at(r.x as i32, r.y as i32)) {
-            if Some(home) == own {
-                return vec![home];
-            }
+        if own.is_some() && self.reaches.city_of(own, r.x, r.y) == own {
+            return self.reaches.city_at(r.x as i32, r.y as i32).into_iter().collect();
         }
         let mut near = self.reaches.cities_near(r.x as i32, r.y as i32);
         near.retain(|c| own != Some(c));
-        // Asked last, as it takes the longest.
-        if !near.is_empty() && self.home.city(r).is_some() {
-            near.clear();
-        }
         near
     }
 }
