@@ -189,6 +189,25 @@ fn a_village_left_alone_measures_from_the_turn_of_a_day_only() {
     assert!(!begins(|v, _| v.world.tick += 1), "in the middle of a day");
 }
 
+/// A sample that looks at one city lets only that one rest (#1900): another is played in full, and a
+/// day it was measuring ends.
+#[test]
+fn only_the_city_a_sample_looks_at_measures_a_day() {
+    fn only(city: String) -> impl Fn(&mut Village, &mut Scratch) {
+        move |_, scratch| scratch.rest.only = Some(city.clone())
+    }
+    assert!(begins(only(village(None).city)));
+    assert!(!begins(only("another".into())));
+    // A day under way when the switch is set ends at the next turn, and the village rests on none.
+    let (mut v, mut scratch) = at_a_turn();
+    turn(&mut v, &mut scratch);
+    assert!(measuring(&v.world, &v.city));
+    only("another".into())(&mut v, &mut scratch);
+    v.world.tick += DAY;
+    turn(&mut v, &mut scratch);
+    assert_eq!(v.world.city_rests.get(&v.city), None);
+}
+
 /// A caravan at the village: its driver, of no city here, with a carriage.
 fn caravan(v: &mut Village, at: (f64, f64)) {
     let mut driver = resident("driver");
