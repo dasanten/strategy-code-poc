@@ -1159,3 +1159,18 @@ fn flags_a_resident_running_an_unedited_default_that_ran_out_of_it() {
         assert_eq!(names, if follows_default { vec!["default-scripts-in-budget"] } else { vec![] });
     }
 }
+
+/// #1888: an outsider with nothing equipped, as `outsidersIn` lists them, reads as unarmed: the
+/// Alarm default logs them and ends rather than stopping with an error on `equipped.weapon`.
+#[test]
+fn the_alarm_default_runs_for_an_outsider_with_nothing_equipped() {
+    let c = alarm_case("outsider", "t1", None, false);
+    let prepare = c.prepare;
+    let c = case(json!({}), move |world| {
+        prepare(world);
+        world.cities.iter_mut().find(|c| c.id == "c1").unwrap().outsiders = Some(vec!["t1".into()]);
+        let t1 = world.residents.iter().find(|r| r.id == "t1").unwrap();
+        assert!(t1.carried.is_empty(), "t1 has nothing to equip");
+    });
+    assert!(steps(Task::Alarm, &c) > 0);
+}

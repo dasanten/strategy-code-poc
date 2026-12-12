@@ -26,6 +26,7 @@ pub mod saves;
 pub mod script_edits;
 pub mod scripts;
 pub mod server;
+pub mod session_cookie;
 pub mod shadow;
 pub mod sync;
 pub mod tick_window;

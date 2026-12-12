@@ -88,6 +88,11 @@ pub fn load_env_file() {
 }
 
 impl Config {
+    /// The session cookie's name: one of its own per port without secure cookies (#1889).
+    pub fn session_cookie(&self) -> String {
+        crate::session_cookie::session_cookie_name(self.secure_cookies, self.port)
+    }
+
     /// The configuration from the process environment, after [`load_env_file`].
     pub fn from_env() -> Result<Config, ConfigError> {
         load_env_file();
