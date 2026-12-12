@@ -46,9 +46,12 @@ export function BuildingSection() {
         (a city's, or an outpost storage). Building goes in proportion to Strength, plus{' '}
         {pct(CONSTRUCTION_SKILL_EFFECT)} for each point of Construction (at most{' '}
         {num(CONSTRUCTION_SKILL_MAX)}, learned at {num(CONSTRUCTION_SKILL_PER_DAY)} a game day);
-        more builders finish sooner. A crew sent to work, build or breed at a building stands spread
-        over its footprint: each goes to the tile with the fewest of the crew on it, the nearest on
-        ties, and which tile they stand on changes nothing else. Tearing down takes{' '}
+        more builders finish sooner. Whatever a builder carries of the materials the site still
+        lacks goes in as soon as they stand at it, before any work, whether they build by the Build
+        order, Help build, a Build line or <code>build()</code> in a script; your realm log says
+        when a building of yours is finished. A crew sent to work, build or breed at a building
+        stands spread over its footprint: each goes to the tile with the fewest of the crew on it,
+        the nearest on ties, and which tile they stand on changes nothing else. Tearing down takes{' '}
         {pct(TEARDOWN_WORK_SHARE)} of the work and leaves {pct(TEARDOWN_MATERIALS_RETURNED)} of a
         building's materials on the tile (all of an unfinished site's). A road over a mountain can't
         be torn down while a carriage or a ridden horse stands on it: the work waits until they

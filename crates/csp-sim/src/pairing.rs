@@ -226,6 +226,7 @@ fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2]) {
         partner_name: o.name.clone(),
         partner_base: base_stats(o),
     };
+    let partner = o.name.clone();
     let c = &mut world.residents[carrier];
     c.carrying = Some(carrying);
     c.order = None;
@@ -233,6 +234,15 @@ fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2]) {
     // A defence or Alarm script ended this way ends what it kept aside too (invariant
     // `interrupted-runs-defence`).
     c.interrupted = None;
+    // The realm log says so (`CONTEXT.md`: Carrying), and when the child is due.
+    let what = RealmEventWhat::CarryingChild {
+        resident_id: c.id.clone(),
+        name: c.name.clone(),
+        partner,
+        due: world.tick as f64 + CARRYING_TICKS,
+    };
+    let realm = c.owner.clone();
+    record_event(world, realm.as_deref(), what);
 }
 
 /// A child is born when its time has come (`giveBirth`): on the carrying parent's tile, into their

@@ -23,6 +23,16 @@
   carriage counts as driven or guarded only while its driver or an armed escort is up and near it,
   so one still walking out doesn't stop a theft. Once stolen (Guaranteed carriage), the same
   caravan gets a new carriage and horse at the HQ, and any surviving crew walk back to it.
+- **Crew walks on:** the crew of a caravan or wandering trader whose hitched horse is Down with no
+  Food on board don't stay by the carriage to starve: each of them who is up walks to the nearest
+  city of the Trade Organization with Food, a trading post or the HQ (decided by Daniel 2026-12-12,
+  #1896). They set off at once, but only for a place they can walk to on the Food they carry and
+  what their hunger meter still holds; with none in reach they stay by the carriage as before. There
+  each takes as much Food as they can carry, from its storage, or its warehouse when the storage has
+  none, walks back to the carriage and puts all of it but their own food on board. The horse eats
+  from the load and gets up, and the convoy goes on where it left off. Meanwhile the carriage and
+  its load stand where they are, guarded by nobody. Only the Trade Organization's convoys do this;
+  a Player's carriages go as their orders and scripts say.
 - **Wandering trader:** a Trade Org carriage with a driver and a small escort, sent from the HQ on
   a fixed loop of the trading posts and the HQ, apart from the caravans, so posts can hold goods
   they don't produce. The HQ is a stop like a post, so new Food and Coins reach the posts, and its

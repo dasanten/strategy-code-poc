@@ -4,7 +4,7 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use ts_rs::TS;
 
-use super::RealmEventWhat;
+use super::{BuildingKind, RealmEventWhat, Temperament};
 
 /// What a punishment did, in a `punished` event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -112,6 +112,79 @@ pub enum HorsesWhere {
     Stable,
     Storage,
     Leader,
+}
+
+/// Whose a city first seen is, in a `citySeen` event (`CONTEXT.md`: Realm log).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum CitySeenWhose {
+    /// Another Player's realm's.
+    Player,
+    /// An ally's: a Player's realm in an alliance with this one.
+    Ally,
+    /// An NPC city's own (`CONTEXT.md`: NPC city).
+    Npc,
+    /// The Trade Organization's (its HQ or a trading post).
+    TradeOrg,
+    /// A self-managed city's own (`CONTEXT.md`: Self-managed city).
+    SelfManaged,
+}
+
+/// Why the Leader's rally ended by itself, in a `rallyEnded` event (`CONTEXT.md`: Rallying the
+/// crew).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum RallyEndWhy {
+    /// The Player's Zeal was used up.
+    NoZeal,
+    /// The Leader went Down.
+    Down,
+    /// The Leader is no longer at the building.
+    Left,
+    /// The site was finished, or the building is gone or no longer rallies.
+    Done,
+    /// They are no longer the realm's Leader.
+    NotLeader,
+}
+
+/// A `citySeen` event: the realm first saw a city, through one of its residents (`CONTEXT.md`:
+/// Realm log): its name, its kind and whose it is, and the nearest of the realm's residents to
+/// it then.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CitySeen {
+    pub city_id: String,
+    pub city: String,
+    pub x: f64,
+    pub y: f64,
+    pub whose: CitySeenWhose,
+    /// The realm's name for a Player's city, the Trade Organization's for one of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub owner: Option<String>,
+    /// An NPC city's temperament (`CONTEXT.md`: Temperament).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub temperament: Option<Temperament>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub by: Option<String>,
+}
+
+/// A `rallyEnded` event: the Leader's rally ended by itself, and why (`CONTEXT.md`: Rallying the
+/// crew); not when the Player stopped it or gave another order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RallyEnded {
+    pub resident_id: String,
+    pub name: String,
+    /// The workplace or site rallied; none once it is gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub building: Option<BuildingKind>,
+    pub x: f64,
+    pub y: f64,
+    pub why: RallyEndWhy,
 }
 
 /// Why a member left an alliance, in an `allianceLeft` event.

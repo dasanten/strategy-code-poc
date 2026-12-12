@@ -32,6 +32,7 @@ pub(super) const INVARIANTS: &[Invariant] = &[
     invariant("teachers-sound", teachers_sound),
     invariant("trainees-sound", trainees_sound),
     invariant("zeal-within-cap", |w, _| crate::zeal::zeal_within_cap(w)),
+    invariant("explore-food-put-back", |w, _| crate::explore_food::explore_food_put_back(w)),
 ];
 
 /// Every stat has a positive base and a trained bonus between 0 and its cap.

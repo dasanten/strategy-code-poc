@@ -37,6 +37,12 @@ defenceScriptId?: number, alarmScriptId?: AlarmScriptId, scriptParams?: { [key i
  */
 up?: UpSide, 
 /**
+ * The id of the Explore script they explore by (0 for the game's default an NPC city runs),
+ * kept once they stop until they put the Food left over back at the first storage of their
+ * own they stand at (`CONTEXT.md`: Explore).
+ */
+exploreFood?: number, 
+/**
  * What they were doing when the Player sent them on an errand from their card, kept until
  * it is done (`CONTEXT.md`: Errand): then they go back to it.
  */

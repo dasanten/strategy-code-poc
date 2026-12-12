@@ -286,6 +286,8 @@ fn step_rest(
     moved: Moved,
 ) -> StepResult {
     let size = terrain.size;
+    // Food left over from exploring goes back before anyone fetches (`CONTEXT.md`: Explore).
+    crate::explore_food::put_back_explore_food(world);
     let mut carries = request_carrying(world);
     carries.extend(request_storing(world));
     carries.extend(request_hauling(world, size));

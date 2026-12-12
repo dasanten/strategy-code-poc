@@ -134,4 +134,21 @@ mod tests {
         let (_, work) = default_script(Task::Work);
         assert!(is_work_script(&csp_lang::script_params(work)));
     }
+
+    /// The Explore default sets out with the balance's Food (`CONTEXT.md`: Explore): its numbers
+    /// are written into it, so they must say the same.
+    #[test]
+    fn explore_takes_the_food_the_balance_says() {
+        use csp_shared::balance::{
+            EXPLORE_FOOD_MARGIN, EXPLORE_FOOD_TAKE, EXPLORE_RIDER_FOOD_TAKE,
+        };
+        let (_, explore) = default_script(Task::Explore);
+        for line in [
+            format!("let margin = {EXPLORE_FOOD_MARGIN} "),
+            format!("let foodTake = {EXPLORE_FOOD_TAKE} "),
+            format!("let riderFoodTake = {EXPLORE_RIDER_FOOD_TAKE} "),
+        ] {
+            assert!(explore.contains(&line), "{line}");
+        }
+    }
 }

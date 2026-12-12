@@ -43,6 +43,19 @@ pub fn events_for(world: &WorldState, user_id: u64, after: u64) -> Vec<&RealmEve
     world.events.iter().filter(|e| e.user_id == user_id && e.seq > after).collect()
 }
 
+/// For tests about something else: whether an event is not a city first seen, which a resident
+/// walking about may add to the realm log at any time (`CONTEXT.md`: Realm log).
+#[cfg(test)]
+pub(crate) fn not_city_seen(e: &&RealmEvent) -> bool {
+    !matches!(e.what, RealmEventWhat::CitySeen(_))
+}
+
+/// For tests about something else: the last event of the log but for the cities first seen.
+#[cfg(test)]
+pub(crate) fn last_but_cities_seen(world: &WorldState) -> Option<&RealmEvent> {
+    world.events.iter().rev().find(not_city_seen)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -659,7 +659,8 @@ fn a_measured_day_knows_a_load_that_was_just_carried_off() {
     let mut began = start;
     began.piles.shift_remove(&pile_id(&began, lay));
     began.nodes.insert(vein.id.clone(), 90.0);
-    assert_eq!(a_day(&v, &began), Some(6.0));
+    // Within rounding: the day is summed from what lay where, in whatever order the village left it.
+    assert!((a_day(&v, &began).expect("a day of the camp") - 6.0).abs() < 1e-9);
 }
 
 /// One who stood in the resting village and runs its Work default, of the crew of `workplace` by it.
