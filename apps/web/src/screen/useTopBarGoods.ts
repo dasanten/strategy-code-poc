@@ -4,6 +4,7 @@ import {
   goodsOldText,
   goodsPickCities,
   goodsPickOf,
+  goodsOnTheWay,
   keyGoods,
   rememberGoodsPick,
   rememberedGoodsPick,
@@ -35,7 +36,16 @@ export function useTopBarGoods(world: ClientWorld | null, knownCities: SeenCity[
       cities: knownCities,
     }
     const { totals, old } = keyGoods(seen, world.home.realmId, pick)
-    return { totals, oldText: goodsOldText(old, world.tick), cities, pick, onPick, food: foodOutlook(world) }
+    const onTheWay = goodsOnTheWay(world.onTheWay, pick)
+    return {
+      totals,
+      onTheWay,
+      oldText: goodsOldText(old, world.tick),
+      cities,
+      pick,
+      onPick,
+      food: foodOutlook(world),
+    }
   })()
   return goods
 }

@@ -29,6 +29,7 @@ import type {
   ServerMessage,
   VeinWord,
   DrifterCard,
+  OnTheWay,
   WorkplaceSettings,
   Waypoint,
 } from '@csp/shared-types'
@@ -114,6 +115,8 @@ export interface ClientWorld {
   veins: Readonly<Record<string, VeinWord>>
   /** Whether drifters come to the city the Leader lives in (`CONTEXT.md`: Drifters on the city card). */
   drifters: DrifterCard | null
+  /** The goods on their way to the realm's storages (`CONTEXT.md`: Goods in the top bar). */
+  onTheWay: OnTheWay
 }
 
 /** Sorts what is in sight by kind, dropping the tag. */
@@ -255,6 +258,7 @@ export function useWorld(onLoggedOut: () => void) {
             workSettings: msg.workSettings,
             veins: msg.veins,
             drifters: msg.drifters,
+            onTheWay: msg.onTheWay,
             ...byKind(entities.values()),
             lastSeen: lastSeenByKind(remembered.values()),
           })
@@ -324,6 +328,7 @@ export function useWorld(onLoggedOut: () => void) {
               workSettings: msg.workSettings ?? w.workSettings,
               veins: msg.veins ?? w.veins,
               drifters: msg.drifters !== undefined ? msg.drifters : w.drifters,
+              onTheWay: msg.onTheWay ?? w.onTheWay,
               waypoints: msg.waypoints ?? w.waypoints,
             }
           })

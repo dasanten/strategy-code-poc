@@ -82,7 +82,9 @@ import {
   teardownLine,
   townHallLines,
   tradesHere,
+  tripHomeLines,
   veinLine,
+  workedByLine,
 } from './building-lines.js'
 
 /**
@@ -149,7 +151,15 @@ export function describeTile(t: TileThings, goodLabels: Record<string, string>):
           ? building
           : undefined,
     }
-    lines.push(rel ? RELATIONSHIP_NAMES[rel] : 'Nobody’s')
+    // A workplace has no owner: its card says who works it instead (`CONTEXT.md`: Holding a
+    // workplace).
+    const workplace = !rel && !building.site && MAX_WORKERS[building.kind] !== undefined
+    lines.push(
+      rel ? RELATIONSHIP_NAMES[rel] : workplace && live ? workedByLine(live, t) : 'Nobody’s',
+    )
+    // A workplace or site out of the realm's cities says how far home is (`CONTEXT.md`: Storage).
+    if (live && (workplace || building.site) && rel !== 'own' && building.kind !== 'storage')
+      lines.push(...tripHomeLines(t.tripHome?.(live)))
     if (building.site) sites.push(describeSite(building, live ? t : undefined))
     else {
       const max = MAX_WORKERS[building.kind]

@@ -290,8 +290,13 @@ impl OrderQueue {
                 )),
                 _ => None,
             };
+            // An errand from the card keeps what they were doing aside (`CONTEXT.md`: Errand).
+            let errand = ri.and_then(|i| errands::kept_for(&world.residents[i], &order));
             if let Some(i) = ri {
                 let r = &mut world.residents[i];
+                if replaces {
+                    r.errand = None;
+                }
                 if !keeps {
                     // Any other order ends the script they run (`CONTEXT.md`: Running a script);
                     // how their last store or fetch ended is kept until their next order.
@@ -320,6 +325,9 @@ impl OrderQueue {
             // Accepted by `receive`, so the kind exists.
             let kind = self.kinds.get(kind_name).expect("accepted orders have a kind").clone();
             kind.apply(world, &sender, &order, self.terrain.as_deref());
+            if let (Some(i), Some(errand)) = (ri, errand) {
+                errands::start(&mut world.residents[i], errand);
+            }
             if let Some(before) = before {
                 leave_on_own_orders(world, &before);
             }
@@ -329,6 +337,9 @@ impl OrderQueue {
                 }
             }
         }
+        // Back from an errand to what they were doing, before queues and scripts run
+        // (`CONTEXT.md`: Errand).
+        errands::return_from_errands(world);
     }
 
     /// How many orders wait for the next tick (`size`).
@@ -358,6 +369,7 @@ impl ApplyOrders for OrderQueue {
 
 use crate::armies::{leave_on_own_orders, member_orders};
 use crate::defence::{note_given, under_attack};
+use crate::errands;
 
 pub(crate) use crate::armies::leave_armies;
 

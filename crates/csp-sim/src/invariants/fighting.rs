@@ -17,6 +17,7 @@ pub(super) const INVARIANTS: &[Invariant] = &[
     invariant("threat-sound", |w, _| crate::npc_threat::threat_sound(w)),
     invariant("supply-wagons-sound", |w, _| crate::supply_wagons::supply_wagons_sound(w)),
     invariant("interrupted-runs-defence", |w, _| crate::defence::interrupted_sound(w)),
+    invariant("errand-sound", |w, _| crate::errands::errand_sound(w)),
     invariant("given-under-attack-sound", |w, _| crate::defence::given_under_attack_sound(w)),
     invariant("struck-driver-drives-on", |w, _| crate::defence::struck_driver_drives_on(w)),
     invariant("defence-script-sound", |w, _| crate::defence::defence_script_sound(w)),

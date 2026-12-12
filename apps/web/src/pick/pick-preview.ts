@@ -7,7 +7,13 @@ import { SHARES_A_TILE, roadLine } from '../building/building.js'
 import type { BuildingKind, KnownNode, ResidentOrder, ScriptParamType } from '@csp/shared-types'
 import { BUILDING_NAMES, TERRAIN_NAMES } from '../map/palette.js'
 import { previewPath, type Goer, type Point } from '../map/path-preview.js'
-import { nextPick, planPickAt, type Plan, type PlanPick, type PlanWorld } from '../queue/plan-step.js'
+import {
+  nextPick,
+  planPickAt,
+  type Plan,
+  type PlanPick,
+  type PlanWorld,
+} from '../queue/plan-step.js'
 import { paramPickAt } from '../script/script-params-view.js'
 import type { PickTarget } from './pick-mode.js'
 
@@ -46,6 +52,7 @@ const RESIDENT_PREVIEWS = {
   push: { kind: 'tile' },
   roadFrom: { kind: 'lineStart', building: 'road' },
   wallFrom: { kind: 'lineStart', building: 'wall' },
+  buildAt: { kind: 'build' },
 } as const
 
 /** What each of the group's picks previews that is no line. */

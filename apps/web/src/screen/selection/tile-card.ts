@@ -369,10 +369,17 @@ export interface TileThings {
     Partial<Pick<SeenCity, 'occupation'>>)[]
   /** The realms the Player knows by name, for who occupies a town hall. */
   realms?: RealmLabel[]
+  /** The Player's own realm's name, for who works a workplace (`workedByLine`); null while it has none. */
+  realmName?: string | null
   viewer: Viewer
   /** The Player's Leader and Zeal, for rallying the crew at a building (`CONTEXT.md`: Rallying the crew). */
   rally?: { leaderId: string; zeal: number }
   tick?: number
+  /**
+   * About how many ticks a trip on foot takes from a building to the realm's nearest storage
+   * (`tripHomeLines`); undefined while the realm has no storage.
+   */
+  tripHome?: (b: Building) => number | undefined
   /** Residents in sight working each building, by building id. */
   workers: (b: Building) => number
   /**

@@ -87,6 +87,12 @@ pub const CARRIAGE_MAX_CAPACITY: f64 = CARRIAGE_CAPACITY * (1.0 + HORSE_STRENGTH
 /// grown-up or child: five fit on a carriage behind an average horse, or four with some Food.
 pub const PASSENGER_WEIGHT: f64 = 70.0;
 
+/// How long a trip on foot from a workplace or site to the realm's nearest storage may take, in
+/// game hours, before its card suggests building a storage beside it (`CONTEXT.md`: Storage):
+/// 6 game hours, 90 real seconds, about 45 plains tiles one way. Only the card's words; nothing
+/// in the world changes by it.
+pub const FAR_FROM_STORAGE_GAME_HOURS: f64 = 6.0;
+
 /// How near a workplace away from the realm's cities a storage must lie, in tiles, for the
 /// first-hour card to count it as built beside it (`CONTEXT.md`: First hour): 10 tiles, a trip of
 /// well under a game hour. Only the card; nothing in the world changes by it.

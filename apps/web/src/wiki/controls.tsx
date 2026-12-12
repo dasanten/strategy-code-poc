@@ -47,11 +47,23 @@ export function ControlsSection() {
       <h3>Picking and orders</h3>
       <p>
         Click one of your residents on the map to pick them and open their card in the command bar.
-        Each action on the card shows its letter key; press it to run the action. The card opens
-        with the orders they can take. While it stays open, each row stays where it is: an order
-        that stops being possible (they walk off the farm they worked) stays in its place, greyed
-        out, saying why, and one that becomes possible is added at the end of its group. The rows
-        are sorted afresh once you pick something else. A group’s card has the same rows and keys.
+        Each action on the card shows its letter key; press it to run the action. Every resident’s
+        card has the same buttons in the same order, Pair… up with Work and Build: an order they
+        can’t take now (Work off a workplace, Build for a child) is greyed out, saying why, rather
+        than missing. Only a theft (Drive off, Mount their horse) comes and goes, at the end, while
+        there is something to take. A group’s card has the same keys.
+      </p>
+      <p>
+        <b>Build…</b> on a resident’s card opens the Build menu for their tile; a kind that can’t go
+        there says why and offers <b>Pick where to build</b>, and one that can offers{' '}
+        <b>Elsewhere…</b> beside Build. Pick a tile on the map: they walk there and build it,
+        fetching its materials from your storages.
+      </p>
+      <p>
+        <b>Fetch…</b> on a resident’s card picks one of your storages, nearest first, and one of the
+        goods it holds. It is an errand: once they have fetched it, they go back to what they were
+        doing, the work and its script, or their queue, as they left it. Another order on the way
+        drops the errand. An idle resident stays idle with what they fetched.
       </p>
       <p>
         With a resident picked, a tile’s card sends them there. At a workplace (or a site of one)
@@ -129,10 +141,12 @@ export function ControlsSection() {
         <b>Teach</b> (pick the subject) and <b>Train</b> at a training ground, and <b>Tear down</b>{' '}
         at any building of yours or a workplace. Only those that fit the building show, greyed with
         why while they can’t be given. Customise, or a workplace’s Work settings, come before the
-        who-list, as on a resident’s card. The who-list ticks the nearest {num(WHO_SUGGESTS.work)}{' '}
-        idle resident for Work, Feed the stable, Breed, Teach and Train, and{' '}
-        {num(WHO_SUGGESTS.tearDown)} for Tear down. A resident you tick who stands elsewhere walks
-        there first and then does it, with no second order from you; one already there just starts.
+        who-list, as on a resident’s card. For Work the who-list ticks the nearest idle residents,
+        as many as the workplace has free places (its crew, at work or away on its errands,
+        counted); the nearest {num(WHO_SUGGESTS.feedStable)} idle resident for Feed the stable,
+        Breed, Teach and Train, and {num(WHO_SUGGESTS.tearDown)} for Tear down. A resident you tick
+        who stands elsewhere walks there first and then does it, with no second order from you; one
+        already there just starts.
       </p>
       <p>
         The realm bar also has <b>Walk to</b> (tap where; those ticked spread over the free tiles
@@ -304,6 +318,12 @@ export function ControlsSection() {
         out of sight with what you last saw in it; then ≈ beside the goods says that part of the
         total is that old, and how old. Your browser remembers the pick; a city no longer yours goes
         back to Entire realm.
+      </p>
+      <p>
+        Beside each amount a small +N says what is on its way: what lies on the piles of the
+        workplaces your residents work, and what your residents carry (Food beyond their own food).
+        Hover it, or tap it on a phone, for the split. It isn’t stock yet: a cost or a script counts
+        only what the storages hold.
       </p>
       <p>
         On a phone the command bar is a sheet at the bottom of the screen. Drag its handle to show

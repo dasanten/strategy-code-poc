@@ -16,6 +16,7 @@ import {
   whenOf,
   whoNote,
   whoRows,
+  whoSuggests,
   whoTitle,
   whoWhere,
   whyNot,
@@ -26,6 +27,7 @@ import {
   type WhoWay,
 } from './who-list-view.js'
 import { realmRequests } from '../building/building-orders.js'
+import { MAX_WORKERS } from '../building/building.js'
 
 const TICK = 100 * TICKS_PER_GAME_YEAR
 const SIZE = 64
@@ -143,6 +145,17 @@ describe('the suggestion', () => {
     ]
     expect(suggested(list, WHO_SUGGESTS.build)).toEqual(['a', 'b'])
     expect(suggested(list, 5)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('ticks as many for Work as the workplace has free places, its crew away counted', () => {
+    const farm = { id: 'b-farm', kind: 'farm' as const, x: 3, y: 3 }
+    const work: WhoOrder = { kind: 'work', workplace: farm, name: 'Farm' }
+    const atWork = { order: { kind: 'workAt', buildingId: 'b-farm' } }
+    const away = { order: null, script: { params: { workplace: 'b-farm' } } }
+    const crew = [atWork, away, { order: null }] as unknown as Parameters<typeof whoSuggests>[1]
+    expect(whoSuggests(work, [])).toBe(MAX_WORKERS.farm)
+    expect(whoSuggests(work, crew)).toBe(MAX_WORKERS.farm! - 2)
+    expect(whoSuggests(house, crew)).toBe(WHO_SUGGESTS.build)
   })
 
   it('ticks nobody when nobody is idle, and says so', () => {

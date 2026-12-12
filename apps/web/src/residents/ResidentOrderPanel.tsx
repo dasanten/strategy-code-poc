@@ -12,6 +12,7 @@ import { AttackBlock, WallsBlock } from './fight-blocks.js'
 import type { ComponentProps } from 'react'
 import type { ResidentCardProps } from './resident-card-props.js'
 import { ResidentGoods } from './ResidentGoods.js'
+import { FetchBlock } from './FetchBlock.js'
 
 /**
  * The panel of the order open on a resident card (`ResidentCard`), above the command bar or on a
@@ -42,6 +43,9 @@ export function ResidentOrderPanel({
     carriageSite,
     node,
     onBuild,
+    onBuildElsewhere,
+    fetchFrom,
+    onFetch,
     buildProblem,
     workers,
     holders,
@@ -153,6 +157,14 @@ export function ResidentOrderPanel({
               buildProblem={buildProblem ?? (() => undefined)}
               blocked={!canWork(r, tick)}
               onBuild={onBuild}
+              {...(onBuildElsewhere
+                ? {
+                    onPickPlace: (kind, material) => {
+                      setPanel(undefined)
+                      onBuildElsewhere(kind, material)
+                    },
+                  }
+                : {})}
             />
           </section>
         </>
@@ -233,6 +245,15 @@ export function ResidentOrderPanel({
         />
       )}
       {shown === 'goods' && <ResidentGoods card={card} downHere={downHere} />}
+      {shown === 'fetch' && fetchFrom && onFetch && (
+        <FetchBlock
+          choices={fetchFrom}
+          onFetch={(storageId, good) => {
+            setPanel(undefined)
+            onFetch(storageId, good)
+          }}
+        />
+      )}
       {shown === 'pair' && (
         <PairBlock resident={r} tick={tick} residents={residents} onPair={onPair} />
       )}

@@ -21,6 +21,7 @@ use csp_shared::terrain::TerrainMap;
 use csp_shared::world::protocol::Remembered;
 use csp_shared::world::WorldState;
 use csp_sim::explored::{ExploredTerrain, REVEAL_USER};
+use csp_sim::goods_on_the_way::goods_on_the_way;
 use csp_sim::last_seen::{
     last_seen_in_sight, last_seen_on_cadence, last_seen_out_of_sight, LastSeenState, OutOfSight,
     OutOfSightDiff,
@@ -181,6 +182,9 @@ struct Client {
     /// What the Player was last told of drifters (`CONTEXT.md`: Drifters on the city card), as
     /// JSON.
     last_drifters: String,
+    /// The goods on the way the Player was last told of (`CONTEXT.md`: Goods in the top bar), as
+    /// JSON.
+    last_on_the_way: String,
     /// The veins the Player was last sent (`CONTEXT.md`: Running dry), as JSON.
     last_veins: String,
     last_waypoints: String,
@@ -400,6 +404,15 @@ fn json_of<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_string(v).unwrap_or_default()
 }
 
+/// Puts `value` in a tick under `key` only when its JSON isn't what the client was last sent.
+fn if_changed(tick: &mut Map<String, Value>, key: &str, last: &mut String, value: Value) {
+    let json = json_of(&value);
+    if json != *last {
+        *last = json;
+        tick.insert(key.into(), value);
+    }
+}
+
 /// What a welcome is made from: the world, the map's side, its index and the broadcast's view.
 pub type WelcomeFrom<'a> = (&'a WorldState, i32, &'a WorldIndex, TickView<'a>);
 
@@ -442,6 +455,7 @@ fn build_welcome(
         last_work_settings: String::new(),
         last_veins: String::new(),
         last_drifters: String::new(),
+        last_on_the_way: String::new(),
         last_waypoints: json_of(
             &world.waypoints.get(&(user_id as u64)).cloned().unwrap_or_default(),
         ),
@@ -486,6 +500,8 @@ fn build_welcome(
     client.last_veins = json_of(&veins);
     let drifters = json!(csp_sim::drifters::drifter_card(world, &realm.id));
     client.last_drifters = json_of(&drifters);
+    let on_the_way = json!(goods_on_the_way(world, &realm.id));
+    client.last_on_the_way = json_of(&on_the_way);
     let mut cache = None;
     if let Some(territory) = view.territory {
         RegionCache::update(&mut cache, world, territory, size);
@@ -522,6 +538,7 @@ fn build_welcome(
         "workSettings": work_settings,
         "veins": veins,
         "drifters": drifters,
+        "onTheWay": on_the_way,
     });
     let mut message = message;
     // Explored terrain: the chunks with their counts, or the plain list for an older client.
@@ -1047,11 +1064,7 @@ impl Realtime {
                 }
                 tick.insert("events".into(), events);
                 let diplomacy = diplomacy_of(world, size, &client.realm_id, &in_sight);
-                let diplomacy_json = json_of(&diplomacy);
-                if diplomacy_json != client.last_diplomacy {
-                    client.last_diplomacy = diplomacy_json;
-                    tick.insert("diplomacy".into(), diplomacy);
-                }
+                if_changed(&mut tick, "diplomacy", &mut client.last_diplomacy, diplomacy);
                 if let Some(region) = self.region(client, region_cache, (world, size, view), &grown)
                 {
                     tick.insert("region".into(), region);
@@ -1089,45 +1102,28 @@ impl Realtime {
                     client.gone_nodes = gone.len();
                     tick.insert("goneNodes".into(), json!(gone));
                 }
-                let work_settings = world
+                let settings = world
                     .workplace_settings
                     .get(&client.realm_id)
                     .map_or_else(|| json!({}), |s| serde_json::to_value(s).unwrap_or(json!({})));
-                let settings_json = json_of(&work_settings);
-                if settings_json != client.last_work_settings {
-                    client.last_work_settings = settings_json;
-                    tick.insert("workSettings".into(), work_settings);
-                }
+                if_changed(&mut tick, "workSettings", &mut client.last_work_settings, settings);
                 // How the veins its realm and allies work stand, only when a word changed
                 // (`CONTEXT.md`: Running dry).
                 let veins = json!(veins_seen_by(world, &client.realm_id));
-                let veins_json = json_of(&veins);
-                if veins_json != client.last_veins {
-                    client.last_veins = veins_json;
-                    tick.insert("veins".into(), veins);
-                }
+                if_changed(&mut tick, "veins", &mut client.last_veins, veins);
                 // Whether drifters come to its Leader's city, only when that changed (`CONTEXT.md`:
                 // Drifters on the city card).
                 let drifters = json!(csp_sim::drifters::drifter_card(world, &client.realm_id));
-                let drifters_json = json_of(&drifters);
-                if drifters_json != client.last_drifters {
-                    client.last_drifters = drifters_json;
-                    tick.insert("drifters".into(), drifters);
-                }
+                if_changed(&mut tick, "drifters", &mut client.last_drifters, drifters);
+                // The goods on the way, only when they changed (`CONTEXT.md`: Goods in the top bar).
+                let on_the_way = json!(goods_on_the_way(world, &client.realm_id));
+                if_changed(&mut tick, "onTheWay", &mut client.last_on_the_way, on_the_way);
                 // Only the Player's own waypoints, only when they changed (`CONTEXT.md`: Waypoint).
                 let waypoints =
                     world.waypoints.get(&(client.user_id as u64)).cloned().unwrap_or_default();
-                let waypoints_json = json_of(&waypoints);
-                if waypoints_json != client.last_waypoints {
-                    client.last_waypoints = waypoints_json;
-                    tick.insert("waypoints".into(), json!(waypoints));
-                }
+                if_changed(&mut tick, "waypoints", &mut client.last_waypoints, json!(waypoints));
                 let visits = trader_visits_to(world, &client.realm_id);
-                let visits_json = json_of(&visits);
-                if visits_json != client.last_trader_visits {
-                    client.last_trader_visits = visits_json;
-                    tick.insert("traderVisits".into(), visits);
-                }
+                if_changed(&mut tick, "traderVisits", &mut client.last_trader_visits, visits);
                 // Only the Player's own Zeal, only when it changed (`CONTEXT.md`: Zeal).
                 let zeal = zeal_of(world, client.user_id as u64);
                 if zeal != client.last_zeal {

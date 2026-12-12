@@ -7,7 +7,13 @@ import { MAX_WORKERS, recipeGood } from '../../building/building.js'
 import { NODE_GOOD, NODE_WORKPLACE } from '@csp/shared-types'
 import { hasChoice, recipeFor, teardownWork, madePerDay } from '@csp/lang-wasm'
 import { GOODS, isDown } from '../../world/world.js'
-import { FOOD_PER_DAY, hungerFactor, RALLY_PACE } from '@csp/balance'
+import {
+  FAR_FROM_STORAGE_GAME_HOURS,
+  FOOD_PER_DAY,
+  hungerFactor,
+  RALLY_PACE,
+  TICKS_PER_GAME_HOUR,
+} from '@csp/balance'
 import { bestWeapon, wornProtection, isArmed, type Geared } from '../../residents/stats.js'
 import { richnessFactor } from '../../building/richness.js'
 import type {
@@ -358,6 +364,43 @@ export function feedTargets(
 export function feedTargetLabel(t: { name: string; horse?: true; down?: true }): string {
   if (!t.horse) return t.name
   return t.down ? `${t.name} (horse, Down)` : `${t.name} (horse)`
+}
+
+/**
+ * Who works a workplace, as the first line of its card (`CONTEXT.md`: Holding a workplace): a
+ * workplace has no owner, so the card names the realms whose residents work it, "Worked by
+ * Ashford", or "Nobody works it". Its crew are those in sight working it and the Player's own whose
+ * script works it while they are away (`crewList`).
+ */
+export function workedByLine(b: Building, t: TileThings): string {
+  const owners: string[] = []
+  for (const r of t.residents ?? []) {
+    const works =
+      (r.order?.kind === 'workAt' && r.order.buildingId === b.id) ||
+      r.script?.params?.workplace === b.id
+    if (works && r.owner && !owners.includes(r.owner)) owners.push(r.owner)
+  }
+  if (owners.length === 0) return 'Nobody works it'
+  const name = (realmId: string) =>
+    realmId === t.viewer.realmId
+      ? (t.realmName ?? 'your realm')
+      : (t.realms?.find((x) => x.realmId === realmId)?.realm ?? 'another realm')
+  const names = [...new Set(owners.map(name))]
+  const listed =
+    names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`
+  return `Worked by ${listed}`
+}
+
+/**
+ * How far a workplace or site lies from the realm's nearest storage (`CONTEXT.md`: Storage): the
+ * trip there on foot, "Trip to the nearest storage: about 3 min (12 game hours)", and beyond
+ * `FAR_FROM_STORAGE_GAME_HOURS` a storage beside it suggested. None without a storage of the realm.
+ */
+export function tripHomeLines(ticks: number | undefined): string[] {
+  if (ticks === undefined) return []
+  const trip = `Trip to the nearest storage: ${aboutTime(ticks)}`
+  if (ticks <= FAR_FROM_STORAGE_GAME_HOURS * TICKS_PER_GAME_HOUR) return [trip]
+  return [trip, 'Far from a storage: a storage built beside it saves the walks home']
 }
 
 /**

@@ -150,6 +150,28 @@ pub struct Resident {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub up: Option<UpSide>,
+    /// What they were doing when the Player sent them on an errand from their card, kept until
+    /// it is done (`CONTEXT.md`: Errand): then they go back to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub errand: Option<Errand>,
+}
+
+/// What a resident was doing when the Player sent them on an errand from their card
+/// (`CONTEXT.md`: Errand): the script they ran with its memory, their order, and their queue.
+/// Plain data, as order state is (ADR 0002).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct Errand {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub order: Option<ResidentOrder>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub script: Option<RunningScript>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub queue: Option<Queue>,
 }
 
 /// The side of a wall someone up on its walk came up from, and comes down to again (`CONTEXT.md`:
