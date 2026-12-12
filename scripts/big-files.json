@@ -20,7 +20,7 @@
   "crates/csp-sim/src/npc_plan.rs": 941,
   "crates/csp-sim/src/npc_trader.rs": 923,
   "crates/csp-sim/src/offers.rs": 1236,
-  "crates/csp-sim/src/pathfinding.rs": 1114,
+  "crates/csp-sim/src/pathfinding.rs": 1051,
   "crates/csp-sim/src/queries/building.rs": 1181,
   "crates/csp-sim/src/regions.rs": 901,
   "crates/csp-sim/src/siege.rs": 802,
