@@ -96,10 +96,10 @@ describe('mercenary contracts in the UI', () => {
     expect(text({ what: 'offered' })).toBe('The realm of Mara offers you 2 mercenaries for hire.')
     expect(text({ what: 'started' })).toBe('You hired 2 mercenaries from the realm of Mara.')
     expect(text({ what: 'paid', weeks: 1 })).toBe(
-      'You paid the realm of Mara 1 week for 2 mercenaries.',
+      'You paid the realm of Mara 1 game week for 2 mercenaries.',
     )
     expect(text({ what: 'broken', lender: true, residents: 1 })).toBe(
-      'The realm of Mara left a week unpaid: your 1 mercenary walks home.',
+      'The realm of Mara left a game week unpaid: your 1 mercenary walks home.',
     )
   })
 
@@ -141,7 +141,7 @@ describe('the Contracts form’s summary line', () => {
 
   it('reads as the offer will be seen when renting out the Player’s own', () => {
     expect(offerSummary(draft())).toEqual({
-      text: 'Rent out Bram, Tobin and Corwin to Testmark for 7 days at 10 coins a week, paid into Ashford storage',
+      text: 'Rent out Bram, Tobin and Corwin to Testmark for 7 game days at 10 coins a game week, paid into Ashford storage',
       complete: true,
     })
   })
@@ -149,7 +149,7 @@ describe('the Contracts form’s summary line', () => {
   it('reads as the ask when hiring a realm’s residents by name', () => {
     const ask = draft({ hiring: true, residents: ['Wren'], storage: 'Testby storage' })
     expect(offerSummary(ask).text).toBe(
-      'Hire Wren from Testmark for 7 days at 10 coins a week, paid into Testby storage',
+      'Hire Wren from Testmark for 7 game days at 10 coins a game week, paid into Testby storage',
     )
   })
 
@@ -162,7 +162,7 @@ describe('the Contracts form’s summary line', () => {
       storage: 'Harbour warehouse',
     })
     expect(offerSummary(army)).toEqual({
-      text: `Hire 5 soldiers from ${TRADE_ORG_NAME} for 7 days at 10 coins a week, paid into Harbour warehouse`,
+      text: `Hire 5 soldiers from ${TRADE_ORG_NAME} for 7 game days at 10 coins a game week, paid into Harbour warehouse`,
       complete: true,
     })
     const npc = draft({
@@ -175,14 +175,14 @@ describe('the Contracts form’s summary line', () => {
       storage: 'Oakvale storage',
     })
     expect(offerSummary(npc).text).toBe(
-      'Hire 1 resident from Oakvale for 1 day at 1 coin a week, paid into Oakvale storage',
+      'Hire 1 resident from Oakvale for 1 game day at 1 coin a game week, paid into Oakvale storage',
     )
   })
 
   it('shows what is missing and is not complete until nothing is', () => {
     const blank = offerSummary(draft({ side: undefined, residents: [], storage: undefined }))
     expect(blank).toEqual({
-      text: 'Rent out … to … for 7 days at 10 coins a week, paid into …',
+      text: 'Rent out … to … for 7 game days at 10 coins a game week, paid into …',
       complete: false,
     })
     expect(offerSummary(draft({ residents: [] })).complete).toBe(false)

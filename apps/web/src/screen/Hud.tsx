@@ -21,6 +21,7 @@ import {
 } from '../realm/control-mode.js'
 import {
   DIPLOMACY_TABS,
+  NO_HEIR,
   sidebarGroups,
   KEY_GOODS,
   goodsLabel,
@@ -833,10 +834,7 @@ export function GroupReportNotice({
   )
 }
 
-/**
- * The realm's heir beside the Leader (`CONTEXT.md`: Heir): their name, or with none a line that
- * the realm has no heir, a button that opens the Residents list to pick one.
- */
+/** The realm's heir beside the Leader (`CONTEXT.md`: Heir), or a button to name one (`NO_HEIR`). */
 function HeirShown({ heir, onPickHeir }: { heir: string | null; onPickHeir?: () => void }) {
   if (heir !== null) {
     return (
@@ -849,10 +847,10 @@ function HeirShown({ heir, onPickHeir }: { heir: string | null; onPickHeir?: () 
     <button
       type="button"
       className="hud-heir none btn sm gold"
-      title="Your realm has no heir: pick a resident and name them heir"
+      title={NO_HEIR.title}
       onClick={onPickHeir}
     >
-      No heir
+      {NO_HEIR.label}
     </button>
   )
 }

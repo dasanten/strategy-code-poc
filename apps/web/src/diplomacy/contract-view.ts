@@ -72,8 +72,8 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const MISSING = '…'
 
 /**
- * The offer as the other side will see it, "Rent out Bram, Tobin and Corwin to Testmark for 7 days
- * at 10 coins a week, paid into Ashford storage", with "…" for what the form still lacks; complete
+ * The offer as the other side will see it, "Rent out Bram, Tobin and Corwin to Testmark for 7 game days
+ * at 10 coins a game week, paid into Ashford storage", with "…" for what the form still lacks; complete
  * once nothing is missing and the numbers are in range, so the offer can go.
  */
 export function offerSummary(d: OfferDraft): { text: string; complete: boolean } {
@@ -87,9 +87,10 @@ export function offerSummary(d: OfferDraft): { text: string; complete: boolean }
       : plural(d.count, 'resident', 'residents')
   const side = !d.side ? MISSING : d.side.kind === 'tradeOrg' ? TRADE_ORG_NAME : d.side.name
   const what = d.hiring ? `Hire ${who} from ${side}` : `Rent out ${who} to ${side}`
-  const days = d.days >= 1 && d.days <= CONTRACT_MAX_DAYS ? plural(d.days, 'day', 'days') : MISSING
+  const days =
+    d.days >= 1 && d.days <= CONTRACT_MAX_DAYS ? plural(d.days, 'game day', 'game days') : MISSING
   const price = d.pricePerWeek >= 1 ? plural(d.pricePerWeek, 'coin', 'coins') : MISSING
-  const text = `${what} for ${days} at ${price} a week, paid into ${d.storage ?? MISSING}`
+  const text = `${what} for ${days} at ${price} a game week, paid into ${d.storage ?? MISSING}`
   const complete =
     !!d.side &&
     (named ? d.residents.length > 0 : d.count >= 1) &&
