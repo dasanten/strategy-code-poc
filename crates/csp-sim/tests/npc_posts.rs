@@ -759,3 +759,26 @@ fn a_town_that_keeps_fewer_soldiers_leaves_those_on_its_hall_and_the_hall_stays_
     assert_eq!(armed.len(), 4, "{armed:?}");
     assert!(others[..2].iter().all(|id| armed.contains(&id) && s.on_hall(s.tile_of(id))));
 }
+
+/// #1892: a town's only soldier, out with a load, puts it into the storage before going up to the
+/// hall: they are on their way to it.
+#[test]
+fn a_lone_soldier_putting_a_load_away_first_is_on_the_way_to_the_hall() {
+    for walls in [true, false] {
+        let mut s = staged(1, 16.0);
+        if !walls {
+            s.remove_walls();
+        }
+        let id = s.soldier_ids()[0].clone();
+        let (hx, hy) = (s.hall().x, s.hall().y);
+        let r = s.r_mut(&id);
+        (r.x, r.y) = (hx - 4.0, hy - 4.0);
+        r.carried.insert(Good::Iron, 6.0);
+        r.carried.insert(Good::Coal, 6.0);
+        s.pass();
+        let storage = (s.b(&s.storage).x as i32, s.b(&s.storage).y as i32);
+        assert_eq!(s.target(&id), storage);
+        s.world.tick += 1;
+        assert_eq!(npc_soldiers_on_posts(&s.world, &s.terrain), vec![], "walls {walls}");
+    }
+}
