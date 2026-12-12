@@ -185,6 +185,12 @@ pub const CARAVAN_GUARD_RANGE: f64 = 16.0;
 /// game day, so this lasts about 32 game days, twice the longest leg on a full-size map (~15).
 pub const CARAVAN_FOOD: f64 = 72.0;
 
+/// The most Food a caravan waits for at the HQ for its way to its post (`CONTEXT.md`: Waiting for
+/// Food), for its crew and its horse, in units: more than `CARAVAN_FOOD`, as on the new land (ADR
+/// 0035) a way from the HQ to a far post took some 35 game days, and 72 left two crews Down short of
+/// their posts (#1892). About 48 game days, a wandering trader's `TRADER_FOOD`.
+pub const CARAVAN_WAY_FOOD: f64 = 108.0;
+
 /// How much longer than a plain walk a carriage's way to its next stop may take, for the Food it waits
 /// for at the HQ (`CONTEXT.md`: Waiting for Food): the escort sets its pace, and its way winds and
 /// crosses slower ground. On the new land (ADR 0035) a trader's leg took 1.7 to 2.7 times the plain

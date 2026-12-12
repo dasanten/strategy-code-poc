@@ -215,7 +215,8 @@ export function CombatSection() {
         {num(NPC_ARCHER_ARROWS)} Arrows and fetches more from its storage as they run low. While the
         city has a wall, its archers stand on it and leave the town hall and the gates to the
         others; with only archers left to post, the first {num(NPC_SOLDIERS_ON_HALL)} of them hold
-        the town hall and the rest stay on the wall. One without a smithy, and the Trade
+        the town hall and the rest stay on the wall. Those holding the town hall are never the ones
+        handed a Bow. One without a smithy, and the Trade
         Organization's cities, keep no archers. A resident hired from an NPC city who takes a Bow
         from its surplus takes Arrows along too, also only from its surplus.
       </p>

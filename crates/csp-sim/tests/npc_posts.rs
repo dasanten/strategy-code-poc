@@ -723,3 +723,62 @@ fn those_on_wall_posts_get_up_onto_it_taking_the_time_and_stay_up() {
         assert!(walls.contains(&s.tile_of(&id)), "{id}");
     }
 }
+
+/// #1892: a town that keeps fewer soldiers stands down the extra, archers last, but never those
+/// on its hall: it stood down all its others, and the last of them, armed still on the way to the
+/// storage, was sent to hold the hall nobody then held.
+#[test]
+fn a_town_that_keeps_fewer_soldiers_leaves_those_on_its_hall_and_the_hall_stays_held() {
+    let mut s = staged(8, 32.0);
+    let ids = s.soldier_ids();
+    let (archers, others) = ids.split_at(4);
+    make_archers(&mut s, archers);
+    s.pass();
+    s.arrive();
+    assert!(others[..2].iter().all(|id| s.on_hall(s.tile_of(id))));
+    // Half its people leave: of its 16 it keeps 4 soldiers, not 8.
+    let soldiers: HashSet<&String> = ids.iter().collect();
+    let leaving: HashSet<String> = s
+        .world
+        .residents
+        .iter()
+        .filter(|r| !soldiers.contains(&r.id))
+        .take(16)
+        .map(|r| r.id.clone())
+        .collect();
+    s.world.residents.retain(|r| !leaving.contains(&r.id));
+    let mut running = Running::new(&s.terrain);
+    for tick in 0..(2.0 * TICKS_PER_GAME_DAY) as usize {
+        running.step(&mut s);
+        let found: Vec<String> =
+            check_all(&s.world, &s.terrain).into_iter().map(|v| v.message).collect();
+        assert_eq!(found, Vec::<String>::new(), "{tick} ticks on");
+    }
+    let armed: Vec<&String> =
+        ids.iter().filter(|id| csp_sim::queries::residents::is_armed(s.r(id))).collect();
+    assert_eq!(armed.len(), 4, "{armed:?}");
+    assert!(others[..2].iter().all(|id| armed.contains(&id) && s.on_hall(s.tile_of(id))));
+}
+
+/// #1892: a town's only soldier, out with a load, puts it into the storage before going up to the
+/// hall: they are on their way to it.
+#[test]
+fn a_lone_soldier_putting_a_load_away_first_is_on_the_way_to_the_hall() {
+    for walls in [true, false] {
+        let mut s = staged(1, 16.0);
+        if !walls {
+            s.remove_walls();
+        }
+        let id = s.soldier_ids()[0].clone();
+        let (hx, hy) = (s.hall().x, s.hall().y);
+        let r = s.r_mut(&id);
+        (r.x, r.y) = (hx - 4.0, hy - 4.0);
+        r.carried.insert(Good::Iron, 6.0);
+        r.carried.insert(Good::Coal, 6.0);
+        s.pass();
+        let storage = (s.b(&s.storage).x as i32, s.b(&s.storage).y as i32);
+        assert_eq!(s.target(&id), storage);
+        s.world.tick += 1;
+        assert_eq!(npc_soldiers_on_posts(&s.world, &s.terrain), vec![], "walls {walls}");
+    }
+}

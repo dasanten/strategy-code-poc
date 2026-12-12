@@ -3,17 +3,16 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-use csp_shared::balance::{
-    set_out_food, GOOD_WEIGHT, HOME_FOOD_LOW, OWN_FOOD, WALK_TICKS_PER_TILE, WORK_OUTPUT_PER_DAY,
-};
+use csp_shared::balance::{GOOD_WEIGHT, HOME_FOOD_LOW, OWN_FOOD, WORK_OUTPUT_PER_DAY};
 use csp_shared::footprint::is_at;
-use csp_shared::terrain::{tile_index, wrap_distance, TerrainMap};
+use csp_shared::terrain::{tile_index, TerrainMap};
 use csp_shared::world::{
     Building, BuildingKind, City, CityJob, CityJobKind, Good, GoodsSpot, PickUpOrder,
     ResidentOrder, Stock, Task, WorldState,
 };
 use serde_json::{json, Value};
 
+use super::far_food::{far_by_the_way, far_work_food, take_set_out_food};
 use super::stowing::{back_to_warehouse, put_away, stowing};
 use super::{default_script, haul, npc_home, put_to_work_making, stop_work, walk_to, workplace_of};
 use crate::npc_chain::chain_makes;
@@ -37,14 +36,12 @@ use crate::npc_trader::run_trader;
 use crate::npc_training::{go_train, steer_training};
 use crate::queries::building::{has_input, recipe_for, recipe_input};
 use crate::queries::city::{city_residents, in_city_area};
-use crate::queries::goods::units_that_fit;
 use crate::queries::horses::{owns_horse, HorseOwner};
 use crate::queries::names::{good_name, held, held_in, kind_name, placed};
 use crate::queries::npc_trade::npc_horses_wanted;
 use crate::queries::residents::{can_work, carry_capacity, is_armed, stock_weight};
 use crate::random::hash_str;
 use crate::survival::refill_source;
-use crate::walk_time::walk_time;
 use crate::world_index::{building_by_id, building_index, city_buildings, city_by_id};
 
 /// One tick of NPC city behaviour (`stepNpcCities`, `CONTEXT.md`: NPC city): each city run by the
@@ -77,7 +74,7 @@ fn job_of(world: &WorldState, city_id: &str, i: usize) -> Option<CityJob> {
 }
 
 /// A resident's tile.
-fn tile(world: &WorldState, i: usize) -> (i32, i32) {
+pub(super) fn tile(world: &WorldState, i: usize) -> (i32, i32) {
     (world.residents[i].x as i32, world.residents[i].y as i32)
 }
 
@@ -151,6 +148,10 @@ fn run_city(
         if let Some(place) = far_out {
             far_work_food(world, i, &place, storage, terrain);
         }
+    }
+    // One whose way out turned out long or slow, round or over mountains, gets the far Food (#1892).
+    for &i in &adults {
+        far_by_the_way(world, city_id, i, storage, terrain);
     }
     for &i in &adults {
         // On alarm, they get back to all this when their Alarm script hands back.
@@ -769,86 +770,6 @@ fn breed_horses(world: &mut WorldState, city: &City, i: usize) -> bool {
         return true;
     }
     false
-}
-
-/// A worker sent to a workplace further from the storage than `NPC_NODE_REACH` goes home for Food
-/// while they still have what the walk home eats (`CONTEXT.md`: Crew food; Daniel, #1379): their Work
-/// default's `foodAt` and `foodTake` are a far builder's (`far_site_food`). With the default `foodAt`
-/// of a unit, Larkspur's quarry workers 270 tiles out set out home with none and went Down on the way.
-fn far_work_food(
-    world: &mut WorldState,
-    i: usize,
-    place: &Building,
-    storage: Option<usize>,
-    terrain: Option<&TerrainMap>,
-) {
-    let Some(s) = storage else { return };
-    let far = crate::npc_growth::far_site_food(
-        world,
-        i,
-        &world.buildings[s],
-        (place.x, place.y),
-        terrain,
-    );
-    let (Some((at, take)), Some(script)) = (far, world.residents[i].script.as_mut()) else {
-        return;
-    };
-    // Numbers as a script keeps them: a whole one reads back as one (`running-scripts-sound`).
-    let num = csp_lang::plain::number_json;
-    script.memory.insert("foodAt".into(), num(at));
-    script.memory.insert("foodTake".into(), num(take));
-}
-
-/// Before a resident sets out for a workplace, they take the Food for the walk there and back and
-/// their first days of work from the storage (`takeSetOutFood`). Whether they set out now.
-fn take_set_out_food(
-    world: &mut WorldState,
-    i: usize,
-    place: usize,
-    storage: usize,
-    size: i32,
-    terrain: Option<&TerrainMap>,
-) -> bool {
-    let food = held_in(world.buildings[storage].stock.as_ref(), Good::Food);
-    if food <= 0.0 {
-        return true;
-    }
-    let r = &world.residents[i];
-    let pb = &world.buildings[place];
-    let at = tile(world, i);
-    let walk = match terrain {
-        Some(t) => walk_time(world, t, &|_, _| true, r, at, (pb.x as i32, pb.y as i32)),
-        None => wrap_distance(size, at, (pb.x as i32, pb.y as i32)) * WALK_TICKS_PER_TILE,
-    };
-    // Far out, what the walk home eats on top, as they go home for more before they lack it.
-    let far = crate::npc_growth::far_site_food(
-        world,
-        i,
-        &world.buildings[storage],
-        (pb.x, pb.y),
-        terrain,
-    );
-    let r = &world.residents[i];
-    let short = set_out_food(walk) + far.map_or(0.0, |(at, _)| at) - held(&r.carried, Good::Food);
-    if short <= 1e-9 {
-        return true;
-    }
-    let sb = &world.buildings[storage];
-    if !is_at(at, placed(sb), size) {
-        let to = (sb.x, sb.y);
-        walk_to(&mut world.residents[i], to);
-        return false;
-    }
-    let units = food.min(short).min(units_that_fit(r, Good::Food, world.tick as f64));
-    if units <= 0.0 {
-        return true;
-    }
-    let from = GoodsSpot::Storage { storage_id: sb.id.clone() };
-    world.residents[i].order = Some(ResidentOrder::PickUp(PickUpOrder {
-        from,
-        goods: Stock::from([(Good::Food, units)]),
-    }));
-    true
 }
 
 /// A Trade Org city's carrier takes the load to the warehouse that keeps it (`sendToWarehouse`).
