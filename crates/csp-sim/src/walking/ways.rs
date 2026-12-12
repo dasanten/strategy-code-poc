@@ -6,9 +6,59 @@ use std::collections::{HashMap, HashSet};
 use csp_shared::time::TICKS_PER_GAME_HOUR;
 use csp_shared::world::Resident;
 
-use super::Walking;
+use csp_shared::terrain::{is_passable_terrain, TerrainMap};
+use csp_shared::world::{RealmEventWhat, WorldState};
+
+use super::{target_of, Walking};
+use crate::events::record_event;
 use crate::pathfinding::{PathOptions, PathResult, Point, WALKING_COSTS};
+use crate::queries::npc_gates::{gates_shut, gates_shut_by, gates_shut_to};
+use crate::running::moving;
+use crate::storing::end_order;
 use crate::walls::wall_side;
+use crate::walls::walled_in;
+
+/// Whether a tile is shut in by walls on `terrain` (`walled_in`).
+fn walled_on<'a>(
+    world: &'a WorldState,
+    terrain: &'a TerrainMap,
+) -> impl Fn((i32, i32)) -> bool + 'a {
+    |to| walled_in(world, terrain.size, |t| is_passable_terrain(terrain.tiles[t]), to)
+}
+
+/// Why a resident can't walk to (x, y) on `terrain`, if an NPC city's gates shut to them there
+/// (`gates_shut_to`; #1878).
+pub(super) fn gates_shut_on(
+    world: &WorldState,
+    terrain: &TerrainMap,
+    r: &Resident,
+    to: (f64, f64),
+) -> Option<String> {
+    gates_shut_to(world, terrain.size, walled_on(world, terrain), r, (to.0 as i32, to.1 as i32))
+}
+
+/// Ends resident `i`'s moving order, which found no way to where it goes: if an NPC city's gates
+/// shut to them there, saying so as the reason and in the realm log (`CONTEXT.md`: NPC city;
+/// #1878).
+pub(super) fn end_without_way(world: &mut WorldState, terrain: &TerrainMap, i: usize) {
+    let r = &world.residents[i];
+    let to = moving(r.order.as_ref()).and_then(|g| target_of(world, g.to));
+    let to = to.map(|(x, y)| (x as i32, y as i32));
+    let Some(city) =
+        to.and_then(|to| gates_shut_by(world, terrain.size, walled_on(world, terrain), r, to))
+    else {
+        return end_order(world, i, Some("no way".into()));
+    };
+    let what = RealmEventWhat::GatesShut {
+        resident_id: r.id.clone(),
+        name: r.name.clone(),
+        city_id: city.id.clone(),
+        city: city.name.clone(),
+    };
+    let (owner, why) = (r.owner.clone(), gates_shut(&city.name));
+    end_order(world, i, Some(why));
+    record_event(world, owner.as_deref(), what);
+}
 
 /// How a resident's own moving orders ask for a way: on foot (`walking`) also over their walls and
 /// from up on a wall walk (`CONTEXT.md`: Wall walk); with `near`, only into contact with the goal.

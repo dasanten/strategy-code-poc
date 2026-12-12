@@ -62,15 +62,15 @@ export function CitiesTab(props: CitiesTabProps) {
       onTransfer={async (transfer) =>
         setOrderError(await giveOrder({ kind: 'transfer', ...transfer }))
       }
-      onSend={async ({ residentId, carriageId, x, y }) =>
-        setOrderError(
-          await giveOrder(
-            carriageId
-              ? { kind: 'drive', residentId, carriageId, x, y }
-              : { kind: 'walkTo', residentId, x, y },
-          ),
+      onSend={async ({ residentId, carriageId, x, y }) => {
+        const why = await giveOrder(
+          carriageId
+            ? { kind: 'drive', residentId, carriageId, x, y }
+            : { kind: 'walkTo', residentId, x, y },
         )
-      }
+        setOrderError(why)
+        return why
+      }}
       arrivesIn={arrivesIn || undefined}
       directives={world.diplomacy.directives}
       debt={world.diplomacy.debt ?? 0}

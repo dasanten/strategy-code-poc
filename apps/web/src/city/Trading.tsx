@@ -25,6 +25,7 @@ import {
 import { GOOD_LABELS } from '../residents/Residents.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
 import { carriedShort } from '../residents/residents-view.js'
+import { gatesShutTo } from '../world/world-rules.js'
 
 /**
  * A warehouse's or an NPC city's storage's prices from the Player's side (`CONTEXT.md`: Trade
@@ -540,13 +541,16 @@ export interface SendingProps {
   sendable: SendView[]
   /** A line for each of theirs on the way there (`onTheWayLine`). */
   going: string[]
-  onSend: (send: SendView) => void
+  /** Sends them; answers why the server turned the order down, if it did. */
+  onSend: (send: SendView) => Promise<string | undefined> | void
 }
 
 /**
  * With nobody of the Player's at a warehouse or storage (`CONTEXT.md`: Trade section): who is on
  * the way there, and a picker to send one of their residents, or a carriage, nearest first with
- * what each carries.
+ * what each carries. A trade that won't go says why (`CONTEXT.md`: Trading): an NPC city's gates
+ * shut to the one picked, before they are sent (#1878), and the server's answer if it turns the
+ * order down.
  */
 export function Sending({
   warehouse,
@@ -558,6 +562,16 @@ export function Sending({
   const [key, setKey] = useState('')
   const keyOf = (s: SendView) => `${s.residentId}:${s.carriageId ?? ''}`
   const picked = sendable.find((s) => keyOf(s) === key) ?? sendable[0]
+  const [turnedDown, setTurnedDown] = useState<{ key: string; why: string }>()
+  const shut =
+    picked && !picked.carriageId
+      ? gatesShutTo(picked.residentId, warehouse.x, warehouse.y)
+      : undefined
+  const why = picked && turnedDown?.key === keyOf(picked) ? turnedDown.why : undefined
+  const send = async (s: SendView) => {
+    const refused = await onSend(s)
+    setTurnedDown(refused ? { key: keyOf(s), why: refused } : undefined)
+  }
   return (
     <div className="col city-sending" aria-label="Sending a trader">
       {going.length > 0 ? (
@@ -580,13 +594,20 @@ export function Sending({
               ))}
             </select>
           </label>
-          <button type="button" className="btn pri" onClick={() => onSend(picked)}>
+          <button type="button" className="btn pri" onClick={() => void send(picked)}>
             Send
           </button>
         </div>
       ) : (
         <p className="mu">Nobody of yours in sight to send.</p>
       )}
+      {why ? (
+        <p className="mu" role="status">
+          Turned down: {why}.
+        </p>
+      ) : shut ? (
+        <p className="mu">{shut}.</p>
+      ) : null}
     </div>
   )
 }

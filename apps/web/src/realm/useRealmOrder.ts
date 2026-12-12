@@ -46,6 +46,7 @@ import {
 } from './who-list-view.js'
 import { paramsPlace, townHallAt } from './realm-orders-view.js'
 import { searchPath } from '../map/path-preview.js'
+import { gatesShutTo } from '../world/world-rules.js'
 import { type RealmVehiclePick } from '../pick/pick-mode.js'
 import { useWorld } from '../world/useWorld.js'
 import type { useKnownGround } from '../map/useKnownGround.js'
@@ -487,11 +488,14 @@ export function useRealmOrder(needs: RealmOrderNeeds) {
       // Explore and a script go no set way: as the crow flies from where the list measures.
       if (crow) return undefined
       const at = targetOf(r)
-      const key = `${r.id}:${r.x},${r.y}>${at.x},${at.y}`
+      const key = `${r.id}:${r.x},${r.y}>${at.x},${at.y}:${r.equipped?.weapon ?? ''}`
       if (ways.has(key)) return ways.get(key)
-      const found = searchPath(size, r, at, ground, 'foot', blocked)
-      const way: WhoWay =
-        found === 'none'
+      // An NPC city's gates shut to an armed outsider: no way in, and the game says why (#1878).
+      const shut = gatesShutTo(r.id, at.x, at.y)
+      const found = shut ? 'none' : searchPath(size, r, at, ground, 'foot', blocked)
+      const way: WhoWay = shut
+        ? { noWay: shut }
+        : found === 'none'
           ? 'none'
           : found === 'gaveUp'
             ? undefined
