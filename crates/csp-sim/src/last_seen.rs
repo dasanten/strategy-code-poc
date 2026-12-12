@@ -314,6 +314,7 @@ pub fn refresh_last_seen(
 /// The realm log's line for a city `realm_id` first saw (`CONTEXT.md`: Realm log): its name, its
 /// kind and whose it is, at its town hall, and the realm's resident nearest to it within twice
 /// sight if one is. None for a city of the realm's own.
+// all: who saw it is whoever of the realm stood nearest, asleep or not.
 fn city_seen(
     world: &WorldState,
     size: i32,

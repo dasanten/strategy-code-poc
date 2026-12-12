@@ -37,6 +37,7 @@ pub fn is_exploring(r: &Resident) -> bool {
 
 /// The finished storage of `r`'s own that they stand at, if any: one of their realm's, or for a
 /// resident of no realm one of their city's. A ruin takes nothing in (`CONTEXT.md`: Ruin).
+// all: the storage they stand at may be anyone's; only their own takes the Food.
 fn own_storage_at(world: &WorldState, r: &Resident) -> Option<usize> {
     let (x, y) = (r.x as i32, r.y as i32);
     world.buildings.iter().position(|b| {
@@ -50,11 +51,11 @@ fn own_storage_at(world: &WorldState, r: &Resident) -> Option<usize> {
             }
     })
 }
+
 /// Food left over from exploring goes back (`CONTEXT.md`: Explore), each tick before anything is
 /// carried. A Player's explorer is marked by their Explore task, an NPC city's here; once they no
 /// longer explore, the Food they carry beyond their own food goes into the first storage of their
 /// own they stand at, and the mark goes. It goes too once they carry no more than their own food.
-/// too once they carry no more than their own food.
 pub fn put_back_explore_food(world: &mut WorldState) {
     for i in awake::resident_indices(world) {
         let r = &world.residents[i];
