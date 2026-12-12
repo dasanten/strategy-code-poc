@@ -353,6 +353,7 @@ fn only_what_visitors_give_or_take_ends_a_day() {
         hunger: Some(hunger),
         inside: true,
         elsewhere: false,
+        spoils: true,
     };
     let world = crate::test_world::empty_world();
     let party = |a: Holds, b: Holds| Party::from([("a".to_string(), a), ("b".to_string(), b)]);
@@ -381,7 +382,9 @@ fn a_scout_takes_food_near_the_village(on_the_land: bool) -> Vec<String> {
     let reaches = loop {
         world.buildings.last_mut().expect("the next storage").x += 1.0;
         let reaches = Reaches::of(world, terrain.size);
-        let at = |x: f64| (reaches.city_at(x as i32, v.at.1 as i32), reaches.cities_near(x as i32, v.at.1 as i32));
+        let at = |x: f64| {
+            (reaches.city_at(x as i32, v.at.1 as i32), reaches.cities_near(x as i32, v.at.1 as i32))
+        };
         let (inside, near) = at(world.buildings.last().expect("the next storage").x);
         if inside == Some("next") && near.contains(&v.city.as_str()) {
             break reaches;
@@ -414,4 +417,34 @@ fn a_scout_takes_food_near_the_village(on_the_land: bool) -> Vec<String> {
 fn what_one_takes_in_the_next_city_is_none_of_a_city_kept_on_its_day() {
     assert_eq!(a_scout_takes_food_near_the_village(false), Vec::<String>::new());
     assert_eq!(a_scout_takes_food_near_the_village(true).len(), 1, "taken on nobody's reach");
+}
+
+/// Found by `bench-sim resting-1000` (#1877): Food that went bad on travellers in sight of a city
+/// kept on its day, as the day ended, counted as Food they gave it.
+#[test]
+fn what_spoils_on_a_visitor_is_none_of_a_city_kept_on_its_day() {
+    let touched = |given: f64| {
+        let mut v = visit(&["a"], false);
+        let Game { world, scratch, terrain, .. } = &mut v.game;
+        wake(world, scratch, &v.city, Why::Traveller);
+        let reaches = Reaches::of(world, terrain.size);
+        let a = world.residents.iter_mut().find(|r| r.id == "a").expect("the stranger");
+        (a.x, a.y) = v.at;
+        while reaches.city_at(a.x as i32, a.y as i32).is_some() {
+            a.x += 1.0;
+        }
+        assert!(reaches.cities_near(a.x as i32, a.y as i32).contains(&v.city.as_str()));
+        a.carried.insert(Good::Food, 200.0);
+        world.tick = DAY - 1;
+        let visits = &mut scratch.rest.visits;
+        assert_eq!(visits.touched(world, &reaches), Vec::<String>::new());
+        crate::spoilage::step_spoilage(world);
+        let a = world.residents.iter_mut().find(|r| r.id == "a").expect("the stranger");
+        assert_eq!(held(&a.carried, Good::Food), 199.0, "one unit went bad");
+        a.carried.insert(Good::Food, 199.0 - given);
+        world.tick = DAY;
+        visits.touched(world, &reaches)
+    };
+    assert_eq!(touched(0.0), Vec::<String>::new());
+    assert_eq!(touched(1.0).len(), 1, "one more given");
 }
