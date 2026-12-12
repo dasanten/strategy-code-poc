@@ -95,7 +95,7 @@
 /* The town hall's Food outlook beside the Food (`FoodOutlook`): small, and in the warning
    colour once it is low. */
 .hud-food-days {
-  margin-left: -6px;
+  margin-left: -4px;
   color: var(--ui-muted);
   font-size: 12px;
   white-space: nowrap;

@@ -66,7 +66,8 @@ impl FirstHourStep {
             FirstHourStep::BuildAway => seen::away_workplace(world, realm_id, size),
             FirstHourStep::Pair => seen::has_pair(world, realm_id),
             FirstHourStep::FoodSurplus => seen::food_surplus(world, realm_id),
-            FirstHourStep::Script => seen::runs_own_script(world, realm_id),
+            // Only the script library tells (`scripts_to_look_up`, `wrote_one_of`).
+            FirstHourStep::Script => false,
             FirstHourStep::Trade => seen::traded(world, user_id),
         }
     }
@@ -110,6 +111,29 @@ pub fn read_first_hour(conn: &Connection, user_id: i64) -> rusqlite::Result<Firs
             FirstHour { done: done.split(',').filter_map(FirstHourStep::parse).collect(), hidden }
         }
     })
+}
+
+/// The library scripts the realm runs now, to look up for the Script step while it is open.
+pub fn scripts_to_look_up(done: &[FirstHourStep], world: &WorldState, realm_id: &str) -> Vec<u64> {
+    if done.contains(&FirstHourStep::Script) {
+        return Vec::new();
+    }
+    seen::running_script_ids(world, realm_id)
+}
+
+/// Whether one of these scripts of the Player's library is one they wrote: their own, or their
+/// version of a task's default once they edited it (`ScriptSummary`: `task`, `followsDefault`).
+pub fn wrote_one_of(conn: &Connection, user_id: i64, ids: &[u64]) -> rusqlite::Result<bool> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT EXISTS(SELECT 1 FROM scripts WHERE id = ?1 AND user_id = ?2 \
+         AND (task IS NULL OR follows_default = 0))",
+    )?;
+    for id in ids {
+        if stmt.query_row(params![*id as i64, user_id], |r| r.get::<_, bool>(0))? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Ticks `steps` on the Player's card, kept in the card's order. Answers the card when that
@@ -184,6 +208,23 @@ mod tests {
         assert!(hidden.hidden);
         assert_eq!(hidden.done, [FirstHourStep::FindStone]);
         assert!(!hide_first_hour(&conn, 1, false).unwrap().hidden);
+    }
+
+    #[test]
+    fn a_script_counts_as_written_when_it_is_the_players_own_or_an_edited_default() {
+        let conn = db();
+        conn.execute_batch(
+            "CREATE TABLE scripts (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, task TEXT,
+             follows_default INTEGER DEFAULT 0 NOT NULL);
+             INSERT INTO scripts VALUES (1, 1, 'work', 1), (2, 1, 'build', 0), (3, 1, NULL, 0),
+             (4, 2, NULL, 0);",
+        )
+        .unwrap();
+        // Their version of the Work default, unedited; someone else's script.
+        assert!(!wrote_one_of(&conn, 1, &[1, 4]).unwrap());
+        // Their Build default once edited, and a script of their own.
+        assert!(wrote_one_of(&conn, 1, &[1, 2]).unwrap());
+        assert!(wrote_one_of(&conn, 1, &[3]).unwrap());
     }
 
     #[test]

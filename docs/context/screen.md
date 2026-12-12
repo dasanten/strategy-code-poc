@@ -161,7 +161,8 @@
   Stone (a Stone node on ground they explored), build a workplace away from the city (a site of a
   workplace the realm laid out outside its cities' areas), pair two residents, reach a Food surplus
   in the Leader's city so drifters come, write a script and run it (a resident or army of the realm
-  runs a script of the Player's own, not a task's), and trade with an NPC city or a trading post (a
+  runs a script of the Player's own, or their version of a default once they edited it; an
+  unedited default does not count), and trade with an NPC city or a trading post (a
   buy, sell, swap or horse trade went through). The server ticks each step once the world shows it
   done, and it stays ticked. Each step says why it matters and where to click. The Player can hide
   it for now and open it again from the top bar (the menu on a phone); it goes for good once every

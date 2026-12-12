@@ -9,42 +9,6 @@ use crate::queries::city::has_food_surplus;
 use crate::queries::city_area::in_city_area;
 use crate::queries::names::kind_name;
 
-/// Which of the first-hour steps the world shows done for a realm and its Player, now.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct FirstHourSeen {
-    /// A Stone node lies on ground the Player has explored.
-    pub find_stone: bool,
-    /// The realm laid out a site of a workplace outside its cities' areas (`away_workplace`).
-    pub build_away: bool,
-    /// Two of the realm's residents are paired (`CONTEXT.md`: Pairing).
-    pub pair: bool,
-    /// The Leader's city has a Food surplus (`CONTEXT.md`: Food surplus), so drifters may come.
-    pub food_surplus: bool,
-    /// A resident or army of the realm runs a script of the Player's own, not a task's.
-    pub own_script: bool,
-    /// The Player traded: bought, sold, swapped or traded a horse (`traded`).
-    pub trade: bool,
-}
-
-/// The first-hour steps the world shows done now. `explored` tells whether the Player has
-/// explored a tile; `size` is the map's.
-pub fn first_hour_seen(
-    world: &WorldState,
-    realm_id: &str,
-    user_id: u64,
-    explored: impl Fn(i32, i32) -> bool,
-    size: i32,
-) -> FirstHourSeen {
-    FirstHourSeen {
-        find_stone: found_stone(world, explored),
-        build_away: away_workplace(world, realm_id, size),
-        pair: has_pair(world, realm_id),
-        food_surplus: food_surplus(world, realm_id),
-        own_script: runs_own_script(world, realm_id),
-        trade: traded(world, user_id),
-    }
-}
-
 /// Whether a Stone node lies on a tile the Player has explored.
 pub fn found_stone(world: &WorldState, explored: impl Fn(i32, i32) -> bool) -> bool {
     world
@@ -85,12 +49,21 @@ pub fn food_surplus(world: &WorldState, realm_id: &str) -> bool {
 }
 
 /// Whether a resident or army of the realm runs a script of the Player's own: one with no task,
-/// so not a task's default nor its copy.
-pub fn runs_own_script(world: &WorldState, realm_id: &str) -> bool {
-    let own =
-        |s: &Option<csp_shared::world::RunningScript>| s.as_ref().is_some_and(|s| s.task.is_none());
-    world.residents.iter().any(|r| r.owner.as_deref() == Some(realm_id) && own(&r.script))
-        || world.armies.iter().any(|a| a.realm_id == realm_id && own(&a.script))
+/// The library scripts the realm's residents and armies run now, by id, each once: whether one
+/// is the Player's own and not their version of a task's default, only their script library
+/// says (the server's `scripts` table). A task's default as the game gives it (id 0) is none.
+pub fn running_script_ids(world: &WorldState, realm_id: &str) -> Vec<u64> {
+    let residents = world.residents.iter().filter(|r| r.owner.as_deref() == Some(realm_id));
+    let armies = world.armies.iter().filter(|a| a.realm_id == realm_id);
+    let mut ids: Vec<u64> = residents
+        .filter_map(|r| r.script.as_ref())
+        .chain(armies.filter_map(|a| a.script.as_ref()))
+        .map(|s| s.script_id)
+        .filter(|id| *id != 0)
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
 }
 
 /// Whether the Player's realm log shows a trade that went through: goods bought or sold, a swap,
@@ -129,7 +102,12 @@ mod tests {
     #[test]
     fn a_fresh_realm_has_done_none_of_the_steps() {
         let w = world();
-        assert_eq!(first_hour_seen(&w, "r", 7, |_, _| true, SIZE), FirstHourSeen::default());
+        assert!(!found_stone(&w, |_, _| true));
+        assert!(!away_workplace(&w, "r", SIZE));
+        assert!(!has_pair(&w, "r"));
+        assert!(!food_surplus(&w, "r"));
+        assert!(running_script_ids(&w, "r").is_empty());
+        assert!(!traded(&w, 7));
     }
 
     #[test]
@@ -183,17 +161,19 @@ mod tests {
     }
 
     #[test]
-    fn only_a_script_with_no_task_is_the_players_own() {
+    fn the_library_scripts_running_are_named_once_and_a_games_default_is_none() {
         let mut w = world();
-        let script = |task: Option<&str>| -> RunningScript {
-            serde_json::from_value(serde_json::json!({ "scriptId": 3, "task": task, "memory": {} }))
-                .unwrap()
+        let script = |id: u64, task: Option<&str>| -> RunningScript {
+            serde_json::from_value(
+                serde_json::json!({ "scriptId": id, "task": task, "memory": {} }),
+            )
+            .unwrap()
         };
         let lead = w.residents.iter().position(|r| r.id == "lead").unwrap();
-        w.residents[lead].script = Some(script(Some("work")));
-        assert!(!runs_own_script(&w, "r"));
-        w.residents[lead].script = Some(script(None));
-        assert!(runs_own_script(&w, "r"));
+        w.residents[lead].script = Some(script(0, Some("work")));
+        assert!(running_script_ids(&w, "r").is_empty());
+        w.residents[lead].script = Some(script(7, None));
+        assert_eq!(running_script_ids(&w, "r"), vec![7]);
     }
 
     #[test]

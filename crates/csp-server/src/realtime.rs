@@ -60,7 +60,7 @@ use crate::sync::{ClientView, HasId, SyncRound};
 mod cards;
 mod region_cache;
 mod watching;
-use cards::{first_hour_ticked, look_for_first_hour, read_cards};
+use cards::{first_hour_ticked, look_for_first_hour, read_cards, FirstHourLook};
 use region_cache::RegionCache;
 use watching::{end_watching, send_script_logs, send_script_memory};
 
@@ -962,7 +962,7 @@ impl Realtime {
         let index = world_index(index, world, size);
         // The first-hour steps the world shows done this tick, by Player, written down once the
         // hub is free (`CONTEXT.md`: First hour).
-        let mut first_hour: Vec<(i64, Vec<FirstHourStep>)> = Vec::new();
+        let mut first_hour: Vec<FirstHourLook> = Vec::new();
         with_sight(sight.as_mut(), size, |cache| {
             let mut round = SyncRound::<Seen>::default();
             let mut hub = self.hub();
@@ -1147,8 +1147,8 @@ impl Realtime {
             // A realm with no socket left starts afresh when one connects again.
             out_of_sight.retain(|realm, _| remembered_now.contains_key(realm));
         });
-        for (user_id, steps) in first_hour {
-            self.tick_first_hour_for(user_id, &steps);
+        for look in first_hour {
+            self.tick_first_hour_for(look);
         }
     }
 

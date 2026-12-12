@@ -35,7 +35,7 @@ export interface GoodsShown {
 }
 
 /**
- * The town hall's Food outlook beside the Food (`CONTEXT.md`: Food outlook): "8 game days", marked
+ * The town hall's Food outlook beside the Food (`CONTEXT.md`: Food outlook): "(8 game days)", marked
  * once it falls below `FOOD_LOW_DAYS`; its title says it in full, with the city.
  */
 function FoodOutlook({ days, city }: { days: number; city: string }) {
@@ -46,7 +46,7 @@ function FoodOutlook({ days, city }: { days: number; city: string }) {
       title={`${line}, as its town hall card says`}
       aria-label={line}
     >
-      {days < 1 ? '<1' : days} game {days === 1 ? 'day' : 'days'}
+      ({days < 1 ? '<1' : days} game {days === 1 ? 'day' : 'days'})
     </span>
   )
 }
