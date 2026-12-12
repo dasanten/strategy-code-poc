@@ -22,7 +22,12 @@ import type {
   WallMaterial,
 } from '@csp/shared-types'
 import { appendRequests, storeAll } from '../queue/queue-view.js'
-import { ACTION_KEYS, type ActionId, type CardAction, type OrderGroup } from '../screen/selection-view.js'
+import {
+  ACTION_KEYS,
+  type ActionId,
+  type CardAction,
+  type OrderGroup,
+} from '../screen/selection-view.js'
 
 /**
  * One command for a group (`CONTEXT.md`: Group): the orders the group card offers, each sent to
@@ -922,6 +927,7 @@ export const GROUP_COUNTERPARTS: Record<
   tearDown: ['tearDown'],
   breed: ['breed'],
   goods: ['store', 'storeAt', 'fetch', 'drop', 'equip'],
+  fetch: ['fetch'],
   attack: ['attack'],
   walls: ['attack', 'climb'],
   script: ['script'],

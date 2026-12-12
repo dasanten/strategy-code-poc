@@ -523,6 +523,7 @@ describe('every resident order on the group card', () => {
     driveOff: { problem: undefined },
     hitchOff: { problem: undefined },
     stealHorse: { problem: undefined },
+    fetch: { problem: undefined },
     toFeedNear: 1,
     carriesFood: true,
   })

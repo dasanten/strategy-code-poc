@@ -13,6 +13,8 @@ import {
 import {
   residentActions,
   residentOrders,
+  residentRows,
+  NO_STORAGE_TO_FETCH,
   DOWN_NO_ORDERS,
   HORSE_DOWN_NO_DRIVE,
   type ResidentHere,
@@ -36,10 +38,10 @@ describe('the Orders tab', () => {
     )
     expect(groupOrders(a).map((g) => [g.label, g.actions.map((x) => x.id)])).toEqual([
       ['Move', ['walk', 'stop', 'drive', 'haul', 'explore']],
-      ['Work & build', ['gather', 'build', 'roadTo', 'wallTo']],
+      ['Work & build', ['gather', 'build', 'roadTo', 'wallTo', 'pair']],
       ['Goods', ['goods']],
       ['Scripts', ['script']],
-      ['Other', ['pair', 'attack', 'rename']],
+      ['Other', ['attack', 'rename']],
     ])
   })
 
@@ -68,7 +70,7 @@ describe('the rows of a card that stays open', () => {
         ids(g.actions),
       ),
     )
-    expect(ids(rows).at(-1)).toBe('pair')
+    expect(ids(rows).at(-1)).toBe('script')
   })
 
   it('keep an order that stops being possible in its slot, greyed with why', () => {
@@ -91,9 +93,8 @@ describe('the rows of a card that stays open', () => {
     const rows = keep(before, here({ busy: true, building: farm }))
     expect(rowGroups(rows, orderGroupOf).map((g) => [g.group, ids(g.actions)])).toEqual([
       ['move', ['walk', 'explore', 'stop']],
-      ['work', ['gather', 'build', 'roadTo', 'wallTo', 'work', 'tearDown']],
+      ['work', ['gather', 'build', 'roadTo', 'wallTo', 'pair', 'work', 'tearDown']],
       ['scripts', ['script']],
-      ['other', ['pair']],
     ])
   })
 
@@ -101,7 +102,7 @@ describe('the rows of a card that stays open', () => {
     const before = here()
     const rows = keep(before, here({ carries: true }))
     const groups = rowGroups(rows, orderGroupOf).map((g) => g.group)
-    expect(groups).toEqual(['move', 'work', 'scripts', 'other', 'goods'])
+    expect(groups).toEqual(['move', 'work', 'scripts', 'goods'])
     expect(ids(rows).slice(0, -1)).toEqual(ids(keep(undefined, before)))
   })
 
@@ -201,5 +202,66 @@ describe('Escape', () => {
     expect(escapeStep({ sidebar: true, city: true })).toBe('sidebar')
     expect(escapeStep({ city: true })).toBe('city')
     expect(escapeStep({})).toBeUndefined()
+  })
+})
+
+describe('every resident’s card in one fixed order (play test, 2026-12-12)', () => {
+  const farm = building({ kind: 'farm' })
+  const ids = (h: ResidentHere) => residentRows(h).rows.map((a) => a.id)
+
+  it('shows the same rows in the same order wherever they stand, greying what they can’t do', () => {
+    const idle = ids(here({ renamable: true, fetch: { problem: undefined } }))
+    const working = ids(
+      here({ renamable: true, fetch: { problem: undefined }, busy: true, building: farm }),
+    )
+    expect(working).toEqual(idle)
+    const work = residentRows(here({ renamable: true })).rows.find((a) => a.id === 'work')
+    expect(work).toMatchObject({ disabled: true, reason: 'not on a workplace', label: 'Work…' })
+    expect(residentRows(here()).rows.find((a) => a.id === 'stop')).toMatchObject({
+      disabled: true,
+      reason: 'nothing to stop',
+    })
+  })
+
+  it('keeps a child’s card in that order too, every adult’s order greyed with why', () => {
+    const child = residentRows(here({ adult: false, renamable: true }))
+    const adult = residentRows(here({ renamable: true }))
+    expect(child.rows.map((a) => a.id)).toEqual(adult.rows.map((a) => a.id))
+    expect(child.rows.find((a) => a.id === 'build')).toMatchObject({
+      disabled: true,
+      reason: 'children can’t build',
+    })
+  })
+
+  it('puts Pair up with Work and Build, not under Other', () => {
+    expect(orderGroupOf('pair')).toBe('work')
+    const rows = ids(here({ renamable: true }))
+    expect(rows.indexOf('pair')).toBe(rows.indexOf('build') + 1)
+  })
+
+  it('greys the Leader’s rows on anyone else’s card, and Leader and heir on the Leader’s', () => {
+    const rows = residentRows(here({ renamable: true })).rows
+    expect(rows.find((a) => a.id === 'rally')).toMatchObject({ disabled: true })
+    expect(rows.find((a) => a.id === 'makeLeader')).toMatchObject({
+      disabled: true,
+      reason: 'already your Leader',
+    })
+  })
+
+  it('shows a theft only while there is something to take, at the end', () => {
+    expect(ids(here({ renamable: true }))).not.toContain('driveOff')
+    const rows = ids(here({ renamable: true, driveOff: { problem: undefined } }))
+    expect(rows.at(-1)).toBe('driveOff')
+  })
+
+  it('offers Fetch on a single resident’s card, greyed with no storage to fetch from', () => {
+    const rows = residentRows(here({ fetch: { problem: undefined } })).rows
+    expect(rows.find((a) => a.id === 'fetch')).toMatchObject({ opens: true, key: 'J' })
+    expect(rows.find((a) => a.id === 'fetch')?.disabled).toBeUndefined()
+    const none = residentRows(here({ fetch: { problem: NO_STORAGE_TO_FETCH } })).rows
+    expect(none.find((a) => a.id === 'fetch')).toMatchObject({
+      disabled: true,
+      reason: NO_STORAGE_TO_FETCH,
+    })
   })
 })

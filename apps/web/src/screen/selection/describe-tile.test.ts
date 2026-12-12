@@ -437,7 +437,11 @@ describe('the card for a tile', () => {
     const empty = tile({ buildings: [quarry] })
     expect(empty.title).toBe('Quarry')
     expect(empty.lines[0]).toBe('Nobody works it')
-    const ours = tile({ buildings: [quarry], residents: [worker('Ana', 'me')], realmName: 'Ashford' })
+    const ours = tile({
+      buildings: [quarry],
+      residents: [worker('Ana', 'me')],
+      realmName: 'Ashford',
+    })
     expect(ours.lines[0]).toBe('Worked by Ashford')
     const both = tile({
       buildings: [quarry],
@@ -451,7 +455,9 @@ describe('the card for a tile', () => {
   it('says how far home a workplace or site beyond the realm’s cities is (CONTEXT.md: Storage)', () => {
     const far = 10 * TICKS_PER_GAME_DAY
     const quarry = tile({ buildings: [building({ kind: 'quarry' })], tripHome: () => far })
-    expect(quarry.lines).toContain('Far from a storage: a storage built beside it saves the walks home')
+    expect(quarry.lines).toContain(
+      'Far from a storage: a storage built beside it saves the walks home',
+    )
     const site = building({ kind: 'mine', site: { work: 0, delivered: {} } })
     expect(tile({ buildings: [site], tripHome: () => far }).lines.join()).toMatch(/Trip to the/)
     // The realm's own buildings in its cities, and storages, say nothing of it.

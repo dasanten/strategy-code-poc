@@ -36,11 +36,13 @@
 - **Resident card:** what the UI shows for a picked resident (and, laid out the same, a group or
   an army): a header that always shows (name, Doing, hunger and health, what they carry) and one
   open tab under it: Orders, Queue, Stats or Script. Orders are grouped by kind (Move, Work &
-  build, Goods, Scripts). The card opens with only the orders they can take; while it stays open
-  each row keeps its slot: an order that stops being possible greys out saying why, one that
-  becomes possible is added at the end of its group, and the rows are sorted afresh only when
-  something else is picked (ADR 0019). A group card has the same rows, with the group's own
-  reasons.
+  build, Goods, Scripts). Every resident's card has the same rows in one fixed order (Daniel,
+  2026-12-12): an order they can't take now is greyed out with why, never left out; Pair… sits
+  with Work and Build, where a new Player looks. Only the thefts come and go, at the end, while
+  something stands there to take. While the card stays open each row keeps its slot (ADR 0019).
+  A group card has the same keys, with the group's own rows and reasons. A single resident's card
+  has Fetch… too: a storage of the realm, nearest first, then one of the goods it holds; an
+  Errand.
 - **Art style:** how the map is drawn, picked by the Player in the map's legend and remembered per browser (ADR 0047): **Tokens** (line art only), **Painted** (painted
   sprites where there are some, tokens otherwise) or **Pixel** (Daniel's pixel art, and the
   Painted look for whatever has none yet; the default since ADR 0044, for whoever hasn't picked
@@ -139,7 +141,9 @@
   (Resources, Food and animals, Industry, City, Defence, Transport), all in sight without reading.
   Tapping one shows what it is for, what it costs and Build. A kind that can't go on this tile is
   dimmed, and tapping it says why. It is the same on a resident's card, a group card and the
-  planner. Only the UI: where a kind may be built doesn't change.
+  planner. On a single resident's card any kind can instead be built on a tile picked on the map
+  (Daniel, 2026-12-12): Pick where to build (or Elsewhere… beside Build), then the tile; they walk
+  there with the Build task. Only the UI: where a kind may be built doesn't change.
 - **Residents list:** the Residents tab of the sidebar opens fully, to a list of the realm's residents with their
   stats, skills, gear, what they carry and what they are doing. It can be searched by name, filtered
   (has weapons, idle, child, by city, and the like) and sorted by any column; the choice is kept per

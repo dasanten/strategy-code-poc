@@ -69,6 +69,11 @@ export interface ResidentHere {
     problem: string | undefined
     heir?: { problem: string | undefined; named: boolean }
   }
+  /**
+   * For one of the Player's own residents: why they can't fetch from the realm's storages now,
+   * undefined when they can (`CONTEXT.md`: Fetch, Errand). Absent for anyone else's resident.
+   */
+  fetch?: { problem: string | undefined }
   /** One of the Player's own residents, whom they can rename (`CONTEXT.md`: Renaming a resident). */
   renamable?: boolean
   /**
@@ -187,6 +192,9 @@ export function strangersCarriage(
 ): boolean {
   return k.realmId !== realmId && !commanded.has(k.id)
 }
+
+/** Why a resident can't fetch: no storage of the realm in sight holds what they may carry. */
+export const NO_STORAGE_TO_FETCH = 'no storage of yours in sight holds what they can carry'
 
 /** Why a Down resident's card offers no orders (`CONTEXT.md`: Down). */
 export const DOWN_NO_ORDERS = 'Down: takes no orders'
@@ -407,6 +415,16 @@ function ordersOffered(h: ResidentHere): {
   if (h.carries || goodsOnTile(h, h.adult ? GOODS : CHILD_GOODS)) {
     add(row('goods', 'Goods…', { opens: true }))
   } else miss('goods', 'nothing carried or here to pick up')
+  // From a storage of the realm, as an errand (`CONTEXT.md`: Errand).
+  if (h.fetch) {
+    const { problem } = h.fetch
+    add(
+      row('fetch', 'Fetch…', {
+        opens: true,
+        ...(problem ? { disabled: true, reason: problem } : {}),
+      }),
+    )
+  } else miss('fetch', 'not your resident')
   // Anyone Down or a horse that isn't full nearby, of any realm (`CONTEXT.md`: Reviving, Feeding a horse).
   if (h.toFeedNear) {
     const reason = !h.adult ? NO_CHILD_FEEDS : !h.carriesFood ? NO_FOOD_TO_FEED : undefined
@@ -430,14 +448,118 @@ function ordersOffered(h: ResidentHere): {
         ...(off ? { disabled: true as const, reason: problem } : {}),
       }),
     )
-  }
+  } else if (h.renamable) miss('makeLeader', 'already your Leader')
   if (h.renamable) add(row('rename', 'Rename…', { opens: true }))
   // The Leader's own order, by hand only (`CONTEXT.md`: Rallying the crew, ADR 0042).
   if (h.rally) {
     const { problem } = h.rally
     add(row('rally', 'Rally the crew', problem ? { disabled: true, reason: problem } : {}))
-  }
+  } else if (h.renamable) miss('rally', 'only your Leader rallies the crew')
   return { actions, missing }
+}
+
+/**
+ * Every row of a resident's card in one fixed order (play test, 2026-12-12): the same on every
+ * card, so a button is always where it was. An order they can't take now is greyed with why
+ * (`residentOrders`' `missing`) rather than left out. Only the thefts come and go, at the end,
+ * with what stands beside them (`CONTEXT.md`: Stealing a carriage or horse).
+ */
+export const RESIDENT_ROWS: readonly ActionId[] = [
+  'walk',
+  'stop',
+  'relocate',
+  'ride',
+  'board',
+  'unhitch',
+  'hitch',
+  'drive',
+  'row',
+  'haul',
+  'explore',
+  'work',
+  'build',
+  'pair',
+  'gather',
+  'roadTo',
+  'wallTo',
+  'tearDown',
+  'feedStable',
+  'teach',
+  'train',
+  'breed',
+  'rally',
+  'goods',
+  'fetch',
+  'feed',
+  'script',
+  'attack',
+  'walls',
+  'makeLeader',
+  'rename',
+  'driveOff',
+  'rowOff',
+  'hitchOff',
+  'stealHorse',
+]
+
+const THEFTS: readonly ActionId[] = ['driveOff', 'rowOff', 'hitchOff', 'stealHorse']
+
+/** What a greyed row says when the order it stands for isn't offered now. */
+const GREYED_LABELS: Partial<Record<ActionId, string>> = {
+  walk: 'Walk to',
+  stop: 'Stop',
+  relocate: 'Relocate…',
+  ride: 'Mount horse',
+  board: 'Board',
+  unhitch: 'Unhitch horse',
+  hitch: 'Hitch horse…',
+  drive: 'Drive carriage to',
+  row: 'Row boat to',
+  haul: 'Haul route…',
+  explore: 'Explore',
+  work: 'Work…',
+  build: 'Build…',
+  pair: 'Pair…',
+  gather: 'Gather…',
+  roadTo: 'Build line: road',
+  wallTo: 'Build line: wall',
+  tearDown: 'Tear down…',
+  feedStable: 'Feed the stable',
+  teach: 'Teach…',
+  train: 'Train',
+  breed: 'Breed horses…',
+  rally: 'Rally the crew',
+  goods: 'Goods…',
+  fetch: 'Fetch…',
+  feed: 'Feed…',
+  script: 'Run script…',
+  attack: 'Attack…',
+  walls: 'Break or climb a wall…',
+  makeLeader: 'Leader and heir…',
+  rename: 'Rename…',
+}
+
+/**
+ * A resident card's rows (`RESIDENT_ROWS`): what `residentOrders` offers, and each order it
+ * leaves out greyed with why, all in the one fixed order.
+ */
+export function residentRows(h: ResidentHere): {
+  rows: CardAction[]
+  actions: CardAction[]
+  missing: Partial<Record<ActionId, string>>
+} {
+  const { actions, missing } = residentOrders(h)
+  const rows: CardAction[] = []
+  for (const id of RESIDENT_ROWS) {
+    const offered = actions.find((a) => a.id === id)
+    if (offered) rows.push(offered)
+    else if (missing[id] !== undefined && !THEFTS.includes(id)) {
+      const label = GREYED_LABELS[id] ?? id
+      rows.push({ id, label, key: ACTION_KEYS[id], disabled: true, reason: missing[id] })
+    }
+  }
+  for (const a of actions) if (!rows.includes(a)) rows.push(a)
+  return { rows, actions, missing }
 }
 
 /**
