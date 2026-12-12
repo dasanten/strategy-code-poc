@@ -34,4 +34,10 @@ defenceScriptId?: number, alarmScriptId?: AlarmScriptId, scriptParams?: { [key i
  * Up on the wall walk (`CONTEXT.md`: Wall walk), with the side they came up from, the side
  * they come down to; on the ground when absent.
  */
-up?: UpSide, };
+up?: UpSide, 
+/**
+ * The id of the Explore script they explore by (0 for the game's default an NPC city runs),
+ * kept once they stop until they put the Food left over back at the first storage of their
+ * own they stand at (`CONTEXT.md`: Explore).
+ */
+exploreFood?: number, };

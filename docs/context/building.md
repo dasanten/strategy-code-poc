@@ -13,6 +13,10 @@
   still lacks some, one of the residents building it, picked at random, fetches a load of what is
   missing from the nearest storage of their realm that holds it, delivers it to the site and goes
   back to work; only one fetches at a time. With no storage holding them, they just build.
+- **What a builder carries goes in first:** a resident building a site puts what they carry of
+  the materials it still lacks into it as soon as they stand at it, before any work and whoever
+  gave the order: `build()` in a script, the Build default, Help build or a Build line (play test
+  2026-12-12). What it doesn't lack stays in their hands.
 - **Build line:** a task for building road or wall along a line (ADR 0018). Its line (road or
   wall, a start and an end tile the Player picks on the map) comes only from the order, like a
   haul's route: from the card, the group card or a queue step, and started without one it ends

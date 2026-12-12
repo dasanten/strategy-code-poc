@@ -1247,3 +1247,60 @@ describe('the realm log by game day', () => {
     expect(logDays([])).toEqual([])
   })
 })
+
+describe('what the first hour tells (`CONTEXT.md`: Realm log)', () => {
+  const line = (what: object) => describeEvent({ ...what, seq: 1, ...at } as RealmEvent)
+
+  it('says a building of the realm is finished, where', () => {
+    const finished = { kind: 'buildingFinished', buildingId: 'b1', building: 'quarry', x: 4, y: 9 }
+    expect(line({ ...finished, city: 'Ashford' })).toEqual({
+      text: 'The quarry of Ashford is finished.',
+      tone: 'info',
+      places: [{ name: 'Quarry', x: 4, y: 9 }],
+    })
+    expect(line(finished).text).toBe('The quarry is finished.')
+  })
+
+  it('names a city first seen, its kind and whose it is, and who saw it', () => {
+    const seen = { kind: 'citySeen', cityId: 'c2', city: 'Northam IV', x: 40, y: 2 }
+    expect(line({ ...seen, whose: 'npc', temperament: 'militarist', by: 'Tobin' })).toEqual({
+      text: 'Tobin saw Northam IV for the first time: an NPC city, militarist.',
+      tone: 'info',
+      places: [{ name: 'Northam IV', x: 40, y: 2 }],
+    })
+    expect(line({ ...seen, whose: 'player', owner: 'Valdor' }).text).toBe(
+      'Your realm saw Northam IV for the first time: a city of Valdor.',
+    )
+    expect(line({ ...seen, whose: 'ally', owner: 'Valdor', by: 'Tobin' }).text).toMatch(
+      /: a city of your ally Valdor\.$/,
+    )
+    expect(line({ ...seen, whose: 'tradeOrg', owner: 'the Trade Organization' }).text).toMatch(
+      /: a city of the Trade Organization\.$/,
+    )
+    expect(line({ ...seen, whose: 'selfManaged' }).text).toMatch(/: a self-managed city\.$/)
+  })
+
+  it('says why the rally ended, warning when the Zeal is used up', () => {
+    const ended = { kind: 'rallyEnded', residentId: 'l1', name: 'Tilde', x: 4, y: 9 }
+    expect(line({ ...ended, building: 'farm', why: 'noZeal' })).toEqual({
+      text: 'Tilde’s rally at the farm ended: your Zeal is used up.',
+      tone: 'warn',
+      places: [{ name: 'Tilde', x: 4, y: 9 }],
+    })
+    expect(line({ ...ended, why: 'done' }).text).toBe(
+      'Tilde’s rally ended: there is nothing more to rally there.',
+    )
+    expect(line({ ...ended, building: 'quarry', why: 'left' }).tone).toBe('info')
+  })
+
+  it('says who carries a child with whom, and when it is due', () => {
+    const text = line({
+      kind: 'carryingChild',
+      residentId: 'r1',
+      name: 'Pell',
+      partner: 'Dagny',
+      due: at.tick + 10 * TICKS_PER_GAME_DAY,
+    }).text
+    expect(text).toMatch(/^Pell is carrying a child with Dagny; it is due in .*10 game days/)
+  })
+})

@@ -47,7 +47,8 @@ export function ResidentsSection() {
       <p>
         A pair has one child: once {days(PAIRING_WAIT_DAYS)} have passed since they paired, and
         their city has free housing and a food surplus, one partner carries the child for{' '}
-        {days(CARRYING_DAYS)} and doesn't work meanwhile; for another child, pair them again.
+        {days(CARRYING_DAYS)} and doesn’t work meanwhile; your realm log says who and when the child
+        is due. For another child, pair them again.
         Children age faster: each year up to {num(ADULT_AGE)} takes {days(CHILD_YEAR_DAYS)}, so a
         child is grown after {days(ADULT_AGE * CHILD_YEAR_DAYS)}. From then on a year of age is a
         game year. Until grown, a child walks but doesn't work, build, tear down, drive or pair, and

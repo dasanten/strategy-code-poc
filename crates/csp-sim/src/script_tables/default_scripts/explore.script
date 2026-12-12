@@ -1,9 +1,9 @@
 // Explore (default): go into the unknown. I walk to the edge of what my
 // Player has explored, the nearest tile first: toward params.toward, or the
 // nearest to params.waypoint; with neither, the nearest to me. Standing
-// there I see past it. I set out with as much Food as I can carry, from
-// params.food while it holds Food, else the nearest storage of my realm
-// with Food. Before each way out I check the Food on me covers it and the
+// there I see past it. I set out with foodTake units of Food, riderFoodTake
+// riding, never more than I can carry, from params.food while it holds
+// Food, else the nearest storage of my realm with Food. Before each way out I check the Food on me covers it and the
 // way back to that storage, plus margin units; riding, my horse eats from
 // it too. Once it doesn't, I turn back, refill there and go back out to
 // where I turned. With no edge left in reach, I walk back there and end.
@@ -16,6 +16,8 @@ param toward: choice(north, northeast, east, southeast, south, southwest, west, 
 param waypoint: waypoint // a waypoint to head for instead; none: go by toward
 param food: storage // where to refill; a carriage too; none: the nearest storage with Food
 let margin = 3 // units of Food kept beyond the way back
+let foodTake = 10 // units of Food I set out with on foot: 20 game days
+let riderFoodTake = 25 // riding: 20 game days for me and my horse
 let skipMax = 10 // tiles with no way there that I keep leaving out
 
 if (params.find != null && memory.ending == null && found()) { return }
@@ -43,12 +45,12 @@ if (memory.turnedAt != null && goBackOut(from)) { return }
 let edge = nextEdge()
 if (edge == null) {
   endBack("nothing unexplored in reach", from)
-} else if (memory.out != true && memory.full != true && fits("food") >= 1) {
+} else if (memory.out != true && memory.full != true && toTake() >= 1) {
   turnBack(from) // setting out
 } else if (covers(edge, from)) {
   walkOut(edge)
-} else if (memory.full == true) { // refilled, and still short
-  endBack("nothing unexplored in reach of the Food I can carry", from)
+} else if (memory.full == true || takeLeft() < 1) { // refilled, or holding all I take, and still short
+  endBack("nothing unexplored in reach of the Food I take along", from)
 } else {
   turnBack(from)
 }
@@ -77,11 +79,14 @@ fn walkOut(edge) {
   waitOut() // until I am there
 }
 
-// Fetch as much Food as fits where I refill: setting out, or turning back
-// once I have been out.
+// Fetch the Food I take along where I refill: setting out, or turning back
+// once I have been out. When my hands, not foodTake, set how much, I fetch
+// as much as fits.
 fn turnBack(from) {
-  let units = fits("food")
-  let problem = fetch(["food"], from.id) // as much as fits
+  let units = toTake()
+  let goods = {food: units}
+  if (units < takeLeft()) { goods = ["food"] } // as much as fits
+  let problem = fetch(goods, from.id)
   if (problem != null) {
     end("can't fetch Food: " + problem)
     return
@@ -216,6 +221,23 @@ fn holdsFood(at) {
   let held = at.stock
   if (held == null) { held = at.load } // a carriage
   return held != null && held.food != null && held.food >= 1
+}
+
+// The whole units of Food that top me up to foodTake, riderFoodTake riding,
+// as far as they fit.
+fn toTake() {
+  let units = takeLeft()
+  let room = floor(fits("food"))
+  if (room < units) { units = room }
+  return units
+}
+
+// The whole units of Food that top me up to foodTake, riderFoodTake riding,
+// whatever fits.
+fn takeLeft() {
+  let take = foodTake
+  if (me.riding != null) { take = riderFoodTake }
+  return floor(take - foodOnMe())
 }
 
 fn foodOnMe() {

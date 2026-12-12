@@ -11,8 +11,8 @@ use csp_shared::balance::{
 };
 use csp_shared::terrain::{Terrain, TerrainMap};
 use csp_shared::world::{
-    AttackOrder, BuildOrder, BuildingKind, ConstructionSite, GivenUnderAttack, Good, Resident,
-    ResidentOrder, ResourceKind, ResourceNode, Stock, Tile, WorldState,
+    AttackOrder, BuildOrder, BuildingKind, ConstructionSite, GivenUnderAttack, Good, RallyEndWhy,
+    RealmEventWhat, Resident, ResidentOrder, ResourceKind, ResourceNode, Stock, Tile, WorldState,
 };
 use serde_json::json;
 
@@ -529,4 +529,50 @@ fn a_leader_aboard_a_carriage_gets_off_first_to_rally() {
     rally(&mut world, MARA).unwrap();
     assert_eq!(live(&world, LEADER).aboard, None);
     assert!(rallying(&world));
+}
+
+/// The `rallyEnded` lines in Mara's realm log, by why.
+fn rally_ends(world: &WorldState) -> Vec<RallyEndWhy> {
+    world
+        .events
+        .iter()
+        .filter(|e| e.user_id == MARA)
+        .filter_map(|e| match &e.what {
+            RealmEventWhat::RallyEnded { why, name, building, .. } => {
+                assert_eq!(name, &live(world, LEADER).name);
+                assert_eq!(*building, Some(BuildingKind::Farm));
+                Some(*why)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_realm_log_says_why_the_rally_ended_by_itself_once() {
+    // Stopped by the Player: no line.
+    let (mut world, t, _) = rallied_farm();
+    send(&mut world, MARA, json!({ "kind": "stop", "residentId": LEADER })).unwrap();
+    run(&mut world, &t, 3);
+    assert_eq!(rally_ends(&world), vec![]);
+    // The Leader left the building, or went Down: one line each, not one a tick.
+    let (mut world, t, _) = rallied_farm();
+    put(&mut world, LEADER, (20.0, 6.0));
+    run(&mut world, &t, 3);
+    assert_eq!(rally_ends(&world), vec![RallyEndWhy::Left]);
+    let (mut world, t, _) = rallied_farm();
+    let i = world.residents.iter().position(|r| r.id == LEADER).unwrap();
+    crate::survival::go_down(&mut world, i);
+    run(&mut world, &t, 3);
+    // Going Down ends every order at once, and the realm log says the Leader is Down instead.
+    assert_eq!(rally_ends(&world), vec![]);
+    assert!(world.events.iter().any(|e| matches!(e.what, RealmEventWhat::Down { .. })));
+    // The Zeal used up.
+    let (mut world, t) = setup();
+    worker(&mut world, "w1", MARA, "farm");
+    put(&mut world, LEADER, FARM);
+    set_zeal(&mut world, MARA, 1.5 * ZEAL_PER_RALLIED_TICK);
+    rally(&mut world, MARA).unwrap();
+    run(&mut world, &t, 5);
+    assert_eq!(rally_ends(&world), vec![RallyEndWhy::NoZeal]);
 }

@@ -6,6 +6,7 @@ import type {
   DeliveryView,
   HeirLapse,
   PunishmentEnd,
+  RallyEndWhy,
   RealmEvent,
   StandingMove,
 } from '@csp/shared-types'
@@ -667,6 +668,33 @@ export function describeEvent(e: RealmEvent, realmId?: string): EventLine {
         tone: 'info',
         places: [{ name: e.city, x: e.x, y: e.y }],
       }
+    case 'buildingFinished': {
+      const name = BUILDING_NAMES[e.building]
+      return {
+        text: `The ${name.toLowerCase()}${e.city ? ` of ${e.city}` : ''} is finished.`,
+        tone: 'info',
+        places: [{ name, x: e.x, y: e.y }],
+      }
+    }
+    case 'citySeen':
+      return {
+        text: `${e.by ?? 'Your realm'} saw ${e.city} for the first time: ${citySeenWhose(e)}.`,
+        tone: 'info',
+        places: [{ name: e.city, x: e.x, y: e.y }],
+      }
+    case 'rallyEnded': {
+      const at = e.building ? ` at the ${BUILDING_NAMES[e.building].toLowerCase()}` : ''
+      return {
+        text: `${e.name}’s rally${at} ended: ${RALLY_END_WHY[e.why]}.`,
+        tone: e.why === 'noZeal' ? 'warn' : 'info',
+        places: [{ name: e.name, x: e.x, y: e.y }],
+      }
+    }
+    case 'carryingChild':
+      return {
+        text: `${e.name} is carrying a child with ${e.partner}; it is due in ${timeLeft(e.due - e.tick)}.`,
+        tone: 'info',
+      }
     case 'horseDied':
       // Entries from before horses had names (`CONTEXT.md`: Horse name) say "a horse".
       return {
@@ -1137,6 +1165,31 @@ function punishedLine(e: Extract<RealmEvent, { kind: 'punished' }>): EventLine {
                 : `${army} was lost on its way home from ${e.city}, with ${taking}.`,
         tone: 'info',
       }
+  }
+}
+
+/** Why the Leader's rally ended by itself (`CONTEXT.md`: Rallying the crew). */
+const RALLY_END_WHY: Record<RallyEndWhy, string> = {
+  noZeal: 'your Zeal is used up',
+  down: 'they went Down',
+  left: 'they left the building',
+  done: 'there is nothing more to rally there',
+  notLeader: 'they are no longer your Leader',
+}
+
+/** Whose a city first seen is, and what kind (`CONTEXT.md`: NPC city, Temperament). */
+function citySeenWhose(e: Extract<RealmEvent, { kind: 'citySeen' }>): string {
+  switch (e.whose) {
+    case 'npc':
+      return e.temperament ? `an NPC city, ${e.temperament}` : 'an NPC city'
+    case 'player':
+      return `a city of ${e.owner ?? 'another realm'}`
+    case 'ally':
+      return `a city of your ally ${e.owner ?? ''}`.trimEnd()
+    case 'tradeOrg':
+      return `a city of ${e.owner ?? TRADE_ORG_NAME}`
+    case 'selfManaged':
+      return 'a self-managed city'
   }
 }
 

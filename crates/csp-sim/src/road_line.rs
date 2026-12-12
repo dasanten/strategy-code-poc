@@ -22,7 +22,7 @@ use crate::queries::building::{
     build_problem_for, building_at, is_stone, line_kind_at, road_at, road_line, TerrainLookup,
     CARRYING_A_CHILD,
 };
-use crate::queries::names::{held, kind_name};
+use crate::queries::names::{held, kind_name, placed};
 use crate::queries::residents::can_work;
 use crate::queue::field_str as str_field;
 use crate::running::{
@@ -30,6 +30,7 @@ use crate::running::{
 };
 use crate::script_actions::{ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
+use csp_shared::footprint::is_at;
 use csp_shared::world::Resident;
 
 /// Which line order: a road line or a wall line (`LineOrder['kind']`).
@@ -250,19 +251,39 @@ impl RunningOrder for LineOrder {
     }
 }
 
-/// This tick's puts of materials from orders along a line (`requestRoadMaterials`): a resident
-/// on the site of their tile puts in what they carry of what it still needs.
+/// This tick's puts of materials a builder carries (`requestRoadMaterials`; `CONTEXT.md`:
+/// Construction site, Build line): a resident on a line order, on the site of their tile, or on a
+/// build order, at the site they build, puts in what they carry of what it still needs. So what a
+/// builder carries goes in first, whoever gave the order (a script's `build()`, the Build default,
+/// Help build).
 pub fn request_road_materials(world: &WorldState) -> Vec<CarryAction> {
     let mut actions = Vec::new();
     for r in awake::residents(world) {
-        let (Some(ResidentOrder::RoadLine(o)) | Some(ResidentOrder::WallLine(o))) = &r.order else {
-            continue;
+        let site = match &r.order {
+            Some(ResidentOrder::RoadLine(o)) | Some(ResidentOrder::WallLine(o)) => {
+                let Some(site_id) = o.site_id.as_deref().filter(|_| o.phase == LinePhase::Building)
+                else {
+                    continue;
+                };
+                let Some(site) = building_by_id(world, site_id) else { continue };
+                if site.x != r.x || site.y != r.y {
+                    continue;
+                }
+                site
+            }
+            Some(ResidentOrder::Build(o)) => {
+                let Some(site) = o.site_id.as_deref().and_then(|id| building_by_id(world, id))
+                else {
+                    continue;
+                };
+                if !is_at((r.x as i32, r.y as i32), placed(site), MAP_SIZE) {
+                    continue;
+                }
+                site
+            }
+            _ => continue,
         };
-        let Some(site_id) = o.site_id.as_deref().filter(|_| o.phase == LinePhase::Building) else {
-            continue;
-        };
-        let Some(site) = building_by_id(world, site_id) else { continue };
-        if site.site.is_none() || site.x != r.x || site.y != r.y {
+        if site.site.is_none() {
             continue;
         }
         let mut goods = Stock::new();
@@ -326,5 +347,56 @@ mod tests {
         let mut away = on_site(4.0, LinePhase::Building);
         away.residents[0].x = 6.0;
         assert!(request_road_materials(&away).is_empty());
+    }
+
+    /// w1 on a build order for the house site h1 (2 × 2 at 10,10), standing on its footprint at
+    /// 11,11, carrying 12 Wood, 2 Stone and Food (`CONTEXT.md`: Construction site).
+    fn building_a_house(delivered: Stock) -> WorldState {
+        let mut world = empty_world();
+        let w1 = resident(&mut world, "w1", Some("r1"), 11.0, 11.0);
+        world.residents[w1].carried =
+            Stock::from([(Good::Wood, 12.0), (Good::Stone, 2.0), (Good::Food, 3.0)]);
+        world.residents[w1].order = Some(ResidentOrder::Build(csp_shared::world::BuildOrder {
+            building: BuildingKind::House,
+            at: csp_shared::world::Tile { x: 11.0, y: 11.0 },
+            site_id: Some("h1".into()),
+            material: None,
+        }));
+        let h1 = building(&mut world, "h1", BuildingKind::House, None, 10.0, 10.0);
+        world.buildings[h1].site = Some(ConstructionSite { work: 0.0, delivered });
+        world
+    }
+
+    #[test]
+    fn a_builder_puts_in_what_they_carry_of_what_the_site_still_lacks() {
+        let needs = materials_needed(&building_a_house(Stock::new()).buildings[0]);
+        let (wood, stone) = (held(&needs, Good::Wood), held(&needs, Good::Stone));
+        assert!(wood > 3.0);
+        // Lacking more than they carry: all their Wood; Stone and Food it doesn't need stay.
+        let world = building_a_house(Stock::new());
+        let actions = request_road_materials(&world);
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0].kind, CarryKind::Put);
+        assert_eq!(actions[0].spot, GoodsSpot::Site { site_id: "h1".into() });
+        let mut wanted = Stock::from([(Good::Wood, 12.0_f64.min(wood))]);
+        if stone > 0.0 {
+            wanted.insert(Good::Stone, 2.0_f64.min(stone));
+        }
+        assert_eq!(actions[0].goods, wanted);
+        // Lacking only 3 Wood: 3.
+        let world = building_a_house(Stock::from([(Good::Wood, wood - 3.0)]));
+        assert_eq!(request_road_materials(&world)[0].goods.get(&Good::Wood), Some(&3.0));
+    }
+
+    #[test]
+    fn a_builder_off_the_site_or_not_yet_on_it_puts_nothing() {
+        let mut away = building_a_house(Stock::new());
+        away.residents[0].x = 13.0;
+        assert!(request_road_materials(&away).is_empty());
+        let mut laying_out = building_a_house(Stock::new());
+        if let Some(ResidentOrder::Build(b)) = laying_out.residents[0].order.as_mut() {
+            b.site_id = None;
+        }
+        assert!(request_road_materials(&laying_out).is_empty());
     }
 }

@@ -114,6 +114,39 @@ pub enum HorsesWhere {
     Leader,
 }
 
+/// Whose a city first seen is, in a `citySeen` event (`CONTEXT.md`: Realm log).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum CitySeenWhose {
+    /// Another Player's realm's.
+    Player,
+    /// An ally's: a Player's realm in an alliance with this one.
+    Ally,
+    /// An NPC city's own (`CONTEXT.md`: NPC city).
+    Npc,
+    /// The Trade Organization's (its HQ or a trading post).
+    TradeOrg,
+    /// A self-managed city's own (`CONTEXT.md`: Self-managed city).
+    SelfManaged,
+}
+
+/// Why the Leader's rally ended by itself, in a `rallyEnded` event (`CONTEXT.md`: Rallying the
+/// crew).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum RallyEndWhy {
+    /// The Player's Zeal was used up.
+    NoZeal,
+    /// The Leader went Down.
+    Down,
+    /// The Leader is no longer at the building.
+    Left,
+    /// The site was finished, or the building is gone or no longer rallies.
+    Done,
+    /// They are no longer the realm's Leader.
+    NotLeader,
+}
+
 /// Why a member left an alliance, in an `allianceLeft` event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]

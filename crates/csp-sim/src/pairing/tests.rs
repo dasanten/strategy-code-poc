@@ -513,3 +513,27 @@ fn a_pair_starts_carrying_after_5_game_days_and_a_child_is_grown_after_56() {
     assert!(!crate::queries::residents::can_work(0.0, 56.0 * day - 1.0));
     assert!(crate::queries::residents::can_work(0.0, 56.0 * day));
 }
+
+#[test]
+fn the_realm_log_says_who_started_carrying_a_child_with_whom_and_when_it_is_due_once() {
+    let (mut world, ids) = setup(100_000.0);
+    let (a, b) = (&ids[0], &ids[1]);
+    pair_up(&mut world, a, b, &ME);
+    days(&mut world, WAIT_DAYS + 3);
+    let carrier = carrier_of(&world, a, b).unwrap();
+    let other = if carrier == *a { b } else { a };
+    let since = live(&world, &carrier).unwrap().carrying.as_ref().unwrap().since;
+    let lines: Vec<_> = world
+        .events
+        .iter()
+        .filter_map(|e| match &e.what {
+            RealmEventWhat::CarryingChild { resident_id, name, partner, due } => {
+                Some((e.user_id, resident_id.clone(), name.clone(), partner.clone(), *due))
+            }
+            _ => None,
+        })
+        .collect();
+    let (carrier_name, other_name) =
+        (live(&world, &carrier).unwrap().name.clone(), live(&world, other).unwrap().name.clone());
+    assert_eq!(lines, [(1, carrier.clone(), carrier_name, other_name, since + CARRYING_TICKS)]);
+}

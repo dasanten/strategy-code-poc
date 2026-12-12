@@ -77,7 +77,7 @@
   starts **Carrying** the child; the other keeps working as before.
 - **Carrying:** a partner carrying a child can't work for 10 game days (one real hour); then the
   child is born and the pair ends. For another child the Player pairs them again (NPC cities do
-  it on their own).
+  it on their own). The realm log says who started carrying, with whom, and when the child is due.
 - **Child:** a resident born to a pair. Each base stat is the parents' average plus a small
   random amount. Born where a parent stands, into their city and realm. Grows up for a while
   before it can work: until grown, a child can walk, but can't work, build, tear down, drive,

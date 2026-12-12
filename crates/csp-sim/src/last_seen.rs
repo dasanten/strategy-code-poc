@@ -5,17 +5,21 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use csp_shared::balance::LAST_SEEN_EVERY_TICKS;
+use csp_shared::balance::{LAST_SEEN_EVERY_TICKS, SIGHT_RANGE};
 use csp_shared::footprint::Placed;
 use csp_shared::protocol::SeenEntity;
-use csp_shared::terrain::TerrainMap;
-use csp_shared::world::{Remembered, WorldState};
+use csp_shared::terrain::{wrap_distance, TerrainMap};
+use csp_shared::world::{
+    protocol::RememberedCity, CitySeenWhose, RealmEventWhat, Remembered, WorldState,
+};
 use serde_json::Value;
 
 use rustc_hash::FxHashSet;
 
 use crate::new_veins::see_new_veins;
+use crate::queries::alliance::{allied, realm_name};
 use crate::queries::names::kind_name;
+use crate::queries::standing::TRADE_ORG;
 use crate::random::hash_str;
 use crate::sight::{places_in_sight, InvariantViolation, SightCache, Squares};
 use crate::veins::see_dry_nodes;
@@ -223,6 +227,8 @@ pub fn refresh_last_seen(
             }
         }
         let mut other = !changes.removed.is_empty();
+        // The cities they remember from now on that they didn't before (`CONTEXT.md`: Realm log).
+        let mut first_seen: Vec<String> = Vec::new();
         for seen_now in places.seen.iter() {
             let Ok(mut v) = serde_json::to_value(seen_now) else { continue };
             // Who occupies a town hall is seen only while it is in sight, never remembered, and
@@ -252,6 +258,9 @@ pub fn refresh_last_seen(
             match was {
                 Some(i) => memory[i] = copy,
                 None => {
+                    if matches!(copy, Remembered::City(_)) {
+                        first_seen.push(id.clone());
+                    }
                     at.entry(id).or_insert(memory.len());
                     memory.push(copy);
                 }
@@ -286,8 +295,66 @@ pub fn refresh_last_seen(
             }
             kept
         });
+        let seen: Vec<RealmEventWhat> = first_seen
+            .iter()
+            .filter_map(|id| {
+                memory.iter().find_map(|e| match e {
+                    Remembered::City(c) if &c.id == id => city_seen(world, size, realm_id, c),
+                    _ => None,
+                })
+            })
+            .collect();
         world.last_seen.insert(user_id, memory);
+        for what in seen {
+            crate::events::record_event(world, Some(realm_id), what);
+        }
     }
+}
+
+/// The realm log's line for a city `realm_id` first saw (`CONTEXT.md`: Realm log): its name, its
+/// kind and whose it is, at its town hall, and the realm's resident nearest to it within twice
+/// sight if one is. None for a city of the realm's own.
+fn city_seen(
+    world: &WorldState,
+    size: i32,
+    realm_id: &str,
+    c: &RememberedCity,
+) -> Option<RealmEventWhat> {
+    if c.realm_id.as_deref() == Some(realm_id) {
+        return None;
+    }
+    let hall = world.buildings.iter().find(|b| b.id == c.town_hall_id)?;
+    let (x, y) = (hall.x, hall.y);
+    let (whose, owner) = if c.trade_org.is_some() {
+        (CitySeenWhose::TradeOrg, Some(realm_name(world, TRADE_ORG)))
+    } else if let Some(other) = c.realm_id.as_deref() {
+        let ally = allied(world, realm_id, other);
+        let whose = if ally { CitySeenWhose::Ally } else { CitySeenWhose::Player };
+        (whose, Some(realm_name(world, other)))
+    } else if c.former_player.is_some() {
+        (CitySeenWhose::SelfManaged, None)
+    } else {
+        (CitySeenWhose::Npc, None)
+    };
+    let reach = 2.0 * SIGHT_RANGE;
+    let by = world
+        .residents
+        .iter()
+        .filter(|r| r.owner.as_deref() == Some(realm_id))
+        .map(|r| (r, wrap_distance(size, (r.x as i32, r.y as i32), (x as i32, y as i32))))
+        .filter(|(_, d)| *d <= reach)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(r, _)| r.name.clone());
+    Some(RealmEventWhat::CitySeen {
+        city_id: c.id.clone(),
+        city: c.name.clone(),
+        x,
+        y,
+        whose,
+        owner,
+        temperament: c.temperament.filter(|_| whose == CitySeenWhose::Npc),
+        by,
+    })
 }
 
 /// What a Player remembers that is out of their sight now (`lastSeenOutOfSight`): their sight

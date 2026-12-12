@@ -150,6 +150,12 @@ pub struct Resident {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub up: Option<UpSide>,
+    /// The id of the Explore script they explore by (0 for the game's default an NPC city runs),
+    /// kept once they stop until they put the Food left over back at the first storage of their
+    /// own they stand at (`CONTEXT.md`: Explore).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub explore_food: Option<u64>,
 }
 
 /// The side of a wall someone up on its walk came up from, and comes down to again (`CONTEXT.md`:

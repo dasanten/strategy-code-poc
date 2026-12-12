@@ -3,14 +3,14 @@
 //! build their tiles through here too (`road_line`).
 
 use crate::world_index::{
-    building_index, building_mut, city_index, city_mut, resident_index, resident_mut,
+    building_index, building_mut, city_by_id, city_index, city_mut, resident_index, resident_mut,
 };
 use csp_shared::balance::MAP_SIZE;
 use csp_shared::terrain::{terrain_at, TerrainMap};
 use csp_shared::world::{
     BuildOrder, Building, BuildingKind, Carriage, ConstructionSite, LinePhase, OrderRequest,
-    Resident, ResidentOrder, SiegeMachine, SiegeMachineKind, SkillName, Stock, Tile, Vessel,
-    VesselKind, WallMaterial, WorldState,
+    RealmEventWhat, Resident, ResidentOrder, SiegeMachine, SiegeMachineKind, SkillName, Stock,
+    Tile, Vessel, VesselKind, WallMaterial, WorldState,
 };
 
 use crate::awake;
@@ -220,6 +220,30 @@ pub fn finish_site(
 /// [`finish_site`] for a finisher of realm `owner` (none for an NPC city's) who lives in
 /// `city_id`: what the site becomes goes to them, as to the resident who put the last in.
 pub fn finish_site_by(
+    world: &mut WorldState,
+    site: usize,
+    owner: Option<&str>,
+    city_id: Option<&str>,
+    terrain: Option<&TerrainMap>,
+) -> bool {
+    let b = &world.buildings[site];
+    // The realm log of the realm the site is (`CONTEXT.md`: Realm log), else the finisher's.
+    let realm = b.realm_id.clone().or_else(|| owner.map(str::to_string));
+    let city = b.city_id.as_deref().and_then(|c| city_by_id(world, c)).map(|c| c.name.clone());
+    let (id, kind, x, y) = (b.id.clone(), b.kind, b.x, b.y);
+    if !finish_site_of(world, site, owner, city_id, terrain) {
+        return false;
+    }
+    // A line finishes a road or wall tile after tile: those are not noted.
+    if !matches!(kind, BuildingKind::Road | BuildingKind::Wall) {
+        let what = RealmEventWhat::BuildingFinished { building_id: id, building: kind, x, y, city };
+        crate::events::record_event(world, realm.as_deref(), what);
+    }
+    true
+}
+
+/// [`finish_site_by`] without the realm log.
+fn finish_site_of(
     world: &mut WorldState,
     site: usize,
     owner: Option<&str>,
@@ -566,5 +590,66 @@ impl RunningOrder for BuildOrder {
     }
     fn ties_mut(&mut self) -> TiesMut<'_> {
         TiesMut { place: self.site_id.as_mut(), ..TiesMut::none() }
+    }
+}
+
+#[cfg(test)]
+mod finished_tests {
+    //! The realm log notes a building or site of the realm finished (`CONTEXT.md`: Realm log).
+    use super::*;
+    use crate::queries::building::{materials_of, work_of};
+    use crate::test_world::{add_city, building, empty_world, realm};
+
+    /// Realm r1 (Player 7) with city c1, and a site of `kind` at (10, 10) it laid out with all its
+    /// materials and work in.
+    fn ready(kind: BuildingKind) -> WorldState {
+        let mut world = empty_world();
+        realm(&mut world, "r1", 7, "w1");
+        add_city(&mut world, "c1", Some("r1"), 20.0, 20.0, None);
+        let i = building(&mut world, "s1", kind, Some("c1"), 10.0, 10.0);
+        world.buildings[i].realm_id = Some("r1".into());
+        let delivered: Stock = materials_of(&world.buildings[i]).into_iter().collect();
+        let work = work_of(&world.buildings[i]);
+        world.buildings[i].site = Some(ConstructionSite { delivered, work });
+        world
+    }
+
+    fn finished(world: &WorldState) -> Vec<(u64, BuildingKind, Option<String>)> {
+        world
+            .events
+            .iter()
+            .filter_map(|e| match &e.what {
+                RealmEventWhat::BuildingFinished { building, city, .. } => {
+                    Some((e.user_id, *building, city.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_realm_that_laid_it_out_is_told_once_whoever_finishes_it() {
+        let mut world = ready(BuildingKind::Quarry);
+        // Finished by a resident of nobody's: still the realm's site.
+        assert!(finish_site_by(&mut world, 1, None, None, None));
+        assert_eq!(finished(&world), [(7, BuildingKind::Quarry, Some("Ashford".into()))]);
+        assert!(!finish_site_by(&mut world, 1, None, None, None));
+        assert_eq!(finished(&world).len(), 1);
+    }
+
+    #[test]
+    fn a_site_not_ready_a_road_tile_or_nobodys_site_tells_nobody() {
+        let mut world = ready(BuildingKind::House);
+        world.buildings[1].site.as_mut().unwrap().work = 0.0;
+        assert!(!finish_site_by(&mut world, 1, Some("r1"), None, None));
+        let mut road = ready(BuildingKind::Road);
+        assert!(finish_site_by(&mut road, 1, Some("r1"), None, None));
+        let mut npc = ready(BuildingKind::House);
+        npc.buildings[1].realm_id = None;
+        npc.cities[0].realm_id = None;
+        assert!(finish_site_by(&mut npc, 1, None, Some("c1"), None));
+        for w in [world, road, npc] {
+            assert_eq!(finished(&w), []);
+        }
     }
 }

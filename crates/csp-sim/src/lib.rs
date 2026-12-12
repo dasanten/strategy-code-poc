@@ -36,6 +36,7 @@ pub mod driving;
 pub mod equipment;
 pub mod equipping;
 pub mod events;
+pub mod explore_food;
 pub mod explored;
 pub mod explored_edge;
 #[doc(hidden)]
