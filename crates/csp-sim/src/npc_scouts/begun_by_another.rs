@@ -13,6 +13,7 @@ use crate::queries::names::kind_of;
 
 /// Whether the building `id` is a workplace of an NPC city other than `city_id`.
 fn another_citys_workplace(world: &WorldState, city_id: &str, id: &str) -> bool {
+    // all: a resting city's workplace is its own as much as an awake one's.
     world.cities.iter().any(|c| {
         c.id != city_id && c.workplace_ids.as_ref().is_some_and(|ids| ids.iter().any(|w| w == id))
     })
