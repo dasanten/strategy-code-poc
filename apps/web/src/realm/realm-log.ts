@@ -874,7 +874,8 @@ export function describeEvent(e: RealmEvent, realmId?: string): EventLine {
     case 'contract': {
       const them = e.other === TRADE_ORG_NAME ? e.other : `the realm of ${e.other}`
       const n = e.residents === 1 ? '1 mercenary' : `${e.residents} mercenaries`
-      const weeks = e.weeks === 1 ? '1 week' : `${e.weeks} weeks`
+      const weeks = e.weeks === 1 ? '1 game week' : `${e.weeks} game weeks`
+      const unpaid = 'left a game week unpaid'
       const walk = e.residents === 1 ? 'walks' : 'walk'
       switch (e.what) {
         case 'offered':
@@ -891,10 +892,8 @@ export function describeEvent(e: RealmEvent, realmId?: string): EventLine {
             : { text: `You paid ${them} ${weeks} for ${n}.`, tone: 'info' }
         case 'ended':
           if (e.leaderDied) {
-            const whose =
-              e.leaderDied === (e.lender ? 'lender' : 'hirer')
-                ? 'Your Leader died'
-                : `The Leader of ${them} died`
+            const yours = e.leaderDied === (e.lender ? 'lender' : 'hirer')
+            const whose = yours ? 'Your Leader died' : `The Leader of ${them} died`
             return {
               text: `${whose}, ending the contract for ${n}: the ${n} ${walk} home.`,
               tone: 'warn',
@@ -906,8 +905,8 @@ export function describeEvent(e: RealmEvent, realmId?: string): EventLine {
           }
         case 'broken':
           return e.lender
-            ? { text: `${cap(them)} left a week unpaid: your ${n} ${walk} home.`, tone: 'warn' }
-            : { text: `You left a week unpaid: the ${n} from ${them} ${walk} home.`, tone: 'warn' }
+            ? { text: `${cap(them)} ${unpaid}: your ${n} ${walk} home.`, tone: 'warn' }
+            : { text: `You ${unpaid}: the ${n} from ${them} ${walk} home.`, tone: 'warn' }
         case 'declined':
           return { text: `${cap(them)} declined to rent you ${n}.`, tone: 'warn' }
       }

@@ -44,7 +44,7 @@ impl BuildingKind {
 
 const TOWN_HALL: BuildingSpec = BuildingSpec {
     label: "Town hall",
-    purpose: "A town hall founds a new city of your realm; tearing it down dissolves the city.",
+    purpose: "A town hall founds a new city, belonging to the realm whose residents finished it; tearing it down dissolves the city.",
     footprint: 3,
     stands: Stands::OffNodes { city_area: false, shore: false },
     shares_a_tile: false,

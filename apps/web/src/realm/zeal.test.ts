@@ -76,4 +76,13 @@ describe('rallying the crew (CONTEXT.md: Rallying the crew)', () => {
     )
     expect(zealShown(ZEAL_CAP_HOURS / 2).draining).toBeUndefined()
   })
+
+  it('never shows 0% falling: a little left is under 1%, none left drains no more', () => {
+    // Play test 2026-12-12: "Zeal 0% ↓" while the last of the pool drained.
+    expect(zealShown(ZEAL_CAP_HOURS / 1000, true).label).toBe('Zeal <1% ↓')
+    expect(zealShown(ZEAL_CAP_HOURS / 1000).label).toBe('Zeal <1%')
+    const empty = zealShown(0, true)
+    expect(empty.label).toBe('Zeal 0%')
+    expect(empty.draining).toBeUndefined()
+  })
 })
