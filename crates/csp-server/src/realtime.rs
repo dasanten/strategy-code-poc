@@ -50,7 +50,7 @@ use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 use tokio::sync::mpsc;
 
-use crate::app::{cookie_value, GameHandle, GameView, SESSION_COOKIE};
+use crate::app::{cookie_value, GameHandle, GameView};
 use crate::auth::{get_session_user, hash_token, now_ms, session_alive, SessionSockets};
 use crate::config::{Origins, RealtimeLimits};
 use crate::diplomacy::{carried_ways_for, diplomacy_for, realms_seen, storages_seen};
@@ -1218,13 +1218,15 @@ pub fn frame_of(json: String, protocol: u32, compress_over: usize) -> Message {
 }
 
 /// The WebSocket upgrade at `WS_PATH` (`verifyClient` and `connection`). `query` is the upgrade
-/// request's query, which names the client's protocol version.
+/// request's query, which names the client's protocol version; `session_cookie` the name of the
+/// server's session cookie (`session_cookie_name`).
 pub async fn upgrade(
     realtime: Arc<Realtime>,
     game: Arc<dyn GameHandle>,
     headers: HeaderMap,
     query: Option<String>,
     ws: WebSocketUpgrade,
+    session_cookie: String,
 ) -> Response {
     if !origin_allowed(&headers, &realtime.origins) {
         return refuse(StatusCode::FORBIDDEN, "Origin not allowed");
@@ -1242,7 +1244,7 @@ pub async fn upgrade(
         });
     }
     let header = headers.get(header::COOKIE).and_then(|v| v.to_str().ok());
-    let token = cookie_value(header, SESSION_COOKIE);
+    let token = cookie_value(header, &session_cookie);
     let user = match &token {
         Some(t) => match get_session_user(&realtime.db(), Some(t), now_ms()) {
             Ok(user) => user,

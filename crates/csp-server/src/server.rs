@@ -853,6 +853,7 @@ pub async fn run(config: Config) -> Result<(), ServerError> {
     opts.sockets = Some(Arc::clone(&realtime) as Arc<dyn SessionSockets + Send + Sync>);
     opts.realtime = Some(Arc::clone(&realtime));
     opts.secure_cookies = config.secure_cookies;
+    opts.session_cookie = crate::app::session_cookie_name(config.secure_cookies, config.port);
     opts.trust_proxy = config.trust_proxy;
     opts.web_dist = config.web_dist.clone();
     opts.game = Some(Arc::clone(&game) as Arc<dyn GameHandle>);

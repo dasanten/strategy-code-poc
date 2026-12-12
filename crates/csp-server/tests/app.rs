@@ -1464,3 +1464,63 @@ fn names_creative_actions_as_the_sim_lists_them() {
     let names: Vec<&str> = actions.iter().map(CreativeAction::name).collect();
     assert_eq!(names, csp_sim::creative::CREATIVE_ACTIONS);
 }
+
+// ------------------------------------------------------------------- servers side by side (#1889)
+
+/// A request to `app` with a raw `Cookie` header, as a browser sends every cookie of the host.
+async fn with_cookies(app: &Router, method: &str, url: &str, cookies: &str) -> Res {
+    use tower::ServiceExt;
+    let req = Request::builder().method(method).uri(url).header(header::COOKIE, cookies);
+    let res = app.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+    let status = res.status();
+    let headers = res.headers().clone();
+    let body = to_bytes(res.into_body(), usize::MAX).await.unwrap().to_vec();
+    Res { status, headers, body }
+}
+
+#[test]
+fn names_the_session_cookie_per_port_without_secure_cookies_and_as_ever_with_them() {
+    use csp_server::app::session_cookie_name;
+    assert_eq!(session_cookie_name(true, 8080), SESSION_COOKIE);
+    assert_eq!(session_cookie_name(false, 3188), format!("{SESSION_COOKIE}_3188"));
+    assert_ne!(session_cookie_name(false, 3188), session_cookie_name(false, 3189));
+}
+
+/// Cookies ignore the port: two servers on `localhost` get every cookie of the host. A login on
+/// one leaves the other's session alone, so an admin's creative bar there stays logged in (#1889).
+#[tokio::test]
+async fn keeps_a_login_apart_from_another_servers_on_the_same_host() {
+    use csp_server::app::session_cookie_name;
+    let (one, two) = (Db::new(), Db::new());
+    let app_of = |db: &Db, port: u16| {
+        let mut opts = db.opts();
+        opts.session_cookie = session_cookie_name(false, port);
+        opts.creative = Some(Arc::new(csp_server::creative::TimeControls::new()));
+        build_app(opts)
+    };
+    let (first, second) = (app_of(&one, 3188), app_of(&two, 3189));
+    create_admin(&one.conn(), Some("Daniel"), Some("admin password")).unwrap();
+    create_admin(&two.conn(), Some("Daniel"), Some("other password")).unwrap();
+    let login = |app: Router, password: &'static str| async move {
+        let payload = json!({ "name": "Daniel", "password": password });
+        let res = call(&app, "POST", "/api/login", None, Some(payload)).await;
+        let set = res.headers.get(header::SET_COOKIE).unwrap().to_str().unwrap().to_owned();
+        set.split(';').next().unwrap().to_owned()
+    };
+    let a = login(first.clone(), "admin password").await;
+    let b = login(second.clone(), "other password").await;
+    assert!(a.starts_with(&format!("{SESSION_COOKIE}_3188=")), "{a}");
+    assert!(b.starts_with(&format!("{SESSION_COOKIE}_3189=")), "{b}");
+    // The browser sends both, the other server's first.
+    let both = format!("{b}; {a}");
+    let me = with_cookies(&first, "GET", "/api/me", &both).await;
+    assert_eq!(me.json()["name"], "Daniel");
+    let state = with_cookies(&first, "GET", "/api/admin/creative", &both).await;
+    assert_eq!(state.status, StatusCode::OK, "{}", state.error());
+    // Logging out of one clears its own cookie only.
+    let out = with_cookies(&second, "POST", "/api/logout", &both).await;
+    let cleared = out.headers.get(header::SET_COOKIE).unwrap().to_str().unwrap();
+    assert!(cleared.starts_with(&format!("{SESSION_COOKIE}_3189=;")), "{cleared}");
+    let state = with_cookies(&first, "GET", "/api/admin/creative", &both).await;
+    assert_eq!(state.status, StatusCode::OK, "{}", state.error());
+}
