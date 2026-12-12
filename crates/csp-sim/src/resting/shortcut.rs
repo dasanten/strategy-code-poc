@@ -81,16 +81,29 @@ fn built(world: &WorldState) -> Stock {
 }
 
 /// The world with nothing in it but one city: its residents, wherever they are, its buildings and
-/// carriages and the piles in its reach.
+/// carriages, the piles in its reach and those at its workplaces out of it: a hand at a mine far
+/// out leaves a full load there (#1884: played in full a town's miner had, rested he still carried
+/// it).
 // all: one city of a world, once a day of a comparison.
-fn only(world: &WorldState, size: i32, city: &str) -> WorldState {
+pub(super) fn only(world: &WorldState, size: i32, city: &str) -> WorldState {
     let reaches = Reaches::of(world, size);
     let mut out = world.clone();
     let of = |id: &Option<String>| id.as_deref() == Some(city);
+    let workplaces: BTreeSet<(i32, i32)> = world
+        .cities
+        .iter()
+        .filter(|c| c.id == city)
+        .flat_map(|c| c.workplace_ids.iter().flatten())
+        .filter_map(|id| world.buildings.iter().find(|b| &b.id == id))
+        .map(|b| (b.x as i32, b.y as i32))
+        .collect();
     out.residents.retain(|r| of(&r.city_id));
     out.buildings.retain(|b| of(&b.city_id));
     out.carriages.retain(|c| of(&c.city_id));
-    out.piles.retain(|p| reaches.city_at(p.x as i32, p.y as i32) == Some(city));
+    out.piles.retain(|p| {
+        let at = (p.x as i32, p.y as i32);
+        reaches.city_at(at.0, at.1) == Some(city) || workplaces.contains(&at)
+    });
     out.vessels.clear();
     out
 }

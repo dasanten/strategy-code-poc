@@ -144,11 +144,11 @@ pub fn trader_escorts_wanted(trader: &Trader) -> f64 {
     escorts_after(TRADER_ESCORTS, trader.robberies)
 }
 
-/// The Food a crew wants for a way of `tiles` tiles and `stops` stops (`foodForWay`).
-pub fn food_for_way(escorts: f64, tiles: f64, stops: f64) -> f64 {
+/// The Food a crew wants for a way of `tiles` tiles and `stops` stops (`foodForWay`), up to `keeps`.
+pub fn food_for_way(escorts: f64, tiles: f64, stops: f64, keeps: fn(f64) -> f64) -> f64 {
     let ticks = tiles * WALK_TICKS_PER_TILE * WAY_FOOD_MARGIN + stops * TRADER_STOP_TICKS;
     let per_day = (1.0 + escorts) * FOOD_PER_DAY + HORSE_FOOD_PER_DAY;
-    caravan_food_for(escorts).min((ticks / TICKS_PER_GAME_DAY * per_day).ceil())
+    keeps(escorts).min((ticks / TICKS_PER_GAME_DAY * per_day).ceil())
 }
 
 /// One end of a caravan's route (`RouteEnd`): its storage and warehouse, by index.
@@ -776,7 +776,7 @@ fn caravan_way_food(world: &WorldState, ci: usize, ki: usize, size: i32) -> f64 
         let (mx, my) = middle_of(placed(h), MAP_SIZE);
         wrap_distance(size, (k.x as i32, k.y as i32), (mx, my))
     });
-    food_for_way(c.escort_ids.len() as f64, tiles, 0.0)
+    food_for_way(c.escort_ids.len() as f64, tiles, 0.0, caravan_food_for)
 }
 
 /// Whether a caravan at the HQ holds too little Food to leave (`shortOfFood`).

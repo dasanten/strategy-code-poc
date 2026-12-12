@@ -188,6 +188,27 @@ fn a_city_wakes_before_a_child_is_born_and_before_someone_dies_of_age() {
     assert!((1.0..1.5).contains(&rested), "{rested}");
 }
 
+/// Found by the game year (#1884): a village rested with a horse of it Down past the tick the
+/// horse was due to die at, and it lay on.
+#[test]
+fn a_city_wakes_before_a_horse_of_it_down_dies() {
+    let mut v = resting_village();
+    let now = v.world.tick as f64;
+    let home = &v.world.buildings[v.storage()];
+    let mut h = crate::movement_test_world::horse("down", None, home.x, home.y);
+    h.city_id = Some(v.city.clone());
+    (h.hunger, h.health, h.down_until) = (0.0, 0.0, Some(now + 1.5 * TICKS_PER_GAME_DAY));
+    v.world.horses.push(h);
+    assert!(on_a_day(&mut v, |_| ()));
+    assert!(days::rest_of(&v.world, &v.city).unwrap().horses.iter().any(|id| id == "down"));
+    let terrain = v.terrain.clone();
+    let rested = until_it_wakes(&mut v, |w| {
+        let broken = check_all(w, &terrain);
+        assert!(broken.iter().all(|b| b.invariant != "horses-down-lie-still"), "{broken:?}");
+    });
+    assert!((1.0..1.5).contains(&rested), "{rested}");
+}
+
 /// Found by the game year: a pair bred at a resting city's stable came no further, and its foal as
 /// many days late as the city rested.
 #[test]

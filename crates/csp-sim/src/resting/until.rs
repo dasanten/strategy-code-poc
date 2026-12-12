@@ -1,8 +1,8 @@
 //! How long a measured day holds (`CONTEXT.md`: Waking): worked out once, as a city goes to rest,
 //! so nobody has to look at it until then.
 //!
-//! What comes at its own tick (a birth, a birthday that matters, a death of age) ends the rest just
-//! before it. What the days add up to (a stock run out, a site finished, a building fallen to
+//! What comes at its own tick (a birth, a birthday that matters, a death of age or of a horse Down)
+//! ends the rest just before it. What the days add up to (a stock run out, a site finished, a building fallen to
 //! ruin, a vein dry, the NPC city's plan picking something new, `asks`) ends it at the last day
 //! that can still go like the measured one.
 
@@ -23,7 +23,9 @@ use crate::gathering::patch_left;
 use crate::queries::building::work_of;
 use crate::queries::names::held;
 use crate::repair::{decay_days, decays, repair_work_of};
-use crate::world_index::{building_by_id, city_by_id, node_by_id, pile_by_id, resident_by_id};
+use crate::world_index::{
+    building_by_id, city_by_id, horse_by_id, node_by_id, pile_by_id, resident_by_id,
+};
 
 /// How long before what comes at its own tick a city wakes, so it is played as it comes.
 const AHEAD: f64 = 2.0;
@@ -70,6 +72,12 @@ fn next_event(world: &WorldState, rest: &Resting) -> u64 {
         }
         if let Some(p) = &r.pair {
             at(p.since + PAIRING_WAIT_TICKS);
+        }
+    }
+    // A horse Down dies at its tick, played awake (#1884: one lay past it in a resting village).
+    for h in rest.horses.iter().filter_map(|id| horse_by_id(world, id)) {
+        if let Some(until) = h.down_until {
+            at(until);
         }
     }
     for b in rest.buildings.iter().filter_map(|id| building_by_id(world, id)) {
