@@ -54,6 +54,7 @@ fn food_to_get_back(size: i32, r: &Resident, k: (i32, i32)) -> f64 {
 
 /// The Trade Organization's cities, by id.
 fn trade_org_cities(world: &WorldState) -> HashSet<String> {
+    // all: the Trade Organization's cities, whether resting or awake.
     world.cities.iter().filter(|c| c.trade_org.is_some()).map(|c| c.id.clone()).collect()
 }
 
