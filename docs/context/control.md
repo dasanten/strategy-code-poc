@@ -119,7 +119,8 @@
   ore, gold ore) or none to just explore; `toward`, a `choice` of compass direction, and
   `waypoint`, a waypoint to head for instead, both unset meaning the nearest unexplored tiles
   first; and `food`, where to refill (else the nearest storage of the realm with Food). They set
-  out with as much Food as they can carry and walk toward unexplored tiles that way. They turn
+  out with Food for twenty game days (a balance number; riding, their horse's eating too), never
+  more than they can carry, and walk toward unexplored tiles that way. They turn
   back when the Food on them, a rider's horse's included (Horses have no inventory), just covers
   the way back to that storage plus a margin (a balance number), refill there and go back out to
   where they turned. Once a node of the kind `find` asks for comes into sight that none of the
@@ -128,6 +129,12 @@
   walk back and end, saying no waypoint was added. In sight means the Player's sight, checked
   each tick on the way out. Without `find` they go on until stopped. With
   no unexplored tile left in reach, they walk back to the storage and end saying so.
+  **Food left over from exploring:** once an explorer stops exploring (the task ends, is stopped
+  or replaced; a blow that sets it aside doesn't count), the Food they carry beyond their own food
+  goes into the first storage of their own (their realm's, an NPC's their city's) they stand at,
+  that same tick and before they fetch anything there, so the next task starts with free hands
+  (play test 2026-12-12; Daniel to confirm that it is any storage of their own, not only the one
+  they refilled at).
 - **Defence script:** the script a resident runs when struck: the game's **Defend** default (armed,
   attack the attacker until they are dead, gone or out of sight; unarmed, walk home to the town
   hall; it ends once no blow has landed for a while) unless the Player picked one of their own

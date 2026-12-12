@@ -2,10 +2,11 @@ import { REALM_LOG_LENGTH } from '@csp/balance'
 import { TRADE_ORG_NAME } from '@csp/shared-types'
 import { timeLeft } from '../residents/estimates.js'
 import { gameTime } from '@csp/lang-wasm'
-import type { DeliveryView, PunishmentEnd, RealmEvent, StandingMove } from '@csp/shared-types'
+import type { DeliveryView, RallyEndWhy, RealmEvent, StandingMove } from '@csp/shared-types'
 import { BUILDING_NAMES } from '../city/city-view.js'
 import { NODE_NAMES } from '../map/palette.js'
 import { formatMove } from '../diplomacy/standing-view.js'
+import { debtLine, punishedLine } from './realm-log-trade-org.js'
 import { heirLapsedText } from './heir-lines.js'
 
 /** How bad an event is, for its colour in the log. */
@@ -662,6 +663,33 @@ export function describeEvent(e: RealmEvent, realmId?: string): EventLine {
         tone: 'info',
         places: [{ name: e.city, x: e.x, y: e.y }],
       }
+    case 'buildingFinished': {
+      const name = BUILDING_NAMES[e.building]
+      return {
+        text: `The ${name.toLowerCase()}${e.city ? ` of ${e.city}` : ''} is finished.`,
+        tone: 'info',
+        places: [{ name, x: e.x, y: e.y }],
+      }
+    }
+    case 'citySeen':
+      return {
+        text: `${e.by ?? 'Your realm'} saw ${e.city} for the first time: ${citySeenWhose(e)}.`,
+        tone: 'info',
+        places: [{ name: e.city, x: e.x, y: e.y }],
+      }
+    case 'rallyEnded': {
+      const at = e.building ? ` at the ${BUILDING_NAMES[e.building].toLowerCase()}` : ''
+      return {
+        text: `${e.name}’s rally${at} ended: ${RALLY_END_WHY[e.why]}.`,
+        tone: e.why === 'noZeal' ? 'warn' : 'info',
+        places: [{ name: e.name, x: e.x, y: e.y }],
+      }
+    }
+    case 'carryingChild':
+      return {
+        text: `${e.name} is carrying a child with ${e.partner}; it is due in ${timeLeft(e.due - e.tick)}.`,
+        tone: 'info',
+      }
     case 'horseDied':
       // Entries from before horses had names (`CONTEXT.md`: Horse name) say "a horse".
       return {
@@ -1011,131 +1039,32 @@ export function describeDelivery(d: DeliveryView): string {
   return `${d.kind === 'delivery' ? 'Delivery' : 'Pick-up'} of ${job}: ${state}.`
 }
 
-/** Why the army headed home, to end a sentence about `city`; nothing if it got what it came for. */
-function punishmentEnd(why: PunishmentEnd | undefined, city: string): string {
-  switch (why) {
-    case 'empty':
-      return `: the storages of ${city} held nothing`
-    case 'gaveUp':
-      return ': it ran out of time there'
-    case 'cityLost':
-      return `: ${city} is no longer yours`
-    case 'directiveLifted':
-      return ': the admin directive was lifted'
-    case 'noWay':
-      return `: it found no way to ${city}`
-    case 'paid':
-      return ': your debt is paid'
-    case 'noWorkplaces':
-      return `: ${city} has no workplaces left to tear down`
-    case 'tookCity':
-      return `: ${city} is a trading post of the Trade Organization now`
-    default:
-      return ''
-  }
-}
-
 /** Who holds a town hall or took a city, by the name the log has for them: most are a realm. */
 const realmCalled = (other: string | null) =>
   other === TRADE_ORG_NAME ? TRADE_ORG_NAME : `the realm of ${other}`
 
-/** A line about what the realm owes the Trade Organization (`CONTEXT.md`: Trade Org debt). */
-function debtLine(e: Extract<RealmEvent, { kind: 'debt' }>): EventLine {
-  switch (e.what) {
-    case 'owed':
-      return {
-        text: `You owe the Trade Organization ${e.owed} Coins, what its army came for and couldn't take. Pay at any of its warehouses.`,
-        tone: 'bad',
-      }
-    case 'postOwed':
-      return {
-        text: `The Trade Organization heard you took its trading post: you owe it ${e.owed} Coins, its worth. Pay at any of its warehouses.`,
-        tone: 'bad',
-      }
-    case 'rose':
-      return {
-        text: `What you cost the Trade Organization adds ${e.coins} Coins to your debt: you owe it ${e.owed} Coins.`,
-        tone: 'bad',
-      }
-    case 'postReturned':
-      return {
-        text:
-          e.owed > 0
-            ? `Giving back its trading post took ${e.coins} Coins off your debt. You still owe the Trade Organization ${e.owed} Coins.`
-            : `Giving back its trading post settled your debt. You no longer owe the Trade Organization anything.`,
-        tone: 'info',
-      }
-    case 'collected':
-      return {
-        text:
-          e.owed > 0
-            ? `A caravan brought ${e.coins} Coins of your debt to the Trade Organization. You still owe it ${e.owed} Coins.`
-            : `A caravan brought ${e.coins} Coins of your debt to the Trade Organization. You no longer owe it anything.`,
-        tone: 'info',
-      }
-    case 'overdue':
-      return {
-        text: `You still owe the Trade Organization ${e.owed} Coins and its demand is over: its next army comes for your workplaces. Paying in full at any of its warehouses stops it.`,
-        tone: 'bad',
-      }
-    case 'cityTaken':
-      return {
-        text: `Taking your city settled your debt of ${e.coins} Coins to the Trade Organization.`,
-        tone: 'bad',
-      }
-    case 'ended':
-      return {
-        text: `Your debt of ${e.coins} Coins ended with the fall of the Trade Org HQ.`,
-        tone: 'info',
-      }
-  }
+/** Why the Leader's rally ended by itself (`CONTEXT.md`: Rallying the crew). */
+const RALLY_END_WHY: Record<RallyEndWhy, string> = {
+  noZeal: 'your Zeal is used up',
+  down: 'they went Down',
+  left: 'they left the building',
+  done: 'there is nothing more to rally there',
+  notLeader: 'they are no longer your Leader',
 }
 
-/** A line about the Trade Organization's army (`CONTEXT.md`: Punishment trip). */
-function punishedLine(e: Extract<RealmEvent, { kind: 'punished' }>): EventLine {
-  const army = "The Trade Organization's army"
-  const taking = `${e.took ?? 0} of the ${e.worth} Coins' worth it came for`
-  const tornDown = `having torn down ${e.took ?? 0} of the ${e.worth} Coins' worth you owed`
-  switch (e.what) {
-    case 'coming':
-      return {
-        text: e.takes
-          ? `The Trade Organization is sending its army to ${e.city} to hold its town hall and take the city for the ${e.worth} Coins you owe. Paying in full at any of its warehouses stops it.`
-          : e.wrecks
-            ? `The Trade Organization is sending its army to ${e.city} to tear down workplaces for the ${e.worth} Coins you owe.`
-            : e.directive === undefined
-              ? `The Trade Organization is sending its army to ${e.city} to take back ${e.worth} Coins' worth.`
-              : `By admin directive (${e.directive}), the Trade Organization is sending its army to ${e.city} to take ${e.worth} Coins' worth.`,
-        tone: 'bad',
-      }
-    case 'arrived':
-      return { text: `${army} has arrived at ${e.city}.`, tone: 'bad' }
-    case 'left':
-      return {
-        text: e.takes
-          ? `${army} left ${e.city}${punishmentEnd(e.why, e.city)}.`
-          : `${army} left ${e.city}, ${e.wrecks ? tornDown : `taking ${taking}`}${punishmentEnd(e.why, e.city)}.`,
-        tone: 'warn',
-      }
-    case 'turnedBack':
-      return {
-        text: `${army} turned back without reaching ${e.city}${punishmentEnd(e.why, e.city)}.`,
-        tone: 'info',
-      }
-    case 'lost':
-      return {
-        text:
-          e.where === 'wayThere'
-            ? `${army} was lost on its way to ${e.city}.`
-            : e.where === 'atCity'
-              ? e.takes
-                ? `${army} was lost at ${e.city}.`
-                : `${army} was lost at ${e.city}, ${e.wrecks ? tornDown : `having taken ${taking}`}.`
-              : e.wrecks || e.takes
-                ? `${army} was lost on its way home from ${e.city}.`
-                : `${army} was lost on its way home from ${e.city}, with ${taking}.`,
-        tone: 'info',
-      }
+/** Whose a city first seen is, and what kind (`CONTEXT.md`: NPC city, Temperament). */
+function citySeenWhose(e: Extract<RealmEvent, { kind: 'citySeen' }>): string {
+  switch (e.whose) {
+    case 'npc':
+      return e.temperament ? `an NPC city, ${e.temperament}` : 'an NPC city'
+    case 'player':
+      return `a city of ${e.owner ?? 'another realm'}`
+    case 'ally':
+      return `a city of your ally ${e.owner ?? ''}`.trimEnd()
+    case 'tradeOrg':
+      return `a city of ${e.owner ?? TRADE_ORG_NAME}`
+    case 'selfManaged':
+      return 'a self-managed city'
   }
 }
 

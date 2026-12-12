@@ -115,8 +115,10 @@ impl Setup {
         let made = self.scratch.made.take();
         assert_eq!(goods_only_from_nothing_at_the_floor(&before, &self.world, &made), vec![]);
     }
+    /// The last line of the realm log, but for the cities they first saw on the way.
     fn last_event(&self) -> &RealmEventWhat {
-        &self.world.events.last().unwrap().what
+        let mut lines = self.world.events.iter().rev();
+        &lines.find(|e| !matches!(e.what, RealmEventWhat::CitySeen(_))).unwrap().what
     }
 }
 
@@ -242,7 +244,13 @@ fn logs_each_trade_in_the_realm_log() {
     s.carry(json!({ "iron": 10 }));
     s.order(json!({ "kind": "sell", "good": "iron", "units": 2 }));
     s.run();
-    let e = s.world.events.last().unwrap();
+    let e = s
+        .world
+        .events
+        .iter()
+        .rev()
+        .find(|e| !matches!(e.what, RealmEventWhat::CitySeen(_)))
+        .unwrap();
     assert_eq!(e.user_id, 7);
     let RealmEventWhat::Traded { resident_id, side, good, units, wanted, coins, x, y, .. } =
         &e.what

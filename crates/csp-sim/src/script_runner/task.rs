@@ -515,6 +515,10 @@ impl OrderKind for TaskOrder {
         r.order = None;
         r.script = Some(running(script_id, memory));
         set_start_params(r, script_id, params.as_ref());
+        if task == Task::Explore {
+            // Exploring by this script (`CONTEXT.md`: Explore): Food they bring back goes back.
+            r.explore_food = Some(script_id);
+        }
     }
 }
 

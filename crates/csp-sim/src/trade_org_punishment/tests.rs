@@ -286,7 +286,7 @@ fn hires_out_no_soldiers_to_the_realm_and_asks_none_of_its_residents() {
     assert_eq!(order(&mut s, offer), "ack");
     run(&mut s, 1, &never);
     assert!(s.world.contracts.is_empty());
-    let last = &s.world.events.last().unwrap().what;
+    let last = &crate::events::last_but_cities_seen(&s.world).unwrap().what;
     assert!(
         matches!(
             last,
@@ -321,7 +321,7 @@ fn takes_twice_the_loss_from_the_culprits_nearest_city_and_goes_home_without_cap
     assert_eq!((p.culprit_org.as_str(), p.city_id.as_str(), p.worth), ("r1", "c1", worth));
     assert_eq!(p.heading, PunishmentHeading::Out);
     assert_eq!(p.members.len(), 4);
-    let last = &s.world.events.last().unwrap().what;
+    let last = &crate::events::last_but_cities_seen(&s.world).unwrap().what;
     assert!(
         matches!(last, RealmEventWhat::Punished { what: PunishedWhat::Coming, city, .. } if city == "Ashford"),
         "{last:?}"
@@ -345,7 +345,7 @@ fn takes_twice_the_loss_from_the_culprits_nearest_city_and_goes_home_without_cap
         Some(stock(&[(Good::Coins, 1000.0 - worth), (Good::Iron, 40.0)]))
     );
     assert_eq!(held_in(s.world.buildings[coins].stock.as_ref(), Good::Coins), before + worth);
-    let last = &s.world.events.last().unwrap().what;
+    let last = &crate::events::last_but_cities_seen(&s.world).unwrap().what;
     assert!(
         matches!(last, RealmEventWhat::Punished { what: PunishedWhat::Left, took: Some(t), .. } if *t == worth),
         "{last:?}"
