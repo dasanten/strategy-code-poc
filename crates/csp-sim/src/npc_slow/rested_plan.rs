@@ -6,7 +6,7 @@
 
 use csp_shared::balance::MAP_SIZE;
 
-use super::rested_meals::year_save;
+use super::rested_meals::read_save;
 use crate::resting::shortcut::sample;
 use crate::terrain_gen::generate_terrain;
 
@@ -17,7 +17,7 @@ const SAVE: &str = "tests/saves/game-year-day-240.v157.world.json.gz";
 #[test]
 #[ignore = "minutes in the slow profile"]
 fn a_town_whose_plan_picks_anew_once_it_rests_fares_as_in_full() {
-    let Some(world) = year_save(SAVE) else { return };
+    let Some(world) = read_save(SAVE) else { return };
     let terrain = generate_terrain(2, MAP_SIZE / 2);
     let sample = sample(&world, &terrain, "city5606", &[1]);
     eprintln!("{sample}");

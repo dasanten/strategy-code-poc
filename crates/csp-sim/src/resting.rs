@@ -104,6 +104,10 @@ pub struct RestScratch {
     /// No city rests, nor is measured: every one is played in full. A switch for the tests that
     /// compare with a run played in full.
     pub all_awake: bool,
+    /// Only this city rests, or is measured: every other one is played in full. A switch for the
+    /// tests that compare one city's rest with it played in full: what other cities do, the
+    /// traders they send above all, is then the same in both plays (#1900).
+    pub only: Option<String>,
     /// The cities whose measured day ended with this tick, for `measured-days-true`.
     pub measured: Vec<MeasuredNow>,
     pub wakes: Wakes,
@@ -308,8 +312,9 @@ pub fn step_resting(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut 
         return;
     }
     let kept = home::kept_up(world, &reaches, &scratch.watched);
+    let only = |id: &String| scratch.rest.only.as_ref().is_none_or(|only| only == id);
     let calm: HashSet<String> =
-        kept.iter().filter(|(_, by)| by.is_none()).map(|(id, _)| id.clone()).collect();
+        kept.iter().filter(|(id, by)| by.is_none() && only(id)).map(|(id, _)| id.clone()).collect();
     let near = visits::visited(world, &reaches);
     back_to_rest(world, terrain, &mut scratch.rest, &reaches, |id| {
         calm.contains(id) && !near.contains_key(id)
