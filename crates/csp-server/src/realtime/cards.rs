@@ -43,7 +43,8 @@ pub(super) fn look_for_first_hour(
     explored: &ExploredTerrain,
     size: i32,
 ) -> Option<FirstHourLook> {
-    if client.first_hour_done.len() >= FIRST_HOUR_STEPS.len() || world.tick % FIRST_HOUR_EVERY != 0
+    if client.first_hour_done.len() >= FIRST_HOUR_STEPS.len()
+        || !world.tick.is_multiple_of(FIRST_HOUR_EVERY)
     {
         return None;
     }

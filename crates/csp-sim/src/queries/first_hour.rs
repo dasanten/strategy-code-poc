@@ -96,14 +96,11 @@ pub fn running_script_ids(world: &WorldState, realm_id: &str) -> Vec<u64> {
 /// or a horse bought or sold (`CONTEXT.md`: Trading with an NPC city, Trading with the Trade
 /// Organization, Swap, Horse market).
 pub fn traded(world: &WorldState, user_id: u64) -> bool {
-    world.events.iter().filter(|e| e.user_id == user_id).any(|e| match &e.what {
-        RealmEventWhat::Traded { units, .. } | RealmEventWhat::Swapped { units, .. } => {
-            *units > 0.0
-        }
-        RealmEventWhat::HorseBought { problem, .. } | RealmEventWhat::HorseSold { problem, .. } => {
-            problem.is_none()
-        }
-        _ => false,
+    world.events.iter().filter(|e| e.user_id == user_id).any(|e| {
+        matches!(&e.what, RealmEventWhat::Traded { units, .. }
+            | RealmEventWhat::Swapped { units, .. } if *units > 0.0)
+            || matches!(&e.what, RealmEventWhat::HorseBought { problem, .. }
+                | RealmEventWhat::HorseSold { problem, .. } if problem.is_none())
     })
 }
 
