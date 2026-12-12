@@ -117,12 +117,13 @@ export function GameMap(props: GameMapProps) {
           onLeaveCity={cityView.leave}
           picking={picker.onMap}
           onPickTile={picker.pickTile}
-          // On the overview a city's emblem is the city: its town hall for a place to go, else
-          // the banner offers its view (`CONTEXT.md`: Picking a target).
-          onPickCity={(id, tap) => {
+          // On the overview a city's emblem is the city: its town hall for a place to go (its
+          // ground the tile clicked), else the banner offers its view (`CONTEXT.md`: Picking a
+          // target).
+          onPickCity={(id, tap, ground) => {
             const cities = knownOf(world.cities, world.lastSeen.cities)
             const buildings = knownOf(world.buildings, world.lastSeen.buildings)
-            picker.pickCity(id, cityPlace(id, cities, buildings), tap)
+            picker.pickCity(id, ground ?? cityPlace(id, cities, buildings), tap)
           }}
           preview={preview}
           // A tile tapped stays previewed until another is tapped.

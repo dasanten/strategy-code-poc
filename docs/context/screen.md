@@ -94,7 +94,7 @@
   Picking works on the overview as in a city view (Daniel, 2026-12-12): a city's emblem, or its
   ground, counts as that city, a place on the land as that tile. A pick of a place to go (walk,
   drive, row, push, march, a realm order's Walk to, a planned walk) takes the city's town hall
-  tile, and a planned Relocate the city. A pick of something inside a city (where to build, a
+  tile from its emblem and the tile clicked from its ground, and a planned Relocate the city. A pick of something inside a city (where to build, a
   building, a storage, a workplace, a road's or wall's ends, a script param) needs its city
   view: the banner says so and offers Enter, the pick still waiting there; a city the Player
   can't enter says why.

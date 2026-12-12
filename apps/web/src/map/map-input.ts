@@ -29,7 +29,7 @@ export interface MapInputProps {
    */
   onChoose?: (choice: TapChoice, at: { x: number; y: number }) => void
   /** While picking, a city drawn as its emblem clicked: on the emblem or its ground. */
-  onPickCity?: (cityId: string, tap: { touch: boolean }) => void
+  onPickCity?: (cityId: string, tap: { touch: boolean }, ground?: { x: number; y: number }) => void
 }
 
 /** What the map's pointer input reads and moves (`MapView`). */
@@ -194,7 +194,8 @@ export function mapInput(host: MapInputHost) {
         const tap = { touch: e.pointerType === 'touch' }
         const at = pickedPlace(host.scene(), p.x, p.y, tx, ty)
         const { onPickCity, onPickTile } = host.props()
-        if (at.cityId !== undefined && onPickCity) return onPickCity(at.cityId, tap)
+        if (at.cityId !== undefined && onPickCity)
+          return onPickCity(at.cityId, tap, at.ground ? at : undefined)
         return onPickTile?.(at.x, at.y, tap)
       }
       // Far out, a click picks the city whose emblem it falls on.

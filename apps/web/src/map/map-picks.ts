@@ -113,7 +113,8 @@ export function cityAt(scene: PickScene, p: Point): CityEmblem | undefined {
 /**
  * What a click at a screen point picks while picking (`CONTEXT.md`: Picking a target): a
  * waypoint's tile (`pickedTile`); else, where a city is drawn as its emblem, on the emblem or its
- * ground, that city (`cityId`); else the tile under it.
+ * ground, that city (`cityId`; `ground` when on its ground, a tile a place to go can take);
+ * else the tile under it.
  */
 export function pickedPlace(
   scene: PickScene,
@@ -121,7 +122,7 @@ export function pickedPlace(
   sy: number,
   tx: number,
   ty: number,
-): { x: number; y: number; cityId?: string } {
+): { x: number; y: number; cityId?: string; ground?: boolean } {
   const { world, mapSize } = scene
   if (pinAt(world.waypoints ?? [], scene.cam, scene.view, mapSize, sx, sy) || world.admin)
     return pickedTile(scene, sx, sy, tx, ty)
@@ -132,7 +133,8 @@ export function pickedPlace(
   for (const [id, ground] of overview.grounds) {
     if (!overview.shut.has(id)) continue
     for (let i = 0; i < ground.tiles.length; i += 2) {
-      if (ground.tiles[i] === x && ground.tiles[i + 1] === y) return { x, y, cityId: id }
+      if (ground.tiles[i] === x && ground.tiles[i + 1] === y)
+        return { x, y, cityId: id, ground: true }
     }
   }
   return { x, y }

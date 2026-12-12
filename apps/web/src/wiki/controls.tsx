@@ -220,10 +220,10 @@ export function ControlsSection() {
       </p>
       <p>
         Picking works on the overview too. A city’s emblem, or its ground, counts as that city: a
-        walk, drive, ride or march goes to its town hall, and a step that relocates goes to that
-        city. A place far from any city is the tile you click. Something inside a city (where to
-        build, a building, a storage, a road’s ends) needs its city view: the banner says so and
-        offers Enter, and the pick still waits in there.
+        walk, drive, ride or march goes to its town hall (on its ground, to the tile you click), and
+        a step that relocates goes to that city. A place far from any city is the tile you click.
+        Something inside a city (where to build, a building, a storage, a road’s ends) needs its
+        city view: the banner says so and offers Enter, and the pick still waits in there.
       </p>
       <p>
         On a touch screen one finger pans the map, two fingers pinch to zoom, and a tap picks. A

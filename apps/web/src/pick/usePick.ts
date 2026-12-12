@@ -481,8 +481,9 @@ export function usePick({ world, group, own, formPick, realm, actions }: PickInp
     pickAt,
     pickTile,
     /**
-     * A city's emblem picked on the overview (`CONTEXT.md`: Picking a target): a pick of a place
-     * takes `hall`, its town hall's tile, as a tile picked there; any other asks for its view.
+     * A city picked on the overview (`CONTEXT.md`: Picking a target): a pick of a place takes
+     * `hall`, its town hall's tile or the tile of its ground clicked, as a tile picked there; any
+     * other asks for its view.
      */
     pickCity: (cityId: string, hall: Tile | undefined, tap?: { touch: boolean }) => {
       if (target && hall && pickTakesCity(target, plan)) return pickTile(hall.x, hall.y, tap)

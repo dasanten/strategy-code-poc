@@ -142,7 +142,7 @@ export function MapView({
     pressed?: { x: number; y: number },
   ) => void
   /** A city drawn as its emblem, clicked while `picking`: its pick, never previewed. */
-  onPickCity?: (cityId: string, tap: { touch: boolean }) => void
+  onPickCity?: MapInputProps['onPickCity']
   /** A phone's tap on a tile with both a building and the Player's residents (`TapChoice`). */
   onChoose?: MapInputProps['onChoose']
   /** What the pick waiting for a tile would do there, drawn while `picking` (`pickPreview`). */
