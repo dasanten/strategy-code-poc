@@ -54,7 +54,10 @@ the game works out each tick: it works out only what is awake.
     its residents or buildings, or one of its residents is sent beyond reach;
   - its measured day stops being true: a stock runs out or a storage fills, a building is
     finished, decays or is torn down, a node runs dry, someone is born, grows up, goes Down or
-    dies, at home or out in the land, its NPC plan picks something new.
+    dies, at home or out in the land, its NPC plan picks something new. What its plan goes
+    by can change after its last planning pass and before the city went to rest, so it wakes
+    for its plan's first pass since, and goes back to rest on the same day if that pass shares
+    out its hands as on it (#1899; Daniel to confirm).
 - **Back to rest:** a city that wakes only for a visit, with nothing changed, goes back to rest on
   the same measured day when the visitor has left. What a visitor takes, brings or eats in the
   reach of another city is that city's, and Food that goes bad on them is their own: neither

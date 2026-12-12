@@ -135,7 +135,7 @@ its planning passes (threats, danger places) fades on waking for the passes it m
 it `asks`.
 `resting::until` works out, as a city goes to rest, the tick its day holds until; it looks at the
 days ahead with the result added (`days::in_days`) and asks `resting::asks` whether the city would
-decide otherwise then. **A new rule that makes an NPC city decide something new, or a resident stop
+decide otherwise then. What it asks is what the plan goes by now, which its last planning pass may not have seen: a resting NPC city whose plan did not pass in the step it went to rest in wakes for its first pass since (`Why::Plans`, #1899) and goes back to rest on the same day as after a visit, unless the pass shared out its hands anew. **A new rule that makes an NPC city decide something new, or a resident stop
 what they do, belongs in `asks` or `until`; a new counter that goes on by the tick (like a pair's
 breeding) belongs in `CityCount`, `days::add` and, if something comes of it, `until::next_event`.** Decay and spoilage go on for what rests in their own
 steps. What changes a city from outside goes through

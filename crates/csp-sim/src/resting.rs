@@ -57,6 +57,11 @@ pub enum Why {
     /// Something of it was changed: an order, a script, a setting, a trade, its people, a blow
     /// ([`changes`]).
     Changed,
+    /// Its NPC plan's first planning pass since it went to rest is due, and the plan did not pass in
+    /// the step it went to rest in: what the plan goes by may have changed since its last pass, so the
+    /// pass is played awake and may pick something new (#1899). Like a visit, it goes back to rest on
+    /// the same day if its hands are still shared out as on it.
+    Plans,
 }
 
 impl Why {
@@ -64,7 +69,7 @@ impl Why {
     /// being measured anew (`CONTEXT.md`: Back to rest).
     fn keeps_the_day(self) -> bool {
         match self {
-            Why::Watched | Why::Traveller => true,
+            Why::Watched | Why::Traveller | Why::Plans => true,
             Why::DayOver | Why::Changed => false,
         }
     }
@@ -77,6 +82,7 @@ pub struct Wakes {
     pub watched: u64,
     pub traveller: u64,
     pub changed: u64,
+    pub plans: u64,
 }
 
 impl Wakes {
@@ -86,6 +92,7 @@ impl Wakes {
             Why::Watched => &mut self.watched,
             Why::Traveller => &mut self.traveller,
             Why::Changed => &mut self.changed,
+            Why::Plans => &mut self.plans,
         } += 1;
     }
 }
@@ -296,6 +303,7 @@ pub fn step_resting(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut 
     measure::note_levels(world);
     let visited = |r: &CityRest| matches!(r, CityRest::Measured(_));
     if !turn && !world.city_rests.values().any(visited) {
+        wake_for_passes(world, scratch);
         return;
     }
     let kept = home::kept_up(world, &reaches, &scratch.watched);
@@ -315,6 +323,35 @@ pub fn step_resting(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut 
         turn_of_the_day(world, terrain, scratch, &reaches, (&calm, &near));
         // Those whose day begins now are followed from here on.
         scratch.rest.visits.goings = goings::look(world, &reaches);
+    }
+    wake_for_passes(world, scratch);
+}
+
+/// Wakes each resting city whose NPC plan has its first planning pass since the city went to rest
+/// in the next step, unless the plan passed in the step it went to rest in (`CONTEXT.md`: Waking, "its NPC
+/// plan picks something new"; #1899). What the plan goes by can change between its last pass and the
+/// turn of the day, when the city went to rest (a town's Food sank below its reserve five ticks after
+/// the pass, and the next one sent its woodcutters to the farms); the days a city rests can't show a
+/// pick made on what was true before it rested. So that pass is played awake, and the city goes back
+/// to rest as after a visit (`back_to_rest`), or is measured anew if its hands were shared out anew.
+fn wake_for_passes(world: &mut WorldState, scratch: &mut Scratch) {
+    // The tick has turned: the next step's planning passes are those due now. One that passed in the
+    // step its city went to rest in did so at the tick before.
+    let due: Vec<String> = world
+        .city_rests
+        .iter()
+        .filter_map(|(id, rest)| match rest {
+            CityRest::Resting(r) => Some((id, r.since)),
+            CityRest::Measuring(_) | CityRest::Measured(_) => None,
+        })
+        .filter(|(id, since)| {
+            world.city_plans.get(id.as_str()).is_some_and(|p| p.planned_at + 1.0 < *since as f64)
+                && crate::npc_plan::plan_due_at(id, world.tick)
+        })
+        .map(|(id, _)| id.clone())
+        .collect();
+    for id in due {
+        wake(world, scratch, &id, Why::Plans);
     }
 }
 

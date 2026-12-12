@@ -57,7 +57,12 @@ fn job_at(kind: CityJobKind, building_id: Option<&str>) -> CityJob {
 /// Whether a city's planning pass is due this tick (`planDue`): once every `NPC_PLAN_TICKS`,
 /// staggered by id.
 pub fn plan_due(world: &WorldState, city_id: &str) -> bool {
-    (world.tick as f64 + f64::from(hash_str(city_id))) % NPC_PLAN_TICKS == 0.0
+    plan_due_at(city_id, world.tick)
+}
+
+/// Whether a city's planning pass is due at `tick`.
+pub fn plan_due_at(city_id: &str, tick: u64) -> bool {
+    (tick as f64 + f64::from(hash_str(city_id))) % NPC_PLAN_TICKS == 0.0
 }
 
 /// The residents each city the game runs gives orders to, by city id (`runResidents`): those living
