@@ -26,6 +26,7 @@ mod game_year;
 mod inner_wall;
 mod intent;
 mod rested_meals;
+mod rested_trading_post;
 mod roads;
 mod scouts;
 mod steel;
