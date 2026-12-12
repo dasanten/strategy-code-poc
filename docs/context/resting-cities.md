@@ -49,7 +49,7 @@ the game works out each tick: it works out only what is awake.
     see or shoot into it (a balance number), and it stays awake while they are there; its own
     people only once they are back in its reach. One sent out who is still on their own city's
     land, its reach or the land between it and its workplaces, comes to no other city yet
-    (decided overnight 2026-12-12, #1877; Daniel to confirm);
+    (#1877; Daniel, 2026-12-12);
   - an order, script, queue, workplace setting, build order or Realm order changes for one of
     its residents or buildings, or one of its residents is sent beyond reach;
   - its measured day stops being true: a stock runs out or a storage fills, a building is
@@ -57,7 +57,7 @@ the game works out each tick: it works out only what is awake.
     dies, at home or out in the land, its NPC plan picks something new. What its plan goes
     by can change between one planning pass and the next, so a city with an NPC plan goes to
     rest only right after a pass of it: one whose day ends between two waits awake on its day
-    for the next, at most an hour (#1899; Daniel to confirm).
+    for the next, at most an hour (#1899; Daniel, 2026-12-12).
 - **Back to rest:** a city that wakes only for a visit, with nothing changed, goes back to rest on
   the same measured day when the visitor has left. What a visitor takes, brings or eats in the
   reach of another city is that city's, and Food that goes bad on them is their own: neither

@@ -22,8 +22,7 @@
   realm, the Trade Organization's, a self-managed city) and the nearest resident of the realm,
   never its own cities, and again only if it was forgotten (Last seen) and seen anew; the Leader's
   rally ending by itself, and why (Rallying the crew); a resident starting to carry a child
-  (Carrying). These are lines of the log only: none fits a notice (Notices) as they stand (Daniel
-  to confirm).
+  (Carrying). These are lines of the log only: none fits a notice (Notices) as they stand (Daniel, 2026-12-12).
 - **Screen:** how the game screen is laid out (ADR 0044, replacing the layout of ADR 0008 and
   0012; built in Epic 119). The map fills the screen, with four fixed places over
   it. The **top bar** (control mode, realm, clock, goods, Leader, Zeal, heir). The **sidebar** on
