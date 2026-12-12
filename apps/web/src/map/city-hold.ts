@@ -64,13 +64,17 @@ interface HeldMap {
 /**
  * Holds the map to a city in its view: the middle of the screen stays in the reach and its margin,
  * so whatever the sidebar or a card covers can be moved out from under it, and the zoom stops
- * where the whole reach shows. Zooming out further against that edge leaves, back to where the
- * overview was. In the overview it holds nothing.
+ * where the whole reach shows. Zooming out further against that edge leaves, back to the overview
+ * over the city left, at the zoom the overview had. In the overview it holds nothing.
  */
 export class CityHold {
   readonly #map: HeldMap
-  /** Where the overview was when the Player went into a city view. */
+  /** Where the overview was when the Player went into a city view: its zoom is kept. */
   #overview: Camera | undefined
+  /** The middle of the city whose view the Player is in, where the overview comes back. */
+  #city: { x: number; y: number } | undefined
+  /** Land picked on the minimap beyond the reach, where the overview comes back instead. */
+  #to: { x: number; y: number } | undefined
   #push = 1
 
   constructor(map: HeldMap) {
@@ -107,10 +111,13 @@ export class CityHold {
   change(cam: Camera, inCity: boolean): Camera {
     if (inCity) {
       this.#overview ??= cam
+      this.#city = this.centre() ?? this.#city
+      this.#to = undefined
       return this.held(cam)
     }
-    const back = this.#overview ?? cam
-    this.#overview = undefined
+    // Over the city left (or the land picked), not where the overview was before going in.
+    const back = { ...cam, scale: this.#overview?.scale ?? cam.scale, ...(this.#to ?? this.#city) }
+    this.#overview = this.#city = this.#to = undefined
     return back
   }
 
@@ -121,7 +128,7 @@ export class CityHold {
   lookAt(cam: Camera, at: { x: number; y: number }): Camera | 'leave' {
     const box = this.#map.box()
     if (!box || inReachBox(box, this.#map.size, at)) return { ...cam, ...at }
-    this.#overview = { ...(this.#overview ?? cam), ...at }
+    this.#to = at
     return 'leave'
   }
 

@@ -81,6 +81,15 @@ export function CitiesTab(props: CitiesTabProps) {
         problem: (id) => enterProblem(world, id),
         enter: cityView.enter,
         leave: cityView.leave,
+        // Show on the map: the overview over the city, out of a city view if the map is in one.
+        show: (id) => {
+          const at = cityPlace(id, knownCities, knownBuildings)
+          if (!at) return undefined
+          return () => {
+            cityView.leave()
+            setToShow({ ...at, zoom: cityScale })
+          }
+        },
       }}
       openId={openCityId}
       onOpen={(id) => {

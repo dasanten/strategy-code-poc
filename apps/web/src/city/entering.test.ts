@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { MapWorld } from '../map/map-world.js'
-import { ONLY_REMEMBERED, cityToShow, enterProblem, rememberView, viewAtStart } from './entering.js'
+import { FAR_SCALE } from '../map/camera.js'
+import { ENTER_SCALE } from '../map/city-hold.js'
+import {
+  ONLY_REMEMBERED,
+  cityToShow,
+  emblemClicked,
+  enterProblem,
+  rememberView,
+  shownZoom,
+  viewAtStart,
+} from './entering.js'
 
 const hall = (cityId: string, x: number) => ({
   id: `${cityId}-hall`,
@@ -99,5 +109,38 @@ describe('viewAtStart', () => {
     const tab = storage()
     rememberView('r0', 'seen', () => tab)
     expect(viewAtStart(world, true, () => tab)).toBe('home')
+  })
+})
+
+describe('emblemClicked', () => {
+  const shut = { citiesTab: false, openCityId: undefined }
+  const open = { citiesTab: true, openCityId: 'npc' }
+
+  it('opens any city’s card first, an NPC city’s too', () => {
+    expect(emblemClicked('npc', shut, undefined)).toBe('card')
+    expect(emblemClicked('npc', shut, ONLY_REMEMBERED)).toBe('card')
+    expect(emblemClicked('npc', { citiesTab: true, openCityId: 'other' }, undefined)).toBe('card')
+  })
+
+  it('goes in once its card is open, where the Player may enter it', () => {
+    expect(emblemClicked('npc', open, undefined)).toBe('enter')
+  })
+
+  it('keeps the card of a city only remembered, which says why it can’t be entered', () => {
+    // Play test 2026-12-12: the second click on such a city did nothing.
+    expect(emblemClicked('npc', open, ONLY_REMEMBERED)).toBe('card')
+  })
+})
+
+describe('shownZoom', () => {
+  it('shows someone picked nearer than far out, where people aren’t drawn', () => {
+    // Play test 2026-12-12: picking a resident far out on a phone seemed not to move the map.
+    expect(shownZoom(false, true)?.(1)).toBe(FAR_SCALE)
+    expect(shownZoom(false, true)?.(30)).toBe(30)
+  })
+
+  it('opens a city view at its own zoom, and leaves the zoom of a mere place', () => {
+    expect(shownZoom(true, false)?.(1)).toBe(ENTER_SCALE)
+    expect(shownZoom(false, false)).toBeUndefined()
   })
 })

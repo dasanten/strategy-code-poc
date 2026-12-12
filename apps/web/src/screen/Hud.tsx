@@ -38,6 +38,7 @@ import type { ConnectionStatus } from '../world/useWorld.js'
 import { WIKI_PATH } from '../wiki/wiki-view.js'
 import { Icon } from '../ui/Icon.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
+import { PhoneGoods } from './PhoneGoods.js'
 import { TAB_ICONS, type UiIconName } from '../ui/ui-icons.js'
 
 /**
@@ -206,6 +207,7 @@ export function TopBar({
       </span>
       <span className="grow" />
       {goods && <Goods goods={goods} className="hud-goods" />}
+      {phone && goods && <PhoneGoods goods={goods} />}
       {leader && (
         <span className="hud-leader" title="Your Leader">
           <Icon name="crown" size={16} /> {leader}
@@ -832,10 +834,7 @@ export function GroupReportNotice({
   )
 }
 
-/**
- * The realm's heir beside the Leader (`CONTEXT.md`: Heir): their name, or with none a line that
- * the realm has no heir, a button that opens the Residents list to pick one.
- */
+/** The realm's heir beside the Leader (`CONTEXT.md`: Heir), or a button to name one (`NO_HEIR`). */
 function HeirShown({ heir, onPickHeir }: { heir: string | null; onPickHeir?: () => void }) {
   if (heir !== null) {
     return (
