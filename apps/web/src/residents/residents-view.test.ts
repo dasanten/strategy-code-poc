@@ -105,6 +105,15 @@ describe('Residents tab head', () => {
     expect(residentsCount([idle])).toBe('1 resident · 0 busy · 1 idle')
     expect(residentsCount([])).toBe('No residents')
   })
+
+  it('counts someone carrying a child as busy, not idle', () => {
+    // Play test 2026-12-12: the head said "8 busy · 2 idle" with two carrying a child.
+    const carrying = {
+      order: null,
+      carrying: { since: 0, partnerId: 'p', partnerName: 'Pell', partnerBase: {} as never },
+    }
+    expect(residentsCount([carrying, { order: null }])).toBe('2 residents · 1 busy · 1 idle')
+  })
 })
 
 describe('Carry line', () => {

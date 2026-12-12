@@ -41,8 +41,9 @@ export function zealShown(zeal: number, draining = false): ZealShown {
   const share = Math.min(1, Math.max(0, zeal / ZEAL_CAP_HOURS))
   const full = share >= 1
   const about = `Zeal fills in real time, online or not; a full pool rallies a crew for ${ZEAL_CAP_HOURS} game hours.`
-  const percent = `Zeal ${Math.floor(share * 100)}%`
-  if (draining)
+  // A little left is "<1%", not 0%; with none left nothing drains (the rally ends).
+  const percent = share > 0 && share < 0.01 ? 'Zeal <1%' : `Zeal ${Math.floor(share * 100)}%`
+  if (draining && share > 0)
     return {
       share,
       label: `${percent} ↓`,

@@ -304,6 +304,8 @@ export interface CardList {
   rows: CardRow[]
   /** An inventory, shown as the goods grid in place of rows (`CONTEXT.md`: Goods on cards). */
   goods?: Stock
+  /** Under it, a line saying what some of it is: a workplace's pile's crew Food (`pileNote`). */
+  note?: string
 }
 
 /** One row of a `CardList`: a horse, one of a workplace's crew, or how much is made there. */

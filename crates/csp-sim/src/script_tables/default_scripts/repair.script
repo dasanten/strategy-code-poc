@@ -87,7 +87,7 @@ fn fetchMissing(target, missing) {
   }
   memory.walked = false
   wait() // until I have it
-  log("fetching " + goodsText(load, goods) + " at " + placeName(from) + " for the repair")
+  log("fetching up to " + goodsText(load, goods) + " at " + placeName(from) + " for the repair")
 }
 
 // Where materials come from: params.source while it holds some of goods,

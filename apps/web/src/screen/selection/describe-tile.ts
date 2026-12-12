@@ -75,6 +75,7 @@ import {
   horseTradeLine,
   housingLine,
   makesLine,
+  pileNote,
   rallyAt,
   rebuildOf,
   strangersLines,
@@ -425,7 +426,9 @@ export function describeTile(t: TileThings, goodLabels: Record<string, string>):
   if (pile) {
     card ??= { title: 'Goods on the ground', what: 'pile' }
     // At a building it is the building's pile (`CONTEXT.md`: A building's pile).
-    lists.push(goodsList(building ? 'Pile' : 'On the ground', pile.goods, 'Nothing'))
+    const list = goodsList(building ? 'Pile' : 'On the ground', pile.goods, 'Nothing')
+    const note = pileNote(building, pile.goods, t)
+    lists.push(note ? { ...list, note } : list)
   }
   if (t.node) {
     const kindName = nodeKindName(t.node)

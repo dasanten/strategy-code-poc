@@ -30,6 +30,14 @@ describe('buildingInfoLines', () => {
     ])
   })
 
+  it('says what a building does whoever owns it: an NPC city’s town hall too', () => {
+    // Play test 2026-12-12: an NPC city's town hall said it "founds a new city of your realm".
+    for (const purpose of Object.values(BUILDING_PURPOSE)) expect(purpose).not.toMatch(/\byour\b/i)
+    expect(BUILDING_PURPOSE.townHall).toContain(
+      'belonging to the realm whose residents finished it',
+    )
+  })
+
   it('gives a smithy a line for each recipe', () => {
     const lines = buildingInfoLines('smithy', labels)
     expect(lines).toContain('2 wood, 1 iron → 1 spear')

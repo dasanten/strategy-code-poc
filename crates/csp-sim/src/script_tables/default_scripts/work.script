@@ -323,7 +323,7 @@ fn fetchInputIfShort(workplace) {
   if (fetch(load, from.id) != null) { return }
   wait() // until I have it
   memory.input = {missing: missing}
-  log("fetching " + goodsText(load, goods) + " from " + placeName(from))
+  log("fetching up to " + goodsText(load, goods) + " from " + placeName(from))
 }
 
 // My Doing line while the input for a batch is nowhere to be had: what we
@@ -442,7 +442,7 @@ fn fetchMissing(site, source) {
   if (fetch(load, from.id) == null) {
     wait() // until I have it
     memory.fetch = {storageId: from.id, goods: load}
-    log("fetching " + goodsText(load, goods) + " at " + placeName(from))
+    log("fetching up to " + goodsText(load, goods) + " at " + placeName(from))
   }
 }
 

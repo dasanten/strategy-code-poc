@@ -285,13 +285,18 @@
   gap: 4px 6px;
   padding: 4px 4px 4px 8px;
 }
+/* What to pick is read whole (play test 2026-12-12: "Tap where the stor…"): the words take a
+   row of their own and wrap, the buttons go below them, at the end. */
+.game.phone .notice.pick-banner {
+  justify-content: flex-end;
+}
 .game.phone .pick-banner-text {
-  flex: 1 1 150px;
+  flex: 1 1 100%;
+  white-space: normal;
+  overflow: visible;
 }
 .game.phone .pick-banner-text > * {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .game.phone .pick-banner-text strong {
   font-size: 15px;

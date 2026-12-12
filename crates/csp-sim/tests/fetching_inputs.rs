@@ -192,7 +192,10 @@ fn fetches_a_load_of_ore_at_the_storage_picked_as_input() {
     let last = fetcher.script_log.as_ref().and_then(|l| l.last()).map(|l| l.text.clone());
     assert_eq!(
         last,
-        Some(format!("fetching {} ironOre from the storage at 14,6", held(&load, Good::IronOre)))
+        Some(format!(
+            "fetching up to {} ironOre from the storage at 14,6",
+            held(&load, Good::IronOre)
+        ))
     );
 }
 

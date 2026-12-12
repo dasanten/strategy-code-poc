@@ -53,7 +53,7 @@ export interface MachineSpec extends VesselSpec {
 export const BUILDING_SPECS = {
   "townHall": {
     "label": "Town hall",
-    "purpose": "A town hall founds a new city of your realm; tearing it down dissolves the city.",
+    "purpose": "A town hall founds a new city, belonging to the realm whose residents finished it; tearing it down dissolves the city.",
     "footprint": 3,
     "stands": "offNodes",
     "inCityArea": false,
