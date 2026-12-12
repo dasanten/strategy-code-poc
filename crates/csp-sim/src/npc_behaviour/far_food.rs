@@ -49,11 +49,20 @@ pub(super) fn far_work_food(
 /// tiles round with 2 Food and went Down on the way). Their default's `foodAt` and `foodTake`
 /// are set by the way's length as `far_site_food` sets them by the crow's, and while they carry
 /// less than the walk there and back and their first days of work eat, they fetch it at the
-/// storage first.
-pub(super) fn far_by_the_way(world: &mut WorldState, i: usize, storage: Option<usize>) {
+/// storage first. A trader of the city goes as `trader_by_the_way` says.
+pub(super) fn far_by_the_way(
+    world: &mut WorldState,
+    city_id: &str,
+    i: usize,
+    storage: Option<usize>,
+    terrain: Option<&TerrainMap>,
+) {
     use csp_shared::balance::{road_crew_food, NPC_NODE_REACH};
     use csp_shared::world::{FetchOrder, FetchPhase, GoodsPlace};
     let Some(s) = storage else { return };
+    if let Some(t) = terrain {
+        trader_by_the_way(world, city_id, i, s, t);
+    }
     let r = &world.residents[i];
     let Some(script) = r.script.as_ref().filter(|s| s.script_id == 0) else { return };
     if !matches!(script.task, Some(Task::Build | Task::Work))
@@ -92,6 +101,72 @@ pub(super) fn far_by_the_way(world: &mut WorldState, i: usize, storage: Option<u
             progress: 0.0,
         }));
     }
+}
+
+/// A trader of the city setting out with their load for the warehouse, still in the city's area,
+/// whose found way there eats more than they carry for it there and back, with the days
+/// `set_out_food` gives on top, fetches the rest at the storage first (`CONTEXT.md`: NPC trader;
+/// #1892: city3002's trader took the Food for 462 tiles at plains pace, crossed mountains at less
+/// than half that and went Down coming home).
+fn trader_by_the_way(world: &mut WorldState, city_id: &str, i: usize, s: usize, t: &TerrainMap) {
+    use crate::queries::residents::good_weight;
+    use csp_shared::balance::{FOOD_PER_DAY, OWN_FOOD, SET_OUT_WORK_DAYS};
+    use csp_shared::world::{FetchOrder, FetchPhase, GoodsPlace, StoreOrder, StorePhase};
+    let r = &world.residents[i];
+    let Some(ResidentOrder::WalkTo(o)) = &r.order else { return };
+    let Some(path) = &o.path else { return };
+    let runs = world.city_plans.get(city_id).and_then(|p| p.traders.as_ref());
+    let Some(run) = runs.and_then(|runs| runs.iter().find(|run| run.resident_id == r.id)) else {
+        return;
+    };
+    if run.loaded != Some(true) || run.sells.is_empty() || run.visiting_id.is_some() {
+        return;
+    }
+    let to =
+        run.warehouse_id.as_deref().and_then(|id| crate::world_index::building_by_id(world, id));
+    if to.is_none_or(|w| (w.x, w.y) != (o.target.x, o.target.y)) {
+        return;
+    }
+    let (x, y) = tile(world, i);
+    if !crate::queries::city::in_city_area(world, city_id, x, y, t.size) {
+        return;
+    }
+    let eats = crate::walk_time::path_food(world, t, r, path);
+    let want = (2.0 * eats + SET_OUT_WORK_DAYS * FOOD_PER_DAY).ceil().max(OWN_FOOD);
+    let has = held(&r.carried, Good::Food);
+    let in_store = held_in(world.buildings[s].stock.as_ref(), Good::Food).floor();
+    let units = (want - has).ceil().min(in_store);
+    if units < 1.0 {
+        return;
+    }
+    let storage_id = world.buildings[s].id.clone();
+    let fits = units_that_fit(r, Good::Food, world.tick as f64).floor();
+    let sells = run.sells.keys().next().copied().filter(|g| held(&r.carried, *g) >= 1.0);
+    if let (true, Some(good)) = (fits < units, sells) {
+        // With no room for it, they put enough of their load back to make room.
+        let weight = (units - fits) * good_weight(Good::Food);
+        let back = (weight / good_weight(good)).ceil().min(held(&r.carried, good));
+        world.residents[i].order = Some(ResidentOrder::Store(StoreOrder {
+            goods: [(good, Some(back))].into_iter().collect(),
+            to: GoodsPlace::Storage { storage_id },
+            phase: StorePhase::Walking,
+            own_food: Some(has + units),
+            path: None,
+            progress: 0.0,
+        }));
+        return;
+    }
+    if fits < 1.0 {
+        return;
+    }
+    let units = units.min(fits);
+    world.residents[i].order = Some(ResidentOrder::Fetch(FetchOrder {
+        goods: [(Good::Food, Some(units))].into_iter().collect(),
+        from: GoodsPlace::Storage { storage_id },
+        phase: FetchPhase::Walking,
+        path: None,
+        progress: 0.0,
+    }));
 }
 
 /// Before a resident sets out for a workplace, they take the Food for the walk there and back and

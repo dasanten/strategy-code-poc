@@ -149,9 +149,9 @@ fn run_city(
             far_work_food(world, i, &place, storage, terrain);
         }
     }
-    // One whose way out turned out long, round water or mountains, gets the far Food too (#1892).
+    // One whose way out turned out long or slow, round or over mountains, gets the far Food (#1892).
     for &i in &adults {
-        far_by_the_way(world, i, storage);
+        far_by_the_way(world, city_id, i, storage, terrain);
     }
     for &i in &adults {
         // On alarm, they get back to all this when their Alarm script hands back.

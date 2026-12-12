@@ -156,7 +156,11 @@
   one in the HQ's inner ring, which keeps everyone out: Daniel, 2026-12-11, #1856), one of its
   spare hands, never a soldier, carries the load there, sells it, buys the good shortest of the reserve that
   the city has no node for, as far as its coins and their arms allow, and walks home to the
-  storage. A village sends one trader at a time, a bigger city more by its size (a balance number),
+  storage. Their Food goes by the way they walk, not the crow's line at plains pace: one whose
+  found way eats more there and back takes the rest at the storage before leaving the city, putting
+  enough of the load back to carry it (#1892: city3002's trader crossed mountains with the Food
+  for plains and went Down coming home; decided overnight, Daniel to confirm). A village sends one
+  trader at a time, a bigger city more by its size (a balance number),
   each on their own run; with no trading post in reach it sends none and keeps its surplus (Daniel
   to confirm). They spread over the goods with surplus, and only with no other good to
   sell does one take a second load of a good already on the road. Nothing protects them on the way but what they carry and their escort.
