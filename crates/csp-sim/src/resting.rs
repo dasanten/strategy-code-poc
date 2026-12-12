@@ -33,7 +33,7 @@ pub mod visits;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use csp_shared::balance::REST_DAYS_MAX;
+use csp_shared::balance::{NPC_PLAN_TICKS, REST_DAYS_MAX};
 use csp_shared::terrain::TerrainMap;
 use csp_shared::time::{TICKS_PER_GAME_DAY, TICKS_PER_GAME_HOUR};
 use csp_shared::world::{CityCount, CityRest, MeasuredDay, Measuring, Resting, WorldState};
@@ -57,6 +57,12 @@ pub enum Why {
     /// Something of it was changed: an order, a script, a setting, a trade, its people, a blow
     /// ([`changes`]).
     Changed,
+    /// Its NPC plan's first planning pass since it went to rest is due, and the plan had not passed
+    /// on its day when it went to rest (a rest begun before #1899, or by `rest_left_alone`): what
+    /// the plan goes by may have changed since its last pass, so the pass is played awake and may
+    /// pick something new. Like a visit, it goes back to rest on the same day if its hands are
+    /// still shared out as on it.
+    Plans,
 }
 
 impl Why {
@@ -64,7 +70,7 @@ impl Why {
     /// being measured anew (`CONTEXT.md`: Back to rest).
     fn keeps_the_day(self) -> bool {
         match self {
-            Why::Watched | Why::Traveller => true,
+            Why::Watched | Why::Traveller | Why::Plans => true,
             Why::DayOver | Why::Changed => false,
         }
     }
@@ -77,6 +83,7 @@ pub struct Wakes {
     pub watched: u64,
     pub traveller: u64,
     pub changed: u64,
+    pub plans: u64,
 }
 
 impl Wakes {
@@ -86,6 +93,7 @@ impl Wakes {
             Why::Watched => &mut self.watched,
             Why::Traveller => &mut self.traveller,
             Why::Changed => &mut self.changed,
+            Why::Plans => &mut self.plans,
         } += 1;
     }
 }
@@ -300,6 +308,7 @@ pub fn step_resting(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut 
     measure::note_levels(world);
     let visited = |r: &CityRest| matches!(r, CityRest::Measured(_));
     if !turn && !world.city_rests.values().any(visited) {
+        wake_for_passes(world, scratch);
         return;
     }
     let kept = home::kept_up(world, &reaches, &scratch.watched);
@@ -320,6 +329,57 @@ pub fn step_resting(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut 
         turn_of_the_day(world, terrain, scratch, &reaches, (&calm, &near));
         // Those whose day begins now are followed from here on.
         scratch.rest.visits.goings = goings::look(world, &reaches);
+    }
+    wake_for_passes(world, scratch);
+}
+
+/// Whether the city's NPC plan last passed before the step that ended at `since` (the tick turns
+/// at the end of a step), so it has not planned on what the city holds since (#1899), though it
+/// runs: it passed in the hour before `now`. A plan nobody is left to run for passes no more.
+fn plan_behind(world: &WorldState, city: &str, since: u64, now: u64) -> bool {
+    world.city_plans.get(city).is_some_and(|p| {
+        let passed = p.planned_at + 1.0;
+        passed < since as f64 && passed + NPC_PLAN_TICKS >= now as f64
+    })
+}
+
+/// A city whose day holds, but whose NPC plan did not pass in this step, keeps its day awake until
+/// the plan's next pass (`back_to_rest`), at most an hour: what the plan goes by can change between
+/// a pass and the turn of the day, and the days a city rests can't show a pick made after it went
+/// to rest (#1899: a town's Food sank below its reserve five ticks after the pass, and the next one
+/// sent its woodcutters to the farms).
+fn waits_for_its_plan(world: &mut WorldState, scratch: &mut RestScratch, city: &str) {
+    if let Some(CityRest::Resting(r)) = world.city_rests.shift_remove(city) {
+        world.rest_changes += 1;
+        scratch.note(|| Noted::Kept(city.to_string(), "its plan did not pass on its day yet"));
+        world.city_rests.insert(city.to_string(), CityRest::Measured(r.day));
+    }
+}
+
+/// Wakes each resting city whose NPC plan has its first planning pass since the city went to rest
+/// in the next step, if the plan had passed neither since the day it rests on ended nor since it
+/// went to rest (`CONTEXT.md`: Waking, "its NPC plan picks something new"; #1899): a rest begun
+/// otherwise than after a pass (`waits_for_its_plan`), as in a save from before or the bench's
+/// `rest_left_alone`. That pass is played awake, and the city goes back to rest as after a visit
+/// (`back_to_rest`), or is measured anew if its hands were shared out anew.
+fn wake_for_passes(world: &mut WorldState, scratch: &mut Scratch) {
+    // The tick has turned: the next step's planning passes are those due now. One that passed in
+    // the step its city went to rest in did so at the tick before.
+    let due: Vec<String> = world
+        .city_rests
+        .iter()
+        .filter_map(|(id, rest)| match rest {
+            CityRest::Resting(r) => Some((id, r.day.to, r.since)),
+            CityRest::Measuring(_) | CityRest::Measured(_) => None,
+        })
+        .filter(|(id, to, since)| {
+            plan_behind(world, id, (*to).min(*since), *since)
+                && crate::npc_plan::plan_due(world, id)
+        })
+        .map(|(id, _, _)| id.clone())
+        .collect();
+    for id in due {
+        wake(world, scratch, &id, Why::Plans);
     }
 }
 
@@ -378,7 +438,12 @@ fn back_to_rest(
     let back: BTreeSet<String> = world
         .city_rests
         .iter()
-        .filter(|(id, r)| matches!(r, CityRest::Measured(_)) && alone(id))
+        .filter(|(id, r)| match r {
+            // One whose day ended between two planning passes waits for the next
+            // (`waits_for_its_plan`).
+            CityRest::Measured(day) => alone(id) && !plan_behind(world, id, day.to, world.tick),
+            CityRest::Measuring(_) | CityRest::Resting(_) => false,
+        })
         .map(|(id, _)| id.clone())
         .collect();
     let mut parts = measure::parts_of(world, reaches, &back);
@@ -436,6 +501,9 @@ fn turn_of_the_day(
             }
             let with = (DAY, &mut scratch.rest);
             if parts.remove(&id).is_some_and(|parts| rest(world, terrain, &id, day, parts, with)) {
+                if plan_behind(world, &id, world.tick, world.tick) {
+                    waits_for_its_plan(world, &mut scratch.rest, &id);
+                }
                 continue;
             }
         }

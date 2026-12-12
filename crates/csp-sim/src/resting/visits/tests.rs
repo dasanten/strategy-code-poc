@@ -255,7 +255,10 @@ fn a_trader_goes_between_two_resting_cities_as_between_two_played_in_full() {
         for _ in 0..4 * DAY {
             game.tick();
             let w = &game.world;
-            rested.extend(super::resting(w).map(|(id, _)| id.clone()));
+            // At rest, or keeping its day: a post whose day ends between two passes of its plan keeps
+            // it until the next (#1899), and a trader who comes by then calls as on a resting one.
+            let kept = w.city_rests.iter().filter(|(_, r)| !matches!(r, CityRest::Measuring(_)));
+            rested.extend(kept.map(|(id, _)| id.clone()));
             let now: Vec<Stock> = w
                 .traders
                 .iter()
@@ -271,7 +274,7 @@ fn a_trader_goes_between_two_resting_cities_as_between_two_played_in_full() {
         let in_full = s.spawn(|| play(true));
         (play(false), in_full.join().expect("the run in full"))
     });
-    assert!(resting >= 2 && awake == 0, "{resting} cities rested");
+    assert!(resting >= 2 && awake == 0, "{resting} cities rested or kept their day");
     // How much they load hangs on what lies there at that hour, and with it how many ticks it takes.
     let off = (rested as f64 - in_full as f64).abs();
     assert!(in_full > 20 && off <= 0.05 * in_full as f64, "{rested} and {in_full}");
