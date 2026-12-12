@@ -441,7 +441,7 @@ export function arrivalOf(
  * The kind of workplace (or site of one) someone stands at, if any (`CONTEXT.md`: Work here):
  * standing there Idle, they are not working it, which a plain walk there leaves them.
  */
-export function workplaceAt(
+function workplaceAt(
   r: { x?: number; y?: number },
   buildings: readonly (Pick<Building, 'kind'> & Partial<Pick<Building, 'x' | 'y'>>)[],
 ): Building['kind'] | undefined {

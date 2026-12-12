@@ -10,7 +10,7 @@ import { foodDaysLine } from '../screen/selection/building-lines.js'
 import { firstDayShown } from './first-day.js'
 
 /** What each step of the card says: what to do, why it matters, and where to click. */
-export const FIRST_HOUR_TEXT: Record<FirstHourStep, { label: string; why: string; where: string }> =
+const FIRST_HOUR_TEXT: Record<FirstHourStep, { label: string; why: string; where: string }> =
   {
     findStone: {
       label: 'Find Stone',
