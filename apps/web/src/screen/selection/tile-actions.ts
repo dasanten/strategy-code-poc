@@ -27,8 +27,28 @@ export function tileActions(
   size = MAP_SIZE,
 ): CardAction[] {
   const actions: CardAction[] = []
+  // At a workplace, Work here first; walking there alone is named as only walking, so nobody is
+  // sent to stand Idle at a farm by mistake (`CONTEXT.md`: Work here).
+  const work = card.workHere
+  if (actor && work) {
+    const reason = !canWork(actor, tick)
+      ? 'children can’t work'
+      : work.smithy
+        ? 'pick what to make on their card once they stand there'
+        : undefined
+    actions.push({
+      id: 'workHere',
+      label: `Send ${actor.name} to work here`,
+      key: ACTION_KEYS.workHere,
+      ...(reason ? { disabled: true as const, reason } : {}),
+    })
+  }
   if (actor)
-    actions.push({ id: 'sendHere', label: `Send ${actor.name} here`, key: ACTION_KEYS.sendHere })
+    actions.push({
+      id: 'sendHere',
+      label: work ? `Only walk ${actor.name} here` : `Send ${actor.name} here`,
+      key: ACTION_KEYS.sendHere,
+    })
   const toFeed = actor ? feedTargets(card, actor) : []
   if (actor && toFeed.length > 0) {
     const first = toFeed[0]!

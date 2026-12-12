@@ -387,6 +387,45 @@ describe('the actions on a tile’s card', () => {
     expect(tileActions(card, undefined).map((a) => a.id)).toEqual(['addWaypoint'])
   })
 
+  describe('at a workplace (`CONTEXT.md`: Work here)', () => {
+    const tick = 100 * TICKS_PER_GAME_YEAR
+    const grown = { ...actor, bornAt: 0 } as Resident
+    const labels = (card: TileCard, who: Resident) =>
+      tileActions(card, who, tick).map((a) => a.label)
+
+    it('sends the resident picked last to work it, and names a plain walk as only walking', () => {
+      const card = tile({ buildings: [building({ kind: 'farm', cityId: 'c-me' })] })
+      expect(labels(card, grown).slice(0, 2)).toEqual([
+        'Send Ada to work here',
+        'Only walk Ada here',
+      ])
+      const nobodys = tile({ buildings: [building({ kind: 'lumberCamp' })] })
+      expect(labels(nobodys, grown)[0]).toBe('Send Ada to work here')
+    })
+
+    it('offers it at a site of a workplace too', () => {
+      const site = building({ kind: 'quarry', site: { delivered: {}, work: 0 } })
+      expect(labels(tile({ buildings: [site] }), grown)[0]).toBe('Send Ada to work here')
+    })
+
+    it('offers it at no workplace of another city, nor at a house', () => {
+      const theirs = tile({ buildings: [building({ kind: 'farm', cityId: 'c-npc' })] })
+      expect(labels(theirs, grown)[0]).toBe('Send Ada here')
+      const house = tile({ buildings: [building({ kind: 'house', cityId: 'c-me' })] })
+      expect(labels(house, grown)[0]).toBe('Send Ada here')
+    })
+
+    it('greys it for a child, and at a smithy, saying why', () => {
+      const card = tile({ buildings: [building({ kind: 'farm', cityId: 'c-me' })] })
+      const child = { ...actor, bornAt: tick } as Resident
+      const work = tileActions(card, child, tick).find((a) => a.id === 'workHere')
+      expect(work).toMatchObject({ disabled: true, reason: 'children can’t work' })
+      const smithy = tile({ buildings: [building({ kind: 'smithy', cityId: 'c-me' })] })
+      const forge = tileActions(smithy, grown, tick).find((a) => a.id === 'workHere')
+      expect(forge?.disabled).toBe(true)
+    })
+  })
+
   it('opens or closes a gate of the Player’s own city, not another’s', () => {
     const own = tile({ buildings: [building({ kind: 'gate', cityId: 'c-me', closed: true })] })
     expect(tileActions(own, undefined).map((a) => a.label)).toEqual([

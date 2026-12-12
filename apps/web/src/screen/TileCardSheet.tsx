@@ -78,6 +78,7 @@ export function TileCardSheet(props: TileCardSheetProps) {
   const { unhitch, boardCarriage, feed, repair, rallyBy } = props.orders
   const { realmOrder, setRealmOrder, realmWalkTo, realmWho } = props.realm
   const { startAbout, startVehicle, vehicleStand, tileVehicle } = props.realm
+  const { workHere } = props.realm
   const { setOpenCityId, setTradeAt } = props.city
   // The building the tile card is about: in sight, or as last seen.
   const tileBuilding = [...world.buildings, ...world.lastSeen.buildings].find(
@@ -290,6 +291,10 @@ export function TileCardSheet(props: TileCardSheetProps) {
           if (!selected) return
           const order = { kind: 'walkTo', residentId: selected.id, ...selectedTile }
           setOrderError(await giveOrder(order))
+        }}
+        onWorkHere={(buildingId) => {
+          const b = world.buildings.find((x) => x.id === buildingId)
+          if (selected && b) workHere(selected, b)
         }}
         onBuildHere={async (building, at) => {
           // The Build task, walking to where the node's workplace fits first (ADR 0002).

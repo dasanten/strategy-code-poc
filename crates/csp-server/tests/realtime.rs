@@ -21,7 +21,7 @@ use csp_server::realtime::{
 use csp_server::server::{Game, GameThread, TickSettings};
 use csp_shared::terrain::{Terrain, TerrainMap};
 use csp_shared::world::protocol::OrderRequest;
-use csp_shared::world::{Realm, WorldState};
+use csp_shared::world::{Pair, Realm, WorldState};
 use csp_sim::explored::ExploredTerrain;
 use csp_sim::order_sender::OrderSender;
 use csp_sim::orders::{OrderKind, OrderKinds, OrderQueue};
@@ -1039,6 +1039,34 @@ async fn ticks_the_first_day_card_as_the_player_claims_their_horses_and_gives_an
     a.send(json!({ "type": "order", "requestId": "c3", "order": { "kind": "claimHorses", "ticks": 0 } })).await;
     a.next("ack").await;
     assert!(a.quiet().await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ticks_a_first_hour_step_once_the_world_shows_it_done_in_every_tab_and_keeps_it() {
+    let s = start(StartOptions::default()).await;
+    let mut a = connect(&s).await;
+    let welcome = a.next("welcome").await;
+    assert_eq!(welcome["firstHour"], json!({ "done": [], "hidden": false }));
+    let mut b = connect(&s).await;
+    b.next("welcome").await;
+    // Two of the realm pair (`CONTEXT.md`: Pairing): the next look in the world sees it.
+    s.world(|w| {
+        w.tick = 0;
+        for (id, partner) in [("a1", "a2"), ("a2", "a1")] {
+            let r = w.residents.iter_mut().find(|r| r.id == id).unwrap();
+            r.pair = Some(Pair { partner_id: partner.into(), since: 0.0 });
+        }
+    })
+    .await;
+    s.broadcast().await;
+    let card = json!({ "type": "firstHour", "firstHour": { "done": ["pair"], "hidden": false } });
+    assert_eq!(a.next("firstHour").await, card);
+    assert_eq!(b.next("firstHour").await, card);
+    // Kept on the account: it stays ticked once the pair is gone, and a new tab is welcomed with it.
+    s.world(|w| w.residents.iter_mut().for_each(|r| r.pair = None)).await;
+    s.broadcast().await;
+    let mut c = connect(&s).await;
+    assert_eq!(c.next("welcome").await["firstHour"]["done"], json!(["pair"]));
 }
 
 #[tokio::test(flavor = "multi_thread")]

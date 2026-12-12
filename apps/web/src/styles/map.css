@@ -526,3 +526,49 @@
     calc(100vh - var(--top-h) - var(--lane-h, 0px) - var(--sheet-h, 0px) - 100% - 24px)
   );
 }
+
+/* The first-hour card (`FirstHourCard`): the first-day card's look, its steps one to a line, the
+   one in focus with why it matters and where to click below it. */
+.first-hour ul {
+  display: grid;
+  gap: 4px;
+}
+.first-hour li {
+  display: grid;
+  gap: 2px;
+}
+.first-hour-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.first-hour-more {
+  display: grid;
+  gap: 2px;
+  margin-left: 24px;
+  color: var(--ui-muted);
+}
+.first-hour-where {
+  color: var(--ui-text);
+}
+.first-hour-where .btn {
+  margin-left: 4px;
+}
+/* On a phone the card is one line as the first-day card's: the step in focus, its why and where
+   left to the wider screen and the Wiki. */
+.game.phone .first-hour ul {
+  display: block;
+}
+.game.phone .first-hour li.next {
+  display: block;
+}
+.game.phone .first-hour-more {
+  display: none;
+}
+.game.phone .first-hour-line {
+  min-width: 0;
+}
+/* A gentle prompt (`PromptNotice`): a notice with a calm mark at its side. */
+.notice.prompt-notice {
+  border-left: 6px solid var(--gold);
+}

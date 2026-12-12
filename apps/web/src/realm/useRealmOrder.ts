@@ -21,7 +21,8 @@ import {
   type GroupSeen,
   type Skipped,
 } from '../residents/group-orders.js'
-import { type BuildingGroupOrder } from '../building/building-orders.js'
+import { buildingOrder, type BuildingGroupOrder } from '../building/building-orders.js'
+import { BUILDING_NAMES } from '../map/palette.js'
 import {
   onlyThis,
   standAt,
@@ -320,6 +321,22 @@ export function useRealmOrder(needs: RealmOrderNeeds) {
    * sends, those far off walking there first (`realmRequests`), and those set to After get it
    * appended to their queue; then the realm bar is back.
    */
+  /**
+   * Work here from a workplace's tile card for the one resident picked (`CONTEXT.md`: Work here):
+   * what the realm order's who-list sends with only them ticked, walking there first when they
+   * stand elsewhere (`realmRequests`); Work's form first when it asks for values.
+   */
+  function workHere(r: Resident, target: Building) {
+    const order = buildingOrder('work', target, BUILDING_NAMES[target.kind].toLowerCase())
+    if (!order) return
+    const start = groupOrderStart(order)
+    const asked =
+      start !== undefined &&
+      opensForm(start, [r.scriptParams], async (params) =>
+        sendGroup({ ...order, params } as BuildingGroupOrder, false, [r], target),
+      )
+    if (!asked) void sendGroup(order, false, [r], target)
+  }
   async function confirmAbout(
     order: BuildingGroupOrder,
     target: Building,
@@ -570,6 +587,7 @@ export function useRealmOrder(needs: RealmOrderNeeds) {
     confirmRealmOrder,
     confirmPlace,
     startAbout,
+    workHere,
     confirmAbout,
     vehicleStand,
     startVehicle,

@@ -53,6 +53,7 @@ export function TileCard({
   orderError,
   onClose,
   onSendHere,
+  onWorkHere,
   onBuildHere,
   onSetGate,
   onOpenCity,
@@ -99,6 +100,8 @@ export function TileCard({
   orderError: string | undefined
   onClose: () => void
   onSendHere: () => void
+  /** Sends the resident picked last to work the workplace on the tile (`CONTEXT.md`: Work here). */
+  onWorkHere?: (buildingId: string) => void
   /** Has the actor build a node's workplace with the north-west tile of its footprint `at`. */
   onBuildHere: (building: BuildingKind, at: { x: number; y: number }) => void
   onSetGate: (gateId: string, open: boolean) => void
@@ -280,6 +283,7 @@ export function TileCard({
           onAction={(a) => {
             if (a.opens) setOpen(shown === a.id ? undefined : a.id)
             if (a.id === 'sendHere') onSendHere()
+            if (a.id === 'workHere' && card.workHere) onWorkHere?.(card.workHere.buildingId)
             if (a.id === 'repair' && card.repair) onRepair?.(card.repair.buildingId)
             if ((a.id === 'rally' || a.id === 'stop') && card.rally)
               onRally?.(card.rally.leaderId, a.id === 'stop')

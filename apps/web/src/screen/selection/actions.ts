@@ -38,6 +38,7 @@ export type ActionId =
   | 'makeLeader'
   | 'rename'
   | 'sendHere'
+  | 'workHere'
   | 'gate'
   | 'openCity'
   | 'tradeHere'
@@ -87,6 +88,7 @@ export const ACTION_KEYS: Record<ActionId, string> = {
   makeLeader: 'L',
   rename: 'N',
   sendHere: 'W',
+  workHere: 'E',
   gate: 'O',
   openCity: 'C',
   tradeHere: 'T',
@@ -156,6 +158,7 @@ const ORDER_GROUP: Partial<Record<ActionId, OrderGroup>> = {
   tearDown: 'work',
   breed: 'work',
   rally: 'work',
+  workHere: 'work',
   goods: 'goods',
   feed: 'goods',
   script: 'scripts',

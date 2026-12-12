@@ -11,6 +11,7 @@ use csp_server::auth::{
 };
 use csp_server::db::open_db;
 use csp_server::first_day::read_first_day;
+use csp_server::first_hour::read_first_hour;
 use csp_server::scripts::{create_script, save_script, DefaultScript};
 use csp_shared::balance::SCRIPT_MAX_VERSIONS;
 use csp_shared::terrain::TerrainMap;
@@ -617,6 +618,33 @@ async fn refuses_a_first_day_request_without_a_session() {
     let res = call(&app, "POST", "/api/first-day/dismiss", None, None).await;
     assert_eq!(res.status, StatusCode::UNAUTHORIZED);
     assert!(!read_first_day(&conn, id).unwrap().dismissed);
+}
+
+// --------------------------------------------------------------------------- first-hour requests
+
+#[tokio::test]
+async fn hides_the_first_hour_card_and_opens_it_again_refusing_anything_else() {
+    let db = Db::new();
+    let app = db.app();
+    let conn = db.conn();
+    create_admin(&conn, Some("Mara"), Some("correct horse")).unwrap();
+    let id: i64 = conn.query_row("SELECT id FROM users", [], |r| r.get(0)).unwrap();
+    let post = |payload: Value| {
+        let token = token_for(&conn, id);
+        let app = app.clone();
+        async move { call(&app, "POST", "/api/first-hour", Some(&token), Some(payload)).await }
+    };
+    let hidden = post(json!({ "hidden": true })).await;
+    assert_eq!(hidden.status, StatusCode::OK);
+    assert_eq!(hidden.json(), json!({ "done": [], "hidden": true }));
+    assert!(read_first_hour(&conn, id).unwrap().hidden);
+    assert_eq!(post(json!({ "hidden": false })).await.json()["hidden"], json!(false));
+    for bad in [json!({}), json!({ "hidden": "yes" })] {
+        assert_eq!(post(bad).await.status, StatusCode::BAD_REQUEST);
+    }
+    let res = call(&app, "POST", "/api/first-hour", None, Some(json!({ "hidden": true }))).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    assert!(!read_first_hour(&conn, id).unwrap().hidden);
 }
 
 // ------------------------------------------------------------------------- explored terrain

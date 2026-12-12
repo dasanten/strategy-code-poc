@@ -875,6 +875,7 @@ export const GROUP_BUTTONS: readonly { id: GroupButton; label: string; group: Or
 export type ResidentOrderId = Exclude<
   ActionId,
   | 'sendHere'
+  | 'workHere'
   | 'gate'
   | 'openCity'
   | 'tradeHere'
