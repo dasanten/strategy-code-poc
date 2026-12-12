@@ -3,4 +3,4 @@
 /**
  * The card's steps, in its order (`FIRST_HOUR_STEPS`).
  */
-export type FirstHourStep = "findStone" | "buildAway" | "pair" | "foodSurplus" | "script" | "trade";
+export type FirstHourStep = "findStone" | "buildAway" | "storageAway" | "pair" | "foodSurplus" | "script" | "trade";

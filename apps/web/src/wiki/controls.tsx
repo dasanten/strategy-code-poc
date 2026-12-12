@@ -30,8 +30,8 @@ export function ControlsSection() {
         A new realm starts with the <b>first-day card</b> under the top bar: claim the horses, pick a
         resident, give them an order, open this Wiki. Once it is done (or dismissed), the{' '}
         <b>first-hour card</b> takes its place, with what a new realm needs next and you would
-        otherwise find on your own: find Stone, build a workplace away from the city, pair two
-        residents, reach a Food surplus so drifters come, write a script and run it, and trade with
+        otherwise find on your own: find Stone, build a workplace away from the city and a
+        storage beside it, pair two residents, reach a Food surplus so drifters come, write a script and run it, and trade with
         an NPC city or a trading post. Each step ticks itself once the game sees it done in your
         realm, and stays ticked. Press a step to read why it matters and where to click. ✕ hides
         the card for now; <b>First hour</b> in the top bar (in the menu on a phone) opens it again,

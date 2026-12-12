@@ -45,7 +45,7 @@ export const CLIENT_FIRST_DAY_LINES = ["pickResident","openWiki"] as const;
 export const FIRST_HOUR_PATH = "/api/first-hour";
 
 /** The first hour card's steps, in its order. */
-export const FIRST_HOUR_STEPS = ["findStone","buildAway","pair","foodSurplus","script","trade"] as const;
+export const FIRST_HOUR_STEPS = ["findStone","buildAway","storageAway","pair","foodSurplus","script","trade"] as const;
 
 /** Where an admin loads the map they draw: its seed and size (`MapInfo`). */
 export const ADMIN_MAP_INFO_PATH = "/api/admin/map";

@@ -171,7 +171,10 @@ is open, filling the screen, the realm bar gives way to it. Only the UI: every
 - **First hour:** once the first-day card is done or dismissed, a second checklist card carries a
   new Player through their first hour (Daniel, 2026-12-12, from the first-hour play test): find
   Stone (a Stone node on ground they explored), build a workplace away from the city (a site of a
-  workplace the realm laid out outside its cities' areas), pair two residents, reach a Food surplus
+  workplace the realm laid out outside its cities' areas), build a storage beside a far workplace
+  (a storage of the realm outside its cities' areas, laid out or finished, within a balance number
+  of tiles of a workplace there; Daniel, 2026-12-12: its workers and builders otherwise walk home
+  for every load and meal), pair two residents, reach a Food surplus
   in the Leader's city so drifters come, write a script and run it (a resident or army of the realm
   runs a script of the Player's own, or their version of a default once they edited it; an
   unedited default does not count), and trade with an NPC city or a trading post (a

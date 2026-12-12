@@ -2,8 +2,8 @@
 //! seen done here, from the game's own state, and the server ticks it on the Player's card.
 //! Nothing here changes the world.
 
-use csp_shared::balance::WORKPLACE_MAX_WORKERS;
-use csp_shared::world::{RealmEventWhat, ResourceKind, WorldState};
+use csp_shared::balance::{STORAGE_BESIDE_TILES, WORKPLACE_MAX_WORKERS};
+use csp_shared::world::{BuildingKind, RealmEventWhat, ResourceKind, WorldState};
 
 use crate::queries::city::has_food_surplus;
 use crate::queries::city_area::in_city_area;
@@ -32,6 +32,32 @@ pub fn away_workplace(world: &WorldState, realm_id: &str, size: i32) -> bool {
             && b.realm_id.as_deref() == Some(realm_id)
             && WORKPLACE_MAX_WORKERS.get(kind_name(b.kind)).is_some()
             && !own.iter().any(|c| in_city_area(world, c, b.x, b.y, size))
+    })
+}
+
+/// Whether the realm has a storage outside the area of every city of its own, laid out or
+/// finished (`CONTEXT.md`: Outpost storage), within `STORAGE_BESIDE_TILES` of a workplace or a
+/// site of one that also lies outside them: its workers and builders no longer walk home for each
+/// load and meal.
+pub fn storage_beside_far_workplace(world: &WorldState, realm_id: &str, size: i32) -> bool {
+    let own: Vec<&str> = world
+        .cities
+        .iter()
+        .filter(|c| c.realm_id.as_deref() == Some(realm_id))
+        .map(|c| c.id.as_str())
+        .collect();
+    let away = |x: f64, y: f64| !own.iter().any(|c| in_city_area(world, c, x, y, size));
+    let workplaces: Vec<(f64, f64)> = world
+        .buildings
+        .iter()
+        .filter(|b| WORKPLACE_MAX_WORKERS.get(kind_name(b.kind)).is_some() && away(b.x, b.y))
+        .map(|b| (b.x, b.y))
+        .collect();
+    world.buildings.iter().any(|b| {
+        b.kind == BuildingKind::Storage
+            && b.realm_id.as_deref() == Some(realm_id)
+            && away(b.x, b.y)
+            && workplaces.iter().any(|(x, y)| (x - b.x).hypot(y - b.y) <= STORAGE_BESIDE_TILES)
     })
 }
 
@@ -104,6 +130,7 @@ mod tests {
         let w = world();
         assert!(!found_stone(&w, |_, _| true));
         assert!(!away_workplace(&w, "r", SIZE));
+        assert!(!storage_beside_far_workplace(&w, "r", SIZE));
         assert!(!has_pair(&w, "r"));
         assert!(!food_surplus(&w, "r"));
         assert!(running_script_ids(&w, "r").is_empty());
@@ -174,6 +201,23 @@ mod tests {
         assert!(running_script_ids(&w, "r").is_empty());
         w.residents[lead].script = Some(script(7, None));
         assert_eq!(running_script_ids(&w, "r"), vec![7]);
+    }
+
+    #[test]
+    fn a_storage_counts_only_away_from_the_realms_cities_and_beside_a_workplace_there() {
+        let mut w = world();
+        let own = |w: &mut WorldState, id: &str, kind, x: f64, realm: &str| {
+            let b = building(w, id, kind, None, x, 50.0);
+            w.buildings[b].realm_id = Some(realm.into());
+        };
+        own(&mut w, "quarry", BuildingKind::Quarry, 140.0, "r");
+        // In the city's area; away but far from the quarry; another realm's beside it.
+        own(&mut w, "home", BuildingKind::Storage, 52.0, "r");
+        own(&mut w, "lone", BuildingKind::Storage, 200.0, "r");
+        own(&mut w, "theirs", BuildingKind::Storage, 143.0, "x");
+        assert!(!storage_beside_far_workplace(&w, "r", SIZE));
+        own(&mut w, "beside", BuildingKind::Storage, 140.0 + STORAGE_BESIDE_TILES, "r");
+        assert!(storage_beside_far_workplace(&w, "r", SIZE));
     }
 
     #[test]

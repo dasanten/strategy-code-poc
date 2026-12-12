@@ -22,6 +22,11 @@ const FIRST_HOUR_TEXT: Record<FirstHourStep, { label: string; why: string; where
       why: 'A quarry or mine on a far node brings what your land lacks.',
       where: 'Realm on the switch → Build → Quarry, on the Stone you found.',
     },
+    storageAway: {
+      label: 'Build a storage beside a far workplace',
+      why: 'Its workers and builders otherwise walk home for every load and meal.',
+      where: 'Realm on the switch → Build → Storage, next to the far workplace.',
+    },
     pair: {
       label: 'Pair two residents',
       why: 'Children are how your city grows; each pair has one.',
@@ -72,7 +77,7 @@ export function firstHourView(card: FirstHour): {
   }
 }
 
-/** "First hour · 2 of 6": how far along, for the button that opens the card again. */
+/** "First hour · 2 of 7": how far along, for the button that opens the card again. */
 export function firstHourCount(card: FirstHour): string {
   return `${card.done.length} of ${FIRST_HOUR_STEPS.length}`
 }

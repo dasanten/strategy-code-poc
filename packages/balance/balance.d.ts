@@ -705,6 +705,7 @@ export interface Balance {
   readonly HUNGRY_HORSE_PACE: number
   readonly CARRIAGE_MAX_CAPACITY: number
   readonly PASSENGER_WEIGHT: number
+  readonly STORAGE_BESIDE_TILES: number
   readonly BOAT_CAPACITY: number
   readonly SHIP_CAPACITY: number
   readonly SHIP_MIN_CREW: number

@@ -20,15 +20,17 @@ pub const FIRST_HOUR_EVERY: u64 = 5;
 pub enum FirstHourStep {
     FindStone,
     BuildAway,
+    StorageAway,
     Pair,
     FoodSurplus,
     Script,
     Trade,
 }
 
-pub const FIRST_HOUR_STEPS: [FirstHourStep; 6] = [
+pub const FIRST_HOUR_STEPS: [FirstHourStep; 7] = [
     FirstHourStep::FindStone,
     FirstHourStep::BuildAway,
+    FirstHourStep::StorageAway,
     FirstHourStep::Pair,
     FirstHourStep::FoodSurplus,
     FirstHourStep::Script,
@@ -40,6 +42,7 @@ impl FirstHourStep {
         match self {
             FirstHourStep::FindStone => "findStone",
             FirstHourStep::BuildAway => "buildAway",
+            FirstHourStep::StorageAway => "storageAway",
             FirstHourStep::Pair => "pair",
             FirstHourStep::FoodSurplus => "foodSurplus",
             FirstHourStep::Script => "script",
@@ -64,6 +67,7 @@ impl FirstHourStep {
         match self {
             FirstHourStep::FindStone => seen::found_stone(world, explored),
             FirstHourStep::BuildAway => seen::away_workplace(world, realm_id, size),
+            FirstHourStep::StorageAway => seen::storage_beside_far_workplace(world, realm_id, size),
             FirstHourStep::Pair => seen::has_pair(world, realm_id),
             FirstHourStep::FoodSurplus => seen::food_surplus(world, realm_id),
             // Only the script library tells (`scripts_to_look_up`, `wrote_one_of`).
