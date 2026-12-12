@@ -8,7 +8,7 @@
   "crates/csp-server/src/realtime.rs": 1370,
   "crates/csp-server/src/scripts.rs": 809,
   "crates/csp-server/src/server.rs": 949,
-  "crates/csp-sim/src/caravans.rs": 1275,
+  "crates/csp-sim/src/caravans.rs": 1271,
   "crates/csp-sim/src/combat.rs": 911,
   "crates/csp-sim/src/contracts.rs": 823,
   "crates/csp-sim/src/demands.rs": 911,
