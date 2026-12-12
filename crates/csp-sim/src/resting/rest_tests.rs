@@ -493,11 +493,13 @@ fn a_watched_city_is_awake_and_rests_again_on_its_day_when_nobody_watches() {
 fn back_after(days: u64, change: impl FnOnce(&mut Village)) -> Option<f64> {
     let mut v = resting_village();
     let city = v.city.clone();
-    let since = rest_mut(&mut v).since;
+    // It rests from the step its plan passed in, within an hour of the turn (#1899).
+    let since = rest_mut(&mut v).day.to;
     let one = BTreeSet::from([city.clone()]);
     let mut day = rest_mut(&mut v).day.clone();
     v.world.city_rests.clear();
     v.world.rest_changes += 1;
+    no_pairs(&mut v);
     change(&mut v);
     // Nothing of the day adds up to anything: only its age ends it.
     (day.adds, day.until) = (CityCount::default(), 0);
@@ -512,6 +514,12 @@ fn back_after(days: u64, change: impl FnOnce(&mut Village)) -> Option<f64> {
     let mut scratch = RestScratch::default();
     let rests = rest(&mut v.world, &v.terrain, &city, day, parts, (1, &mut scratch));
     rests.then(|| (rest_mut(&mut v).until - v.world.tick) as f64 / DAY as f64)
+}
+
+/// The village's people part: a pair whose wait ends while it rests ends its rest the day before
+/// (`asks`), which the tests of something else leave out.
+fn no_pairs(v: &mut Village) {
+    v.world.residents.iter_mut().for_each(|r| r.pair = None);
 }
 
 /// Found by review: a city on a trade road would have rested on the day it measured on its first.
@@ -1103,6 +1111,7 @@ fn the_village(v: &mut Village) -> &mut csp_shared::world::City {
 #[test]
 fn a_city_does_not_rest_when_its_next_planning_pass_picks_another_stance() {
     let mut v = resting_village();
+    no_pairs(&mut v);
     let resting = v.world.clone();
     let rests = |v: &mut Village| on_a_day(v, |day| day.until = 0);
     let days = |v: &Village| {

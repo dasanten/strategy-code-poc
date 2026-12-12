@@ -483,7 +483,7 @@ pub(crate) fn run_trader(world: &mut WorldState, ti: usize, ri: usize, ki: usize
         return;
     }
     if world.traders[ti].stop == TraderStop::Storage {
-        if !top_up_food(world, c, ri, stop, ki) {
+        if !top_up_food(world, c, ri, stop, ki, None) {
             world.traders[ti].stop = TraderStop::Warehouse;
         }
         return;

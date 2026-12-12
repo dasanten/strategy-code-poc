@@ -525,18 +525,18 @@ export function TransportSection() {
         the goods warehouse, which the stock floor fills each day, so buying Food there can keep
         them waiting a little longer. A caravan with a delivery or transfer waiting wants all it
         keeps on board, as there is no Food on that way. A caravan away from the HQ takes what a
-        post's storage has and drives on. A wandering trader waits at a post as at the HQ: it leaves
-        only with enough Food to reach its next stop, topping up from the post's goods warehouse,
-        and stands there until that has some.
+        post's storage has and drives on, as much as its way back to the HQ wants. A wandering
+        trader waits at a post as at the HQ: it leaves only with enough Food to reach its next stop,
+        topping up from the post's goods warehouse, and stands there until that has some.
       </p>
       <p>
-        Should a caravan's or trader's horse still go Down with no Food on board, its crew don't wait
-        by the carriage to starve. Each walks to the nearest trading post or the HQ with Food, if they
-        can get there on the Food they carry and what their hunger holds, eating{' '}
+        Should a caravan's or trader's horse still go Down with no Food on board, its crew don't
+        wait by the carriage to starve. Each walks to the nearest trading post or the HQ with Food,
+        if they can get there on the Food they carry and what their hunger holds, eating{' '}
         {num(FOOD_PER_DAY)} Food a game day. There each takes as much Food as they can carry, walks
-        back and puts all but their own {num(OWN_FOOD)} on board; the horse eats and gets up, and the
-        convoy goes on. Meanwhile the carriage and its load stand alone, guarded by nobody. With no
-        post in reach the crew stay by the carriage.
+        back and puts all but their own {num(OWN_FOOD)} on board; the horse eats and gets up, and
+        the convoy goes on. Meanwhile the carriage and its load stand alone, guarded by nobody. With
+        no post in reach the crew stay by the carriage.
       </p>
       <p>
         On its way a wandering trader stops at each NPC or Player city whose town hall lies within{' '}

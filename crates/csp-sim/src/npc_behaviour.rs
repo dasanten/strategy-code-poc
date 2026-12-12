@@ -134,6 +134,7 @@ pub fn task_of(r: &Resident) -> Option<Task> {
     r.script.as_ref().and_then(|s| s.task)
 }
 
+mod far_food;
 mod invariants;
 mod run;
 mod stowing;
@@ -147,6 +148,8 @@ pub use invariants::{
 pub use run::step_npc_cities;
 #[cfg(test)]
 mod crew_food_tests;
+#[cfg(test)]
+mod far_way_food_tests;
 #[cfg(test)]
 mod far_work_food_tests;
 #[cfg(test)]

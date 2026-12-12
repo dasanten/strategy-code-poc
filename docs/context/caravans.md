@@ -16,7 +16,9 @@
   and the Stock floor fills each day; only with none there does it stand and wait. A wandering
   trader waits the same way at each post (Daniel, 2026-11-14, T100.8): it leaves a post only with
   enough Food to reach its next stop, topping up from the post's goods warehouse, and with none
-  there stands and waits. A caravan away from the HQ takes what a post's storage has and drives on.
+  there stands and waits. A caravan away from the HQ takes what a post's storage has and drives on:
+  as much as its way back to the HQ wants, beyond what it keeps (#1892: a far post's caravan left
+  with what it keeps and its crew went Down short of the HQ; decided overnight, Daniel to confirm).
 - **Caravan crew lost:** a caravan outlives its crew. When its driver dies, a surviving escort
   takes over driving. With no crew left, its carriage stands where it is and the HQ sends a new
   driver on foot, from the same adults it makes up escorts from, once it has one free. A caravan's
