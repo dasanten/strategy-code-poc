@@ -321,7 +321,8 @@ saved), `alliances`, `buying` (buying a city), `capture`, `relocating`, `renamin
 `events` (realm logs).
 
 **The Trade Organization.** `trade_org` (the HQ's layout), `hq_growth`, `hq_fall`,
-`trading_posts`, `caravans`, `traders` and `trader_stops` (wandering traders), `trading` (buy,
+`trading_posts`, `caravans` (`caravans::walk_on`: a crew whose horse is Down walks on for Food),
+`traders` and `trader_stops` (wandering traders), `trading` (buy,
 sell, swap, horse market), `offers` (offers and direct offers), `trade_org_army`,
 `trade_org_buying`, `trade_org_punishment`, `trade_org_debt`, `trade_org_wrecks`,
 `trade_org_takes`, `supply_wagons`, `directives` (admin directives), `directive` (their queries).

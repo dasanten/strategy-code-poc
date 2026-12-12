@@ -989,6 +989,7 @@ pub fn step_crew(
     let Some(ri) = c.driver_id(world).and_then(|d| resident_index(world, &d)) else { return };
     guard_caravan(world, c, ki, size);
     let arming = man_escort(world, c, ki, wanted, size);
+    walk_on::crew_walks_on(world, c, ki, size);
     follow_carriage(world, c, ki, size);
     let driver = &world.residents[ri];
     if arming || driver.order.is_some() || !can_work(driver.born_at, world.tick as f64) {
@@ -1266,6 +1267,8 @@ pub fn hq_city(world: &WorldState) -> Option<&City> {
 pub fn building(world: &WorldState, i: usize) -> &Building {
     &world.buildings[i]
 }
+
+pub mod walk_on;
 
 #[cfg(test)]
 mod escort_tests;
