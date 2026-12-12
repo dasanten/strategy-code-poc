@@ -21,8 +21,8 @@ use crate::npc_chain::{chain_store_index, holds_batch, warehouse_for};
 use crate::npc_escort::{escort_lags, guard_party, run_escort, wait_for_escort};
 use crate::npc_founding::{found_daughter, founding_party, step_founders};
 use crate::npc_growth::{
-    city_grows, city_project, is_builder, no_farm, no_storage_yet, npc_builders,
-    stop_builders_who_cant_go_on, take_part,
+    another_citys_workplace, begun_by_another_city, city_grows, city_project, is_builder, no_farm,
+    no_storage_yet, npc_builders, stop_builders_who_cant_go_on, take_part,
 };
 use crate::npc_patrols::{next_stop, share_patrols};
 use crate::npc_piles::{pick_up_wanted, send_for_piles};
@@ -197,7 +197,21 @@ fn run_city(
             .filter(|s| s.script_id == 0 && s.task == Some(Task::Build))
             .map(|s| s.memory.clone());
         if let Some(memory) = &built {
-            if memory.get("stuck") == Some(&Value::Bool(true)) {
+            // So is one building a site another city turned out to have begun on its node: the city
+            // leaves the node to it (`begun_by_another_city`).
+            // On their way there they know it by its tile.
+            let site =
+                memory.get("siteId").and_then(Value::as_str).map(str::to_string).or_else(|| {
+                    let at = memory.get("at")?;
+                    let (x, y) = (at.get("x")?.as_f64()?, at.get("y")?.as_f64()?);
+                    let kind = memory
+                        .get("building")
+                        .and_then(Value::as_str)
+                        .and_then(crate::queries::names::kind_of)?;
+                    Some(crate::npc_growth::project_site(world, kind, None, x, y)?.id.clone())
+                });
+            let others = site.is_some_and(|site| another_citys_workplace(world, city_id, &site));
+            if memory.get("stuck") == Some(&Value::Bool(true)) || others {
                 stop_work(&mut world.residents[i]);
             }
         }
@@ -323,7 +337,11 @@ fn run_city(
         |world: &mut WorldState, plan_ms: &mut f64| -> Option<csp_shared::world::CityProject> {
             let (Some(terrain), Some(home)) = (terrain, home.as_ref()) else { return None };
             let current = world.city_plans.get(city_id)?.project.clone();
-            let over = |p| project_done(world, p) || gave_up_project(world, &city, p);
+            let over = |p| {
+                project_done(world, p)
+                    || gave_up_project(world, &city, p)
+                    || begun_by_another_city(world, &city, p)
+            };
             if !checked && current.as_ref().is_some_and(over) {
                 let start = Instant::now();
                 let grows = city_grows(world, &city, &adults);

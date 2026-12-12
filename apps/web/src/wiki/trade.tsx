@@ -254,7 +254,9 @@ export function TradeSection() {
         worker leaves a dangerous camp for a safe one of the same good; a dangerous mine can lose to
         safe work on another good. Farming while Food is short is never weighed down. Without a
         workplace for that good, the city builds one: on the nearest fitting resource node it knows
-        of, or a smelter, smithy or mint in its area like a house. With every workplace of another
+        of, or a smelter, smithy or mint in its area like a house. When another NPC city begins its
+        workplace on that node first, the node is no longer free: the city leaves it to the other, its
+        builders there go home, and it builds on the next nearest. With every workplace of another
         short good at its full crew and someone idle, it opens another of them, however many it has.
         It doesn't begin a building whose materials it has no way to get: a material it holds too
         little of must come from a workplace of its own, a node it knows of, or a Trade Org
