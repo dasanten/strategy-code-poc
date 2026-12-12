@@ -2,21 +2,13 @@ import { Fragment } from 'react'
 import { FOOD_LOW_DAYS } from '@csp/balance'
 import { foodDaysLine } from './selection/building-lines.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
+import { GOOD_LABELS } from '../ui/goods-grid.js'
 import { KEY_GOODS, goodsLabel, type GoodsPick, type KeyGood } from './hud-view.js'
 
 /**
  * The goods in the top bar and the phone menu (`CONTEXT.md`: Goods in the top bar), with the town
  * hall's Food outlook beside the Food (`CONTEXT.md`: Food outlook).
  */
-
-const GOOD_LABELS: Record<KeyGood, string> = {
-  food: 'Food',
-  wood: 'Wood',
-  stone: 'Stone',
-  coal: 'Coal',
-  steel: 'Steel',
-  coins: 'Coins',
-}
 
 /** The goods the top bar shows and the picker beside them (`CONTEXT.md`: Goods in the top bar). */
 export interface GoodsShown {

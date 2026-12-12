@@ -32,6 +32,7 @@ import { laneSpot, skippedByWhy, traderVisitLine } from './notices-view.js'
 import type { ConnectionStatus } from '../world/useWorld.js'
 import { WIKI_PATH } from '../wiki/wiki-view.js'
 import { Icon } from '../ui/Icon.js'
+import { PhoneGoods } from './PhoneGoods.js'
 import { TAB_ICONS, type UiIconName } from '../ui/ui-icons.js'
 import { Goods, type GoodsShown } from './HudGoods.js'
 
@@ -150,6 +151,7 @@ export function TopBar({
       </span>
       <span className="grow" />
       {goods && <Goods goods={goods} className="hud-goods" />}
+      {phone && goods && <PhoneGoods goods={goods} />}
       {leader && (
         <span className="hud-leader" title="Your Leader">
           <Icon name="crown" size={16} /> {leader}

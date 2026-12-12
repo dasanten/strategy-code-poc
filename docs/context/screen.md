@@ -11,6 +11,8 @@
   cities residents against housing and the key goods in its storages. Opening a row centres the
   map on the city and outlines its area, as picking it on the map does, and shows it in sections:
   Overview (residents, housing, buildings by kind without walls and roads), Stock, Trade, Gates.
+  Every row whose town hall the Player knows has **Show**, which moves the overview's camera to the
+  city, out of a city view if the map is in one (Daniel, 2026-12-12).
 - **Realm log:** what happened in a Player's realm (residents going hungry, deaths, Food
   spoiling), shown only to that Player, also what happened while they were offline.
 - **Screen:** how the game screen is laid out (ADR 0044, replacing the layout of ADR 0008 and
@@ -25,7 +27,8 @@
   the who-list and the realm order cards, so a tile and a resident can be open together. A panel
   an order opens (Goods, Build, Haul route, …) opens above the command bar. The Script library is
   a screen of its own over the map, the **script workshop**. On a phone the command bar is the
-  bottom sheet (peek, half, full) and the sidebar is the menu, as before. Only the UI: every
+  bottom sheet (peek, half, full) and the sidebar is the menu, as before; while a tab of it
+is open, filling the screen, the realm bar gives way to it. Only the UI: every
   order, list and form stays what it was.
 - **Pixel frontier:** the look of the whole UI (ADR 0044): panels, buttons and type drawn like
   Daniel's pixel art, in its palette, with hard edges and no rounded corners or blur. One look for
@@ -89,15 +92,24 @@
   and the banner gains Confirm; a tap elsewhere moves the preview. Escape leaves the top-most
   thing first: pick mode, then an open panel on the card, then a tile card in the dock, then
   the card in the command bar, then the open sidebar tab, then the city view (City view).
+  Picking works on the overview as in a city view (Daniel, 2026-12-12): a city's emblem, or its
+  ground, counts as that city, a place on the land as that tile. A pick of a place to go (walk,
+  drive, row, push, march, a realm order's Walk to, a planned walk) takes the city's town hall
+  tile from its emblem and the tile clicked from its ground, and a planned Relocate the city. A pick of something inside a city (where to build, a
+  building, a storage, a workplace, a road's or wall's ends, a script param) needs its city
+  view: the banner says so and offers Enter, the pick still waiting there; a city the Player
+  can't enter says why.
 - **Picking on the map:** what a click (or tap) picks on a tile, in this order: a resident of the
   Player's, then a building (a carriage or horse of the Player's with nobody on it counts as
   one), then the bare tile. A click on a stack of the Player's residents picks them all as a
   group; a stack with others' residents shows the tile card, which lists them. A click beside
   their tokens on a tile with another realm's carriage shows the tile card too, where it can be
   driven off (Stealing a carriage or horse). With a pointer, what a click would pick is outlined
-  on hover. In the overview a click anywhere in a city's reach, or on its emblem, picks the city;
-  only the Player's own passing through (a resident of another city, a carriage, a horse) are
-  picked there first.
+  on hover. In the overview a click anywhere in a city's reach, or on its emblem, picks the city
+  and opens its card on the Cities tab, any city's, an NPC city's too; only the Player's own
+  passing through (a resident of another city, a carriage, a horse) are picked there first. On a
+  phone, which has no hover outline, a tap on a tile holding both a building and residents of the
+  Player's asks which is meant, the building first (Daniel, 2026-12-12).
 - **Control mode:** how the Player gives orders, picked with a Unit | Realm switch that is always
   in the top bar (and the Tab key), kept per browser; a new Player starts in unit control mode. Only
   the UI (ADR 0041): either way the same order requests go to residents, and nothing new is kept
@@ -186,7 +198,10 @@
   storages included) or one city of the realm by name. Stables, carriages and piles don't count. A storage out of sight
   counts with what the Player last saw in it (Last seen), and the total says so when part of it is
   that old.
-  The pick is kept per browser; a city no longer the realm's goes back to Entire realm. Only the UI.
+  The pick is kept per browser; a city no longer the realm's goes back to Entire realm. On a
+  phone the top bar has room for Food and the two goods the realm is shortest of, fewest first
+  (Coal and Steel only once it holds some); the menu shows them all (Daniel, 2026-12-12). Only
+  the UI.
 - **Minimap:** a small map in the map dock bottom right of the screen (ADR 0008, 0044): the Player's explored terrain
   at a glance with their home city, their other cities, their residents and carriages away from
   home and the cities they know (Last seen), each a dot in its relationship colour, and the
@@ -222,9 +237,13 @@
   on the city's row on the Cities tab or by picking its emblem again once its card shows there, and
   by showing a place in its reach on the map: a resident or horse picked in the sidebar, a place a
   notice or the realm log names. The map is held to the reach and some land round it, drawn as in
-  the overview. The Player leaves with Leave, with Escape once nothing else is open, or by zooming
-  out past the far edge, back to the overview at the same place and zoom; showing a place outside
-  the reach leaves too, and shows it there. A new realm starts in its city's view, and a reloaded
+  the overview; the city's name stands under its town hall. A region's name is drawn only at the
+  far tier, so the name at a town hall nearer in is always its city's (Daniel, 2026-12-12). The
+  Player leaves with Leave, with Escape once nothing else is open, or by zooming
+  out past the far edge, back to the overview over the city left, at the zoom the overview had
+  (Daniel, 2026-12-12); showing a place outside the reach leaves too, and shows it there. Showing
+  someone picked (a resident, a group, a horse) never leaves the map at the far tier, where people
+  aren't drawn. A new realm starts in its city's view, and a reloaded
   page comes back to the view it was in. Entering watches the city, which wakes it. A Player can enter a city they see now:
   their own and their allies' always, another only while it is in their Sight. A city they only
   remember shows what they last saw (Last seen) on its card and can't be entered.

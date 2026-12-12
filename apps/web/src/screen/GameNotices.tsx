@@ -17,7 +17,14 @@ import {
   NoticeLane,
 } from './Hud.js'
 import { laneNotices, visitKey } from './notices-view.js'
-import { pickHint, picksWallLine, pickPrompt, useTouchScreen } from '../pick/pick-mode.js'
+import {
+  insideCityLine,
+  pickHint,
+  picksWallLine,
+  pickPrompt,
+  useTouchScreen,
+} from '../pick/pick-mode.js'
+import { enterProblem } from '../city/entering.js'
 import { CityAlarmNotice, CityViewBar, CityViewEnded } from '../city/CityView.js'
 import { knownOf } from '../residents/relocate-view.js'
 import { PickBanner } from '../pick/PickBanner.js'
@@ -69,6 +76,23 @@ export function GameNotices(props: GameNoticesProps) {
   const touch = useTouchScreen()
   const pick = picker.target
   const cancelPick = picker.cancel
+  // The city whose view the pick waits for, its emblem picked on the overview.
+  const asked =
+    world && picker.cityAsked
+      ? knownOf(world.cities, world.lastSeen.cities).find((c) => c.id === picker.cityAsked)
+      : undefined
+  const insideOf = (city: { id: string; name: string }) => {
+    const problem = world ? enterProblem(world, city.id) : undefined
+    const onEnter = () => {
+      picker.forgetCity()
+      cityView.enter(city.id)
+    }
+    return {
+      line: insideCityLine(city.name, problem),
+      city: city.name,
+      ...(problem ? {} : { onEnter }),
+    }
+  }
   const viewed =
     world &&
     cityView.cityId &&
@@ -126,6 +150,7 @@ export function GameNotices(props: GameNoticesProps) {
                 : undefined
             }
             onCancel={cancelPick}
+            inside={asked && insideOf(asked)}
           />
         ) : kind === 'horseOffer' ? (
           <HorseOfferNotice

@@ -74,7 +74,9 @@ export function GameHud(props: GameHudProps) {
         zeal={world?.zeal}
         zealDraining={leader?.order?.kind === 'rally'}
       />
-      {world && controlMode === 'realm' && (
+      {/* On a phone an open sidebar tab fills the screen, and the realm bar gives way to it as the
+          command bar does (#1880). */}
+      {world && controlMode === 'realm' && !(phone && openTab) && (
         <RealmBar phone={phone} open={realmBarOpen} onOpen={realm.openBar} />
       )}
       {phone && (

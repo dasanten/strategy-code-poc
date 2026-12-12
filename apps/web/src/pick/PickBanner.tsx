@@ -15,6 +15,7 @@ export function PickBanner({
   onWaypoints,
   onCancel,
   material,
+  inside,
 }: {
   prompt: string
   hint?: string
@@ -27,8 +28,13 @@ export function PickBanner({
   /** Opens the Waypoints tab; absent while the Player holds none or it is open. */
   onWaypoints?: () => void
   onCancel: () => void
+  /**
+   * A city's emblem picked on the overview for a pick that needs its city view: what the banner
+   * says instead, and the way into that view if the Player may enter it.
+   */
+  inside?: { line: string; city: string; onEnter?: () => void }
 }) {
-  const line = under ?? hint
+  const line = inside?.line ?? under ?? hint
   return (
     <div
       className="pn notice pick-banner"
@@ -52,6 +58,11 @@ export function PickBanner({
             </button>
           ))}
         </div>
+      )}
+      {inside?.onEnter && (
+        <button type="button" className="primary" onClick={inside.onEnter}>
+          Enter {inside.city}
+        </button>
       )}
       {onConfirm && (
         <button type="button" className="primary" onClick={onConfirm}>
