@@ -46,9 +46,11 @@ export function ControlsSection() {
         your residents (a token with a count, or the +N badge up close) picks them all as a group;
         its card’s Members tab picks one of them. A stack with someone else’s residents in it opens
         the tile card instead, which lists them all. A click on a city’s emblem or anywhere in its
-        reach opens the city on the Cities tab, unless it falls on someone or something of yours
-        that is only passing through. With a mouse, what a click would pick is outlined while you
-        hover over it, in its owner’s colour; on a touch screen a tap picks by the same order.
+        reach opens that city’s card on the Cities tab, any city’s, an NPC city’s too, unless it
+        falls on someone or something of yours that is only passing through. With a mouse, what a
+        click would pick is outlined while you hover over it, in its owner’s colour; on a touch
+        screen a tap picks by the same order, except that on a phone a tap on a tile holding both a
+        building and residents of yours asks which you meant, the building first.
       </p>
       <h3>Control modes</h3>
       <p>
@@ -217,6 +219,13 @@ export function ControlsSection() {
         the pointer. Escape or Cancel gives no order.
       </p>
       <p>
+        Picking works on the overview too. A city’s emblem, or its ground, counts as that city: a
+        walk, drive, ride or march goes to its town hall, and a step that relocates goes to that
+        city. A place far from any city is the tile you click. Something inside a city (where to
+        build, a building, a storage, a road’s ends) needs its city view: the banner says so and
+        offers Enter, and the pick still waits in there.
+      </p>
+      <p>
         On a touch screen one finger pans the map, two fingers pinch to zoom, and a tap picks. A
         long-press does what right-click does. Turn on Select to make a one-finger drag box a group
         instead of panning. While picking a place, the first tap shows the preview there and the
@@ -244,20 +253,24 @@ export function ControlsSection() {
         in a city’s view, the Doing line of your residents at home there says what they do in their
         day, such as “Working the farm”, and not each step of it. Leave, Escape with nothing else
         open, or zooming out past the far edge (on a touch screen, pinching the city away) brings
-        you back to the land where you were. You can always enter your own cities and your allies’,
-        any other only while you see it: one you only remember says so on its card. A new realm
-        starts in its city’s view, and reloading the page keeps you in the view you were in.
+        you back to the overview over the city you left. Show on a city’s row on the Cities tab
+        moves the overview to that city from anywhere, out of a city view if you are in one. In a
+        city view the city’s name stands under its town hall. You can always enter your own cities
+        and your allies’, any other only while you see it: one you only remember says so on its
+        card. A new realm starts in its city’s view, and reloading the page keeps you in the view
+        you were in.
       </p>
       <p>
-        The map has three zoom tiers: far shows terrain, territory and the finished roads you see or
-        last saw as thin lines; middle adds nodes, what stands on the land and who travels it; close
-        shows each figure. Far out territory is filled in its owner’s colour, nearer in only its
-        borders are drawn; the Region map button fills it at every zoom. The map dock bottom right
-        holds the minimap, the zoom and Centre buttons, Select, Region map and Legend; its last line
-        names the terrain, the tile and the tier under the pointer. The minimap shows the terrain
-        you explored, your cities, your residents and carriages away from them, and the cities you
-        know, with the part on screen as a rectangle; click it to look there. The minimap folds to a
-        button, the legend opens over the dock, and your browser remembers how you left them.
+        The map has three zoom tiers: far shows terrain, territory, the regions’ names and the
+        finished roads you see or last saw as thin lines; middle adds nodes, what stands on the land
+        and who travels it; close shows each figure. Far out territory is filled in its owner’s
+        colour, nearer in only its borders are drawn; the Region map button fills it at every zoom.
+        The map dock bottom right holds the minimap, the zoom and Centre buttons, Select, Region map
+        and Legend; its last line names the terrain, the tile and the tier under the pointer. The
+        minimap shows the terrain you explored, your cities, your residents and carriages away from
+        them, and the cities you know, with the part on screen as a rectangle; click it to look
+        there. The minimap folds to a button, the legend opens over the dock, and your browser
+        remembers how you left them.
       </p>
       <p>
         The top bar shows the Food, Wood, Stone, Coal, Steel and Coins held in your storages, for
@@ -274,7 +287,9 @@ export function ControlsSection() {
         opens the sidebar’s tabs, your goods, your Leader, heir and Zeal, the wiki and Log out. The
         map’s buttons (Centre, Select, Region map, Legend and Minimap) sit in one row just above the
         card; zoom by pinching. The Residents and Horses tabs show each one in two lines: name and
-        age, then what they are doing (or where the horse is) with their meters.
+        age, then what they are doing (or where the horse is) with their meters; picking one moves
+        the map to them, never so far out that they aren’t drawn. The top bar shows Food and the two
+        goods you are shortest of (Coal and Steel once you hold some); the menu has them all.
       </p>
       <p>
         Terrain you have explored loads as you look at it. Until it is here it shows grey, and the
