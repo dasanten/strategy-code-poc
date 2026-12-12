@@ -45,6 +45,7 @@ import { useTopBarGoods } from './screen/useTopBarGoods.js'
 import { useMapFocus } from './map/useMapFocus.js'
 import { useSidebarTabs } from './screen/useSidebarTabs.js'
 import { ownResidents, realmsKnown } from './screen/game-wiring.js'
+import { useFirstHour } from './realm/useFirstHour.js'
 import { GameMap } from './map/GameMap.js'
 import { GameContexts } from './screen/GameContexts.js'
 import { GameHud } from './screen/GameHud.js'
@@ -205,6 +206,7 @@ function Game({ account, onLoggedOut }: { account: Account; onLoggedOut: () => v
   const cityView = useCityView(world, live, mapFocus.show)
   const notices = useNotices(world, tabs.sidebar)
   const firstDay = useFirstDay(world, live.setFirstDay, selectedIds)
+  const firstHour = useFirstHour(world, live.setFirstHour, own)
   const goods = useTopBarGoods(world, knownCities)
   const city = useOpenCity()
   const phone = useMediaQuery(PHONE_QUERY)
@@ -315,6 +317,7 @@ function Game({ account, onLoggedOut }: { account: Account; onLoggedOut: () => v
           {...{ world, account, status, phone, goods, tabs, controlMode, switchControlMode, realm }}
           marks={notices.marks}
           reportFirstDay={firstDay.reportFirstDay}
+          firstHour={firstHour}
           onLoggedOut={onLoggedOut}
         />
         <GameSidebar
@@ -333,7 +336,7 @@ function Game({ account, onLoggedOut }: { account: Account; onLoggedOut: () => v
         />
         <GameNotices
           {...{ world, account, phone, picker, preview, tabs, notices, firstDay, groupOrders }}
-          {...{ city, cityView, sendOrder, selectedIds }}
+          {...{ city, cityView, sendOrder, selectedIds, firstHour, select }}
         />
         {world && tileMenu && (
           <TileMenu

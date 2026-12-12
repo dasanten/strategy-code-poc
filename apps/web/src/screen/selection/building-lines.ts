@@ -230,24 +230,36 @@ export function housingLine(cityId: string, t: TileThings): string {
 }
 
 export function townHallLines(cityId: string, t: TileThings): string[] {
-  const residents = (t.residents ?? []).filter((r) => r.cityId === cityId)
-  const mine = t.buildings.filter((b) => b.cityId === cityId && !b.site)
   const lines = [housingLine(cityId, t)]
-  const food = mine
-    .filter((b) => b.kind === 'storage')
+  const days = foodDays(cityId, t)
+  if (days !== undefined) lines.push(foodDaysLine(days))
+  return lines
+}
+
+/**
+ * The town hall's Food outlook (`CONTEXT.md`: Food outlook): how many whole game days the Food in
+ * a city's storages lasts its residents, from what the Player sees of it. Undefined while none
+ * of them is seen to eat.
+ */
+export function foodDays(
+  cityId: string,
+  t: Pick<TileThings, 'residents' | 'buildings' | 'tick'>,
+): number | undefined {
+  const residents = (t.residents ?? []).filter((r) => r.cityId === cityId)
+  const food = t.buildings
+    .filter((b) => b.cityId === cityId && !b.site && b.kind === 'storage')
     .reduce((n, b) => n + (b.stock?.food ?? 0), 0)
   const perDay = residents
     .filter(faresKnown)
     .reduce((n, r) => n + FOOD_PER_DAY * hungerFactor(r, t.tick ?? 0), 0)
-  if (perDay > 0) {
-    const days = Math.floor(food / perDay)
-    lines.push(
-      days < 1
-        ? 'Food for less than a game day'
-        : `Food for ${days} game ${days === 1 ? 'day' : 'days'}`,
-    )
-  }
-  return lines
+  return perDay > 0 ? Math.floor(food / perDay) : undefined
+}
+
+/** The Food outlook's words: "Food for 8 game days". */
+export function foodDaysLine(days: number): string {
+  return days < 1
+    ? 'Food for less than a game day'
+    : `Food for ${days} game ${days === 1 ? 'day' : 'days'}`
 }
 
 /**

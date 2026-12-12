@@ -7,6 +7,7 @@ import {
   LAND_PATH,
   FIRST_DAY_DISMISS_PATH,
   FIRST_DAY_PATH,
+  FIRST_HOUR_PATH,
 } from '@csp/shared-types'
 import { adminInspectPath, adminWorldPath } from '../admin/admin-paths.js'
 import type {
@@ -33,6 +34,7 @@ import type {
   CreativeState,
   DirectivePriceRequest,
   FirstDay,
+  FirstHour,
   GiveDirectiveRequest,
   HorseOffersReopened,
   InviteCreated,
@@ -96,6 +98,8 @@ export const api = {
   // The first-day card (`CONTEXT.md`: First day): a line only the client sees done, and dismissing.
   firstDayDone: (line: ClientFirstDayLine) => call<FirstDay>('POST', FIRST_DAY_PATH, { line }),
   dismissFirstDay: () => call<FirstDay>('POST', FIRST_DAY_DISMISS_PATH),
+  // The first-hour card (`CONTEXT.md`: First hour): hidden for now, or opened again.
+  hideFirstHour: (hidden: boolean) => call<FirstHour>('POST', FIRST_HOUR_PATH, { hidden }),
   createInvite: () => call<InviteCreated>('POST', '/api/admin/invites'),
   resetPassword: (req: ResetPasswordRequest) => call<void>('POST', '/api/admin/password', req),
   // The admin map (`CONTEXT.md`: admin map): the whole world, for admins only.

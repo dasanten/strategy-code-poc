@@ -9,6 +9,8 @@ import { PhoneMenu, RealmBar, TopBar } from './Hud.js'
 import type { ClientWorld } from '../world/useWorld.js'
 import { useFirstDay, type Notices } from './useNotices.js'
 import { useTopBarGoods } from './useTopBarGoods.js'
+import { firstHourCount, firstHourOpen } from '../realm/first-hour.js'
+import type { FirstHourState } from '../realm/useFirstHour.js'
 import { leadership, type Live, type RealmOrderState, type SidebarTabs } from './game-wiring.js'
 
 interface GameHudProps {
@@ -26,13 +28,20 @@ interface GameHudProps {
   switchControlMode: (mode: ControlMode) => void
   realm: RealmOrderState
   reportFirstDay: ReturnType<typeof useFirstDay>['reportFirstDay']
+  /** The first-hour card, to open again while hidden (`CONTEXT.md`: First hour). */
+  firstHour: FirstHourState
   onLoggedOut: () => void
 }
 
 /** The top bar, the realm bar in realm control mode, and on a phone the menu the HUD folds into. */
 export function GameHud(props: GameHudProps) {
   const { world, account, status, phone, goods, marks, controlMode, switchControlMode } = props
-  const { realm, reportFirstDay, onLoggedOut } = props
+  const { realm, reportFirstDay, firstHour, onLoggedOut } = props
+  // The first-hour card hidden for now, with steps left: the top bar opens it again.
+  const reopen =
+    world && world.firstHour.hidden && firstHourOpen(world.firstHour, world.firstDay)
+      ? { count: firstHourCount(world.firstHour), onOpen: () => firstHour.hideFirstHour(false) }
+      : undefined
   const { openTab, setOpenTab } = props.tabs
   const { realmBarOpen } = realm
   const { leader, heirShown } = leadership(world)
@@ -60,6 +69,7 @@ export function GameHud(props: GameHudProps) {
         onPickHeir={pickHeir}
         onLogout={logout}
         onWiki={() => reportFirstDay('openWiki')}
+        firstHour={reopen}
         control={world ? { mode: controlMode, onSwitch: switchControlMode } : undefined}
         zeal={world?.zeal}
         zealDraining={leader?.order?.kind === 'rally'}
@@ -79,6 +89,7 @@ export function GameHud(props: GameHudProps) {
           account={account.name}
           onLogout={logout}
           onWiki={() => reportFirstDay('openWiki')}
+        firstHour={reopen}
           zeal={world?.zeal}
           zealDraining={leader?.order?.kind === 'rally'}
         />

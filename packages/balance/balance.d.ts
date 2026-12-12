@@ -672,6 +672,7 @@ export interface Balance {
   }
   readonly ENDURANCE_TERRAIN_EFFECT: number
   readonly FOOD_SURPLUS_DAYS: number
+  readonly FOOD_LOW_DAYS: number
   readonly CHILD_STAT_SPREAD: number
   readonly DRIFTER_REALM_CAP: number
   readonly DRIFTER_WAIT_DAYS: number

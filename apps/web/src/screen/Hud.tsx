@@ -13,6 +13,8 @@ import { useMapDockHeight } from './Dock.js'
 import type { TraderVisit } from '@csp/shared-types'
 import { PanelStatus } from '../ui/panel-head.js'
 import { zealShown } from '../realm/zeal.js'
+import { FOOD_LOW_DAYS } from '@csp/balance'
+import { foodDaysLine } from './selection/building-lines.js'
 import {
   REALM_BAR_HINT,
   REALM_BAR_ORDERS,
@@ -79,6 +81,28 @@ export interface GoodsShown {
   cities: readonly { id: string; name: string }[]
   pick: GoodsPick
   onPick: (pick: GoodsPick) => void
+  /**
+   * The town hall's Food outlook for the city drifters come to (`CONTEXT.md`: Food outlook): how
+   * many game days its Food lasts, beside the Food, whatever city is picked.
+   */
+  food?: { days: number; city: string }
+}
+
+/**
+ * The town hall's Food outlook beside the Food (`CONTEXT.md`: Food outlook): "8 game days", marked
+ * once it falls below `FOOD_LOW_DAYS`; its title says it in full, with the city.
+ */
+function FoodOutlook({ days, city }: { days: number; city: string }) {
+  const line = `${foodDaysLine(days)} in ${city}`
+  return (
+    <span
+      className={`hud-food-days${days < FOOD_LOW_DAYS ? ' low' : ''}`}
+      title={`${line}, as its town hall card says`}
+      aria-label={line}
+    >
+      {days < 1 ? '<1' : days} game {days === 1 ? 'day' : 'days'}
+    </span>
+  )
 }
 
 /** The goods and their picker, in the top bar and the phone menu alike. */
@@ -100,9 +124,12 @@ function Goods({ goods, className }: { goods: GoodsShown; className: string }) {
         ))}
       </select>
       {KEY_GOODS.map((g) => (
-        <span key={g} className="hud-good mono" title={GOOD_LABELS[g]}>
-          <GoodIcon good={g} /> {Math.floor(goods.totals[g])}
-        </span>
+        <Fragment key={g}>
+          <span className="hud-good mono" title={GOOD_LABELS[g]}>
+            <GoodIcon good={g} /> {Math.floor(goods.totals[g])}
+          </span>
+          {g === 'food' && goods.food && <FoodOutlook {...goods.food} />}
+        </Fragment>
       ))}
       {/* The label above says it for those who can't see this. */}
       {goods.oldText && (
@@ -131,6 +158,7 @@ export function TopBar({
   onPickHeir,
   onLogout,
   onWiki,
+  firstHour,
   control,
   zeal,
   zealDraining,
@@ -153,6 +181,8 @@ export function TopBar({
   onLogout: () => void
   /** The Wiki link was followed (`CONTEXT.md`: First day). */
   onWiki?: () => void
+  /** The hidden first-hour card, how far along, to open again (`CONTEXT.md`: First hour). */
+  firstHour?: { count: string; onOpen: () => void }
   /** The Unit | Realm switch (`CONTEXT.md`: Control mode), once the world has come. */
   control?: { mode: ControlMode; onSwitch: (mode: ControlMode) => void }
   /** The Player's own Zeal in game hours (`CONTEXT.md`: Zeal), once the world has come. */
@@ -215,6 +245,16 @@ export function TopBar({
       )}
       {zeal !== undefined && <ZealMeter zeal={zeal} draining={zealDraining} />}
       {heir !== undefined && <HeirShown heir={heir} onPickHeir={onPickHeir} />}
+      {firstHour && (
+        <button
+          type="button"
+          className="hud-first-hour btn sm dk"
+          title="Open the first-hour card again"
+          onClick={firstHour.onOpen}
+        >
+          First hour {firstHour.count}
+        </button>
+      )}
       {/* A new tab, so the game keeps running behind it (`CONTEXT.md`: Wiki). */}
       <a
         className="hud-wiki btn sm dk"
@@ -390,6 +430,7 @@ export function PhoneMenu({
   account,
   onLogout,
   onWiki,
+  firstHour,
   zeal,
   zealDraining,
 }: {
@@ -407,6 +448,8 @@ export function PhoneMenu({
   onLogout: () => void
   /** The Wiki link was followed (`CONTEXT.md`: First day). */
   onWiki?: () => void
+  /** The hidden first-hour card, to open again (`CONTEXT.md`: First hour). */
+  firstHour?: { count: string; onOpen: () => void }
   /** The Player's Zeal (`CONTEXT.md`: Zeal): on a phone the top bar has no room for it. */
   zeal?: number
   zealDraining?: boolean
@@ -481,6 +524,18 @@ export function PhoneMenu({
               </Fragment>
             ))}
             <div className="hud-menu-links">
+              {firstHour && (
+                <button
+                  type="button"
+                  className="hud-first-hour btn lg"
+                  onClick={() => {
+                    setShown(false)
+                    firstHour.onOpen()
+                  }}
+                >
+                  First hour {firstHour.count}
+                </button>
+              )}
               <a
                 className="hud-wiki btn lg"
                 href={WIKI_PATH}

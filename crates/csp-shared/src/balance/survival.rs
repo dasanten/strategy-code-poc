@@ -114,6 +114,10 @@ pub const ENDURANCE_TERRAIN_EFFECT: f64 = 0.03;
 /// many game days (`CONTEXT.md`: Food surplus). Food residents carry doesn't count.
 pub const FOOD_SURPLUS_DAYS: f64 = 10.0;
 
+/// The Food prompt warns once the Leader's city has Food for fewer game days than this
+/// (`CONTEXT.md`: Food prompt), even while drifters stay away for another reason. Only the UI.
+pub const FOOD_LOW_DAYS: f64 = 5.0;
+
 /// A child's base stats are the parents' average, rounded, plus a whole random amount of at most
 /// this much either way (`CONTEXT.md`: Child), and never below 1.
 pub const CHILD_STAT_SPREAD: f64 = 2.0;
