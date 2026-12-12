@@ -352,6 +352,8 @@ fn only_what_visitors_give_or_take_ends_a_day() {
         goods: Stock::from([(Good::Food, food)]),
         hunger: Some(hunger),
         inside: true,
+        elsewhere: false,
+        spoils: true,
     };
     let world = crate::test_world::empty_world();
     let party = |a: Holds, b: Holds| Party::from([("a".to_string(), a), ("b".to_string(), b)]);
@@ -363,4 +365,96 @@ fn only_what_visitors_give_or_take_ends_a_day() {
     assert!(!changed(holds(3.0, 49.0), holds(4.0, 59.0)), "one handed the other two");
     assert!(changed(holds(3.0, 49.0), holds(2.0, 59.0)), "two given");
     assert!(changed_hands(&world, &before, &Party::new()), "both died there");
+}
+
+/// Somebody of `of` sent out who takes Food for the way at the next city's storage, within sight of
+/// the village kept on its day, or with `off_its_reach` just off that city's reach: whether they come
+/// to the village, and the cities that counts as given something.
+fn takes_food_near_the_village(of: &str, off_its_reach: bool) -> (bool, Vec<String>) {
+    let mut v = visit(&[], false);
+    let Game { world, scratch, terrain, .. } = &mut v.game;
+    wake(world, scratch, &v.city, Why::Traveller);
+    assert!(matches!(world.city_rests.get(&v.city), Some(CityRest::Measured(_))));
+    let mut store = building_by_id(world, &v.storage).expect("its storage").clone();
+    (store.id, store.city_id) = ("next storage".into(), Some("next".into()));
+    world.buildings.push(store);
+    crate::world_index::forget_building_lookups();
+    // Its storage just beyond the village's reach, where the village is in sight.
+    let reaches = loop {
+        world.buildings.last_mut().expect("the next storage").x += 1.0;
+        let reaches = Reaches::of(world, terrain.size);
+        let x = world.buildings.last().expect("the next storage").x as i32;
+        let y = v.at.1 as i32;
+        if reaches.city_at(x, y) == Some("next") && reaches.cities_near(x, y).contains(&&*v.city) {
+            break reaches;
+        }
+    };
+    let next = world.buildings.last().expect("the next storage").clone();
+    let mut scout = resident("scout");
+    (scout.x, scout.y, scout.city_id) = (next.x, next.y, Some(of.into()));
+    if off_its_reach {
+        while reaches.city_at(scout.x as i32, scout.y as i32).is_some() {
+            scout.x -= 1.0;
+        }
+        assert_eq!(reaches.city_of(Some("next"), scout.x, scout.y), Some("next"), "on its land");
+        assert!(reaches.cities_near(scout.x as i32, scout.y as i32).contains(&&*v.city));
+    }
+    let target = csp_shared::world::Tile { x: next.x + FAR, y: next.y };
+    let walk = csp_shared::world::WalkOrder { target, path: None, progress: 0.0, army: None };
+    scout.order = Some(ResidentOrder::WalkTo(walk));
+    scout.carried = Stock::from([(Good::Food, 2.0)]);
+    world.residents.push(scout);
+    let comes = Comes::new(world, &reaches).to(world.residents.last().expect("the scout"));
+    let comes = comes.contains(&&*v.city);
+    let visits = &mut scratch.rest.visits;
+    assert_eq!(visits.touched(world, &reaches), Vec::<String>::new());
+    world.residents.last_mut().expect("the scout").carried.insert(Good::Food, 28.0);
+    (comes, visits.touched(world, &reaches))
+}
+
+/// Found by `bench-sim resting-1000` (#1877): travellers took Food for the way at the storage of the
+/// next city within sight of cities kept on their day, and every one of those had to measure a day
+/// anew.
+#[test]
+fn what_one_takes_in_the_next_city_is_none_of_a_city_kept_on_its_day() {
+    assert_eq!(takes_food_near_the_village("a third city", false).1, Vec::<String>::new());
+    let (comes, touched) = takes_food_near_the_village("a third city", true);
+    assert!(comes && touched.len() == 1, "taken on nobody's reach");
+}
+
+/// Found by `bench-sim resting-1000` (#1877): scouts, builders and drivers sent out, travellers from
+/// the moment they were sent, kept the cities around awake while still on their own city's land.
+#[test]
+fn one_sent_out_comes_to_the_cities_around_only_once_off_their_own_citys_land() {
+    assert_eq!(takes_food_near_the_village("next", true), (false, Vec::new()));
+}
+
+/// Found by `bench-sim resting-1000` (#1877): Food that went bad on travellers in sight of a city
+/// kept on its day, as the day ended, counted as Food they gave it.
+#[test]
+fn what_spoils_on_a_visitor_is_none_of_a_city_kept_on_its_day() {
+    let touched = |given: f64| {
+        let mut v = visit(&["a"], false);
+        let Game { world, scratch, terrain, .. } = &mut v.game;
+        wake(world, scratch, &v.city, Why::Traveller);
+        let reaches = Reaches::of(world, terrain.size);
+        let a = world.residents.iter_mut().find(|r| r.id == "a").expect("the stranger");
+        (a.x, a.y) = v.at;
+        while reaches.city_at(a.x as i32, a.y as i32).is_some() {
+            a.x += 1.0;
+        }
+        assert!(reaches.cities_near(a.x as i32, a.y as i32).contains(&v.city.as_str()));
+        a.carried.insert(Good::Food, 200.0);
+        world.tick = DAY - 1;
+        let visits = &mut scratch.rest.visits;
+        assert_eq!(visits.touched(world, &reaches), Vec::<String>::new());
+        crate::spoilage::step_spoilage(world);
+        let a = world.residents.iter_mut().find(|r| r.id == "a").expect("the stranger");
+        assert_eq!(held(&a.carried, Good::Food), 199.0, "one unit went bad");
+        a.carried.insert(Good::Food, 199.0 - given);
+        world.tick = DAY;
+        visits.touched(world, &reaches)
+    };
+    assert_eq!(touched(0.0), Vec::<String>::new());
+    assert_eq!(touched(1.0).len(), 1, "one more given");
 }

@@ -10,10 +10,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use csp_shared::world::{CityRest, Good, Resident, ResidentOrder, Stock, WorldState};
 
 use super::goings::Goings;
-use super::home::{errand_of, in_own_reach, on_business, AtHome};
-use super::{wake, Why};
+use super::home::{errand_of, in_own_reach, AtHome};
+use super::{wake, Why, DAY};
 use crate::awake;
 use crate::combat::StrikeAction;
+use crate::queries::names::held;
 use crate::queries::reach::Reaches;
 use crate::running::RunningOrder;
 use crate::tick::Scratch;
@@ -27,6 +28,11 @@ struct Holds {
     hunger: Option<f64>,
     /// In the reach of the city, not only near it.
     inside: bool,
+    /// In the reach of another city: what they take, bring or eat there is that city's, as a
+    /// scout's Food for the way from their own storage.
+    elsewhere: bool,
+    /// Their Food spoils at the end of a day, as a resident's or a carriage's.
+    spoils: bool,
 }
 
 /// The visitors of a city by id: people, their carriages and vessels, and the horses near.
@@ -91,8 +97,17 @@ fn changed_hands(world: &WorldState, before: &Party, now: &Party) -> bool {
             }
             continue;
         };
+        if was.elsewhere || is.elsewhere {
+            continue;
+        }
         for (good, n) in &is.goods {
             *more.entry(*good).or_default() += n;
+        }
+        // What went bad on them as the day ended is none of the city's (`spoilage`).
+        if was.spoils && world.tick > 0 && world.tick.is_multiple_of(DAY) {
+            let food = held(&was.goods, Good::Food);
+            let spoilt = crate::spoilage::spoils(world.seed, world.tick - 1, id, food);
+            *more.entry(Good::Food).or_default() += spoilt;
         }
         for (good, n) in &was.goods {
             *more.entry(*good).or_default() -= n;
@@ -114,23 +129,20 @@ fn parties(world: &WorldState, reaches: &Reaches) -> BTreeMap<String, Party> {
     if out.is_empty() {
         return out;
     }
-    let business = on_business(world, reaches);
-    let mut put = |city: &str, id: &str, goods: Stock, hunger, inside: bool| {
+    // `at`: the city whose reach they are in.
+    let mut put = |city: &str, id: &str, goods: Stock, (hunger, spoils), at: Option<&str>| {
         if let Some(party) = out.get_mut(city) {
-            party.insert(id.to_string(), Holds { goods, hunger, inside });
+            let (inside, elsewhere) = (at == Some(city), at.is_some_and(|at| at != city));
+            party.insert(id.to_string(), Holds { goods, hunger, inside, elsewhere, spoils });
         }
     };
-    let home = AtHome::new(world, reaches);
+    let comes = Comes::new(world, reaches);
     for r in awake::residents(world) {
-        let near = reaches.cities_near(r.x as i32, r.y as i32);
-        if near.is_empty() || (!business.contains(&r.id) && home.city(r).is_some()) {
-            continue;
-        }
         let inside = reaches.city_at(r.x as i32, r.y as i32);
         // Whoever was sent out is no visitor of their own city (`goings`).
         let own = r.city_id.as_deref();
-        for city in near.into_iter().filter(|c| own != Some(*c)) {
-            put(city, &r.id, r.carried.clone(), Some(r.hunger), inside == Some(city));
+        for city in comes.to(r).into_iter().filter(|c| own != Some(*c)) {
+            put(city, &r.id, r.carried.clone(), (Some(r.hunger), true), inside);
         }
     }
     // The city's own carriages stay out of it, but for those that go from city to city.
@@ -142,19 +154,22 @@ fn parties(world: &WorldState, reaches: &Reaches) -> BTreeMap<String, Party> {
         let inside = reaches.city_at(k.x as i32, k.y as i32);
         for city in reaches.cities_near(k.x as i32, k.y as i32) {
             if own != Some(city) {
-                put(city, &k.id, k.load.clone(), None, inside == Some(city));
+                put(city, &k.id, k.load.clone(), (None, true), inside);
             }
         }
     }
+    // A vessel or horse comes no further than near.
+    let near_only =
+        |city, x: f64, y: f64| reaches.city_at(x as i32, y as i32).filter(|c| *c != city);
     for v in world.vessels.iter().filter(|v| v.rower_id.is_some() || !v.crew_ids.is_empty()) {
         for city in reaches.cities_near(v.x as i32, v.y as i32) {
-            put(city, &v.id, v.load.clone(), None, false);
+            put(city, &v.id, v.load.clone(), (None, false), near_only(city, v.x, v.y));
         }
     }
     for h in awake::horses(world) {
         for city in reaches.cities_near(h.x as i32, h.y as i32) {
             if h.city_id.as_deref() != Some(city) {
-                put(city, &h.id, Stock::new(), Some(h.hunger), false);
+                put(city, &h.id, Stock::new(), (Some(h.hunger), false), near_only(city, h.x, h.y));
             }
         }
     }
@@ -172,22 +187,17 @@ impl<'w> Comes<'w> {
         Comes { reaches, home: AtHome::new(world, reaches) }
     }
 
-    /// The cities a resident comes to as a traveller: those whose reach they are in or near. Their
-    /// own only once they are in its reach, and then only that. None for who is on the land between
-    /// their city and a workplace and was not sent out.
+    /// The cities a resident comes to as a traveller: those whose reach they are in or near. On their
+    /// own city's land, its reach and the land between it and its workplaces, none but their own, and
+    /// that only in its reach: whoever was sent out travels from there on, but comes to the cities
+    /// around only once they have left it (`CONTEXT.md`: Waking; #1877).
     pub fn to(&self, r: &Resident) -> Vec<&'w str> {
         let own = r.city_id.as_deref();
-        if let Some(home) = own.and(self.reaches.city_at(r.x as i32, r.y as i32)) {
-            if Some(home) == own {
-                return vec![home];
-            }
+        if own.is_some() && self.reaches.city_of(own, r.x, r.y) == own {
+            return self.reaches.city_at(r.x as i32, r.y as i32).into_iter().collect();
         }
         let mut near = self.reaches.cities_near(r.x as i32, r.y as i32);
         near.retain(|c| own != Some(c));
-        // Asked last, as it takes the longest.
-        if !near.is_empty() && self.home.city(r).is_some() {
-            near.clear();
-        }
         near
     }
 }
