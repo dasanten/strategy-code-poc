@@ -453,8 +453,20 @@ fn sample_with(
         }
         play.days
     };
+    // Only the city looked at rests: the others are played in full here as in the full plays, so
+    // what they do to it, a trader one of them sends to sell there above all, is the same in both
+    // (#1900: a town that woke from its rest a day on sent a load of IronOre to the trading post
+    // looked at that it never sent played in full; its own rest fared as in full).
     let rested = || {
-        let mut play = Play::new(world.clone(), terrain, Some(city), false).with_away(&away);
+        let mut world = world.clone();
+        let mut scratch = Scratch::default();
+        let others: Vec<String> =
+            world.city_rests.keys().filter(|id| *id != city).cloned().collect();
+        for id in others {
+            wake(&mut world, &mut scratch, &id, Why::Changed);
+        }
+        let mut play = Play::new(world, terrain, Some(city), false).with_away(&away);
+        play.game.scratch.rest.only = Some(city.to_string());
         let (mut ticks, mut resting) = (0, 0);
         while play.days.len() <= days {
             play.tick();

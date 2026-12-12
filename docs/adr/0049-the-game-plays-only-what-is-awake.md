@@ -199,6 +199,11 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
   home elsewhere on their meal round, up to a meal on (`other_meals`; Daniel, 2026-12-12, #1884): at
   rest their meters stand still, so the city wakes with them eating at other hours, and in a village
   of the game year a builder so gathered 15 Wood that none of the full plays gathered.
+- **One city's rest at a time.** In a sample only the city looked at rests (`RestScratch::only`);
+  every other one is played in full in the rested play as in the full plays, so what they do to it
+  is the same in both (#1900). A town woken a day on from its rest sent a trader with 26 IronOre to a
+  trading post that it never sent played in full, its reserve swinging otherwise; its own rest fared
+  as in full, and nothing was made: the trader carried them. Each city's own rest is its own sample.
 - **No storage fills up**, as none has a limit in this game; what fills is what an NPC city's spare
   hands work for (`NPC_SURPLUS_CAP`), and the city wakes before that.
 - **Whoever is out is steered while their city rests.** An NPC city leads its scouts, traders,
