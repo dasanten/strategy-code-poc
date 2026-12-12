@@ -4,9 +4,7 @@
 //! each tick the game gives its crew drive, pick-up, drop and walk orders, which request actions
 //! like a Player's do.
 
-use crate::world_index::{
-    building_of_city, city_by_id, city_mut, horse_by_id, resident_by_id, resident_index,
-};
+use crate::world_index::{building_of_city, city_by_id, city_mut, resident_by_id, resident_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -823,12 +821,6 @@ fn drive(world: &mut WorldState, ri: usize, ki: usize, target: (f64, f64)) {
     }));
 }
 
-/// Whether the carriage's hitched horse lies Down (`horseLiesDown`).
-pub fn horse_lies_down(world: &WorldState, ki: usize) -> bool {
-    let k = &world.carriages[ki];
-    k.horse_id.as_deref().and_then(|h| horse_by_id(world, h)).is_some_and(|h| is_down(h.down_until))
-}
-
 /// One tick of a caravan whose driver is idle with the carriage (`runCaravan`).
 pub(crate) fn run_caravan(world: &mut WorldState, ci: usize, ri: usize, ki: usize, size: i32) {
     if world.caravans[ci].job.is_some() {
@@ -1269,6 +1261,7 @@ pub fn building(world: &WorldState, i: usize) -> &Building {
 }
 
 pub mod walk_on;
+pub use walk_on::horse_lies_down;
 
 #[cfg(test)]
 mod escort_tests;

@@ -14,16 +14,22 @@ use csp_shared::world::{
     DropOrder, Good, GoodsSpot, PickUpOrder, Resident, ResidentOrder, Stock, WorldState,
 };
 
-use super::{convoys_of, horse_lies_down, walk_to, Convoy};
+use super::{convoys_of, walk_to, Convoy};
 use crate::queries::goods::carried_food;
 use crate::queries::names::held;
 use crate::queries::residents::{can_work, is_down};
 use crate::sight::InvariantViolation;
 use crate::trade_org_punishment::{fetch_food, food_in, Own};
-use crate::world_index::{building_by_id, resident_index};
+use crate::world_index::{building_by_id, horse_by_id, resident_index};
 
 fn tile(r: &Resident) -> (i32, i32) {
     (r.x as i32, r.y as i32)
+}
+
+/// Whether the carriage's hitched horse lies Down (`horseLiesDown`).
+pub fn horse_lies_down(world: &WorldState, ki: usize) -> bool {
+    let k = &world.carriages[ki];
+    k.horse_id.as_deref().and_then(|h| horse_by_id(world, h)).is_some_and(|h| is_down(h.down_until))
 }
 
 /// Whether carriage `ki` is stranded: its hitched horse Down with no Food on board, so it gets up
