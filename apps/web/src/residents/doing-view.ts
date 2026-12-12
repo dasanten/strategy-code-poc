@@ -9,6 +9,7 @@ import { roadTiles } from '../building/building.js'
 import type {
   Building,
   City,
+  Good,
   GoodsPlace,
   GoodsWanted,
   Horse,
@@ -34,6 +35,8 @@ export interface DoingOf {
   script?: SeenScript
   /** The carriage they are aboard (`CONTEXT.md`: Passenger), which shows while they have no order. */
   aboard?: string
+  /** What they carry: storing names only those of its goods (`CONTEXT.md`: Store). */
+  carried?: Partial<Record<Good, number>>
   /** What their defence script keeps aside (`CONTEXT.md`: Defence script), if one runs. */
   interrupted?: { order: ResidentOrder | null; script?: SeenScript }
   /** Down (`CONTEXT.md`: Down): from the world, or as a Player sees them. */
@@ -198,7 +201,7 @@ function doingOfOrder(
   if (r.up && !r.order) return UP_ON_THE_WALL
   if (r.carrying && !r.order) return 'Carrying a child'
   const task = r.script && taskOf(r.script, scripts)
-  const step = stepLine(r.order, buildings, horses)
+  const step = stepLine(r.order, buildings, horses, r.carried)
   if (!task) return step ?? orderDoing(r, arrives, cities)
   if (task === 'gather') return gatherDoing(r, step, arrives, cities)
   const what = taskLine(task, r.script!.building, r.script!.site)
@@ -315,9 +318,10 @@ function stepLine(
   o: ResidentOrder | null,
   buildings: readonly Pick<Building, 'id' | 'kind'>[],
   horses: readonly Pick<Horse, 'id' | 'name'>[],
+  carried?: Partial<Record<Good, number>>,
 ): string | undefined {
   if (o?.kind === 'store' && o.phase !== 'refilling') {
-    return `Carrying ${goodsLine(o.goods)} to ${placeLine(o.to, buildings)}`
+    return `Carrying ${goodsLine(storing(o.goods, carried))} to ${placeLine(o.to, buildings)}`
   }
   if (o?.kind === 'fetch')
     return `Fetching ${goodsLine(o.goods)} from ${placeLine(o.from, buildings)}`
@@ -336,6 +340,17 @@ function breedingLine(
   const names = horseIds.flatMap((id) => horses.find((h) => h.id === id)?.name ?? [])
   if (names.length === 0) return 'Breeding horses'
   return `Breeding ${names[0]} and ${names[1] ?? 'another horse'}`
+}
+
+/**
+ * The goods a store order puts down that the resident carries: Store all names every good, and
+ * "Carrying food to the storage" says only those they have (#1881). Without what they carry, all.
+ */
+function storing(goods: GoodsWanted, carried?: Partial<Record<Good, number>>): GoodsWanted {
+  if (!carried) return goods
+  return Object.fromEntries(
+    Object.entries(goods).filter(([good]) => (carried[good as Good] ?? 0) > 0),
+  ) as GoodsWanted
 }
 
 /** "10 wood and iron": units where the order names them. */

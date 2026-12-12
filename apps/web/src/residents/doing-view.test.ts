@@ -4,6 +4,7 @@ import { UNEXPLORED } from '@csp/shared-types'
 import type { Building, ResidentOrder, ScriptSummary } from '@csp/shared-types'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mirrorOf } from '../world/test-mirror.js'
+import { GOODS } from '../world/world.js'
 import { arrivalOf, doingLine, interruptedLine, scriptLine, type DoingOf } from './doing-view.js'
 
 const summary = (id: number, task: ScriptSummary['task']): ScriptSummary => ({
@@ -276,6 +277,15 @@ describe('doingLine', () => {
     }
     expect(line({ order: fromCarriage })).toBe('Fetching food from the carriage')
     expect(line({ order: { ...store, phase: 'refilling' } })).toBe('Taking food along')
+  })
+
+  it('names only the goods they carry when storing them all (#1881)', () => {
+    const all = Object.fromEntries(GOODS.map((g) => [g, null]))
+    const storeAll = { ...store, goods: all, to: { kind: 'storage' as const, storageId: 's1' } }
+    expect(line({ order: storeAll, carried: { food: 18 } })).toBe('Carrying food to the storage')
+    expect(line({ order: storeAll, carried: { food: 18, wood: 2, iron: 0 } })).toBe(
+      'Carrying food and wood to the storage',
+    )
   })
 
   it('shows a script’s own order lines without a task, and Idle without an order', () => {
