@@ -4,6 +4,7 @@ import {
   CONSTRUCTION_SKILL_EFFECT,
   CONSTRUCTION_SKILL_MAX,
   CONSTRUCTION_SKILL_PER_DAY,
+  FAR_FROM_STORAGE_GAME_HOURS,
   GET_FOOD_AT,
   GET_FOOD_TAKE,
   OUTPOST_REFILL_REACH,
@@ -19,6 +20,7 @@ import {
   RUIN_COLLAPSE_DAYS,
   COLLAPSE_MATERIALS_LEFT,
   TICKS_PER_GAME_DAY,
+  TICKS_PER_GAME_HOUR,
 } from '@csp/balance'
 import type { BuildingKind } from '@csp/shared-types'
 import { DECAY_DAYS } from '../building/decay.js'
@@ -247,6 +249,13 @@ export function BuildingSection() {
         city's realm. What it holds is seen only by its realm and its allies, and by anyone standing
         at it. Residents of your realm within {num(OUTPOST_REFILL_REACH)} tiles of it take a meal
         from it when they run low, as at home.
+      </p>
+      <p>
+        The card of a workplace or construction site outside your cities says how long the trip
+        on foot to your nearest storage takes, for a resident of average Agility carrying nothing.
+        Beyond {duration(FAR_FROM_STORAGE_GAME_HOURS * TICKS_PER_GAME_HOUR)} it suggests building a
+        storage beside it: every load of output, every fetch of materials and every meal goes that
+        way and back.
       </p>
       <p>
         An outpost storage is guarded like a workplace: while an armed resident of its realm stands

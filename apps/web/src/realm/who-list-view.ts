@@ -5,7 +5,7 @@ import { putAwayUnits, unitsThatFit } from '@csp/lang-wasm'
 import { wrapDelta } from '../world/terrain.js'
 import type { Resident } from '@csp/shared-types'
 import { GOOD_LABELS } from '../ui/goods-grid.js'
-import { roadLine } from '../building/building.js'
+import { MAX_WORKERS, roadLine } from '../building/building.js'
 import { BUILDING_NAMES } from '../map/palette.js'
 import { groupSkip, type GroupOrder, type GroupSeen } from '../residents/group-orders.js'
 import { boundToTile, type BuildingGroupOrder } from '../building/building-orders.js'
@@ -47,7 +47,8 @@ type Tile = { x: number; y: number }
 /**
  * How many of the nearest idle residents the who-list ticks for an order (`CONTEXT.md`:
  * Who-list, suggests): two builders get a house up (or one down) in good time without emptying
- * the city; one for the rest, a workplace's other places being the Player's call.
+ * the city; one for the rest. Work ticks as many as the workplace has free places (`whoSuggests`);
+ * its number here is for a building with no crew size.
  */
 export const WHO_SUGGESTS: Record<WhoOrder['kind'], number> = {
   build: 2,
@@ -449,4 +450,23 @@ export const WHO_PAGE = 40
 export function tickedHidden(ticked: readonly string[], shown: readonly Pick<WhoRow, 'id'>[]) {
   const listed = new Set(shown.map((r) => r.id))
   return ticked.filter((id) => !listed.has(id)).length
+}
+
+/**
+ * How many the who-list ticks when it opens (`CONTEXT.md`: Who-list, suggests): for Work, as many
+ * as the workplace has free places, its crew (working there, or away on its errands) counted;
+ * otherwise `WHO_SUGGESTS`.
+ */
+export function whoSuggests(
+  order: WhoOrder,
+  residents: readonly Pick<Resident, 'order' | 'script'>[],
+): number {
+  if (order.kind !== 'work') return WHO_SUGGESTS[order.kind]
+  const max = MAX_WORKERS[order.workplace.kind]
+  if (max === undefined) return WHO_SUGGESTS.work
+  const id = order.workplace.id
+  const crew = residents.filter(
+    (r) => (r.order?.kind === 'workAt' && r.order.buildingId === id) || r.script?.params?.workplace === id,
+  ).length
+  return Math.max(0, max - crew)
 }

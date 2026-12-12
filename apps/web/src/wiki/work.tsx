@@ -69,6 +69,11 @@ export function WorkSection() {
         workers aren't counted, as their stats aren't known.
       </p>
       <p>
+        A workplace has no owner: whoever works it gets its output. So its card says who works it,
+        "Quarry, worked by" and the realm whose residents work there, or "nobody works it" while it
+        stands empty.
+      </p>
+      <p>
         A smelter, mint or smithy has no storage: it works what its workers carry and what lies in
         its pile. Once they lack the input for a batch (Iron ore, the Iron and Coal of Steel, Gold
         ore, or the Iron and Wood of what a smith makes), one worker at a time, picked at random,

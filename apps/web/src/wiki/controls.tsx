@@ -102,8 +102,10 @@ export function ControlsSection() {
         <b>Teach</b> (pick the subject) and <b>Train</b> at a training ground, and <b>Tear down</b>{' '}
         at any building of yours or a workplace. Only those that fit the building show, greyed with
         why while they can’t be given. Customise, or a workplace’s Work settings, come before the
-        who-list, as on a resident’s card. The who-list ticks the nearest {num(WHO_SUGGESTS.work)}{' '}
-        idle resident for Work, Feed the stable, Breed, Teach and Train, and{' '}
+        who-list, as on a resident’s card. For Work the who-list ticks the nearest idle residents,
+        as many as the workplace has free places (its crew, at work or away on its errands,
+        counted); the nearest {num(WHO_SUGGESTS.feedStable)} idle resident for Feed the stable,
+        Breed, Teach and Train, and{' '}
         {num(WHO_SUGGESTS.tearDown)} for Tear down. A resident you tick who stands elsewhere walks
         there first and then does it, with no second order from you; one already there just starts.
       </p>

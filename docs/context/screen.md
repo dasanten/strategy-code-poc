@@ -122,7 +122,9 @@
   and then the order, instead of being skipped.
 - **Who-list:** the last step of a realm order: the realm's residents who could take it, the
   nearest to the target first, each with what they are doing and how long their way is. The game
-  **suggests** by ticking the nearest idle ones; the Player changes the ticks or just confirms.
+  **suggests** by ticking the nearest idle ones: for Work here as many as the workplace has free
+  places (its crew, at work or away on its errands, counted), for other orders a number of their
+  own; the Player changes the ticks or just confirms.
   With nobody ticked, Confirm is off; with nobody idle, nobody is ticked and the list says so.
   A busy resident can be ticked too: a Now / After switch on their row says whether the order
   replaces what they are doing or is appended to their queue (as Shift does on a card). After is
