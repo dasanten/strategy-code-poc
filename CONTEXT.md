@@ -51,8 +51,8 @@ and "below" in an entry can mean another file of the same section.
   like and how it acts against others): Temperament, Stance, Grow, Fortify, Trade, Expand,
   Retaliate, Threat, Acting first, Hunting a thief, NPC demand, Retaliating, Taking a node.
 - [Resting cities](docs/context/resting-cities.md) (what the game plays tick by tick and what it
-  only adds up): Resting city, Awake, Home routine, Reach, Traveller, Measured day, Waking, Back to rest,
-  Watching, Sight of a resting city.
+  only adds up): Resting city, About as in full, Awake, Home routine, Reach, Traveller, Measured day,
+  Waking, Back to rest, Watching, Sight of a resting city.
 - [Sight](docs/context/sight.md): Sight, Seeing inside a storage, Seeing how someone fares,
   Explored terrain, Last seen.
 - [Military](docs/context/military.md): Soldier, Weapons and armour, Equipment, Seeing it, Smithy,
