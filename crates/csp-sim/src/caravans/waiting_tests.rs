@@ -8,7 +8,7 @@ use csp_shared::world::{Good, Stock};
 
 use super::*;
 use crate::invariants::check_all;
-use crate::queries::carriages::{crew_ids_of, trader_food_for};
+use crate::queries::carriages::{crew_ids_of, trader_food};
 use crate::random::Mulberry32;
 use crate::realm_test_world::plains;
 use crate::tick::Scratch;
@@ -164,8 +164,7 @@ fn its_carriages_wait_then_leave_with_enough_nobody_goes_down_on_the_first_legs_
     }
     // All of them got away in the end, none of them short for the way.
     assert_eq!(seen.len(), convoys.len());
-    let enough =
-        food_for_way(CARAVAN_ESCORTS, f64::from(LEG), 0.0, caravan_food_for(CARAVAN_ESCORTS)) - 2.0;
+    let enough = food_for_way(CARAVAN_ESCORTS, f64::from(LEG), 0.0, caravan_food_for) - 2.0;
     for (id, _, _) in &convoys {
         assert!(seen[id] >= enough, "{id} left with {}", seen[id]);
     }
@@ -186,7 +185,7 @@ fn a_trader_sets_off_with_food_for_its_longest_leg_round_the_land() {
     assert!((8.0..9.0).contains(&plain_days), "{plain_days}");
     let escorts = TRADER_ESCORTS;
     let eaten = (27.0 + 5.0) * 2.5;
-    assert!(food_for_way(escorts, 1570.0, 2.0, trader_food_for(escorts)) >= eaten);
+    assert!(food_for_way(escorts, 1570.0, 2.0, trader_food) >= eaten);
     // A caravan keeps what it did: its ways run between the HQ and one post.
     assert_eq!(caravan_food_for(CARAVAN_ESCORTS), CARAVAN_FOOD);
 }

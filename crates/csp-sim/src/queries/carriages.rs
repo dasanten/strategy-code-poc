@@ -109,7 +109,7 @@ pub fn caravan_food_for(escorts: f64) -> f64 {
 
 /// The most Food a wandering trader with `escorts` escorts waits for before a leg
 /// (`CONTEXT.md`: Waiting for Food; #1884).
-pub fn trader_food_for(escorts: f64) -> f64 {
+pub fn trader_food(escorts: f64) -> f64 {
     TRADER_FOOD + CARAVAN_FOOD_PER_ESCORT * (escorts - TRADER_ESCORTS).max(0.0)
 }
 
