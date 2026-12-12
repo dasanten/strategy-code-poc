@@ -59,11 +59,8 @@ use crate::creative::{
     CreativeAction, CreativeDone, CreativeReveal, CreativeSkipRequest, CreativeSpeedRequest,
     CreativeState, TimeControls,
 };
-use crate::first_day::{
-    dismiss_first_day, mark_first_day, read_first_day, FirstDayLine, FIRST_DAY_DISMISS_PATH,
-    FIRST_DAY_PATH,
-};
-use crate::first_hour::{hide_first_hour, FIRST_HOUR_PATH};
+use crate::first_day::{FIRST_DAY_DISMISS_PATH, FIRST_DAY_PATH};
+use crate::first_hour::FIRST_HOUR_PATH;
 use crate::log::log_event;
 use crate::monitoring::{ServerReporter, TracingLog};
 use crate::script_edits::wake_where_it_runs;
@@ -74,6 +71,9 @@ use crate::scripts::{
 use csp_sim::invariants::check_all;
 use csp_sim::tick::TickReporter;
 use tracing::Level;
+
+mod cards;
+use cards::{first_day_dismiss, first_day_mark, first_hour_hide};
 
 /// The session cookie's name (`SESSION_COOKIE`).
 pub const SESSION_COOKIE: &str = "csp_session";
@@ -670,51 +670,6 @@ async fn me(
     Extension(user): Extension<User>,
 ) -> ApiResult<Json<Account>> {
     Ok(Json(public_account(&state, user.logged_in()?)))
-}
-
-async fn first_day_mark(
-    State(state): State<Shared>,
-    Extension(user): Extension<User>,
-    body: Bytes,
-) -> ApiResult<Response> {
-    let id = user.logged_in()?.id;
-    let b = JsonBody::parse(&body)?;
-    let Some(line) = b.get("line").and_then(FirstDayLine::client) else {
-        return Err(fail(ApiErrorCode::InvalidInput, "That line is not one the client ticks."));
-    };
-    let card = state
-        .db(move |conn| {
-            Ok(match mark_first_day(conn, id, line)? {
-                Some(card) => card,
-                None => read_first_day(conn, id)?,
-            })
-        })
-        .await?;
-    Ok(Json(card).into_response())
-}
-
-async fn first_day_dismiss(
-    State(state): State<Shared>,
-    Extension(user): Extension<User>,
-) -> ApiResult<Response> {
-    let id = user.logged_in()?.id;
-    let card = state.db(move |conn| Ok(dismiss_first_day(conn, id)?)).await?;
-    Ok(Json(card).into_response())
-}
-
-/// Hides the first-hour card for now, or opens it again (`CONTEXT.md`: First hour).
-async fn first_hour_hide(
-    State(state): State<Shared>,
-    Extension(user): Extension<User>,
-    body: Bytes,
-) -> ApiResult<Response> {
-    let id = user.logged_in()?.id;
-    let b = JsonBody::parse(&body)?;
-    let Some(hidden) = b.get("hidden").and_then(Value::as_bool) else {
-        return Err(fail(ApiErrorCode::InvalidInput, "Say whether the card is hidden."));
-    };
-    let card = state.db(move |conn| Ok(hide_first_hour(conn, id, hidden)?)).await?;
-    Ok(Json(card).into_response())
 }
 
 fn game_of(state: &AppState) -> ApiResult<&Arc<dyn GameHandle>> {

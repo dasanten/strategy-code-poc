@@ -18,7 +18,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use csp_shared::chunks::encode_explored_counts;
 use csp_shared::terrain::TerrainMap;
-use csp_shared::world::protocol::{OrderRequest, Remembered};
+use csp_shared::world::protocol::Remembered;
 use csp_shared::world::WorldState;
 use csp_sim::explored::{ExploredTerrain, REVEAL_USER};
 use csp_sim::last_seen::{
@@ -53,15 +53,14 @@ use crate::app::{cookie_value, GameHandle, GameView, SESSION_COOKIE};
 use crate::auth::{get_session_user, hash_token, now_ms, session_alive, SessionSockets};
 use crate::config::{Origins, RealtimeLimits};
 use crate::diplomacy::{carried_ways_for, diplomacy_for, realms_seen, storages_seen};
-use crate::first_day::{first_day_line_of, mark_first_day, read_first_day, FirstDay};
-use crate::first_hour::{
-    mark_first_hour, newly_done, read_first_hour, FirstHour, FirstHourStep, FIRST_HOUR_EVERY,
-    FIRST_HOUR_STEPS,
-};
+use crate::first_day::FirstDay;
+use crate::first_hour::{FirstHour, FirstHourStep};
 use crate::sync::{ClientView, HasId, SyncRound};
 
+mod cards;
 mod region_cache;
 mod watching;
+use cards::{first_hour_ticked, look_for_first_hour, read_cards};
 use region_cache::RegionCache;
 use watching::{end_watching, send_script_logs, send_script_memory};
 
@@ -448,10 +447,7 @@ fn build_welcome(
         ),
         last_trader_visits: json_of(&trader_visits_to(world, &realm.id)),
         last_zeal: zeal_of(world, user_id as u64),
-        // With no card to tick (no account row), nothing is looked for.
-        first_hour_done: first_hour
-            .as_ref()
-            .map_or_else(|| FIRST_HOUR_STEPS.to_vec(), |c| c.done.clone()),
+        first_hour_done: first_hour_ticked(first_hour.as_ref()),
         revealed,
     };
     // The view starts at the town hall of the realm's first city, or with the Leader if it has
@@ -777,14 +773,11 @@ impl Realtime {
         }
         let world = &*g.world;
         let index = world_index(&mut g.scratch.index, world, size);
-        let first_day = read_first_day(&self.db(), user_id).ok();
-        let first_hour = read_first_hour(&self.db(), user_id).ok();
+        let cards = read_cards(&self.db(), user_id);
         let view = TickView { territory: g.territory, explored: &*g.explored };
         let parts = (world, size, index, view);
         let client_of = (protocol, revealed);
-        let Some(welcome) =
-            build_welcome(parts, realm_id, user_id, user, (first_day, first_hour), client_of)
-        else {
+        let Some(welcome) = build_welcome(parts, realm_id, user_id, user, cards, client_of) else {
             return;
         };
         // A reveal sends what lies outside the Player's sight on purpose: the checks are for theirs.
@@ -802,23 +795,6 @@ impl Realtime {
         if let Some(s) = hub.sessions.get(&socket) {
             s.send(welcome.message.to_string());
             hub.clients.insert(socket, welcome.client);
-        }
-    }
-
-    /// Ticks the first-day line an accepted order of the Player's ticks, if any, and tells every
-    /// tab of theirs when that changed their card (`tickFirstDayFor`).
-    fn tick_first_day_for(&self, user_id: i64, order: &Value) {
-        let Ok(order) = serde_json::from_value::<OrderRequest>(order.clone()) else { return };
-        let Some(line) = first_day_line_of(&order) else { return };
-        let Ok(Some(card)) = mark_first_day(&self.db(), user_id, line) else { return };
-        let msg = json!({ "type": "firstDay", "firstDay": card }).to_string();
-        let hub = self.hub();
-        for (socket, client) in &hub.clients {
-            if client.user_id == user_id {
-                if let Some(s) = hub.sessions.get(socket) {
-                    s.send(msg.clone());
-                }
-            }
         }
     }
 
@@ -1158,25 +1134,8 @@ impl Realtime {
                     client.last_zeal = zeal;
                     tick.insert("zeal".into(), json!(zeal));
                 }
-                // The first-hour steps still open, looked for in the world now and then; each one
-                // seen stays ticked (`CONTEXT.md`: First hour).
-                if client.first_hour_done.len() < FIRST_HOUR_STEPS.len()
-                    && world.tick % FIRST_HOUR_EVERY == 0
-                {
-                    let explored = |x: i32, y: i32| view.explored.is_explored(user_id, x, y);
-                    let new = newly_done(
-                        &client.first_hour_done,
-                        world,
-                        &client.realm_id,
-                        user_id,
-                        &explored,
-                        size,
-                    );
-                    if !new.is_empty() {
-                        client.first_hour_done.extend(new.iter().copied());
-                        first_hour.push((client.user_id, new));
-                    }
-                }
+                // First-hour steps the world shows done (`CONTEXT.md`: First hour).
+                first_hour.extend(look_for_first_hour(client, world, view.explored, size));
                 // `changed` and `gone` go last, as the JSON the realm's sockets in step share.
                 let rest = Value::Object(tick).to_string();
                 let fragment = round.fragment(&diff);
@@ -1190,24 +1149,6 @@ impl Realtime {
         });
         for (user_id, steps) in first_hour {
             self.tick_first_hour_for(user_id, &steps);
-        }
-    }
-
-    /// Ticks first-hour steps the world showed done on the Player's card, and tells every tab of
-    /// theirs when that changed it.
-    fn tick_first_hour_for(&self, user_id: i64, steps: &[FirstHourStep]) {
-        let Ok(Some(card)) = mark_first_hour(&self.db(), user_id, steps) else { return };
-        let msg = json!({ "type": "firstHour", "firstHour": card }).to_string();
-        let mut hub = self.hub();
-        let Hub { sessions, clients, .. } = &mut *hub;
-        for (socket, client) in clients.iter_mut() {
-            if client.user_id == user_id {
-                // Another tab of theirs learns of them too, so it doesn't look again.
-                client.first_hour_done.clone_from(&card.done);
-                if let Some(s) = sessions.get(socket) {
-                    s.send(msg.clone());
-                }
-            }
         }
     }
 

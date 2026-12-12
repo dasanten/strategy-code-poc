@@ -22,7 +22,13 @@ import type {
   WallMaterial,
 } from '@csp/shared-types'
 import { appendRequests, storeAll } from '../queue/queue-view.js'
-import { ACTION_KEYS, type ActionId, type CardAction, type OrderGroup } from '../screen/selection-view.js'
+import {
+  ACTION_KEYS,
+  type ActionId,
+  type CardAction,
+  type OrderGroup,
+  type TileCardActionId,
+} from '../screen/selection-view.js'
 
 /**
  * One command for a group (`CONTEXT.md`: Group): the orders the group card offers, each sent to
@@ -872,22 +878,7 @@ export const GROUP_BUTTONS: readonly { id: GroupButton; label: string; group: Or
 ]
 
 /** The resident card's own orders: every action it offers but the tile card's. */
-export type ResidentOrderId = Exclude<
-  ActionId,
-  | 'sendHere'
-  | 'workHere'
-  | 'gate'
-  | 'openCity'
-  | 'tradeHere'
-  | 'renameCity'
-  | 'renameHorse'
-  | 'addWaypoint'
-  | 'repair'
-  | 'crew'
-  | 'ram'
-  | 'throw'
-  | 'push'
->
+export type ResidentOrderId = Exclude<ActionId, TileCardActionId>
 
 /**
  * For each order a resident card offers, the group card's buttons that give it (`CONTEXT.md`:

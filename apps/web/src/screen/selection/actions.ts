@@ -51,6 +51,24 @@ export type ActionId =
   | 'throw'
   | 'rally'
 
+/** The tile card's actions: those about a place, not one resident (the resident card has none). */
+export type TileCardActionId = Extract<
+  ActionId,
+  | 'sendHere'
+  | 'workHere'
+  | 'gate'
+  | 'openCity'
+  | 'tradeHere'
+  | 'renameCity'
+  | 'renameHorse'
+  | 'addWaypoint'
+  | 'repair'
+  | 'crew'
+  | 'ram'
+  | 'throw'
+  | 'push'
+>
+
 /** The key that runs each action; fixed per action, so it is the same whatever is selected. */
 export const ACTION_KEYS: Record<ActionId, string> = {
   walk: 'W',
