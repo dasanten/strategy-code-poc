@@ -173,3 +173,16 @@ fn its_carriages_wait_then_leave_with_enough_nobody_goes_down_on_the_first_legs_
         assert!(w.buildings[b].stock.as_ref().is_some_and(|s| held(s, Good::GoldOre) > 0.0));
     }
 }
+
+#[test]
+fn a_crew_sets_off_with_food_for_a_way_three_times_its_plain_walk_and_more() {
+    // #1884: on a 63-city land a trader's first leg ran from the HQ to the far side of its loop,
+    // about 1,570 tiles, round the land's north: it drove 27 game days to its first stop, 3.3
+    // times the plain walk, and stood a day there and at the next. It had set off with the 60 Food
+    // the way asked, and its crew starved at its stops.
+    let per_day = (1.0 + CARAVAN_ESCORTS) * FOOD_PER_DAY + HORSE_FOOD_PER_DAY;
+    let plain_days = 1570.0 * WALK_TICKS_PER_TILE / TICKS_PER_GAME_DAY;
+    assert!((8.0..9.0).contains(&plain_days), "{plain_days}");
+    let eaten = (27.0 + 2.0) * per_day;
+    assert!(food_for_way(CARAVAN_ESCORTS, 1570.0, 2.0) >= eaten);
+}
