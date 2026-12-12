@@ -23,7 +23,6 @@ fn town() -> (WorldState, TerrainMap) {
     let city = found_npc_city(&mut world, &terrain, &NPC_TOWN, 140, 140, &mut || m.next(), None);
     let home = crate::npc_behaviour::npc_home(&world, &city).expect("a home");
     let (hx, hy) = (home.x, home.y);
-    let (hx, hy) = (home.x, home.y);
     for (kind, ground, x, y) in [
         (ResourceKind::Forest, Terrain::Forest, hx + 60.0, hy),
         (ResourceKind::Stone, Terrain::Hills, hx, hy + 60.0),
