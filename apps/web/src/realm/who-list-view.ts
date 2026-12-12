@@ -90,10 +90,11 @@ export interface WhoAt {
 
 /**
  * The way a resident would go to the target: its tiles and about how many ticks it takes
- * (`arrivalTicks`, when that can be told), `'none'` when there is no way there, or undefined
- * when it can't be told (the search gave up).
+ * (`arrivalTicks`, when that can be told), `'none'` when there is no way there, `noWay` with why
+ * when the game knows (an NPC city's gates shut to them, #1878), or undefined when it can't be
+ * told (the search gave up).
  */
-export type WhoWay = { tiles: number; ticks?: number } | 'none' | undefined
+export type WhoWay = { tiles: number; ticks?: number } | { noWay: string } | 'none' | undefined
 
 /** One row of the who-list. */
 export interface WhoRow {
@@ -213,6 +214,7 @@ export function whyNot(
   const why = groupSkip(order, there, tick, size, true, seen)
   if (why) return why
   if (way === 'none') return NO_WAY_THERE
+  if (way && 'noWay' in way) return way.noWay
   // Boarding, queued or not: who is aboard already, and the driver (`CONTEXT.md`: Passenger).
   if (order.kind === 'board' || order.kind === 'boardBoat') {
     const id = order.kind === 'board' ? order.carriage.id : order.vessel.id
@@ -334,7 +336,7 @@ export function whoRows(
     const way = wayOf(r)
     const target = typeof at === 'function' ? at(r) : at
     const why = whyNot(order, r, way, { ...ctx, at: target })
-    const known = typeof way === 'object' ? way : undefined
+    const known = way && typeof way === 'object' && 'tiles' in way ? way : undefined
     const idle = !r.order && !r.script
     return {
       ...(!why && first(order, r, ctx.tick) ? { first: true as const } : {}),

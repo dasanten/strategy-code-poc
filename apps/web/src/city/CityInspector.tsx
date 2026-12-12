@@ -107,7 +107,7 @@ export interface CityInspectorProps {
   /** Orders a transfer from one of the Player's cities to another realm's city. */
   onTransfer: (transfer: TransferRequest) => void
   /** Sends one of the Player's residents, or a carriage they drive, to a warehouse or storage. */
-  onSend: (send: SendRequest) => void
+  onSend: (send: SendRequest) => Promise<string | undefined> | void
   /** About how many ticks until a resident arrives where they walk, ride or drive (`arrivalTicks`). */
   arrivesIn: ((r: Resident) => number | undefined) | undefined
   /** The admin directives in force; one naming the Player's realm may be bought off here. */
