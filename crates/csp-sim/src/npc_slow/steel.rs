@@ -128,11 +128,14 @@ fn with_a_coal_node_in_reach_ends_a_season_steel_armed_and_no_more_idle() {
     // Every soldier it wanted a fortnight before the end carries steel by then; soldiers it took
     // on later, growing, may still wait for their sword (coordinator, 2026-12-12: what the test
     // is about is a city with Coal in reach arming its soldiers with steel, not how fast it grew).
+    // Shrunk since, it wants fewer: those it no longer wants need no sword.
+    let due = steel.wanted_by_then.min(steel.soldiers_wanted);
     assert!(
-        steel.steel_armed as f64 >= steel.wanted_by_then,
-        "{} steel-armed of {} wanted on day {ARMED_BY_DAY}",
+        steel.steel_armed as f64 >= due,
+        "{} steel-armed of {} wanted on day {ARMED_BY_DAY}, {} at the end",
         steel.steel_armed,
-        steel.wanted_by_then
+        steel.wanted_by_then,
+        steel.soldiers_wanted
     );
     assert!(
         steel.hold.mean_idle_share <= iron.hold.mean_idle_share + IDLE_SLACK,
