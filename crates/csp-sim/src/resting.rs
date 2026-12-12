@@ -346,7 +346,7 @@ fn wake_for_passes(world: &mut WorldState, scratch: &mut Scratch) {
         })
         .filter(|(id, since)| {
             world.city_plans.get(id.as_str()).is_some_and(|p| p.planned_at + 1.0 < *since as f64)
-                && crate::npc_plan::plan_due_at(id, world.tick)
+                && crate::npc_plan::plan_due(world, id)
         })
         .map(|(id, _)| id.clone())
         .collect();
