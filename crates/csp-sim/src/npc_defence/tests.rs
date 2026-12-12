@@ -466,6 +466,20 @@ fn soldiers_too_many_only_since_its_defence_have_until_the_next_tick() {
     assert_eq!(broken(&p, adults.len(), &[]), 1);
 }
 
+/// #1892: a town that wakes in the tick's rest step, after its defence passed it by as resting,
+/// stands its extra soldiers down in the next tick, not this one.
+#[test]
+fn a_town_woken_after_its_defence_has_until_the_next_tick() {
+    let mut p = village();
+    all_armed(&mut p);
+    let passed_by = SoldiersKept::new();
+    assert_eq!(npc_soldiers_stand_down(&p.world, Some(&passed_by)), []);
+    assert_eq!(npc_soldiers_stand_down(&p.world, None).len(), 1, "with no ledger it can't tell");
+    // At rest, as it is.
+    crate::resting::changes::rest_all(&mut p.world, p.terrain.size);
+    assert_eq!(npc_soldiers_stand_down(&p.world, Some(&passed_by)).len(), 1);
+}
+
 #[test]
 fn keep_no_soldiers_they_have_no_weapons_for() {
     let mut p = village();

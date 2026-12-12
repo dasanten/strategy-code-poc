@@ -6,6 +6,12 @@
 //! ```
 //!
 //! A game week and five Players are the default; run it on an idle machine, in release.
+//!
+//! To look for what goes wrong in a long run (#1892): `BENCH_LAND_CHECKS=1` checks every invariant
+//! after each game day, says the game's warnings by day and names each resident who starves;
+//! `BENCH_LAND_SAVE_DIR=<folder>` saves the world there every `BENCH_LAND_SAVE_EVERY` days (10);
+//! `BENCH_LAND_FROM=<day-NNN.db>` plays on from such a save, its Players as they were; and
+//! `BENCH_LAND_SAMPLE=1` checks the game's share of the invariants every tick.
 use std::process::ExitCode;
 
 use csp_server::bench::bench_land;

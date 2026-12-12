@@ -133,7 +133,7 @@
   or replaced; a blow that sets it aside doesn't count), the Food they carry beyond their own food
   goes into the first storage of their own (their realm's, an NPC's their city's) they stand at,
   that same tick and before they fetch anything there, so the next task starts with free hands
-  (play test 2026-12-12; Daniel to confirm that it is any storage of their own, not only the one
+  (play test 2026-12-12; Daniel, 2026-12-12: any storage of their own, not only the one
   they refilled at).
 - **Defence script:** the script a resident runs when struck: the game's **Defend** default (armed,
   attack the attacker until they are dead, gone or out of sight; unarmed, walk home to the town

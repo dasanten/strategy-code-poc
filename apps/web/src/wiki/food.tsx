@@ -66,7 +66,8 @@ export function FoodSection() {
         {days(SET_OUT_WORK_DAYS)} of work, not a fixed amount, so they last until the carrier's
         first round trip. Its builders of a site more than {num(NPC_NODE_REACH)} tiles from its
         storage take the same, and go back for more while they still have what the walk home eats;
-        so do its workers at a workplace that far out.
+        so do its workers at a workplace that far out. That far goes by the way they walk: one whose
+        way to a nearer site goes the long way round water or mountains takes the same.
       </p>
       <p>
         A full hunger meter lasts {days(HUNGER_DAYS)} without eating; an empty one costs all health

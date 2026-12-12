@@ -9,13 +9,14 @@
 use std::collections::HashSet;
 
 use csp_shared::balance::{
-    NpcCitySize, NPC_RESIDENTS_PER_TRADER, NPC_TOWN, NPC_TRADER_GIVE_UP_DAYS, NPC_VILLAGE, OWN_FOOD,
+    set_out_food, NpcCitySize, NPC_RESIDENTS_PER_TRADER, NPC_TOWN, NPC_TRADER_GIVE_UP_DAYS,
+    NPC_VILLAGE, OWN_FOOD, WALK_TICKS_PER_TILE,
 };
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::{tile_index, wrap_distance, Terrain, TerrainMap};
 use csp_shared::time::{TICKS_PER_GAME_DAY, TICKS_PER_GAME_HOUR};
 use csp_shared::world::{
-    Building, BuildingKind, CityJobKind, CityTrader, Good, Stance, Stock, WorldState,
+    Building, BuildingKind, CityJobKind, CityTrader, Good, ResidentOrder, Stance, Stock, WorldState,
 };
 
 use super::{npc_traders_sound, traders_wanted};
@@ -26,7 +27,7 @@ use crate::npc_coins::earns_coins;
 use crate::npc_plan::plan_city;
 use crate::npc_stance::stance_needs;
 use crate::npc_test_world::{plains, Runner};
-use crate::queries::city::city_residents;
+use crate::queries::city::{city_residents, in_city_area};
 use crate::queries::names::{held, placed};
 use crate::queries::npc_trade::{npc_reserve, NPC_SMITHY_WEAPON};
 use crate::queries::residents::can_work;
@@ -34,6 +35,7 @@ use crate::queries::warehouse::stock_floor;
 use crate::random::Mulberry32;
 use crate::trade_org::found_trade_org_hq;
 use crate::trading_posts::found_trading_post;
+use crate::walk_time::path_food;
 use crate::world::create_world;
 
 const DAY: usize = TICKS_PER_GAME_DAY as usize;
@@ -702,4 +704,47 @@ fn does_not_flag_more_out_than_its_size_allows_now_sent_before_it_shrank() {
         .retain(|r| r.city_id.as_deref() != Some(city.as_str()) || kept.contains(&r.id));
     f.world.tick += 1;
     assert_eq!(npc_traders_sound(&f.world, f.terrain.size), []);
+}
+
+#[test]
+fn a_trader_whose_way_crosses_mountains_takes_the_food_it_eats_there_and_back() {
+    // #1892: city3002's trader set out with the Food for 462 tiles as the crow flies at plains
+    // pace; their way crossed mountains at less than half that pace and they went Down coming
+    // home.
+    let over = [(Good::Wood, 500.0)];
+    let mut f = city_and_post(NPC_RESIDENTS_PER_TRADER, &over, 300.0);
+    let home = f.world.buildings[f.building(&f.storage)].x as i32;
+    let post = f.world.buildings[f.building(&f.warehouse)].x as i32;
+    let size = f.terrain.size;
+    // Mountains between them, and a lake all round that no way goes over.
+    for x in 0..size {
+        let ground = match x {
+            x if (home + 40..post - 40).contains(&x) => Terrain::Mountain,
+            x if (home - 40..post + 40).contains(&x) => continue,
+            _ => Terrain::Lake,
+        };
+        for y in 0..size {
+            f.terrain.tiles[tile_index(size, x, y)] = ground as u8;
+        }
+    }
+    f.plan();
+    let id = f.runs().first().expect("a trader sent").resident_id.clone();
+    // Leaving the town's area with their load, they carry what their way there and back eats.
+    let mut out = None;
+    run(&mut f, 3, &mut |f| {
+        let r = f.world.residents.iter().find(|r| r.id == id).expect("the trader");
+        let (x, y) = (r.x as i32, r.y as i32);
+        let Some(ResidentOrder::WalkTo(o)) = &r.order else { return false };
+        if held(&r.carried, Good::Wood) < 1.0 || in_city_area(&f.world, &f.city, x, y, size) {
+            return false;
+        }
+        let eats = path_food(&f.world, &f.terrain, r, o.path.as_deref().unwrap_or_default());
+        out = Some((held(&r.carried, Good::Food), eats));
+        true
+    });
+    let (food, eats) = out.expect("the trader never left with their load");
+    // As the crow flies at plains pace, it would have taken less.
+    let crow = set_out_food(300.0 * WALK_TICKS_PER_TILE);
+    assert!(2.0 * eats > crow, "a way of {eats} Food, {crow} by the crow");
+    assert!(food >= 2.0 * eats, "set out with {food} Food for a way that eats {eats}");
 }

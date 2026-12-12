@@ -10,7 +10,8 @@ balance! {
 pub const WALK_TICKS_PER_TILE: f64 = at_normal_speed(7.5);
 
 /// How dear a way may be before a path search gives up on it: this many times the cheapest the
-/// way could possibly cost (every step on the cheapest ground), plus `PATH_DETOUR_SLACK`. A goal
+/// way could possibly cost (every step on the cheapest ground off the roads, so a road built far
+/// off a way never takes it away), plus `PATH_DETOUR_SLACK`. A goal
 /// only behind a longer detour counts as unreachable, so a search for one never crosses the
 /// whole map.
 pub const PATH_DETOUR_LIMIT: f64 = 8.0;

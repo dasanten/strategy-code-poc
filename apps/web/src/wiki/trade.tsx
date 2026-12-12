@@ -452,18 +452,20 @@ export function TradeSection() {
         NPC city sends that spare hand, never a soldier, as its trader to the nearest one: they
         carry the load and the coins above its war chest there, sell the load, buy the good shortest
         of its reserve that it has no node for (never Food or a weapon) as far as their coins and
-        arms allow, and walk home to the storage. A city has one trader out for each{' '}
-        {num(NPC_RESIDENTS_PER_TRADER)} of its residents, and a village keeps one; they spread over
-        the goods with surplus, and only with no other good to sell does one take a second load of a
-        good already on the road. With no trading post that near it keeps its surplus. None go while
-        Food runs short or armed outsiders stand in its area. A city of{' '}
-        {num(NPC_ESCORT_TOWN_RESIDENTS)} residents or more, a town, sends {num(NPC_TRADER_ESCORTS)}{' '}
-        soldier with each trader as their escort, of the soldiers beyond those on its town hall and
-        at its gates; a village's trader goes alone. The escort keeps pace with the trader: the
-        trader waits for an escort fallen behind, and one gone ahead waits for the trader. It fights
-        whoever goes for them and comes home with them. Nothing else protects them on the way; a
-        trader not back after {days(NPC_TRADER_GIVE_UP_DAYS)} is given up, and the city may send
-        another.
+        arms allow, and walk home to the storage. The Food they take goes by the way they walk: one
+        whose way crosses mountains or hills, slower than the crow's line at plains pace, takes what
+        it eats there and back before they leave the city, putting some of the load back for room. A
+        city has one trader out for each {num(NPC_RESIDENTS_PER_TRADER)} of its residents, and a
+        village keeps one; they spread over the goods with surplus, and only with no other good to
+        sell does one take a second load of a good already on the road. With no trading post that
+        near it keeps its surplus. None go while Food runs short or armed outsiders stand in its
+        area. A city of {num(NPC_ESCORT_TOWN_RESIDENTS)} residents or more, a town, sends{' '}
+        {num(NPC_TRADER_ESCORTS)} soldier with each trader as their escort, of the soldiers beyond
+        those on its town hall and at its gates; a village's trader goes alone. The escort keeps
+        pace with the trader: the trader waits for an escort fallen behind, and one gone ahead waits
+        for the trader. It fights whoever goes for them and comes home with them. Nothing else
+        protects them on the way; a trader not back after {days(NPC_TRADER_GIVE_UP_DAYS)} is given
+        up, and the city may send another.
       </p>
       <p>
         The same trader goes to a Player's offer within {num(NPC_OFFER_REACH)} tiles, ahead of any

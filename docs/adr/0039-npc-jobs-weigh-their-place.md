@@ -1,6 +1,6 @@
 # An NPC city's jobs weigh their place, not only their band
 
-Status: decided overnight (2026-11-17, T98.3), Daniel to confirm. Amends ADR 0029.
+Status: decided overnight (2026-11-17, T98.3), Daniel confirmed 2026-12-12. Amends ADR 0029.
 
 ADR 0029 gave each of an NPC city's jobs a score from a fixed band: farming, then the project, then a
 good that is short (by how much it lacks), then the road crew, scouting, going back and surplus work.

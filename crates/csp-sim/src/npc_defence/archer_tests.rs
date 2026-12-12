@@ -204,3 +204,34 @@ fn its_smithy_forges_bows_then_arrows_once_its_soldiers_are_armed() {
     t.world.buildings[s].stock.get_or_insert_with(Stock::new).shift_remove(&Good::Arrows);
     assert_eq!(npc_smithy_good(&t.world, t.city()), Good::Spear);
 }
+
+/// #1892: a town arms its archers from soldiers other than those on its hall, who would leave it
+/// for the wall once they carry a Bow. It handed the first Bow to the first by id, who hold the hall:
+/// one took it in the tick of a pass, and nobody was sent to the hall it left.
+#[test]
+fn those_on_its_hall_never_fetch_a_bow() {
+    let mut t = Town::new(true, &armoury());
+    let hall = t.world.buildings[t.building(BuildingKind::TownHall)].clone();
+    let mut runner = Runner::new(&t.terrain);
+    let mut on_hall: Vec<String> = Vec::new();
+    for tick in 0..3 * DAY {
+        runner.step(&mut t.world, &t.terrain);
+        for &i in &t.archers() {
+            let id = &t.world.residents[i].id;
+            assert!(!on_hall.contains(id), "{id}, on the hall, took a Bow {tick} ticks on");
+        }
+        let adults = t.adults();
+        let free = free_soldiers(&t.world, t.city(), &adults);
+        let posts = soldier_posts(&t.world, t.city(), &free, t.terrain.size, Some(&t.terrain));
+        let placed = crate::queries::names::placed(&hall);
+        on_hall = posts
+            .into_iter()
+            .filter(|(id, p)| {
+                csp_shared::footprint::covers(placed, p.at.0, p.at.1, 192)
+                    && !t.archers().iter().any(|&i| t.world.residents[i].id == *id)
+            })
+            .map(|(id, _)| id)
+            .collect();
+    }
+    assert!(!t.archers().is_empty());
+}

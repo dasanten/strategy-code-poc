@@ -57,7 +57,7 @@
   that it holds little worth taking, and the admin directive covers whoever farms new Players.
   Its Forest lies in wide patches, so where none lies near, a small **grove** of Forest grows on
   its Plains, a grove at most every few dozen tiles (balance numbers; decided while Daniel was
-  away, Daniel to confirm): Forest is never far, and every starting site has its forest node a
+  away, Daniel confirmed 2026-12-12): Forest is never far, and every starting site has its forest node a
   short walk away.
 - **Frontier:** a mainland region beyond the passes and land bridges, with normal resource nodes,
   a few rich ones, and the rare goods (Coal, Gold ore). Nobody starts there.

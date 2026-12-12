@@ -8,15 +8,15 @@ mod standing_down;
 use std::collections::HashSet;
 
 use csp_shared::balance::{
-    MAP_SIZE, NPC_ARCHER_ARROWS, NPC_GATE_WATCH_RANGE, NPC_SOLDIERS_ON_HALL, NPC_STEEL_KIT,
-    PROTECTION_DEFENCE, TRADE_ORG_ARMY,
+    MAP_SIZE, NPC_ARCHER_ARROWS, NPC_GATE_WATCH_RANGE, NPC_STEEL_KIT, PROTECTION_DEFENCE,
+    TRADE_ORG_ARMY,
 };
 use csp_shared::footprint::is_at;
 use csp_shared::goods::{PROTECTION_KINDS, WEAPONS};
 use csp_shared::terrain::wrap_distance;
 use csp_shared::world::{
-    Building, BuildingKind, City, DropOrder, Good, GoodsSpot, PickUpOrder, Resident, ResidentOrder,
-    Stock, Task, TradeOrgCity, WorldState,
+    Building, BuildingKind, City, DropOrder, Good, GoodsSpot, PickUpOrder, ResidentOrder, Stock,
+    Task, TradeOrgCity, WorldState,
 };
 
 use crate::combat::attack_order;
@@ -42,6 +42,7 @@ use crate::sight::InvariantViolation;
 use crate::work::start_work;
 use crate::world_index::{building_of_city, city_buildings, city_by_id, resident_by_id};
 pub use standing_down::{npc_soldiers_stand_down, Kept, SoldiersKept};
+use standing_down::{on_its_hall, stand_down};
 
 /// A resident's tile.
 fn tile(world: &WorldState, i: usize) -> (i32, i32) {
@@ -368,65 +369,6 @@ fn arm_one_more(world: &mut WorldState, city: &City, adults: &[usize], storage: 
     }
 }
 
-/// With more armed `adults` than the `target` soldiers it keeps, an NPC city stands the extra down
-/// (`CONTEXT.md`: Soldiers in peace): first those free and walking to `storage` already, such as a
-/// smith carrying the smithy's weapons there, then those free on a post, archers last, by id from
-/// the last, always leaving those who hold its town hall (`NPC_SOLDIERS_ON_HALL`, at most
-/// `target`). One standing down walks to the storage and there puts their weapons, armour and
-/// Arrows into it, and is a spare hand again at the city's next pass. Those on a round, escorting,
-/// training, teaching, on alarm, fighting or about anything else stay soldiers for now. Only orders
-/// a Player could give (ADR 0002). Returns those standing down, and the ids of all it could choose
-/// from.
-fn stand_down(
-    world: &mut WorldState,
-    city: &City,
-    adults: &[usize],
-    soldiers: &[usize],
-    target: f64,
-    storage: Option<usize>,
-) -> (Vec<usize>, Vec<String>) {
-    let Some(st) = storage else { return Default::default() };
-    let extra = soldiers.len() as f64 - target;
-    if extra < 1.0 {
-        return Default::default();
-    }
-    let (sx, sy) = (world.buildings[st].x, world.buildings[st].y);
-    let to_store = |r: &Resident| matches!(&r.order, Some(ResidentOrder::WalkTo(w)) if w.target.x == sx && w.target.y == sy);
-    let mut free: Vec<usize> = free_soldiers(world, city, adults)
-        .into_iter()
-        .filter(|&i| {
-            let r = &world.residents[i];
-            r.order.is_none() || to_store(r)
-        })
-        .collect();
-    free.sort_by(|&a, &b| {
-        let (ra, rb) = (&world.residents[a], &world.residents[b]);
-        (!to_store(ra), is_npc_archer(ra))
-            .cmp(&(!to_store(rb), is_npc_archer(rb)))
-            .then_with(|| rb.id.cmp(&ra.id))
-    });
-    let hold = (NPC_SOLDIERS_ON_HALL.min(target) as usize).min(free.len());
-    let most = (extra as usize).min(free.len() - hold);
-    let could = free.iter().map(|&i| world.residents[i].id.clone()).collect();
-    let chosen: Vec<usize> = free.into_iter().take(most).collect();
-    for &i in &chosen {
-        let r = &world.residents[i];
-        if r.order.is_some() {
-            continue;
-        }
-        if !is_at(tile(world, i), placed(&world.buildings[st]), MAP_SIZE) {
-            walk_to(&mut world.residents[i], (sx, sy));
-            continue;
-        }
-        let gear = gear_of(&r.carried);
-        if !gear.is_empty() {
-            let to = GoodsSpot::Storage { storage_id: world.buildings[st].id.clone() };
-            world.residents[i].order = Some(ResidentOrder::Drop(DropOrder { to, goods: gear }));
-        }
-    }
-    (chosen, could)
-}
-
 /// What one standing down puts into the storage: all they carry but Food, Coins and Tools.
 fn gear_of(carried: &Stock) -> Stock {
     carried
@@ -715,7 +657,7 @@ fn upgrade_soldiers(
         return;
     }
     let stock = world.buildings[st].stock.clone();
-    if archers > 0.0 && arm_archers(world, st, soldiers, &free, archers) {
+    if archers > 0.0 && arm_archers(world, city, st, soldiers, &free, archers) {
         return;
     }
     for g in kit {
@@ -741,10 +683,11 @@ fn upgrade_soldiers(
 /// The archers' part of `upgrade_soldiers` (`CONTEXT.md`: Ranged combat, NPC reserve): an archer
 /// with fewer than half `NPC_ARCHER_ARROWS` fetches that half from the storage as far as it holds
 /// them; else, with fewer archers among its `soldiers` than it wants, one of its `free` soldiers
-/// who is none, by id, fetches a Bow and up to `NPC_ARCHER_ARROWS`, while the storage holds a Bow
+/// who is none, by id, but none its posts put on its hall (#1892), fetches a Bow and up to `NPC_ARCHER_ARROWS`, while the storage holds a Bow
 /// and Arrows. Whether one is on it.
 fn arm_archers(
     world: &mut WorldState,
+    city: &City,
     st: usize,
     soldiers: &[usize],
     free: &[usize],
@@ -772,8 +715,16 @@ fn arm_archers(
     if now >= archers || held_in(stock.as_ref(), Good::Bow) < 1.0 {
         return false;
     }
-    let mut others: Vec<usize> =
-        free.iter().copied().filter(|&i| !is_npc_archer(&world.residents[i])).collect();
+    // Those on its hall stay off the wall (#1892): with a Bow they would leave the hall.
+    let on_hall = on_its_hall(world, city, &free_soldiers(world, city, soldiers));
+    let mut others: Vec<usize> = free
+        .iter()
+        .copied()
+        .filter(|&i| {
+            let r = &world.residents[i];
+            !is_npc_archer(r) && !on_hall.contains(&r.id)
+        })
+        .collect();
     others.sort_by(|&a, &b| world.residents[a].id.cmp(&world.residents[b].id));
     if others.is_empty() {
         return false;
