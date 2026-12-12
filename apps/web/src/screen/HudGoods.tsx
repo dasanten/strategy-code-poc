@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { GoodIcon } from '../ui/GoodsGrid.js'
+import { GOOD_LABELS } from '../ui/goods-grid.js'
 import {
   KEY_GOODS,
   goodsLabel,
@@ -12,15 +13,6 @@ import {
 
 // The goods in the top bar and the phone menu, with what is on its way (`CONTEXT.md`: Goods in
 // the top bar); part of `Hud.tsx`.
-
-const GOOD_LABELS: Record<KeyGood, string> = {
-  food: 'Food',
-  wood: 'Wood',
-  stone: 'Stone',
-  coal: 'Coal',
-  steel: 'Steel',
-  coins: 'Coins',
-}
 
 /** The goods the top bar shows and the picker beside them (`CONTEXT.md`: Goods in the top bar). */
 export interface GoodsShown {

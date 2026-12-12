@@ -192,7 +192,9 @@ export function useTouchScreen(): boolean {
 
 /** Whether the screen matches a CSS media query, kept up to date as it changes. */
 export function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(() => window.matchMedia?.(query).matches ?? false)
+  const [matches, setMatches] = useState(
+    () => (typeof window !== 'undefined' && window.matchMedia?.(query).matches) || false,
+  )
   useEffect(() => {
     const list = window.matchMedia?.(query)
     if (!list) return
@@ -248,4 +250,56 @@ export function picksWallLine(target: PickTarget | undefined): boolean {
     (target?.kind === 'resident' || target?.kind === 'group') &&
     (target.mode === 'wallFrom' || target.mode === 'wallTo')
   )
+}
+
+/** The picked residents' and groups' picks of a place anywhere, not of something on it. */
+const PLACE_PICKS: ReadonlySet<string> = new Set([
+  'walk',
+  'drive',
+  'row',
+  'driveOff',
+  'rowOff',
+  'hitchOff',
+  'push',
+  'creativeMove',
+])
+
+/** The planned steps whose tile is a place to go, not something on it. */
+const PLACE_STEPS: ReadonlySet<string> = new Set(['walk', 'drive', 'row', 'sail'])
+
+/**
+ * Whether a city's emblem on the overview will do as the target (`CONTEXT.md`: Picking a target):
+ * a pick of a place to go takes the city as its town hall's tile, and Relocate the city itself.
+ * A pick of something inside a city (a building, a site's or a line's tile, a storage, a
+ * workplace) needs its city view, which the overview doesn't show.
+ */
+export function pickTakesCity(target: PickTarget, plan?: Plan): boolean {
+  switch (target.kind) {
+    case 'resident':
+    case 'group':
+      return PLACE_PICKS.has(target.mode)
+    case 'army':
+      return true
+    case 'realm':
+      return !target.building && target.vehicle !== 'haul'
+    case 'plan': {
+      const next = plan && nextPick(plan)
+      if (!next) return false
+      return next.pick === 'city' || (next.pick === 'tile' && PLACE_STEPS.has(plan.kind))
+    }
+    case 'realmLine':
+    case 'param':
+      return false
+  }
+}
+
+/**
+ * What the pick banner says when a city's emblem was picked on the overview for a pick that needs
+ * more: where to pick it, and how. `problem` is why the Player can't enter that city's view, if
+ * they can't (`enterProblem`).
+ */
+export function insideCityLine(city: string, problem: string | undefined): string {
+  return problem
+    ? `That is inside ${city}, which the overview shows only as its emblem. ${problem}`
+    : `That is inside ${city}: pick it in its city view. Enter it and this pick stays.`
 }

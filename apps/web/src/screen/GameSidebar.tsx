@@ -92,7 +92,7 @@ export function GameSidebar(props: GameSidebarProps) {
       // The card has no room beside the full list, so the short list comes back with it.
       setResidentsFull(false)
       const r = own.find((x) => x.id === id)
-      if (r) showOnMap(Math.floor(r.x), Math.floor(r.y), r.cityId)
+      if (r) showOnMap(Math.floor(r.x), Math.floor(r.y), r.cityId, true)
     },
   }
   return (
@@ -116,7 +116,7 @@ export function GameSidebar(props: GameSidebarProps) {
                 // The group card has no room beside the full list, so the short list comes back.
                 setResidentsFull(false)
                 const first = own.find((r) => r.id === ids[0])
-                if (first) showOnMap(Math.floor(first.x), Math.floor(first.y), first.cityId)
+                if (first) showOnMap(Math.floor(first.x), Math.floor(first.y), first.cityId, true)
               }}
               onClose={() => setResidentsFull(false)}
             />
@@ -163,7 +163,7 @@ export function GameSidebar(props: GameSidebarProps) {
                 setSelectedIds([])
                 setSelectedTile({ x, y })
               }
-              showOnMap(x, y, h.cityId)
+              showOnMap(x, y, h.cityId, true)
             }}
           />,
         )}

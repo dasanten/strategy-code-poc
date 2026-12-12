@@ -5,7 +5,7 @@ import type { useMapFocus } from '../map/useMapFocus.js'
 import { knownOf } from '../residents/relocate-view.js'
 import type { ClientWorld, useWorld } from '../world/useWorld.js'
 import { cityPlace } from './cities-tab-view.js'
-import { cityToShow, enterProblem, rememberView, viewAtStart } from './entering.js'
+import { cityToShow, enterProblem, rememberView, shownZoom, viewAtStart } from './entering.js'
 
 /**
  * Which view the map is in (`CONTEXT.md`: City view, Overview): the city whose view the Player
@@ -67,14 +67,15 @@ export function useCityView(
     leave,
     /**
      * Shows a place on the map: in the view of the city in whose reach it lies, else on the
-     * overview. `home` is the home city of who or what stands there.
+     * overview. `home` is the home city of who or what stands there; `someone` says it is
+     * someone picked, who is then drawn (`shownZoom`).
      */
-    showOnMap: (x: number, y: number, home?: string | null) => {
+    showOnMap: (x: number, y: number, home?: string | null, someone = false) => {
       const city = world && cityToShow(world, { x, y, cityId: home })
       if (!city) leave()
       else if (city !== cityId) changeTo(city)
-      const entering = city && city !== cityId
-      show({ x, y, ...(entering ? { zoom: (s: number) => Math.max(s, ENTER_SCALE) } : {}) })
+      const zoom = shownZoom(city !== undefined && city !== cityId, someone)
+      show({ x, y, ...(zoom ? { zoom } : {}) })
     },
   }
 }

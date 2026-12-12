@@ -380,6 +380,25 @@
   font-size: 13px;
 }
 
+/* On a phone the top bar has room for Food and the two goods shortest of (`PhoneGoods`). */
+.hud-phone-goods {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+}
+.hud-phone-goods .hud-good {
+  gap: 2px;
+}
+/* To make room for them: the realm's name (squeezed to nothing there anyway), the spacer and the
+   connection's chip while it is live go; a connection lost still shows its chip. */
+.game.phone .hud-top .hud-realm,
+.game.phone .hud-top > .grow,
+.game.phone .hud-top .hud-status.g {
+  display: none;
+}
 .game.phone .hud-top .hud-goods,
 .game.phone .hud-top .hud-leader,
 .game.phone .hud-top .hud-heir,

@@ -28,6 +28,7 @@ import { wrap } from '../world/terrain.js'
 import {
   pickPrompt,
   pickTap,
+  pickTakesCity,
   pickTarget,
   type PickTarget,
   type RealmVehiclePick,
@@ -129,6 +130,9 @@ export function usePick({ world, group, own, formPick, realm, actions }: PickInp
   const [wallMaterial, setWallMaterial] = useState<WallMaterial>('wood')
   // Where a pick is previewed: the tile under the pointer, or the one tapped on a touch screen.
   const [pickAt, setPickAt] = useState<Tile & { tapped?: boolean }>()
+  // The city whose emblem was picked on the overview for a pick that needs its city view
+  // (`CONTEXT.md`: Picking a target): the banner offers to enter it, the pick still waiting.
+  const [cityAsked, setCityAsked] = useState<string>()
 
   const isGroup = group.length > 1
   const selected = group.length === 1 ? group[0] : undefined
@@ -147,7 +151,10 @@ export function usePick({ world, group, own, formPick, realm, actions }: PickInp
   })
   // A new pick (or none) previews nothing until the pointer or a tap shows where.
   const pickKey = target ? pickPrompt(target, false) : ''
-  useEffect(() => setPickAt(undefined), [pickKey])
+  useEffect(() => {
+    setPickAt(undefined)
+    setCityAsked(undefined)
+  }, [pickKey])
 
   /**
    * A tile picked for the group (`CONTEXT.md`: Group): walking there (also by right-click),
@@ -395,6 +402,7 @@ export function usePick({ world, group, own, formPick, realm, actions }: PickInp
    * (`pressed`) with nothing picked and nobody to send opens the tile menu there instead.
    */
   const pickTile = (x: number, y: number, tap?: { touch: boolean }, pressed?: Tile) => {
+    setCityAsked(undefined)
     if (pressed && world && !target && !formPick && !selected && group.length <= 1) {
       const size = world.map.size
       return actions.tileMenu(wrap(x, size), wrap(y, size), pressed)
@@ -482,6 +490,20 @@ export function usePick({ world, group, own, formPick, realm, actions }: PickInp
     /** Where the pick is previewed, and whether a tap put it there. */
     pickAt,
     pickTile,
+    /**
+     * A city picked on the overview (`CONTEXT.md`: Picking a target): a pick of a place takes
+     * `hall`, its town hall's tile or the tile of its ground clicked, as a tile picked there; any
+     * other asks for its view.
+     */
+    pickCity: (cityId: string, hall: Tile | undefined, tap?: { touch: boolean }) => {
+      if (target && hall && pickTakesCity(target, plan)) return pickTile(hall.x, hall.y, tap)
+      setPickAt(undefined)
+      setCityAsked(cityId)
+    },
+    /** The city whose view the pick waits for, its emblem picked on the overview. */
+    cityAsked,
+    /** The Player went into that city's view, where the pick goes on. */
+    forgetCity: () => setCityAsked(undefined),
     /** The tile under the pointer: a tile tapped stays previewed until another is tapped. */
     pointerTile: (tile: Tile | undefined) => setPickAt((at) => (at?.tapped ? at : tile)),
     cancel,

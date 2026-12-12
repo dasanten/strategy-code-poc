@@ -25,12 +25,14 @@ import type {
   SeenBuilding,
   DrifterLine,
   VeinWord,
+  Stock,
 } from '@csp/shared-types'
 import { covers, footprintTiles } from '../../building/footprint.js'
 import { isRuin } from '../../building/decay.js'
 import { aboutTime } from '../../residents/estimates.js'
 import { faresKnown } from '../../residents/seen.js'
 import { type CardList, type TileCard, type TileThings, tenths } from './tile-card.js'
+import { relocatingTo } from '../../residents/relocate.js'
 
 /**
  * What a workplace makes (`CONTEXT.md`: Workplace); at a smithy, what its workers in sight are
@@ -226,13 +228,24 @@ export function strangersLines(strangers: SeenResident[]): string[] {
  * An own or allied city's town hall: its residents, free housing (`CONTEXT.md`: House) and how
  * many game days the Food in its storages lasts them, from what the Player sees of it.
  */
-/** A city's residents in sight and its free housing (`CONTEXT.md`: House), as far as in sight. */
+/**
+ * A city's residents in sight and its free housing (`CONTEXT.md`: House), as far as in sight, less
+ * everyone on their way to live there, as drifters count it (`CONTEXT.md`: Drifter): the children
+ * its residents carry and the residents relocating to it. The children are named, as they are
+ * not to be seen yet.
+ */
 export function housingLine(cityId: string, t: TileThings): string {
-  const residents = (t.residents ?? []).filter((r) => r.cityId === cityId)
+  const all = t.residents ?? []
+  const residents = all.filter((r) => r.cityId === cityId)
   const room = t.buildings
     .filter((b) => b.cityId === cityId && !b.site)
     .reduce((n, b) => n + (HOUSING_ROOM[b.kind] ?? 0), 0)
-  return `${residents.length} residents · ${room - residents.length} free housing`
+  const children = residents.filter((r) => r.carrying).length
+  const coming = relocatingTo({ residents: all }, { id: cityId }).length
+  const free = room - residents.length - children - coming
+  const line = `${residents.length} residents · ${free} free housing`
+  if (children === 0) return line
+  return `${line} · ${children === 1 ? '1 child' : `${children} children`} on the way take${children === 1 ? 's' : ''} a place`
 }
 
 export function townHallLines(cityId: string, t: TileThings): string[] {
@@ -376,4 +389,14 @@ export function tripHomeLines(ticks: number | undefined): string[] {
   const trip = `Trip to the nearest storage: ${aboutTime(ticks)}`
   if (ticks <= FAR_FROM_STORAGE_GAME_HOURS * TICKS_PER_GAME_HOUR) return [trip]
   return [trip, 'Far from a storage: a storage built beside it saves the walks home']
+}
+
+/**
+ * Under a workplace's pile, what its Food is when it makes none (`CONTEXT.md`: Crew food): the
+ * crew's meals, brought by the carrier from the storage. Undefined elsewhere and with no Food.
+ */
+export function pileNote(b: Building | undefined, goods: Stock, t: TileThings): string | undefined {
+  if (!b || MAX_WORKERS[b.kind] === undefined || !WORKPLACE_SKILL[b.kind]) return undefined
+  if (!((goods.food ?? 0) > 0) || goodMadeAt(b, t) === 'food') return undefined
+  return 'Its Food is the crew’s: their meals, brought from the storage.'
 }

@@ -204,7 +204,8 @@ export function BuildingSection() {
         when it starts. Laying out a new site (what and where) is only the Build order's. Giving
         Build on a site your residents laid out fills <code>site</code>; it is never kept, so a
         queue can walk them to a site and then run Build there. With no construction site there,
-        Build ends and your realm log says why.
+        Build ends and your realm log says why. Once the site is finished Build ends, wherever the
+        builder is: one away fetching stops when the fetch is done, without carrying the load back.
       </p>
       <p>
         <strong>Build line</strong> builds road or wall along a line: on a resident's card pick{' '}

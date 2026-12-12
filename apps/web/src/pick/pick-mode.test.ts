@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { pickHint, pickPrompt, pickTap, pickTarget, picksWallLine } from './pick-mode.js'
+import {
+  insideCityLine,
+  pickHint,
+  pickPrompt,
+  pickTakesCity,
+  pickTap,
+  pickTarget,
+  picksWallLine,
+} from './pick-mode.js'
 import type { Plan } from '../queue/plan-step.js'
 
 const none = {
@@ -155,5 +163,44 @@ describe('building from a resident’s card on a tile picked on the map (play te
     expect(target).toEqual({ kind: 'resident', mode: 'buildAt' })
     expect(pickPrompt(target!, false)).toBe('Click where to build it, or a site of it to join')
     expect(pickHint(target!)).toMatch(/walk there and build it/)
+  })
+})
+
+describe('pickTakesCity', () => {
+  it('takes a city’s emblem for a place to go: its town hall', () => {
+    expect(pickTakesCity({ kind: 'resident', mode: 'walk' })).toBe(true)
+    expect(pickTakesCity({ kind: 'group', mode: 'drive' })).toBe(true)
+    expect(pickTakesCity({ kind: 'army', mode: 'armyWalkTo' })).toBe(true)
+    // A realm order's Walk to.
+    expect(pickTakesCity({ kind: 'realm' })).toBe(true)
+    const walk: Plan = { kind: 'walk', picked: [] }
+    expect(pickTakesCity({ kind: 'plan', prompt: 'where to walk' }, walk)).toBe(true)
+    // Relocate picks the city itself.
+    const relocate: Plan = { kind: 'relocate', picked: [] }
+    expect(pickTakesCity({ kind: 'plan', prompt: 'the city' }, relocate)).toBe(true)
+  })
+
+  it('needs the city view for something inside a city', () => {
+    expect(pickTakesCity({ kind: 'realm', building: 'storage' })).toBe(false)
+    expect(pickTakesCity({ kind: 'realm', vehicle: 'haul' })).toBe(false)
+    expect(pickTakesCity({ kind: 'realmLine', building: 'road' })).toBe(false)
+    expect(pickTakesCity({ kind: 'group', mode: 'storeAt' })).toBe(false)
+    expect(pickTakesCity({ kind: 'group', mode: 'work' })).toBe(false)
+    expect(pickTakesCity({ kind: 'resident', mode: 'roadFrom' })).toBe(false)
+    const param = { name: 'storage', type: 'storage' } as const
+    expect(pickTakesCity({ kind: 'param', param })).toBe(false)
+    const build: Plan = { kind: 'build', picked: [] }
+    expect(pickTakesCity({ kind: 'plan', prompt: 'where to build' }, build)).toBe(false)
+  })
+})
+
+describe('insideCityLine', () => {
+  it('says to pick it in the city view, or why that city can’t be entered', () => {
+    expect(insideCityLine('Northam IV', undefined)).toBe(
+      'That is inside Northam IV: pick it in its city view. Enter it and this pick stays.',
+    )
+    expect(insideCityLine('Northam IV', 'Nobody of yours sees this city now.')).toMatch(
+      /only as its emblem\. Nobody of yours/,
+    )
   })
 })

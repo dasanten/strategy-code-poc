@@ -27,14 +27,16 @@ if (memory.repairId != null) {
   return
 }
 if (memory.stuck) { return }
+let site = null
+if (memory.siteId != null) { site = building(memory.siteId) }
+// Finished while I am away fetching: done, wherever I am (Build ends once the site is
+// finished).
+if (endIfDone(site)) { return }
 if (me.order != null && me.order.kind != "build") { // on my way
   wait()
   return
 }
 
-let site = null
-if (memory.siteId != null) { site = building(memory.siteId) }
-if (endIfDone(site)) { return }
 spreadOut(site)
 if (walkBack()) { return }
 if (site != null && bringCarried(site)) { return }
@@ -153,15 +155,16 @@ fn fetchForRepair(target, missing) {
   }
   memory.walked = false
   wait() // until I have it
-  log("fetching " + goodsText(load, goods) + " at " + placeName(from) + " for the repair")
+  log("fetching up to " + goodsText(load, goods) + " at " + placeName(from) + " for the repair")
 }
 
-// At the site once it is laid out: finished or gone, building is done. True
+// Once the site is finished, wherever I am, or at the site once it is gone, building is done. True
 // once I end.
 fn endIfDone(site) {
   if (memory.siteId == null) { return false }
-  if (me.x != memory.at.x || me.y != memory.at.y) { return false }
   if (site != null && site.site != null) { return false }
+  // A gone site counts only once I am back at it: until it is laid out it is gone too.
+  if (site == null && (me.x != memory.at.x || me.y != memory.at.y)) { return false }
   if (site == null) { log("the site is gone") }
   else { log("the " + site.kind + " is finished") }
   end()
@@ -243,7 +246,7 @@ fn fetchMissing(site, source) {
   if (fetch(load, from.id) == null) {
     wait() // until I have it
     memory.fetch = {storageId: from.id, goods: load}
-    log("fetching " + goodsText(load, goods) + " at " + placeName(from))
+    log("fetching up to " + goodsText(load, goods) + " at " + placeName(from))
   }
 }
 

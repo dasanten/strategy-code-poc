@@ -52,6 +52,8 @@ import { CustomiseButton, taskStart } from '../script/Customise.js'
 import { ResidentPlanner } from '../queue/ResidentPlanner.js'
 import type { ResidentCardProps } from './resident-card-props.js'
 import { ResidentOrderPanel } from './ResidentOrderPanel.js'
+import { useTouchScreen } from '../pick/pick-mode.js'
+import { walkHint } from './walk-hint.js'
 
 /**
  * The selection card for one of the Player's residents (ADRs 0008, 0012; `CONTEXT.md`: Resident, Stats,
@@ -62,6 +64,7 @@ import { ResidentOrderPanel } from './ResidentOrderPanel.js'
  */
 export function ResidentCard(card: ResidentCardProps) {
   const inTheirDay = useContext(InTheirDay)
+  const touch = useTouchScreen()
   const {
     resident: r,
     arrivesIn,
@@ -411,7 +414,7 @@ export function ResidentCard(card: ResidentCardProps) {
               ? `Order turned down: ${orderError}`
               : isDown(r)
                 ? `${DOWN_NO_ORDERS}.`
-                : 'Right-click the map to walk there. Hold Shift with any order to queue it.'}
+                : walkHint(touch)}
           </p>
         )
       }

@@ -4,6 +4,7 @@ import type { Building } from '@csp/shared-types'
 import { centreBeside, tileToScreen } from '../map/camera.js'
 import {
   DIPLOMACY_TABS,
+  NO_HEIR,
   FOLDED,
   SIDEBAR_GROUPS,
   SIDE_TABS,
@@ -439,5 +440,13 @@ describe('goods on the way in the top bar (CONTEXT.md: Goods in the top bar)', (
     expect(goodsOnTheWay(onTheWay, 'c-a').wood).toEqual({ piles: 8, carried: 0 })
     expect(goodsOnTheWay(onTheWay, 'c-b').wood).toEqual({ piles: 0, carried: 0 })
     expect(goodsOnTheWay(undefined, null).stone).toEqual({ piles: 0, carried: 0 })
+  })
+})
+
+describe('the No heir button (CONTEXT.md: Heir)', () => {
+  it('says it names an heir and how', () => {
+    // Play test 2026-12-12: "No heir" gave no hint how to name one.
+    expect(NO_HEIR.label).toBe('No heir: name one')
+    expect(NO_HEIR.title).toContain('Leader and heir…')
   })
 })

@@ -62,7 +62,8 @@ import { InTheirDay } from './in-their-day.js'
 import { scriptName } from './resident-labels.js'
 import { RunScript, DefenceScript, AlarmScript } from './script-blocks.js'
 import { groupDefenceScript, groupAlarmScript } from '../script/script-run-view.js'
-import { GROUP_HINTS } from '../pick/pick-mode.js'
+import { GROUP_HINTS, useTouchScreen } from '../pick/pick-mode.js'
+import { walkHint } from './walk-hint.js'
 
 /**
  * The selection card for several of the Player's residents picked at once on the map (ADR 0012;
@@ -159,6 +160,7 @@ export function GroupCard({
   // Two of one name are told apart by age and city (`CONTEXT.md`: Game-given names).
   const card = groupCard(tick === undefined ? residents : labelled(residents, tick, cities))
   const inTheirDay = useContext(InTheirDay)
+  const touch = useTouchScreen()
   const [tab, setTab] = useState<GroupTab>(() => rememberedTabOf('group', GROUP_TABS))
   // The order whose panel is open under the rows: what it needs before it goes out.
   const [panel, setPanel] = useState<
@@ -555,7 +557,7 @@ export function GroupCard({
               ? `Order turned down: ${orderError}`
               : picking
                 ? `${GROUP_PICKING_HINTS[picking]} Tap a tile on the map.`
-                : 'Right-click the map to walk them there. Hold Shift with any order to queue it.'}
+                : walkHint(touch, true)}
           </p>
         )
       }
