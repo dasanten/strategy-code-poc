@@ -145,7 +145,7 @@ function AnswerOffer({
             onTheWayLine(r.name, side.arrivesIn?.(r)),
           )}
           onSend={({ residentId, carriageId }) =>
-            void giveOrder(
+            giveOrder(
               carriageId
                 ? { kind: 'drive', residentId, carriageId, x, y }
                 : { kind: 'walkTo', residentId, x, y },

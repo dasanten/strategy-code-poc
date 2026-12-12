@@ -112,6 +112,14 @@ describe('realm log', () => {
     )
   })
 
+  it('says why a walk ended at an NPC city’s gates (#1878)', () => {
+    const shut = { kind: 'gatesShut', residentId: 'r1', name: 'Tobin', cityId: 'c2' } as const
+    expect(describeEvent({ ...shut, city: 'Northam IV', seq: 1, ...at })).toEqual({
+      text: 'Tobin found the gates of Northam IV shut: it closes them to armed outsiders. Take off the weapon to go in.',
+      tone: 'warn',
+    })
+  })
+
   it('describes each kind of event', () => {
     const died = { kind: 'died', residentId: 'r1', name: 'Mara', seq: 2, ...at } as const
     expect(
