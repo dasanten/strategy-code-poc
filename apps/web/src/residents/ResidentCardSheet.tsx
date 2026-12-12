@@ -1,5 +1,5 @@
 import { KEEPS_GOODS } from '../building/building.js'
-import type { Account, Resident } from '@csp/shared-types'
+import type { Account, Good, Resident } from '@csp/shared-types'
 import { carriagePulledBy, carriageOfResident } from '../transport/carriages.js'
 import { horseOfResident, riderOf } from '../transport/horse-rules.js'
 import { isDown } from '../world/world.js'
@@ -7,7 +7,9 @@ import { driveOffProblems, hitchOffProblems, mountOffProblems } from '../world/w
 import { isWallOrGate } from '../building/walls.js'
 import { showsCreativeBar } from '../creative/creative-bar.js'
 import { CreativeResidentActions } from '../creative/CreativeResidents.js'
-import { targetParam } from '@csp/lang-wasm'
+import { canWork, targetParam } from '@csp/lang-wasm'
+import { fetchChoices } from './fetch-view.js'
+import { ownStorages } from '../trade/offers-view.js'
 import { PASSENGER_WEIGHT } from '@csp/balance'
 import { besideVessel, vesselOfResident, vesselRoom } from '../transport/vessels.js'
 import { storeAll } from '../queue/queue-view.js'
@@ -241,6 +243,33 @@ export function ResidentCardSheet(props: ResidentCardSheetProps) {
           }
           onDrop={(spot, goods) => carry('drop', spot, goods)}
           onBuild={build}
+          onBuildElsewhere={picker.resident.startBuild}
+          {...(selected.owner === world.home.realmId
+            ? {
+                fetchFrom: fetchChoices(
+                  world.map.size,
+                  selected,
+                  canWork(selected, world.tick),
+                  ownStorages(
+                    { cities: knownCities, buildings: props.seen.knownBuildings },
+                    world.home.realmId,
+                  ).map((b) => ({
+                    id: b.id,
+                    x: b.x,
+                    y: b.y,
+                    city: knownCities.find((c) => c.id === b.cityId)?.name,
+                    stock: b.stock,
+                  })),
+                ),
+                onFetch: async (from: string, good: Good) =>
+                  setOrderError(
+                    await giveOrder(
+                      { kind: 'fetch', residentId: selected.id, goods: [good], from, errand: true },
+                      false,
+                    ),
+                  ),
+              }
+            : {})}
           buildProblem={buildProblemAt(world, selected.x, selected.y)}
           workers={workersHere(world.residents, buildingHere)}
           holders={heldBy(world.residents, buildingHere)}

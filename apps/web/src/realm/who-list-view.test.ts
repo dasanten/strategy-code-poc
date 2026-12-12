@@ -16,6 +16,7 @@ import {
   whenOf,
   whoNote,
   whoRows,
+  whoSuggests,
   whoTitle,
   whoWhere,
   whyNot,
@@ -26,6 +27,7 @@ import {
   type WhoWay,
 } from './who-list-view.js'
 import { realmRequests } from '../building/building-orders.js'
+import { MAX_WORKERS } from '../building/building.js'
 
 const TICK = 100 * TICKS_PER_GAME_YEAR
 const SIZE = 64
@@ -99,6 +101,20 @@ describe('the who-list’s rows', () => {
     ])
   })
 
+  it('greys out an armed outsider an NPC city shuts its gates to, saying why (#1878)', () => {
+    const shut = 'Northam IV closes its gates to armed outsiders: take off the weapon to go in'
+    const list = rows(
+      [resident('tobin', 10, 12), resident('ana', 20, 10)],
+      ways([], { tobin: { noWay: shut } }),
+    )
+    expect(list.map((r) => [r.id, r.why])).toEqual([
+      ['ana', undefined],
+      ['tobin', shut],
+    ])
+    expect(list[1]).toMatchObject({ tiles: 2 })
+    expect(suggested(list, 2)).toEqual(['ana'])
+  })
+
   it('measures the short way round the map', () => {
     const list = rows([resident('a', 62, 10), resident('b', 25, 10)])
     expect(list[0]).toMatchObject({ id: 'a', tiles: 12 })
@@ -129,6 +145,17 @@ describe('the suggestion', () => {
     ]
     expect(suggested(list, WHO_SUGGESTS.build)).toEqual(['a', 'b'])
     expect(suggested(list, 5)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('ticks as many for Work as the workplace has free places, its crew away counted', () => {
+    const farm = { id: 'b-farm', kind: 'farm' as const, x: 3, y: 3 }
+    const work: WhoOrder = { kind: 'work', workplace: farm, name: 'Farm' }
+    const atWork = { order: { kind: 'workAt', buildingId: 'b-farm' } }
+    const away = { order: null, script: { params: { workplace: 'b-farm' } } }
+    const crew = [atWork, away, { order: null }] as unknown as Parameters<typeof whoSuggests>[1]
+    expect(whoSuggests(work, [])).toBe(MAX_WORKERS.farm)
+    expect(whoSuggests(work, crew)).toBe(MAX_WORKERS.farm! - 2)
+    expect(whoSuggests(house, crew)).toBe(WHO_SUGGESTS.build)
   })
 
   it('ticks nobody when nobody is idle, and says so', () => {

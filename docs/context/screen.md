@@ -37,7 +37,7 @@
   an order opens (Goods, Build, Haul route, …) opens above the command bar. The Script library is
   a screen of its own over the map, the **script workshop**. On a phone the command bar is the
   bottom sheet (peek, half, full) and the sidebar is the menu, as before; while a tab of it
-is open, filling the screen, the realm bar gives way to it. Only the UI: every
+  is open, filling the screen, the realm bar gives way to it. Only the UI: every
   order, list and form stays what it was.
 - **Pixel frontier:** the look of the whole UI (ADR 0044): panels, buttons and type drawn like
   Daniel's pixel art, in its palette, with hard edges and no rounded corners or blur. One look for
@@ -48,11 +48,13 @@ is open, filling the screen, the realm bar gives way to it. Only the UI: every
 - **Resident card:** what the UI shows for a picked resident (and, laid out the same, a group or
   an army): a header that always shows (name, Doing, hunger and health, what they carry) and one
   open tab under it: Orders, Queue, Stats or Script. Orders are grouped by kind (Move, Work &
-  build, Goods, Scripts). The card opens with only the orders they can take; while it stays open
-  each row keeps its slot: an order that stops being possible greys out saying why, one that
-  becomes possible is added at the end of its group, and the rows are sorted afresh only when
-  something else is picked (ADR 0019). A group card has the same rows, with the group's own
-  reasons.
+  build, Goods, Scripts). Every resident's card has the same rows in one fixed order (Daniel,
+  2026-12-12): an order they can't take now is greyed out with why, never left out; Pair… sits
+  with Work and Build, where a new Player looks. Only the thefts come and go, at the end, while
+  something stands there to take. While the card stays open each row keeps its slot (ADR 0019).
+  A group card has the same keys, with the group's own rows and reasons. A single resident's card
+  has Fetch… too: a storage of the realm, nearest first, then one of the goods it holds; an
+  Errand.
 - **Art style:** how the map is drawn, picked by the Player in the map's legend and remembered per browser (ADR 0047): **Tokens** (line art only), **Painted** (painted
   sprites where there are some, tokens otherwise) or **Pixel** (Daniel's pixel art, and the
   Painted look for whatever has none yet; the default since ADR 0044, for whoever hasn't picked
@@ -143,7 +145,9 @@ is open, filling the screen, the realm bar gives way to it. Only the UI: every
   and then the order, instead of being skipped.
 - **Who-list:** the last step of a realm order: the realm's residents who could take it, the
   nearest to the target first, each with what they are doing and how long their way is. The game
-  **suggests** by ticking the nearest idle ones; the Player changes the ticks or just confirms.
+  **suggests** by ticking the nearest idle ones: for Work here as many as the workplace has free
+  places (its crew, at work or away on its errands, counted), for other orders a number of their
+  own; the Player changes the ticks or just confirms.
   With nobody ticked, Confirm is off; with nobody idle, nobody is ticked and the list says so.
   A busy resident can be ticked too: a Now / After switch on their row says whether the order
   replaces what they are doing or is appended to their queue (as Shift does on a card). After is
@@ -158,7 +162,9 @@ is open, filling the screen, the realm bar gives way to it. Only the UI: every
   (Resources, Food and animals, Industry, City, Defence, Transport), all in sight without reading.
   Tapping one shows what it is for, what it costs and Build. A kind that can't go on this tile is
   dimmed, and tapping it says why. It is the same on a resident's card, a group card and the
-  planner. Only the UI: where a kind may be built doesn't change.
+  planner. On a single resident's card any kind can instead be built on a tile picked on the map
+  (Daniel, 2026-12-12): Pick where to build (or Elsewhere… beside Build), then the tile; they walk
+  there with the Build task. Only the UI: where a kind may be built doesn't change.
 - **Residents list:** the Residents tab of the sidebar opens fully, to a list of the realm's residents with their
   stats, skills, gear, what they carry and what they are doing. It can be searched by name, filtered
   (has weapons, idle, child, by city, and the like) and sorted by any column; the choice is kept per
@@ -182,6 +188,11 @@ is open, filling the screen, the realm bar gives way to it. Only the UI: every
   storages included) or one city of the realm by name. Stables, carriages and piles don't count. A storage out of sight
   counts with what the Player last saw in it (Last seen), and the total says so when part of it is
   that old.
+  **On the way** (Daniel, 2026-12-12): beside each good's stored amount a "+N" says what lies on
+  the piles of the workplaces the realm's residents work and what its residents carry (Food beyond
+  their own food), with the split on hover or tap. For a picked city: its residents' goods and the
+  piles its residents work. The server works it out and sends it with the realm's other news;
+  what counts as the realm's stock (costs, scripts) stays what the storages hold. On a phone the "+N" and its split are in the menu.
   The pick is kept per browser; a city no longer the realm's goes back to Entire realm. On a
   phone the top bar has room for Food and the two goods the realm is shortest of, fewest first
   (Coal and Steel only once it holds some); the menu shows them all (Daniel, 2026-12-12). Only

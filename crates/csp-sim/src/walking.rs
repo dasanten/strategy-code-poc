@@ -45,7 +45,7 @@ use crate::queries::pace::{
 };
 use crate::queries::residents::is_down;
 use crate::queries::riding::horse_ridden;
-use crate::storing::{end_order, place_tile};
+use crate::storing::place_tile;
 use crate::tick::{Scratch, Walk};
 use crate::trade_org_punishment::waiting_on_the_road;
 use crate::walls::{
@@ -113,7 +113,7 @@ impl OrderKind for WalkTo {
         {
             return Some("a horse can’t go there".into());
         }
-        None
+        terrain.and_then(|t| gates_shut_on(world, t, r, (x, y)))
     }
 
     fn apply(
@@ -835,7 +835,7 @@ impl Walking {
                     if let (By::Foot, Some((x, y))) = (going.by, target_of(world, going.to)) {
                         self.told.add(r, (x as i32, y as i32));
                     }
-                    end_order(world, i, Some("no way".into()));
+                    end_without_way(world, &self.terrain, i);
                 }
                 PathResult::Searching => unreachable!("a search still running is skipped above"),
             }
@@ -1058,7 +1058,7 @@ mod pushing;
 mod searches;
 use pushing::push_on;
 mod ways;
-use ways::{options_of, NoWayTold};
+use ways::{end_without_way, gates_shut_on, options_of, NoWayTold};
 
 #[cfg(test)]
 mod tests;

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   Building,
+  BuildingKind,
   OrderRequest,
   Resident,
   ScriptParam,
@@ -104,6 +105,8 @@ export function usePick({ world, group, own, formPick, realm, actions }: PickInp
   const [picking, setPicking] = useState<Picking>(false)
   /** The siege machine the picked resident pushes or aims once a tile is picked (`CONTEXT.md`: Siege machine). */
   const [pushing, setPushing] = useState<string | undefined>()
+  /** What the picked resident builds where a tile is picked (`buildAt`). */
+  const [buildKind, setBuildKind] = useState<{ building: BuildingKind; material?: WallMaterial }>()
   const [haulSetup, setHaulSetup] = useState<HaulSetup>()
   const [armyPick, setArmyPick] = useState<ArmyPick>()
   // The param of the picked resident's script whose value the map is waiting for (`CONTEXT.md`:
@@ -363,6 +366,13 @@ export function usePick({ world, group, own, formPick, realm, actions }: PickInp
       orderError(await giveOrder({ ...order, x, y, ...haulSetup }))
       return
     }
+    // The Build task walks there first and lays the kind out, or joins its site there.
+    if (mode === 'buildAt' && buildKind) {
+      const order = { kind: 'task', task: 'build', residentId: selected.id, at: { x, y } }
+      const { building, material } = buildKind
+      orderError(await giveOrder({ ...order, building, ...(material ? { material } : {}) }))
+      return
+    }
     if (mode === 'roadFrom' || mode === 'wallFrom') {
       // Then the line's other end.
       setLineFrom({ x, y })
@@ -518,6 +528,11 @@ export function usePick({ world, group, own, formPick, realm, actions }: PickInp
       startMachine: (mode: 'push' | 'throw', machineId: string) => {
         setPushing(machineId)
         setPicking(mode)
+      },
+      /** Where to build `building`, picked from their card's Build menu. */
+      startBuild: (building: BuildingKind, material?: WallMaterial) => {
+        setBuildKind({ building, ...(material ? { material } : {}) })
+        setPicking('buildAt')
       },
       /** A haul route's other stop, carrying what `setup` says. */
       toggleHaul: (setup: HaulSetup) => {

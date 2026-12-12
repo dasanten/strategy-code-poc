@@ -102,6 +102,7 @@ fn blank(fields: &NewResident, name: (String, Option<bool>), stats: StatRecord<S
         down_until: None,
         up: None,
         explore_food: None,
+        errand: None,
     }
 }
 

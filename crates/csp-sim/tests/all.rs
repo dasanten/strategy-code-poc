@@ -54,6 +54,8 @@ mod demand_goods;
 mod down;
 #[path = "equipment.rs"]
 mod equipment;
+#[path = "errands.rs"]
+mod errands;
 #[path = "exploring.rs"]
 mod exploring;
 #[path = "feeding_horse.rs"]

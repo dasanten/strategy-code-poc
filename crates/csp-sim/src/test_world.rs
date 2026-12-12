@@ -74,6 +74,7 @@ pub fn resident(world: &mut WorldState, id: &str, owner: Option<&str>, x: f64, y
         down_until: None,
         up: None,
         explore_food: None,
+        errand: None,
     });
     world.residents.len() - 1
 }

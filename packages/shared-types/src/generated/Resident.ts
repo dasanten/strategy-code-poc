@@ -2,6 +2,7 @@
 import type { AlarmScriptId } from "./AlarmScriptId.js";
 import type { Carrying } from "./Carrying.js";
 import type { Equipment } from "./Equipment.js";
+import type { Errand } from "./Errand.js";
 import type { GivenUnderAttack } from "./GivenUnderAttack.js";
 import type { Good } from "./Good.js";
 import type { Interrupted } from "./Interrupted.js";
@@ -40,4 +41,9 @@ up?: UpSide,
  * kept once they stop until they put the Food left over back at the first storage of their
  * own they stand at (`CONTEXT.md`: Explore).
  */
-exploreFood?: number, };
+exploreFood?: number, 
+/**
+ * What they were doing when the Player sent them on an errand from their card, kept until
+ * it is done (`CONTEXT.md`: Errand): then they go back to it.
+ */
+errand?: Errand, };

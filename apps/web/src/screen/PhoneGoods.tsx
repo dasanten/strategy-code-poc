@@ -1,6 +1,6 @@
 import { GOOD_LABELS } from '../ui/goods-grid.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
-import type { GoodsShown } from './Hud.js'
+import type { GoodsShown } from './HudGoods.js'
 import { phoneGoods } from './phone-goods.js'
 
 /**

@@ -67,6 +67,13 @@
   or carriage of their own (by default the nearest storage or carriage of their realm holding the
   goods) and takes the chosen goods there, as much as is there and fits. Then it is done; it ends
   early like Store. Who stores or fetches, and when, stays in the script.
+- **Errand** (Daniel, 2026-12-12): an errand given from the card returns the resident to what they
+  were doing. A Fetch from a single resident's card is one: while they fetch, what they were doing
+  (their task or script with its memory, their order, their queue) is kept aside, and once the
+  fetch is over, however it ended, it goes on; a worker walks back to their workplace and works.
+  Any other order the Player gives them in between drops it, and a resident who was idle stays
+  idle after. A script's `fetch()`, a queue's Fetch step and a group's or realm order's Fetch are
+  no errands: the resident stands idle after, as before.
 - **Default script:** the script behind a task the UI can give (working a workplace, building,
   hauling, …). The game ships one per task; giving a resident that task from the UI runs it.
   Each Player has their own version of every default script in their library, one per task,

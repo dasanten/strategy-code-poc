@@ -28,6 +28,8 @@ import { paramWorld } from '../world/seen-world.js'
 
 import { type ResidentOrders } from '../residents/useResidentOrders.js'
 import { workersHere, type WhatsHere } from '../residents/whats-here.js'
+import { tripHomeTicks } from '../building/trip-home.js'
+import { ownStorages } from '../trade/offers-view.js'
 import {
   type GameSeen,
   type Sheet,
@@ -73,7 +75,7 @@ export function TileCardSheet(props: TileCardSheetProps) {
   const selectedTile = props.tile
   const { phone, dock, hidden: hideCard } = props.sheet
   const { controlMode, setSelectedTile, setPickedHorseId } = props.selection
-  const { nodeAt, terrainAt, arrivesIn, knownGround } = props.ground
+  const { nodeAt, terrainAt, arrivesIn, knownGround, wayGround } = props.ground
   const { giveOrder, orderError, setOrderError, setWorkSettings } = props.orders
   const { unhitch, boardCarriage, feed, repair, rallyBy } = props.orders
   const { realmOrder, setRealmOrder, realmWalkTo, realmWho } = props.realm
@@ -113,6 +115,7 @@ export function TileCardSheet(props: TileCardSheetProps) {
             // A building remembered out of sight is named after its city as last seen.
             cities: [...world.cities, ...world.lastSeen.cities],
             realms,
+            realmName: world.home.realmName,
             lastSeen: { buildings: world.lastSeen.buildings, tick: world.tick },
             tick: world.tick,
             viewer: {
@@ -121,6 +124,13 @@ export function TileCardSheet(props: TileCardSheetProps) {
             },
             rally: { leaderId: world.home.leaderId, zeal: world.zeal },
             workers: (b) => workersHere(world.residents, b),
+            tripHome: (b) =>
+              tripHomeTicks(
+                world.map.size,
+                b,
+                ownStorages({ cities: knownCities, buildings: knownBuildings }, world.home.realmId),
+                wayGround(world),
+              ),
             veins: world.veins,
             drifters: world.drifters,
             // A haul route's arrival only for the Player's own driver.

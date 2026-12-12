@@ -76,6 +76,7 @@ pub fn new_resident(id: &str, owner: Option<&str>, x: f64, y: f64) -> Resident {
         down_until: None,
         up: None,
         explore_food: None,
+        errand: None,
     }
 }
 

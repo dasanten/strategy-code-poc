@@ -6,9 +6,10 @@ use csp_shared::balance::{
 use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{
-    Building, BuildingKind, Good, Realm, Resident, ResidentOrder, Stock, WorldState,
+    Building, BuildingKind, Good, Realm, RealmEventWhat, Resident, ResidentOrder, Stock, WorldState,
 };
 use serde_json::{json, Value};
+use std::sync::Arc;
 
 use super::{
     attackers_of, npc_gate_shut_to_its_punishers, npc_soldiers_stand_down, step_npc_defence, Kept,
@@ -21,8 +22,11 @@ use crate::crimes::{commit_crime, CrimeAgainst};
 use crate::invariants::check_all;
 use crate::npc_cities::found_npc_city;
 use crate::npc_test_world::{plains, Runner};
+use crate::order_sender::OrderSender;
+use crate::orders::{order_kinds, OrderQueue, OrderReply};
 use crate::queries::city_area::occupier_of;
 use crate::queries::names::held;
+use crate::queries::npc_gates::gates_shut_to;
 use crate::queries::npc_trade::npc_soldier_target;
 use crate::queries::residents::{can_work, is_armed};
 use crate::queries::standing::TRADE_ORG;
@@ -533,6 +537,56 @@ fn let_their_own_residents_through_their_closed_gate_but_not_the_armed_outsider(
     }
     assert_eq!(p.r("p1").order, None);
     assert!(p.r("p1").y > gate.y);
+    // Their realm's log says why (#1878).
+    let name = p.city().name.clone();
+    let shut = p.world.events.iter().filter(|e| e.user_id == 7).find_map(|e| {
+        let RealmEventWhat::GatesShut { resident_id, city, .. } = &e.what else { return None };
+        Some((resident_id, city))
+    });
+    assert_eq!(shut, Some((&"p1".to_string(), &name)));
+}
+
+/// The game refuses to send an armed outsider into an NPC city, whose gates shut as they come
+/// near, and says why; unarmed, or to a tile outside its walls, they go (#1878).
+#[test]
+fn refuse_a_walk_in_by_an_armed_outsider_and_say_why() {
+    let mut p = village();
+    let gate = p.at(BuildingKind::Gate);
+    let storage = p.at(BuildingKind::Storage);
+    outsider(&mut p.world, "p1", gate.x, gate.y + CITY_AREA_MARGIN + 6.0);
+    let mut queue = OrderQueue::new(order_kinds(), Some(Arc::new(p.terrain.clone())));
+    let mut walk = |world: &WorldState, x: f64, y: f64| {
+        let order = json!({ "kind": "walkTo", "residentId": "p1", "x": x, "y": y });
+        match queue.receive(world, &OrderSender::player(7, "Mara"), &json!("1"), &order) {
+            OrderReply::Rejected { reason, .. } => Some(reason),
+            OrderReply::Ack { .. } => None,
+        }
+    };
+    assert_eq!(walk(&p.world, storage.x, storage.y), None, "unarmed, they go in");
+    arm(&mut p.world, "p1", Good::Sword);
+    let why = format!(
+        "{} closes its gates to armed outsiders: take off the weapon to go in",
+        p.city().name
+    );
+    assert_eq!(walk(&p.world, storage.x, storage.y), Some(why));
+    assert_eq!(
+        walk(&p.world, gate.x + 3.0, gate.y + CITY_AREA_MARGIN + 6.0),
+        None,
+        "outside, they go"
+    );
+    // Its own residents, once out, go home armed.
+    let own = p.world.residents[p.citizens()[0]].id.clone();
+    let r = p.r_mut(&own);
+    (r.x, r.y) = (gate.x, gate.y + CITY_AREA_MARGIN + 6.0);
+    arm(&mut p.world, &own, Good::Sword);
+    assert!(gates_shut_to(
+        &p.world,
+        p.terrain.size,
+        |_| true,
+        p.r(&own),
+        (storage.x as i32, storage.y as i32)
+    )
+    .is_none());
 }
 
 // An NPC city's run the Alarm default for this (`npc-alarms.test.ts`); a post's go on their own.
