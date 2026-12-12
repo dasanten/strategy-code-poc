@@ -5,7 +5,7 @@ use csp_shared::balance::NPC_TOWN;
 use csp_shared::terrain::{tile_index, Terrain, TerrainMap};
 use csp_shared::world::{ResourceKind, ResourceNode, WorldState};
 
-use super::shortcut::{apart, beyond, more_food, Fares, Play, FEW, FOOD};
+use super::shortcut::{apart, beyond, more_food, only, Fares, Play, FEW, FOOD};
 use super::*;
 use crate::npc_cities::found_npc_city;
 use crate::npc_slow::room_for_daughters_at;
@@ -22,6 +22,7 @@ fn town() -> (WorldState, TerrainMap) {
     let mut m = Mulberry32::new(5.0);
     let city = found_npc_city(&mut world, &terrain, &NPC_TOWN, 140, 140, &mut || m.next(), None);
     let home = crate::npc_behaviour::npc_home(&world, &city).expect("a home");
+    let (hx, hy) = (home.x, home.y);
     let (hx, hy) = (home.x, home.y);
     for (kind, ground, x, y) in [
         (ResourceKind::Forest, Terrain::Forest, hx + 60.0, hy),
@@ -225,4 +226,30 @@ fn those_at_home_and_those_away_are_each_as_hungry_as_played_in_full() {
         let worst = apart(&rested, &in_full, 0);
         assert!(worst.of > 1.0 && worst.what.contains(whose), "{worst:?}");
     }
+}
+
+/// Found by the game year (#1884): played in full, a town's miner far out left his load on a pile
+/// at the mine, rested he still carried it, and the comparison counted it only on him.
+#[test]
+fn a_pile_at_a_workplace_out_of_reach_is_the_city_s() {
+    use csp_shared::world::{BuildingKind, Good, Pile, Stock};
+    let (mut world, terrain) = town();
+    let city = world.cities[0].id.clone();
+    let size = terrain.size;
+    // Across the map from the town.
+    let home = crate::npc_behaviour::npc_home(&world, &city).expect("a home");
+    let (hx, hy) = (home.x, home.y);
+    let far = |d: f64| ((hx + 200.0 + d).rem_euclid(400.0), (hy + 200.0).rem_euclid(400.0));
+    let (x, y) = far(0.0);
+    world.buildings.push(crate::test_support::building("far mine", BuildingKind::Mine, None, x, y));
+    let c = world.cities.iter_mut().find(|c| c.id == city).expect("the town");
+    c.workplace_ids.get_or_insert_with(Vec::new).push("far mine".into());
+    for (id, (x, y)) in [("at the mine", far(0.0)), ("beside it", far(2.0))] {
+        let goods = Stock::from([(Good::IronOre, 21.0)]);
+        world.piles.push(Pile { id: id.into(), x, y, goods });
+    }
+    let reaches = crate::queries::reach::Reaches::of(&world, size);
+    assert_eq!(reaches.city_at(x as i32, y as i32), None, "the mine is out of reach");
+    let piles: Vec<String> = only(&world, size, &city).piles.into_iter().map(|p| p.id).collect();
+    assert_eq!(piles, ["at the mine"]);
 }
