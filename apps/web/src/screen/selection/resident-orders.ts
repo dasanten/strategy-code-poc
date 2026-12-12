@@ -464,7 +464,7 @@ function ordersOffered(h: ResidentHere): {
  * (`residentOrders`' `missing`) rather than left out. Only the thefts come and go, at the end,
  * with what stands beside them (`CONTEXT.md`: Stealing a carriage or horse).
  */
-export const RESIDENT_ROWS: readonly ActionId[] = [
+const RESIDENT_ROWS: readonly ActionId[] = [
   'walk',
   'stop',
   'relocate',
