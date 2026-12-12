@@ -134,6 +134,7 @@ pub fn task_of(r: &Resident) -> Option<Task> {
     r.script.as_ref().and_then(|s| s.task)
 }
 
+mod far_food;
 mod invariants;
 mod run;
 mod stowing;

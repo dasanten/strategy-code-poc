@@ -182,7 +182,7 @@ pub fn bench_land(
             said_before = now;
         }
         if let Some(dir) = &watch.save_dir {
-            if on % watch.save_every == 0 {
+            if on.is_multiple_of(watch.save_every) {
                 let path = dir.join(format!("day-{on:03}.db"));
                 let conn = open_db(&path, None).expect("a checkpoint");
                 crate::saves::save_world(&conn, &game.world).expect("the checkpoint");

@@ -8,7 +8,7 @@ use csp_shared::world::{Good, Stock};
 
 use super::*;
 use crate::invariants::check_all;
-use crate::queries::carriages::{crew_ids_of, trader_food};
+use crate::queries::carriages::{caravan_food_for, crew_ids_of, trader_food};
 use crate::random::Mulberry32;
 use crate::realm_test_world::plains;
 use crate::tick::Scratch;
@@ -214,7 +214,7 @@ fn a_caravan_waits_at_the_hq_for_food_for_its_way_to_a_far_post() {
     w.carriages[ki].load.insert(Good::Food, CARAVAN_FOOD);
     let driver = w.caravans[ci].driver_id.clone();
     let ri = w.residents.iter().position(|r| Some(&r.id) == driver.as_ref()).unwrap();
-    assert!(top_up_food(&mut w, Convoy::Caravan(ci), ri, storage, ki, want));
+    assert!(top_up_food(&mut w, Convoy::Caravan(ci), ri, storage, ki, Some(want)));
     // At its post it keeps what it did.
     w.caravans[ci].heading = Heading::Post;
     assert_eq!(caravan_food_wanted(&w, ci, ki, MAP_SIZE), caravan_food_for(CARAVAN_ESCORTS));
