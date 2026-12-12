@@ -1,3 +1,4 @@
+import { putAwayUnits } from '@csp/lang-wasm'
 import { Terrain, tileIndex } from '../world/terrain.js'
 import { UNEXPLORED } from '@csp/shared-types'
 import { aboutTime, timeLeft } from './estimates.js'
@@ -321,7 +322,7 @@ function stepLine(
   carried?: Partial<Record<Good, number>>,
 ): string | undefined {
   if (o?.kind === 'store' && o.phase !== 'refilling') {
-    return `Carrying ${goodsLine(storing(o.goods, carried))} to ${placeLine(o.to, buildings)}`
+    return `Carrying ${goodsLine(storing(o.goods, carried, o.ownFood))} to ${placeLine(o.to, buildings)}`
   }
   if (o?.kind === 'fetch')
     return `Fetching ${goodsLine(o.goods)} from ${placeLine(o.from, buildings)}`
@@ -343,14 +344,21 @@ function breedingLine(
 }
 
 /**
- * The goods a store order puts down that the resident carries: Store all names every good, and
- * "Carrying food to the storage" says only those they have (#1881). Without what they carry, all.
+ * The goods a store order puts down of what the resident carries (`CONTEXT.md`: Store): Store all
+ * names every good, and the line says only those they have, Food only beyond their own food unless
+ * the order names its units (#1881). Without what they carry, all it names.
  */
-function storing(goods: GoodsWanted, carried?: Partial<Record<Good, number>>): GoodsWanted {
+function storing(
+  goods: GoodsWanted,
+  carried?: Partial<Record<Good, number>>,
+  ownFood?: number,
+): GoodsWanted {
   if (!carried) return goods
-  return Object.fromEntries(
-    Object.entries(goods).filter(([good]) => (carried[good as Good] ?? 0) > 0),
-  ) as GoodsWanted
+  const puts = ([good, units]: [string, number | null | undefined]) => {
+    const has = carried[good as Good] ?? 0
+    return units == null ? putAwayUnits(good as Good, has, ownFood) > 0 : has > 0
+  }
+  return Object.fromEntries(Object.entries(goods).filter(puts)) as GoodsWanted
 }
 
 /** "10 wood and iron": units where the order names them. */
