@@ -25,7 +25,8 @@
   the who-list and the realm order cards, so a tile and a resident can be open together. A panel
   an order opens (Goods, Build, Haul route, …) opens above the command bar. The Script library is
   a screen of its own over the map, the **script workshop**. On a phone the command bar is the
-  bottom sheet (peek, half, full) and the sidebar is the menu, as before. Only the UI: every
+  bottom sheet (peek, half, full) and the sidebar is the menu, as before; while a tab of it
+is open, filling the screen, the realm bar gives way to it. Only the UI: every
   order, list and form stays what it was.
 - **Pixel frontier:** the look of the whole UI (ADR 0044): panels, buttons and type drawn like
   Daniel's pixel art, in its palette, with hard edges and no rounded corners or blur. One look for
