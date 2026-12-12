@@ -4,6 +4,7 @@ import type { Building } from '@csp/shared-types'
 import { centreBeside, tileToScreen } from '../map/camera.js'
 import {
   DIPLOMACY_TABS,
+  NO_HEIR,
   FOLDED,
   SIDEBAR_GROUPS,
   SIDE_TABS,
@@ -413,5 +414,13 @@ describe('sidebar width', () => {
     expect(rememberedSideWidth('wide')).toBe(SIDE_WIDTH.initial)
     expect(rememberedSideWidth('500')).toBe(500)
     expect(rememberedSideWidth('9999')).toBe(SIDE_WIDTH.max)
+  })
+})
+
+describe('the No heir button (CONTEXT.md: Heir)', () => {
+  it('says it names an heir and how', () => {
+    // Play test 2026-12-12: "No heir" gave no hint how to name one.
+    expect(NO_HEIR.label).toBe('No heir: name one')
+    expect(NO_HEIR.title).toContain('Leader and heir…')
   })
 })

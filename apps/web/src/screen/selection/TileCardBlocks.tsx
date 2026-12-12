@@ -203,6 +203,7 @@ export function CardListBlock({
       {list.goods && (
         <GoodsGrid label={list.title} items={goodsItems(list.goods)} empty={list.empty} />
       )}
+      {list.note && <p className="muted small">{list.note}</p>}
       {!list.goods && list.rows.length === 0 && list.empty && (
         <p className="muted small">{list.empty}</p>
       )}

@@ -190,7 +190,7 @@ export function ContractsPanel({
                   <span>{c.residents.map((r) => rented.get(r.id) ?? r.name).join(', ')}</span>
                 )}
                 <span className="mu small">
-                  {c.days} days at {c.pricePerWeek} Coins a week, paid into the{' '}
+                  {c.days} game days at {c.pricePerWeek} Coins a game week, paid into the{' '}
                   {c.lender.realmId === TRADE_ORG ? 'warehouse' : 'storage'}
                   {c.storage ? ` at ${c.storage.x}, ${c.storage.y}` : ' (gone)'}
                 </span>
@@ -231,7 +231,7 @@ export function ContractsPanel({
                           order({ kind: 'pay', residentId: r.id, contractId: c.id, weeks: 1 })
                         }
                       >
-                        {r.name} pays a week
+                        {r.name} pays a game week
                       </button>
                     ))}
                   </div>
@@ -360,7 +360,7 @@ export function ContractsPanel({
             />
           </label>
           <label className="fld grow">
-            <span className="lb">Coins a week</span>
+            <span className="lb">Coins a game week</span>
             <input
               type="number"
               className="mono"
@@ -372,7 +372,7 @@ export function ContractsPanel({
         </div>
         {tradeOrg && (
           <span className="mu small">
-            At least {TRADE_ORG_ARMY.pricePerSoldierWeek} Coins a week each.
+            At least {TRADE_ORG_ARMY.pricePerSoldierWeek} Coins a game week each.
           </span>
         )}
         {npc && (
@@ -380,7 +380,7 @@ export function ContractsPanel({
             {npc.hire!.spare === 0
               ? 'It can spare nobody now: it lends only its spare hands, and nobody while it weighs a demand, its town hall is occupied or your armed residents are near it'
               : `It can spare ${npc.hire!.spare}`}
-            , at least {npc.hire!.pricePerResidentWeek} Coins a week each.
+            , at least {npc.hire!.pricePerResidentWeek} Coins a game week each.
           </span>
         )}
         <label className="fld">
@@ -403,8 +403,8 @@ export function ContractsPanel({
       </form>
       {error && <p className="error dip-error">{error}</p>}
       <p className="sec mu small dip-foot">
-        Each week is paid in advance; a week left unpaid breaks the contract and the mercenaries
-        walk home.
+        Each game week is paid in advance; a game week left unpaid breaks the contract and the
+        mercenaries walk home.
       </p>
     </section>
   )

@@ -11,6 +11,8 @@ import {
   emblemAt,
   emblemCentre,
   farMarkers,
+  regionNamesShown,
+  viewedCityName,
 } from './far.js'
 
 const size = 200
@@ -164,5 +166,21 @@ describe('emblemAt', () => {
   it('picks nothing on empty ground', () => {
     const [ax, ay] = tileToScreen(cam, view, size, ...emblemCentre({ x: 50, y: 10 }))
     expect(emblemAt(emblems, cam, view, size, ax, ay + 40)).toBeUndefined()
+  })
+})
+
+describe('the names on the map', () => {
+  it('puts the viewed city’s own name under its town hall', () => {
+    const buildings = withHouses('a', 10, 3)
+    const emblems = cityEmblems({ cities: [city('a', 'r1', 'a-hall')], buildings }, viewer, size)
+    expect(viewedCityName(emblems, 'a')).toEqual({ name: 'City a', x: 11.5, y: 13 })
+    expect(viewedCityName(emblems, undefined)).toBeUndefined()
+  })
+
+  it('draws the regions’ names only far out, never at a town hall nearer in', () => {
+    // Play test 2026-12-12: "Quarrymoor", the heartland, stood where Dunmere III's name belongs.
+    expect(regionNamesShown('far')).toBe(true)
+    expect(regionNamesShown('middle')).toBe(false)
+    expect(regionNamesShown('close')).toBe(false)
   })
 })

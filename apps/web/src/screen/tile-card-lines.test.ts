@@ -146,6 +146,16 @@ describe('buildings on a tile’s card', () => {
     const card = tile({ buildings: [farm], piles: [pile({ food: 7 })] })
     expect(card.lines).toContain('Makes food')
     expect(card.lists?.find((l) => l.title === 'Pile')?.goods).toEqual({ food: 7 })
+    // A farm's Food is what it makes; elsewhere it is the crew's meals (`CONTEXT.md`: Crew food;
+    // play test 2026-12-12: 19 Food on a lumber camp's pile, unexplained).
+    expect(card.lists?.find((l) => l.title === 'Pile')?.note).toBeUndefined()
+    const camp = building({ kind: 'lumberCamp', cityId: null })
+    const campCard = tile({ buildings: [camp], piles: [pile({ food: 19, wood: 12 })] })
+    expect(campCard.lists?.find((l) => l.title === 'Pile')?.note).toBe(
+      'Its Food is the crew’s: their meals, brought from the storage.',
+    )
+    const noFood = tile({ buildings: [camp], piles: [pile({ wood: 12 })] })
+    expect(noFood.lists?.find((l) => l.title === 'Pile')?.note).toBeUndefined()
     // A mine's node lies on one tile of its footprint, not necessarily the one clicked.
     const nodeAt = (x: number, y: number) =>
       x === 6 && y === 6
@@ -568,6 +578,22 @@ describe('buildings on a tile’s card', () => {
     // Another realm's town hall tells nothing of how its city lives.
     const theirs = at('c-them')
     expect(theirs.lines.some((l) => l.includes('residents') || l.startsWith('Food'))).toBe(false)
+    // Children on the way take a place, as drifters count it (play test 2026-12-12: "2 free
+    // housing" beside "No drifters come: no free housing").
+    const carrying = { since: 0, partnerId: 'x', partnerName: 'X', partnerBase: {} as never }
+    const expecting = residents.map((r, i) =>
+      i < 4 && r.cityId === 'c-me' ? { ...r, carrying } : r,
+    )
+    const withChildren = tile({
+      buildings: city('c-me'),
+      residents: expecting,
+      cities,
+      viewer: { realmId: 'me', allies: new Set(['ally']) },
+      tick,
+    })
+    expect(withChildren.lines).toContain(
+      `3 residents · ${2 * HOUSING_ROOM.house! - 3 - 2} free housing · 2 children on the way take a place`,
+    )
   })
 
   it('says on the Leader’s town hall whether drifters come, and why not', () => {
