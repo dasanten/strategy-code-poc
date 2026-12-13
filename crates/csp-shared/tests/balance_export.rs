@@ -22,8 +22,8 @@ fn the_files_in_packages_balance_are_not_stale() {
 fn the_export_has_the_numbers_the_wiki_reads() {
     let json = export_json();
     assert_eq!(json["ADULT_AGE"], 14.0);
-    assert_eq!(json["TICKS_PER_GAME_DAY"], 1440.0);
-    assert_eq!(json["TICKS_PER_GAME_HOUR"], 60.0);
+    assert_eq!(json["TICKS_PER_GAME_DAY"], 360.0);
+    assert_eq!(json["TICKS_PER_GAME_HOUR"], 15.0);
     assert_eq!(json["GAME_DAYS_PER_YEAR"], 420.0);
     assert_eq!(json["TICK_MS"], 1000);
     assert_eq!(json["TERRAIN"]["Plains"], 0);

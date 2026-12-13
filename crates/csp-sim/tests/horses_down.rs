@@ -1,5 +1,4 @@
-//! `apps/server/src/horses-down.test.ts`, ported (T86.17): horses going Down (`CONTEXT.md`: Down,
-//! Reviving, Horses have no inventory).
+//! Horses going Down (T86.17; `CONTEXT.md`: Down, Reviving, Horses have no inventory).
 
 mod build_common;
 
@@ -185,7 +184,7 @@ fn puts_its_rider_on_foot_and_cant_be_mounted() {
         )
         .unwrap(),
     );
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     run(&mut world, &terrain, 600, Some(&mut walking));
     assert_eq!([w1(&mut world).x, world.horses[0].x], [8.0, 2.0]);
 }
@@ -202,7 +201,7 @@ fn leaves_its_carriage_standing_and_the_carriage_cant_be_driven() {
         horse_id: Some("h1".into()),
         load: Default::default(),
     });
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     assert_eq!(order(&mut world, &terrain, drive_order()), Ok(()));
     run(&mut world, &terrain, 30, Some(&mut walking));
     assert!(world.carriages[0].x > 2.0);
@@ -234,6 +233,8 @@ fn is_seen_down_by_anyone_in_sight_how_long_it_has_left_only_by_its_own_realm() 
     starving(&mut world);
     run(&mut world, &terrain, 1, None);
     let index = WorldIndex::new(&world, SIZE);
+    // Picks one kind of thing out of what is seen.
+    #[allow(clippy::wildcard_enum_match_arm)]
     let seen = |realm: &str| {
         entities_in_sight(&world, &index, Some(realm), None)
             .iter()

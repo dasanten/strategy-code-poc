@@ -1,5 +1,4 @@
-//! `survival.test.ts`, ported one to one where its rules are here; each test the port leaves out
-//! says why and which ticket brings it.
+//! Tests of survival; each test left out says why and which ticket brings it.
 
 use super::*;
 use csp_shared::balance::{
@@ -239,9 +238,12 @@ fn ends_the_realm_making_each_city_self_managed() {
     assert_eq!(c.former_player, Some(FormerPlayer { user_id: realm.user_id, tick: 0.0 }));
     assert!(matches!(world.residents[0].order, Some(ResidentOrder::WalkTo(_))));
     assert!(world.carriages.iter().all(|k| k.city_id.as_deref() == Some(city.as_str())));
-    let became = world.events.iter().find_map(|e| match &e.what {
-        RealmEventWhat::SelfManaged { cities } => Some(cities.clone()),
-        _ => None,
+    let became = world.events.iter().find_map(|e| {
+        if let RealmEventWhat::SelfManaged { cities } = &e.what {
+            Some(cities.clone())
+        } else {
+            None
+        }
     });
     let became = became.expect("a self-managed event");
     assert_eq!(became.len(), 1);
@@ -452,6 +454,10 @@ fn takes_only_what_the_storage_has_and_what_fits() {
 fn keeps_a_city_at_home_fed_from_its_storage() {
     let (mut world, terrain) = at_home();
     average_endurance(&mut world);
+    // No drifter comes in these five days, to eat from the storage too (`drifters`' tests).
+    for realm in &world.realms {
+        world.drifter_waits.insert(realm.id.clone(), -10.0 * TICKS_PER_GAME_DAY);
+    }
     step(&mut world, &terrain, 5 * TICKS_PER_GAME_DAY as u64);
     assert_eq!(world.residents.len(), 8);
     for r in &world.residents {

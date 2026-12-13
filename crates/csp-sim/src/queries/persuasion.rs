@@ -1,7 +1,7 @@
-//! Respect and persuading a city, the queries of `packages/shared/src/persuasion.ts`
-//! (`CONTEXT.md`: Respect, Persuading a city; ADR 0033).
+//! Respect and persuading a city, the queries (`CONTEXT.md`: Respect, Persuading a city; ADR 0033).
 
-use std::collections::{HashMap, HashSet};
+use crate::world_index::city_buildings;
+use std::collections::HashMap;
 
 use csp_shared::balance::{
     BLOW_BASE, OUTWEIGH_HOLD_DAYS, PERSUADE_STANDING, RESPECT_PER_WALL, SIGHT_RANGE,
@@ -11,7 +11,7 @@ use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{City, Outweighed, Resident, WorldState};
 
 use super::city::for_sale;
-use super::city_area::city_area_tiles;
+use super::city_area::in_city_area;
 use super::combat::{combat_skill_factor, protection, weapon_attack};
 use super::contract::is_lent_by;
 use super::residents::is_armed;
@@ -36,7 +36,7 @@ fn tile(r: &Resident) -> (i32, i32) {
 /// weapon, harder with Combat skill, and what their shield and armour take off each blow struck at
 /// them. Nothing for the unarmed.
 pub fn fighter_strength(r: &Resident) -> f64 {
-    if !is_armed(&r.carried) {
+    if !is_armed(r) {
         return 0.0;
     }
     (BLOW_BASE + weapon_attack(r)) * combat_skill_factor(r) + protection(r)
@@ -47,20 +47,21 @@ pub fn fighter_strength(r: &Resident) -> f64 {
 /// with nothing near are left out.
 pub fn respect_by_side<'w>(world: &'w WorldState, city: &City, size: i32) -> HashMap<&'w str, f64> {
     let mut out = HashMap::new();
-    let area: HashSet<(i32, i32)> = city_area_tiles(world, &city.id, size).into_iter().collect();
+    let in_area = |(x, y): (i32, i32)| in_city_area(world, &city.id, x.into(), y.into(), size);
     let home: Vec<(i32, i32)> =
-        city_people(world, city).map(tile).filter(|t| area.contains(t)).collect();
+        city_people(world, city).map(tile).filter(|&t| in_area(t)).collect();
     if home.is_empty() {
         return out;
     }
     let near = |t: (i32, i32)| {
-        area.contains(&t) || home.iter().any(|&e| wrap_distance(size, e, t) <= SIGHT_RANGE)
+        home.iter().any(|&e| wrap_distance(size, e, t) <= SIGHT_RANGE) || in_area(t)
     };
-    for r in &world.residents {
+    for i in crate::crowd::in_area(world, &city.id, SIGHT_RANGE as i32, size) {
+        let r = &world.residents[i];
         let Some(side) = wall_side(r) else { continue };
         if side == city.id
             || r.health <= 0.0
-            || !is_armed(&r.carried)
+            || !is_armed(r)
             || is_lent_by(world, &r.id, &city.id)
             || !near(tile(r))
         {
@@ -84,11 +85,7 @@ pub fn respect_seen_by(world: &WorldState, city: &City, org: &str, size: i32) ->
 /// residents who live there, and `RESPECT_PER_WALL` for each of its finished walls and gates.
 pub fn city_strength(world: &WorldState, city: &City) -> f64 {
     let soldiers: f64 = city_people(world, city).map(fighter_strength).sum();
-    let walls = world
-        .buildings
-        .iter()
-        .filter(|b| is_wall_or_gate(b) && b.city_id.as_deref() == Some(city.id.as_str()))
-        .count();
+    let walls = city_buildings(world, &city.id).filter(|b| is_wall_or_gate(b)).count();
     soldiers + RESPECT_PER_WALL * walls as f64
 }
 

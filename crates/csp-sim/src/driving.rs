@@ -1,10 +1,12 @@
-//! Driving (`apps/server/src/driving.ts`, `CONTEXT.md`: Carriage, Hitched horse, Supply line,
-//! Stealing a carriage or horse): the drive, unhitch and hitch orders.
+//! Driving (`CONTEXT.md`: Carriage, Hitched horse, Supply line, Stealing a carriage or horse): the
+//! drive, unhitch and hitch orders.
 
+use crate::world_index::{horse_index, resident_by_id, resident_index, resident_mut};
 use csp_shared::balance::MAP_SIZE;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{Army, DriveOrder, OrderRequest, ResidentOrder, Tile, WorldState};
 
+use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{commands, ordered_resident, realm_of, OrderSender};
 use crate::orders::{int_field, str_field, OrderKind};
 use crate::queries::alliance::commander_of;
@@ -14,7 +16,13 @@ use crate::queries::driving::{
     carriage_can_go_to, drive_off_problem, drive_problem, hitch_off_problem, hitch_problem,
     horse_to_steal, unhitch_problem,
 };
+use crate::running::{
+    driver_goes_on, no_ties_mut, Arrival, By, Going, GoingMut, RunningOrder, Ties, To,
+};
+use crate::script_actions::{arg, place, ActionGroup, Request, ScriptAction};
+use crate::script_views::ScriptType;
 use crate::stealing::{take_over, Taken};
+use csp_shared::world::Resident;
 
 /// The realm's army a carriage goes after, or why it can't (`armyToSupply`).
 pub fn army_to_supply<'w>(
@@ -31,7 +39,7 @@ pub fn army_to_supply<'w>(
 
 /// Where an army stands to start with: its first member's tile (`armyStart`).
 pub fn army_start(world: &WorldState, army: &Army) -> Tile {
-    let first = army.member_ids.first().and_then(|id| world.residents.iter().find(|r| r.id == *id));
+    let first = army.member_ids.first().and_then(|id| resident_by_id(world, id));
     Tile { x: first.map_or(0.0, |r| r.x), y: first.map_or(0.0, |r| r.y) }
 }
 
@@ -50,8 +58,7 @@ impl OrderKind for Drive {
         terrain: Option<&TerrainMap>,
     ) -> Option<String> {
         let realm = realm_of(world, sender.user_id);
-        let r =
-            world.residents.iter().find(|x| Some(x.id.as_str()) == str_field(order, "residentId"));
+        let r = str_field(order, "residentId").and_then(|id| resident_by_id(world, id));
         let (Some(realm), Some(r)) = (realm, r) else {
             return Some("not one of your residents".into());
         };
@@ -98,10 +105,7 @@ impl OrderKind for Drive {
         order: &OrderRequest,
         terrain: Option<&TerrainMap>,
     ) {
-        let Some(i) = world
-            .residents
-            .iter()
-            .position(|x| Some(x.id.as_str()) == str_field(order, "residentId"))
+        let Some(i) = str_field(order, "residentId").and_then(|id| resident_index(world, id))
         else {
             return;
         };
@@ -135,13 +139,9 @@ impl OrderKind for Drive {
                 if drive_off_problem(world, r, carriage, realm, size).is_some() {
                     return;
                 }
-                let hitched = carriage
-                    .horse_id
-                    .as_deref()
-                    .and_then(|id| world.horses.iter().position(|h| h.id == id));
-                let stolen = horse_to_steal(world, r, carriage, realm, None).map(|h| {
-                    world.horses.iter().position(|x| x.id == h.id).expect("a horse of the world")
-                });
+                let hitched = carriage.horse_id.as_deref().and_then(|id| horse_index(world, id));
+                let stolen = horse_to_steal(world, r, carriage, realm, None)
+                    .map(|h| horse_index(world, &h.id[..]).expect("a horse of the world"));
                 let horse = hitched.or(stolen);
                 // A taking from each owner is one theft, so a stranger's horse is one of its own.
                 let together = horse.is_some_and(|h| {
@@ -177,9 +177,8 @@ impl OrderKind for Drive {
                 if hitch_off_problem(world, r, carriage, realm, named).is_some() {
                     return;
                 }
-                let stolen = horse_to_steal(world, r, carriage, realm, named).map(|h| {
-                    world.horses.iter().position(|x| x.id == h.id).expect("a horse of the world")
-                });
+                let stolen = horse_to_steal(world, r, carriage, realm, named)
+                    .map(|h| horse_index(world, &h.id[..]).expect("a horse of the world"));
                 if let Some(h) = stolen {
                     let (thief, realm) = (r.id.clone(), realm.to_string());
                     take_over(
@@ -225,6 +224,64 @@ impl OrderKind for Drive {
     }
 }
 
+pub(crate) static DRIVE_META: OrderMeta = OrderMeta::request("drive", &Drive)
+    .queue_step(StepGroup::Move)
+    .gets_off_first()
+    .adults_only()
+    .script(&[DRIVE_ACTION]);
+
+const DRIVE_ACTION: ScriptAction = ScriptAction {
+    name: "drive",
+    group: ActionGroup::Movement,
+    request: Request::Fields(&[arg("carriageId"), arg("x"), arg("y"), arg("horseId")]),
+    cost: 10.0,
+    description: "Drive the carriage on my tile to a tile. Another realm’s carriage is stolen by that: it joins my realm at once, which is theft (see Standing). A carriage of mine with no horse of my realm there takes another realm’s only if I name it as `horseId`, which steals it too.",
+    returns: ScriptType::String,
+};
+
+impl RunningOrder for DriveOrder {
+    fn going(&self) -> Option<Going<'_>> {
+        Some(Going {
+            path: &self.path,
+            progress: self.progress,
+            now: true,
+            by: By::Carriage { id: &self.carriage_id, keeps_food: 0.0 },
+            to: To::tile(&self.target),
+            near: self.near == Some(true),
+            after: self.army.as_deref(),
+            estimated: true,
+        })
+    }
+    fn going_mut(&mut self) -> Option<GoingMut<'_>> {
+        Some(GoingMut {
+            after: Some(&mut self.target),
+            ..GoingMut::new(&mut self.path, &mut self.progress)
+        })
+    }
+    fn arrive(&mut self) -> Arrival {
+        // A supply wagon's drive lasts as long as its army.
+        if self.army.is_none() {
+            return Arrival::Done;
+        }
+        GoingMut::new(&mut self.path, &mut self.progress).reset();
+        Arrival::GoesOn
+    }
+    fn resume(&mut self, world: &WorldState, r: &Resident) -> bool {
+        GoingMut::new(&mut self.path, &mut self.progress).reset_found();
+        driver_goes_on(world, r, &self.carriage_id)
+    }
+    fn same(&self, kept: &Self) -> bool {
+        self.carriage_id == kept.carriage_id
+            && self.target == kept.target
+            && self.army == kept.army
+            && self.near == kept.near
+    }
+    fn ties(&self) -> Ties<'_> {
+        Ties { supplies: self.army.as_deref(), ..Ties::NONE }
+    }
+    no_ties_mut!();
+}
+
 /// The unhitch order (`unhitch`): a grown resident of the carriage's realm on its tile unhitches
 /// its horse, which stands free on the tile. A carriage being driven stops first.
 pub struct Unhitch;
@@ -254,8 +311,7 @@ impl OrderKind for Unhitch {
         order: &OrderRequest,
         _terrain: Option<&TerrainMap>,
     ) {
-        let r =
-            world.residents.iter().find(|x| Some(x.id.as_str()) == str_field(order, "residentId"));
+        let r = str_field(order, "residentId").and_then(|id| resident_by_id(world, id));
         let Some(k) = world
             .carriages
             .iter()
@@ -269,13 +325,27 @@ impl OrderKind for Unhitch {
         }
         let driver = driver_of(world, &world.carriages[k].id).map(|d| d.id.clone());
         if let Some(d) = driver {
-            if let Some(d) = world.residents.iter_mut().find(|x| x.id == d) {
+            if let Some(d) = resident_mut(world, &d) {
                 d.order = None;
             }
         }
         world.carriages[k].horse_id = None;
     }
 }
+
+pub(crate) static UNHITCH_META: OrderMeta = OrderMeta::request("unhitch", &Unhitch)
+    .queue_step(StepGroup::Move)
+    .gets_off_first()
+    .script(&[UNHITCH_ACTION]);
+
+const UNHITCH_ACTION: ScriptAction = ScriptAction {
+    name: "unhitch",
+    group: ActionGroup::Movement,
+    request: Request::Fields(&[place("carriage", "carriageId")]),
+    cost: 10.0,
+    description: "Unhitch the horse from a carriage of my realm on my tile, by it or its id; the horse stands free there, and a driver stops.",
+    returns: ScriptType::String,
+};
 
 /// The hitch order (`hitch`): a grown resident of the carriage's realm on its tile hitches the
 /// horse they name, at once. Only the realm's own horses.
@@ -306,8 +376,7 @@ impl OrderKind for Hitch {
         order: &OrderRequest,
         _terrain: Option<&TerrainMap>,
     ) {
-        let r =
-            world.residents.iter().find(|x| Some(x.id.as_str()) == str_field(order, "residentId"));
+        let r = str_field(order, "residentId").and_then(|id| resident_by_id(world, id));
         let Some(k) = world
             .carriages
             .iter()
@@ -324,6 +393,20 @@ impl OrderKind for Hitch {
         world.carriages[k].horse_id = horse_id.map(str::to_string);
     }
 }
+
+pub(crate) static HITCH_META: OrderMeta = OrderMeta::request("hitch", &Hitch)
+    .queue_step(StepGroup::Move)
+    .gets_off_first()
+    .script(&[HITCH_ACTION]);
+
+const HITCH_ACTION: ScriptAction = ScriptAction {
+    name: "hitch",
+    group: ActionGroup::Movement,
+    request: Request::Fields(&[place("carriage", "carriageId"), place("horse", "horseId")]),
+    cost: 10.0,
+    description: "Hitch a horse to a carriage of my realm on my tile, each by it or its id, at once: a horse of my realm on that tile that pulls no carriage, nobody rides and isn’t Down. A horse already hitched stands free there.",
+    returns: ScriptType::String,
+};
 
 #[cfg(test)]
 mod mountain_tests;

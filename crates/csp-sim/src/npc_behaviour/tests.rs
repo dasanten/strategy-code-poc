@@ -1,4 +1,4 @@
-//! `npc-behaviour.test.ts`.
+//! NPC city behaviour: what the cities the game runs do each tick.
 
 use csp_shared::balance::{ticks_for_age, NPC_VILLAGE, OWN_FOOD, WORK_FOOD_KEPT};
 use csp_shared::footprint::{is_at, FOOTPRINT};
@@ -81,7 +81,7 @@ fn order(v: serde_json::Value) -> Option<ResidentOrder> {
 }
 
 #[test]
-#[ignore = "10.8 s alone; see #1132"]
+#[ignore = "12.8 s alone; see #1132"]
 fn a_village_left_alone_survives_ten_game_weeks() {
     let (mut world, terrain, city) = village();
     let mut runner = Runner::new(&terrain);
@@ -216,6 +216,8 @@ fn puts_residents_on_the_farms_first_when_food_runs_short() {
         kind: ResourceKind::Forest,
         x: at.0,
         y: at.1,
+        richness: Default::default(),
+        stock: None,
     });
     let camp =
         crate::test_support::building("camp", BuildingKind::LumberCamp, Some(&city), at.0, at.1);

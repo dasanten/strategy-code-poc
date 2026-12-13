@@ -1,4 +1,4 @@
-//! `npc-big-city.fixture.ts`: the staged big city, and what a run of it shows.
+//! The staged big city, and what a run of it shows.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -258,7 +258,7 @@ pub fn run_big_city(
     each_day: &mut dyn FnMut(&BigCity),
     each_tick: &mut dyn FnMut(&BigCity),
 ) -> BigCityRun {
-    let mut runner = Runner { walking: unhurried_walking(&s.terrain), scratch: Scratch::default() };
+    let mut runner = Runner::with(unhurried_walking(&s.terrain), Scratch::default());
     let mut counts = Vec::new();
     let mut ms = 0.0;
     for day in 1..=days {
@@ -316,12 +316,19 @@ pub struct BigCityHold {
     pub idle_share: f64,
     /// The mean of that share over its plans.
     pub mean_idle_share: f64,
+    /// The most of its adults standing idle in any one plan, its soldiers just standing on a
+    /// post counted (`npc_idle`, T97.9).
+    pub idle_with_posts: f64,
+    pub mean_idle_with_posts: f64,
     /// The most of its adults, its soldiers aside, with no order and no script at any tick.
     pub still_share: f64,
     pub mean_still_share: f64,
     /// The longest anyone stood on its storage with no order and no script, in ticks; one fetching
-    /// for their smelter or smithy isn't counted.
+    /// for their smelter or smithy isn't counted, nor a soldier (`longest_soldier_on_storage`).
     pub longest_on_storage: usize,
+    /// The longest a soldier stood there: one with no post free comes home and waits there for the
+    /// pass that gives them one (#1379).
+    pub longest_soldier_on_storage: usize,
     /// The job of whoever did: `child` for one too young for a job.
     pub longest_job: String,
     /// The most residents on its storage at any tick.
@@ -337,12 +344,14 @@ pub struct BigCityHold {
 pub struct BigCityWatch {
     from_day: f64,
     shares: Vec<f64>,
+    posts_shares: Vec<f64>,
     farmers: Vec<usize>,
     standing: HashMap<String, usize>,
     still_shares: f64,
     ticks: usize,
     still_share: f64,
     longest_on_storage: usize,
+    longest_soldier_on_storage: usize,
     longest_job: String,
     most_on_storage: usize,
     planned_at: Option<f64>,
@@ -353,12 +362,14 @@ impl BigCityWatch {
         BigCityWatch {
             from_day,
             shares: Vec::new(),
+            posts_shares: Vec::new(),
             farmers: Vec::new(),
             standing: HashMap::new(),
             still_shares: 0.0,
             ticks: 0,
             still_share: 0.0,
             longest_on_storage: 0,
+            longest_soldier_on_storage: 0,
             longest_job: "nobody".into(),
             most_on_storage: 0,
             planned_at: None,
@@ -383,6 +394,8 @@ impl BigCityWatch {
             if Some(plan.planned_at) != self.planned_at {
                 self.planned_at = Some(plan.planned_at);
                 self.shares.push(count(CityJobKind::Idle) as f64 / adults.len() as f64);
+                let city = world.cities.iter().find(|c| c.id == s.city).expect("the city");
+                self.posts_shares.push(crate::queries::npc_idle::npc_idle(world, city).share());
             }
         }
         if world.tick.is_multiple_of(TICKS_PER_GAME_DAY as u64) {
@@ -411,6 +424,11 @@ impl BigCityWatch {
                 .and_then(|b| world.buildings.iter().find(|x| x.id == b))
                 .is_some_and(|place| RECIPES.get(kind_name(place.kind)).is_some())
         };
+        // While the city rests everybody stands where the day began: nobody is stuck there.
+        if world.city_rests.contains_key(&s.city) {
+            self.standing.clear();
+            return;
+        }
         let home = s.home();
         let size = s.terrain.size;
         let mut on = 0;
@@ -425,6 +443,10 @@ impl BigCityWatch {
             }
             let stood = self.standing.get(&r.id).copied().unwrap_or(0) + 1;
             self.standing.insert(r.id.clone(), stood);
+            if job(&r.id).is_some_and(|j| j.kind == CityJobKind::Soldier) {
+                self.longest_soldier_on_storage = self.longest_soldier_on_storage.max(stood);
+                continue;
+            }
             if stood > self.longest_on_storage {
                 self.longest_on_storage = stood;
                 self.longest_job = if can_work(r.born_at, tick) {
@@ -443,9 +465,13 @@ impl BigCityWatch {
         BigCityHold {
             idle_share: self.shares.iter().copied().fold(f64::NEG_INFINITY, f64::max),
             mean_idle_share: self.shares.iter().sum::<f64>() / self.shares.len() as f64,
+            idle_with_posts: self.posts_shares.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            mean_idle_with_posts: self.posts_shares.iter().sum::<f64>()
+                / self.posts_shares.len() as f64,
             still_share: self.still_share,
             mean_still_share: self.still_shares / self.ticks as f64,
             longest_on_storage: self.longest_on_storage,
+            longest_soldier_on_storage: self.longest_soldier_on_storage,
             longest_job: self.longest_job.clone(),
             most_on_storage: self.most_on_storage,
             farmers,
@@ -465,13 +491,21 @@ pub fn big_city_hold_report(hold: &BigCityHold) -> String {
             percent(hold.mean_idle_share)
         ),
         format!(
+            "standing idle, soldiers on posts counted: at most {}, {} on average",
+            percent(hold.idle_with_posts),
+            percent(hold.mean_idle_with_posts)
+        ),
+        format!(
             "no order and no script, soldiers aside: at most {}, {} on average",
             percent(hold.still_share),
             percent(hold.mean_still_share)
         ),
         format!(
-            "on the storage: at most {} at once; the longest anyone stood there {} ticks ({})",
-            hold.most_on_storage, hold.longest_on_storage, hold.longest_job
+            "on the storage: at most {} at once; the longest anyone stood there {} ticks ({}), a              soldier {} ticks",
+            hold.most_on_storage,
+            hold.longest_on_storage,
+            hold.longest_job,
+            hold.longest_soldier_on_storage
         ),
         format!("farmers: {}; swing {}", farmers.join(", "), hold.farmer_swing),
     ]

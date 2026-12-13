@@ -1,8 +1,10 @@
-//! Rough walk times and Food for a way (`apps/server/src/walk-time.ts`, `CONTEXT.md`: Step,
-//! Riding, Explore): step by step along the straight way, at the resident's pace on each tile's
-//! terrain, Plains where they haven't explored.
+//! Rough walk times and Food for a way (`CONTEXT.md`: Step, Riding, Explore): step by step along
+//! the straight way, at the resident's pace on each tile's terrain, Plains where they haven't
+//! explored.
 
-use csp_shared::terrain::{terrain_at, wrap, wrap_delta, Terrain, TerrainMap, DIAGONAL_STEP};
+use csp_shared::terrain::{
+    step_length, terrain_at, wrap, wrap_delta, Terrain, TerrainMap, DIAGONAL_STEP,
+};
 use csp_shared::world::{Resident, WorldState};
 
 use crate::queries::estimates::food_per_tick;
@@ -42,6 +44,56 @@ pub fn way_food(
         food += ticks * food_per_tick(r, ground, tick, horse);
     });
     food
+}
+
+/// About how many units of Food a resident on foot eats along a found `path` from where they
+/// stand: each step at their pace on its tile's terrain and what they eat a tick there, roads left
+/// out (#1892: a trader's way over mountains took more than twice what the crow's way at plains
+/// pace said).
+pub fn path_food(
+    world: &WorldState,
+    terrain: &TerrainMap,
+    r: &Resident,
+    path: &[(f64, f64)],
+) -> f64 {
+    let tick = world.tick as f64;
+    let mut food = 0.0;
+    along_path(terrain, r, path, tick, &mut |ticks, ground| {
+        food += ticks * food_per_tick(r, ground, tick, None);
+    });
+    food
+}
+
+/// About how many ticks a resident on foot takes along a found `path` from where they stand, at
+/// their pace on each tile's terrain, roads left out (#1892: a builder's way over mountains to a
+/// mine within the node reach took about three times its length at plains pace).
+pub fn path_ticks(terrain: &TerrainMap, r: &Resident, path: &[(f64, f64)], tick: f64) -> f64 {
+    let mut ticks = 0.0;
+    along_path(terrain, r, path, tick, &mut |t, _| ticks += t);
+    ticks
+}
+
+/// Each step of a found `path` on foot from where `r` stands, with its ticks at their pace and the
+/// ground it goes onto; a tile they can't walk on counts at their slowest pace on land.
+fn along_path(
+    terrain: &TerrainMap,
+    r: &Resident,
+    path: &[(f64, f64)],
+    tick: f64,
+    step: &mut dyn FnMut(f64, u8),
+) {
+    let slowest = walk_speed(r, Terrain::Mountain as u8, tick);
+    let mut at = (r.x as i32, r.y as i32);
+    for &(x, y) in path {
+        let to = (x as i32, y as i32);
+        let ground = terrain_at(terrain, to.0, to.1);
+        let speed = match walk_speed(r, ground, tick) {
+            0.0 => slowest,
+            s => s,
+        };
+        step(step_length(terrain.size, at.0, at.1, to.0, to.1) / speed, ground);
+        at = to;
+    }
 }
 
 /// Each step of `walk_time`'s way, with its ticks and the ground it goes onto (`alongWay`).

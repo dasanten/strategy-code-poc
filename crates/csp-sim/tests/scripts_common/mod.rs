@@ -1,8 +1,8 @@
-//! `apps/server/src/test-default-scripts.ts`, for the tests that run scripts without a script
-//! library (T86.17): tasks given as from the UI, every Player running the game's default scripts
-//! unedited (`CONTEXT.md`: Default script). A Player's version of a task's default has the id
-//! `userId * 100` plus the task's place in `TASKS`, from 1; Run script runs it by that id. Other
-//! scripts of theirs go in `library`, by id. Every Player has explored the whole map.
+//! A test host for the tests that run scripts without a script library (T86.17): tasks given as
+//! from the UI, every Player running the game's default scripts unedited (`CONTEXT.md`: Default
+//! script). A Player's version of a task's default has the id `userId * 100` plus the task's place
+//! in `TASKS`, from 1; Run script runs it by that id. Other scripts of theirs go in `library`, by
+//! id. Every Player has explored the whole map.
 
 #![allow(dead_code)]
 
@@ -152,7 +152,7 @@ pub fn as_numbers(v: &serde_json::Value) -> serde_json::Value {
         Value::Object(o) => {
             Value::Object(o.iter().map(|(k, v)| (k.clone(), as_numbers(v))).collect())
         }
-        other => other.clone(),
+        other @ (Value::Null | Value::Bool(_) | Value::String(_)) => other.clone(),
     }
 }
 
@@ -181,7 +181,7 @@ impl Game {
         let t = Arc::new(terrain.clone());
         let orders = OrderQueue::new(scripts.kinds.clone(), Some(t.clone()));
         let queues = scripts.queue_runner();
-        let walking = Walking::new(t);
+        let walking = Walking::without_budget(t);
         Game {
             world,
             terrain,

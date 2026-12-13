@@ -3,4 +3,8 @@
 /**
  * What an NPC city's scouts have brought home (`CONTEXT.md`: Scout).
  */
-export type CityScouted = { sectors: Array<number>, noWay?: Array<number>, done?: true, };
+export type CityScouted = { sectors: Array<number>, noWay?: Array<number>, 
+/**
+ * The resource nodes a builder found no way to, by id, with the tick the city gave each up.
+ */
+noWayNodes?: { [key in string]: number }, done?: true, };

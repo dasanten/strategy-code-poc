@@ -1,5 +1,4 @@
-//! `apps/server/src/crimes.test.ts`, ported one to one where the conflict phases run it
-//! (`test_world::step` in place of `stepWorld`).
+//! Crimes and witnesses, where the conflict phases run them (`test_world::step`).
 
 use csp_shared::balance::{CRIME_MEMORY_DAYS, CRIME_STANDING_LOSS, SIGHT_RANGE};
 use csp_shared::time::TICKS_PER_GAME_DAY;
@@ -54,7 +53,7 @@ fn crime_log(world: &WorldState, user_id: u64) -> Vec<&RealmEvent> {
 }
 
 fn strike(world: &mut WorldState, a: &str, t: &str) {
-    let strike = [StrikeAction { attacker_id: a.into(), target_id: t.into() }];
+    let strike = [StrikeAction { attacker_id: a.into(), target_id: t.into(), fine: 0 }];
     resolve_strikes(world, &strike, SIZE, &mut NoAlarms, &mut Default::default());
 }
 
@@ -110,16 +109,17 @@ fn a_surviving_victim_who_gets_home_makes_the_attack_known_logged_with_who_did_i
     assert!(world.crimes[0].witnesses.is_empty());
     let log = crime_log(&world, 8);
     assert_eq!(log.len(), 1);
-    match &log[0].what {
-        RealmEventWhat::CrimeKnown { crime, culprit_id, culprit, culprit_org, victim, .. } => {
-            assert_eq!(*crime, CrimeKind::Attack);
-            assert_eq!(
-                (culprit_id.as_str(), culprit.as_str(), culprit_org.as_str()),
-                ("a1", "a1", "the realm of a1")
-            );
-            assert_eq!(victim.as_deref(), Some("b1"));
-        }
-        _ => unreachable!(),
+    if let RealmEventWhat::CrimeKnown { crime, culprit_id, culprit, culprit_org, victim, .. } =
+        &log[0].what
+    {
+        assert_eq!(*crime, CrimeKind::Attack);
+        assert_eq!(
+            (culprit_id.as_str(), culprit.as_str(), culprit_org.as_str()),
+            ("a1", "a1", "the realm of a1")
+        );
+        assert_eq!(victim.as_deref(), Some("b1"));
+    } else {
+        unreachable!()
     }
     // The culprit's Player hears nothing of it.
     assert!(crime_log(&world, 7).is_empty());
@@ -186,7 +186,11 @@ fn fighting_back_is_no_crime() {
     );
     apply_attack(
         &mut world,
-        &AttackRequest { resident_id: Some("b1".into()), target_id: Some("a1".into()) },
+        &AttackRequest {
+            resident_id: Some("b1".into()),
+            target_id: Some("a1".into()),
+            ..AttackRequest::default()
+        },
         Some(SIZE),
     );
     assert!(matches!(&live(&world, "b1").unwrap().order,
@@ -220,7 +224,7 @@ fn run_checked(world: &mut WorldState, ticks: usize) {
     let terrain = crate::test_support::plains(SIZE);
     for _ in 0..ticks {
         run(world, SIZE, 1);
-        assert_eq!(crate::invariants::checks::crimes_sound(world, &terrain), vec![]);
+        assert_eq!(crate::invariants::realms::crimes_sound(world, &terrain), vec![]);
     }
 }
 

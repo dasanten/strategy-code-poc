@@ -1,6 +1,6 @@
-//! `horses-down-crews.test.ts`, one test per `it`: caravans and wandering traders whose horse is
-//! Down (`CONTEXT.md`: Down; bug #993) stand on the road with their load, their drivers given no
-//! drive order, and give up nothing for the drives they don't make.
+//! Caravans and wandering traders whose horse is Down (`CONTEXT.md`: Down; bug #993), one test per
+//! case: they stand on the road with their load, their drivers given no drive order, and give up
+//! nothing for the drives they don't make.
 
 mod common;
 mod goods_support;
@@ -36,9 +36,7 @@ struct Busy(Walking);
 
 impl Walk for Busy {
     fn walk(&mut self, world: &mut WorldState, scratch: &mut Scratch) -> usize {
-        let steps = self.0.request_steps(world, scratch, 0.0);
-        self.0.resolve(world, scratch, &steps);
-        steps.len()
+        self.0.walk_within(world, scratch, 0.0)
     }
 
     fn ways(&mut self) -> Option<&mut dyn WayFinder> {
@@ -156,7 +154,7 @@ fn run(
 const TICKS: usize = 30;
 
 fn walking(terrain: &Arc<TerrainMap>) -> Walking {
-    Walking::new(terrain.clone())
+    Walking::without_budget(terrain.clone())
 }
 
 fn busy(terrain: &Arc<TerrainMap>) -> Busy {

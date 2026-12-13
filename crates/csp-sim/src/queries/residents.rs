@@ -1,5 +1,4 @@
-//! The helpers of `packages/shared/src/balance.ts` and `world.ts` that take a world type: age,
-//! stats, Hunger, weapons, weights, Down, horse stats.
+//! The helpers that take a world type: age, stats, Hunger, weapons, weights, Down, horse stats.
 
 use csp_shared::balance::{
     ADULT_AGE, AGILITY_AVERAGE, AGILITY_LIMIT, AGILITY_SPEED_EFFECT, AGILITY_TERRAIN_EFFECT,
@@ -12,6 +11,7 @@ use csp_shared::time::{TICKS_PER_GAME_DAY, TICKS_PER_GAME_YEAR};
 use csp_shared::world::{Good, Horse, HorseStats, Resident, StatName, Stock};
 
 use super::names::{good_name, good_of, held};
+use crate::equipment::{equipped, Slot};
 
 const CHILDHOOD_TICKS: f64 = ADULT_AGE * CHILD_YEAR_DAYS * TICKS_PER_GAME_DAY;
 
@@ -71,11 +71,10 @@ pub fn best_weapon(carried: &Stock) -> Option<Good> {
     armed.first().map(|(g, _)| *g)
 }
 
-/// Whether a resident is armed: carries a weapon (`isArmed`, `CONTEXT.md`: Soldier).
-pub fn is_armed(carried: &Stock) -> bool {
-    // What `best_weapon` would find something in, asked of the few goods carried rather than of
-    // every weapon by name (T89.6): a good's name names that good back (`good_of`).
-    carried.iter().any(|(g, n)| *n > 0.0 && WEAPON_ATTACK.get(good_name(*g)).is_some())
+/// Whether a resident is armed: has a weapon equipped (`CONTEXT.md`: Soldier, Equipment). A
+/// spare weapon in the pack does not count.
+pub fn is_armed(r: &Resident) -> bool {
+    equipped(r, Slot::Weapon).is_some()
 }
 
 /// What a stock weighs, in kg (`stockWeight`).
@@ -151,7 +150,7 @@ mod tests {
     use csp_shared::balance::ticks_for_age;
 
     #[test]
-    fn ages_children_ten_game_days_a_year() {
+    fn ages_children_child_year_days_a_year() {
         assert_eq!(age_in_years(0.0, CHILD_YEAR_DAYS * TICKS_PER_GAME_DAY), 1.0);
         for age in [3.0, ADULT_AGE, 30.0] {
             assert!((age_in_years(0.0, ticks_for_age(age)) - age).abs() < 1e-9);
@@ -167,7 +166,5 @@ mod tests {
         carried.insert(Good::Spear, 1.0);
         carried.insert(Good::Sword, 1.0);
         assert_eq!(best_weapon(&carried), Some(Good::Sword));
-        carried.insert(Good::Sword, 0.0);
-        assert!(is_armed(&carried));
     }
 }

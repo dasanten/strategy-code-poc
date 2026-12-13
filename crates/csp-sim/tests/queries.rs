@@ -1,7 +1,6 @@
-//! The TypeScript tests of the read-only queries sight calls, ported: the `it` blocks of
-//! `npc-reaction.test.ts`, `npc-trade.test.ts`, `horse-market.test.ts` and `stock-floor.test.ts`
-//! that ask a query (or `entitiesInSight`) about a world built by hand. Those that give orders or
-//! step the world are the rules' to port (Epic 1003).
+//! Tests of the read-only queries sight calls: the cases of the NPC reaction, NPC trade, horse
+//! market and stock floor tests that ask a query (or `entitiesInSight`) about a world built by
+//! hand. Those that give orders or step the world are the rules' to test (Epic 1003).
 
 mod common;
 
@@ -17,7 +16,7 @@ use csp_shared::protocol::SeenEntity;
 use csp_shared::time::TICKS_PER_GAME_YEAR;
 use csp_shared::world::{
     Building, BuildingKind, City, CityLayout, ConstructionSite, Good, Horse, HorseStats, Realm,
-    Resident, Standing, Stock, TradeOrgCity, WorldState,
+    Resident, Standing, Stock, Temperament, TradeOrgCity, WorldState,
 };
 use csp_sim::npc_hire::{npc_lending_keeps_reserve, step_npc_hire, LentGear};
 use csp_sim::queries::building::recipe_for;
@@ -63,7 +62,15 @@ fn create_world() -> WorldState {
 }
 
 fn realm(id: &str, user_id: u64, leader: &str) -> Realm {
-    Realm { id: id.into(), user_id, leader_id: leader.into(), name: None, demands_sent_at: None }
+    Realm {
+        id: id.into(),
+        user_id,
+        leader_id: leader.into(),
+        name: None,
+        demands_sent_at: None,
+        heir_id: None,
+        founded_at: None,
+    }
 }
 
 fn building(
@@ -140,6 +147,10 @@ fn change_standing(world: &mut WorldState, of: &str, toward: &str, delta: f64) {
     if value == 0.0 {
         world.standings.retain(|s| s.value != 0.0);
     }
+}
+
+fn city_mut<'w>(world: &'w mut WorldState, id: &str) -> &'w mut City {
+    world.cities.iter_mut().find(|c| c.id == id).unwrap()
 }
 
 fn seen_city(world: &WorldState, realm: &str, id: &str) -> Option<serde_json::Value> {
@@ -231,6 +242,18 @@ mod npc_reaction {
     }
 
     #[test]
+    fn whoever_sees_an_npc_city_reads_its_temperament_never_of_a_players_city() {
+        let (mut world, _) = setup();
+        city_mut(&mut world, "npc").temperament = Some(Temperament::Merchant);
+        assert_eq!(seen_city(&world, "r1", "npc").unwrap()["temperament"], "merchant");
+        // One a Player holds now is theirs to run, whatever it was like before.
+        add_city(&mut world, "mine", Some("r2"), 22.0, 22.0, "Ashford");
+        city_mut(&mut world, "mine").temperament = Some(Temperament::Settler);
+        assert!(seen_city(&world, "r1", "mine").unwrap().get("temperament").is_none());
+        // Scripts see what sight sends, so they read the same.
+    }
+
+    #[test]
     #[allow(clippy::assertions_on_constants)]
     fn the_thresholds_are_in_order_it_refuses_before_it_stops_selling() {
         assert!(NPC_CITY_WONT_SELL_STANDING < NPC_CITY_REFUSES_STANDING);
@@ -285,7 +308,7 @@ mod npc_trade {
         let adults: Vec<&&Resident> =
             residents.iter().filter(|r| can_work(r.born_at, world.tick as f64)).collect();
         let unarmed = npc_soldier_target(adults.len() as f64)
-            - adults.iter().filter(|r| is_armed(&r.carried)).count() as f64;
+            - adults.iter().filter(|r| is_armed(r)).count() as f64;
         let spear =
             recipe_for(BuildingKind::Smithy, Some(good_name(NPC_SMITHY_WEAPON))).unwrap().input;
         assert_eq!(reserve.get(&NPC_SMITHY_WEAPON), Some(&unarmed));
@@ -443,7 +466,7 @@ mod npc_trade {
         ask_for_n4(&mut world);
         let took = step_npc_hire(&mut world, SIZE);
         assert!(world.contracts[0].started_at.is_some(), "lent");
-        assert!(!is_armed(&at(&mut world, "n4").carried), "nothing spare: unarmed");
+        assert!(!is_armed(at(&mut world, "n4")), "nothing spare: unarmed");
         assert_eq!(held(storage(&mut world).stock.as_ref().unwrap(), NPC_SMITHY_WEAPON), kept);
         assert_eq!(took, vec![]);
 
@@ -457,11 +480,36 @@ mod npc_trade {
         storage(&mut world).stock = Some(stock);
         ask_for_n4(&mut world);
         let took = step_npc_hire(&mut world, SIZE);
-        assert!(is_armed(&at(&mut world, "n4").carried), "one spare weapon");
+        assert!(is_armed(at(&mut world, "n4")), "one spare weapon");
         assert!(held(storage(&mut world).stock.as_ref().unwrap(), NPC_SMITHY_WEAPON) >= kept);
         assert_eq!(took.len(), 1 + usize::from(held(&reserve, Good::Shield) < 1.0));
         assert_eq!(npc_lending_keeps_reserve(&took), vec![]);
         let _ = npc;
+    }
+
+    #[test]
+    fn lent_residents_take_the_best_gear_of_the_surplus_steel_first() {
+        let (mut world, npc) = setup();
+        let reserve = npc_reserve(&world, &npc);
+        let kept = held(&reserve, NPC_SMITHY_WEAPON);
+        let stock: Stock = [
+            (NPC_SMITHY_WEAPON, kept + 1.0),
+            (Good::SteelSword, 1.0),
+            (Good::Shield, 1.0),
+            (Good::SteelShield, 1.0),
+            (Good::Food, 10_000.0),
+        ]
+        .into_iter()
+        .collect();
+        storage(&mut world).stock = Some(stock);
+        ask_for_n4(&mut world);
+        let took = step_npc_hire(&mut world, SIZE);
+        let carried = at(&mut world, "n4").carried.clone();
+        assert_eq!(held(&carried, Good::SteelSword), 1.0);
+        assert_eq!(held(&carried, NPC_SMITHY_WEAPON), 0.0);
+        assert_eq!(held(&carried, Good::SteelShield), 1.0);
+        assert_eq!(held(&carried, Good::Shield), 0.0);
+        assert_eq!(npc_lending_keeps_reserve(&took), vec![]);
     }
 
     #[test]
@@ -724,18 +772,23 @@ mod stock_floor {
         WAREHOUSE_FLOOR.get(good_name(g)).unwrap()
     }
 
+    /// The goods a warehouse trades: those with a floor (every good since T101.6).
+    fn traded(goods: &[Good]) -> Vec<Good> {
+        goods.iter().copied().filter(|&g| floor(g) > 0.0).collect()
+    }
+
     #[test]
     fn is_every_good_at_a_trading_post_coins_in_the_hq_coin_warehouse_and_the_rest_in_the_other() {
         let (world, warehouse) = post();
         assert_eq!(warehouse_keeps(&world, &warehouse), ALL_GOODS);
-        let all: Stock = ALL_GOODS.iter().map(|&g| (g, floor(g))).collect();
+        let all: Stock = traded(&ALL_GOODS).into_iter().map(|g| (g, floor(g))).collect();
         assert_eq!(stock_floor(&world, &warehouse), all);
         let (world, coins, goods) = hq();
         let want: Stock =
             [(Good::Coins, floor(Good::Coins) * HQ_FLOOR_FACTOR)].into_iter().collect();
         assert_eq!(stock_floor(&world, &coins), want);
         let keys: Vec<Good> = stock_floor(&world, &goods).keys().copied().collect();
-        assert_eq!(keys, PRICED_GOODS);
+        assert_eq!(keys, traded(&PRICED_GOODS));
         assert_eq!(stock_floor(&world, &goods)[&Good::Wood], floor(Good::Wood) * HQ_FLOOR_FACTOR);
     }
 
@@ -803,9 +856,9 @@ mod stock_floor {
             warehouse_prices(world, b).iter().map(|x| x.good).collect()
         };
         let (world, warehouse) = post();
-        assert_eq!(goods_of(&world, &warehouse), PRICED_GOODS);
+        assert_eq!(goods_of(&world, &warehouse), traded(&PRICED_GOODS));
         let (world, coins, goods) = hq();
         assert!(warehouse_prices(&world, &coins).is_empty());
-        assert_eq!(goods_of(&world, &goods), PRICED_GOODS);
+        assert_eq!(goods_of(&world, &goods), traded(&PRICED_GOODS));
     }
 }

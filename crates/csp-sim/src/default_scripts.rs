@@ -1,8 +1,7 @@
-//! The game's default scripts (`packages/shared/src/default-scripts.ts`, `CONTEXT.md`: Default
-//! script; ADR 0009): the script behind each task the UI can give, written in the game's own
-//! language. Their names and sources are generated into [`crate::script_tables`]; what giving a
-//! task writes into `memory` (`TaskMemory`) is plain data the task order builds (T86.12's
-//! `task` order in `script_runner`).
+//! The game's default scripts (`CONTEXT.md`: Default script; ADR 0046): the script behind each
+//! task the UI can give, written in the game's own language. Their names and sources are in
+//! [`crate::script_tables`]; what giving a task writes into `memory` (`TaskMemory`) is plain data
+//! the task order builds (T86.12's `task` order in `script_runner`).
 
 use csp_lang::{ParamInfo, ParamType};
 use csp_shared::world::Task;
@@ -13,11 +12,12 @@ pub use crate::script_tables::DEFAULT_SCRIPTS;
 /// The tasks that run a default script, in the TypeScript's order (`TASKS`). Defend and Alarm
 /// are never given: being struck starts the one (`CONTEXT.md`: Defence script), an alarm the
 /// other (Alarm script).
-pub const TASKS: [Task; 11] = [
+pub const TASKS: [Task; 13] = [
     Task::Work,
     Task::Build,
     Task::Haul,
     Task::TearDown,
+    Task::Repair,
     Task::Breed,
     Task::FeedStable,
     Task::Defend,
@@ -25,6 +25,7 @@ pub const TASKS: [Task; 11] = [
     Task::BuildLine,
     Task::Explore,
     Task::Alarm,
+    Task::Gather,
 ];
 
 /// A task's name as the TypeScript writes it (`"tearDown"`).
@@ -34,6 +35,7 @@ pub fn task_name(task: Task) -> &'static str {
         Task::Build => "build",
         Task::Haul => "haul",
         Task::TearDown => "tearDown",
+        Task::Repair => "repair",
         Task::Breed => "breed",
         Task::FeedStable => "feedStable",
         Task::Defend => "defend",
@@ -41,6 +43,7 @@ pub fn task_name(task: Task) -> &'static str {
         Task::BuildLine => "buildLine",
         Task::Explore => "explore",
         Task::Alarm => "alarm",
+        Task::Gather => "gather",
     }
 }
 
@@ -57,11 +60,11 @@ pub fn target_param_of(task: Task) -> Option<&'static str> {
         Task::Work => "workplace",
         Task::Build => "site",
         Task::Haul => "carriage",
-        Task::TearDown => "building",
+        Task::TearDown | Task::Repair => "building",
         Task::Breed => "stable",
         Task::FeedStable => "stable",
         Task::Train => "ground",
-        _ => return None,
+        Task::Defend | Task::BuildLine | Task::Explore | Task::Alarm | Task::Gather => return None,
     })
 }
 
@@ -130,5 +133,22 @@ mod tests {
         }
         let (_, work) = default_script(Task::Work);
         assert!(is_work_script(&csp_lang::script_params(work)));
+    }
+
+    /// The Explore default sets out with the balance's Food (`CONTEXT.md`: Explore): its numbers
+    /// are written into it, so they must say the same.
+    #[test]
+    fn explore_takes_the_food_the_balance_says() {
+        use csp_shared::balance::{
+            EXPLORE_FOOD_MARGIN, EXPLORE_FOOD_TAKE, EXPLORE_RIDER_FOOD_TAKE,
+        };
+        let (_, explore) = default_script(Task::Explore);
+        for line in [
+            format!("let margin = {EXPLORE_FOOD_MARGIN} "),
+            format!("let foodTake = {EXPLORE_FOOD_TAKE} "),
+            format!("let riderFoodTake = {EXPLORE_RIDER_FOOD_TAKE} "),
+        ] {
+            assert!(explore.contains(&line), "{line}");
+        }
     }
 }

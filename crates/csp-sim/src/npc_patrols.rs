@@ -1,7 +1,8 @@
-//! Soldiers on patrol (`apps/server/src/npc-patrols.ts`, `CONTEXT.md`: Soldier posts; ADR 0029).
-//! A few of an NPC city's soldiers on its wall walk a round along it and its roads, one after
-//! another by id, and end where they set out from. A round is plain walks to a few stops.
+//! Soldiers on patrol (`CONTEXT.md`: Soldier posts; ADR 0029). A few of an NPC city's soldiers on
+//! its wall walk a round along it and its roads, one after another by id, and end where they set
+//! out from. A round is plain walks to a few stops.
 
+use crate::world_index::{buildings_of_kinds, city_buildings, resident_by_id};
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
@@ -84,7 +85,7 @@ pub fn share_patrols(
             let Some(&i) = here.get(&p.resident_id) else { return true };
             let r = &world.residents[i];
             let soldier = plan.jobs.get(&r.id).is_some_and(|j| j.kind == CityJobKind::Soldier);
-            if !is_armed(&r.carried) || !soldier {
+            if !is_armed(r) || !soldier {
                 return true;
             }
             food_of(r) < HOME_FOOD_LOW && refill_source(world, r, size).is_none()
@@ -245,15 +246,12 @@ fn roads_inside<'w>(
             .max(wrap_delta(hall.y as i32, b.y as i32, size).abs())
     };
     let mut reach = 0;
-    for b in &world.buildings {
-        if b.city_id.as_ref() == Some(&city.id) && is_city_building(b) {
-            reach = reach.max(from(b));
-        }
+    for b in city_buildings(world, &city.id).filter(|b| is_city_building(b)) {
+        reach = reach.max(from(b));
     }
-    world
-        .buildings
-        .iter()
-        .filter(|b| b.kind == BuildingKind::Road && b.site.is_none() && from(b) <= reach)
+    buildings_of_kinds(world, &[BuildingKind::Road])
+        .map(|(_, b)| b)
+        .filter(|b| b.site.is_none() && from(b) <= reach)
         .collect()
 }
 
@@ -302,7 +300,7 @@ pub fn npc_patrols_sound(world: &WorldState) -> Vec<InvariantViolation> {
             if world.tick as f64 != plan.planned_at + 1.0 {
                 continue;
             }
-            let r = world.residents.iter().find(|x| x.id == p.resident_id);
+            let r = resident_by_id(world, &p.resident_id);
             if let Some(r) = r.filter(|r| r.city_id.as_ref() != Some(&city.id) || r.owner.is_some())
             {
                 fail(

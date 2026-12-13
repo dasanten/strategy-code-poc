@@ -1,9 +1,10 @@
-//! `npc-big-city.test.ts`: a staged city of about 110 run for 40 game days (ADR 0029), held to
-//! what it shows (T80.11). `--nocapture` shows its jobs and who stands on the storage.
+//! A staged city of about 110 run for 40 game days (ADR 0029), held to what it shows (T80.11).
+//! `--nocapture` shows its jobs and who stands on the storage.
 //!
-//! On a map with room it holds its idle share, as it goes on founding. Alone on a map too small for
-//! a daughter, with no warehouse for its traders, nothing uses its goods up: that one only reports
-//! and doesn't hold to the share (`CONTEXT.md`: Spare hands' work).
+//! On a map with room it holds its idle share, as it goes on founding. Alone on a map too small
+//! for a daughter, with no warehouse for its traders, it stays busy to game day 60 all the same
+//! (T97.9): its idle share counts its soldiers just standing on a post (`CONTEXT.md`: Soldiers in
+//! peace).
 
 use csp_shared::balance::{NPC_FOUND_PARTY_MOST, NPC_PLAN_TICKS, NPC_VILLAGE};
 use csp_shared::time::TICKS_PER_GAME_DAY;
@@ -26,9 +27,18 @@ const HOLDS_FROM_DAY: f64 = 30.0;
 /// The most of its adults idle from then on.
 const MOST_IDLE_SHARE: f64 = 0.15;
 
+/// How long the closed-in city is run: to game day 60, so wear, decay, Tools and escorts have used
+/// its goods up for a month after it found its feet (T97.9).
+const CLOSED_IN_DAYS: usize = 60;
+
 /// The most ticks anyone stands on the storage with nothing to do: one pass and the ticks round it
 /// (`LONGEST_ON_STORAGE`).
 const LONGEST_ON_STORAGE: usize = NPC_PLAN_TICKS as usize + 5;
+
+/// The most ticks a soldier stands there: one with no post free at the pass after they came home
+/// waits for the next (#1379: 78 ticks once its building went on while a mine waited for its
+/// founding party's Stone; 62 before).
+const LONGEST_SOLDIER_ON_STORAGE: usize = 2 * NPC_PLAN_TICKS as usize + 5;
 
 /// The most its farmers may change from one game day to the next: what a founding party leaving
 /// takes off those it keeps, and the one more it keeps with no food surplus (`MOST_FARMER_SWING`).
@@ -48,16 +58,21 @@ fn invariants_hold(s: &BigCity) {
 }
 
 #[test]
-#[ignore = "129.5 s alone; see #1132"]
+#[ignore = "206.7 s alone; see #1132"]
 fn with_no_room_and_no_warehouse_keeps_its_storage_clear_and_reports_its_jobs() {
     let mut staged = big_city(None, 240);
     let mut watch = BigCityWatch::new(HOLDS_FROM_DAY);
-    let run = run_big_city(&mut staged, 40, 5, &mut invariants_hold, &mut |s| watch.tick(s));
+    let run =
+        run_big_city(&mut staged, CLOSED_IN_DAYS, 5, &mut invariants_hold, &mut |s| watch.tick(s));
     let hold = watch.hold();
     eprintln!("Big city, {BIG_CITY_RESIDENTS} residents staged:\n{}", big_city_report(&run));
     eprintln!("From day {HOLDS_FROM_DAY}, no room, no warehouse:\n{}", big_city_hold_report(&hold));
-    assert_eq!(run.counts.len(), 8);
+    assert_eq!(run.counts.len(), CLOSED_IN_DAYS / 5);
+    // It stays busy (T97.9): its spare hands work past their caps, the armed beyond its soldiers
+    // stand down and its soldiers walk rounds and train, so few stand idle, those on a post counted.
+    assert!(hold.idle_with_posts <= MOST_IDLE_SHARE, "{hold:?}");
     assert!(hold.longest_on_storage <= LONGEST_ON_STORAGE, "{hold:?}");
+    assert!(hold.longest_soldier_on_storage <= LONGEST_SOLDIER_ON_STORAGE, "{hold:?}");
     // Needs grow with the city (`CONTEXT.md`: Spare hands' work): at most a second of each
     // workplace on a node, and no more farms than it was staged with.
     let places = &run.counts.last().expect("a count").places;
@@ -121,7 +136,7 @@ fn roomy_run() -> RoomyRun {
 }
 
 #[test]
-#[ignore = "116.3 s alone; see #1132"]
+#[ignore = "126.0 s alone; see #1132"]
 fn on_a_map_with_room_founds_a_daughter_unaided_and_goes_on_feeding_itself() {
     let run = roomy_run();
     eprintln!(
@@ -138,17 +153,18 @@ fn on_a_map_with_room_founds_a_daughter_unaided_and_goes_on_feeding_itself() {
 }
 
 #[test]
-#[ignore = "120.9 s alone; see #1132"]
+#[ignore = "126.0 s alone; see #1132"]
 fn on_a_map_with_room_holds_its_idle_share_keeps_its_storage_clear_and_its_farmers_steady() {
     let RoomyRun { hold, .. } = roomy_run();
     eprintln!("From day {HOLDS_FROM_DAY}, on a map with room:\n{}", big_city_hold_report(&hold));
     assert!(hold.idle_share <= MOST_IDLE_SHARE, "{hold:?}");
     assert!(hold.longest_on_storage <= LONGEST_ON_STORAGE, "{hold:?}");
+    assert!(hold.longest_soldier_on_storage <= LONGEST_SOLDIER_ON_STORAGE, "{hold:?}");
     assert!(hold.farmer_swing <= MOST_FARMER_SWING, "{hold:?}");
 }
 
 #[test]
-#[ignore = "114.0 s alone; see #1132"]
+#[ignore = "121.5 s alone; see #1132"]
 fn with_only_the_farms_it_would_build_opens_more_until_food_is_no_longer_short_995() {
     let mut staged = big_city(None, 1300);
     let city = staged.city.clone();

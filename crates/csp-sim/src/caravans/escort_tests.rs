@@ -1,4 +1,4 @@
-//! `apps/server/src/caravan-escorts.test.ts`, ported one to one.
+//! Caravan escorts: who walks with the caravan and what they do on the way.
 
 use std::sync::Arc;
 
@@ -113,7 +113,7 @@ fn step(s: &mut Route, walking: &mut Walking, scratch: &mut Scratch) {
 }
 
 fn walking(s: &Route) -> Walking {
-    Walking::new(Arc::new(s.terrain.clone()))
+    Walking::without_budget(Arc::new(s.terrain.clone()))
 }
 
 fn threats(s: &Route, ki: usize) -> Vec<String> {
@@ -137,7 +137,7 @@ fn arm_themselves_at_the_hq_goods_warehouse_before_the_caravan_sets_off() {
         step(&mut s, &mut w, &mut sc);
     }
     for id in &s.world.caravans[s.caravan].escort_ids {
-        assert!(is_armed(&by_id(&s.world, id).carried));
+        assert!(is_armed(by_id(&s.world, id)));
     }
     let spears = held_in(s.world.buildings[s.hq_warehouse].stock.as_ref(), Good::Spear);
     assert_eq!(spears, 10.0 - CARAVAN_ESCORTS);
@@ -152,6 +152,10 @@ fn defend_their_caravan_against_a_robber_which_is_no_crime() {
     let realm = s.realm.clone();
     let thief = outsider(&mut s.world, &realm, "thief", 240.0, 240.0);
     let kid = s.world.carriages[ki].id.clone();
+    // Too far off to strike before the thief has their hands on the load.
+    for id in s.world.caravans[s.caravan].escort_ids.clone() {
+        by_id_mut(&mut s.world, &id).x -= 8.0;
+    }
     s.world.residents[thief].order = Some(order_of(json!({
         "kind": "pickUp", "from": { "kind": "carriage", "carriageId": kid }, "goods": { "iron": 5 },
     })));
@@ -279,7 +283,7 @@ fn a_route_robbed_more_often_gets_more_escorts_armed_from_the_hq() {
     let ready = |s: &Route| {
         let ids = &s.world.caravans[s.caravan].escort_ids;
         ids.len() as f64 == CARAVAN_ESCORTS + 2.0
-            && ids.iter().all(|id| is_armed(&by_id(&s.world, id).carried))
+            && ids.iter().all(|id| is_armed(by_id(&s.world, id)))
     };
     for _ in 0..2_000 {
         if ready(&s) {
@@ -296,7 +300,7 @@ fn a_route_robbed_more_often_gets_more_escorts_armed_from_the_hq() {
     for id in &ids {
         let r = by_id(&s.world, id);
         assert_eq!((r.owner.as_ref(), r.city_id.as_ref()), (None, hq.as_ref()));
-        assert!(is_armed(&r.carried));
+        assert!(is_armed(r));
     }
     assert_eq!(check_all(&s.world, &s.terrain), vec![]);
 }

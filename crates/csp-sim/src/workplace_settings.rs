@@ -1,8 +1,9 @@
-//! Workplace settings (`apps/server/src/workplace-settings.ts`, `CONTEXT.md`; ADR 0020): for each
-//! workplace, or construction site of a workplace kind, it knows, a realm keeps a work script and
-//! values for its params, set on the building's card (`WorldState.workplaceSettings`). Other
-//! realms never see them; NPC cities keep none.
+//! Workplace settings (`CONTEXT.md`; ADR 0020): for each workplace, or construction site of a
+//! workplace kind, it knows, a realm keeps a work script and values for its params, set on the
+//! building's card (`WorldState.workplaceSettings`). Other realms never see them; NPC cities keep
+//! none.
 
+use crate::world_index::building_by_id;
 use std::sync::Arc;
 
 use csp_lang::{script_params, ParamType};
@@ -13,6 +14,7 @@ use csp_shared::world::{
 use serde_json::{json, Map, Value};
 
 use crate::default_scripts::{is_work_script, WORKPLACE_PARAM};
+use crate::order_meta::OrderMeta;
 use crate::order_sender::{realm_of, OrderSender};
 use crate::orders::OrderKind;
 use crate::queries::alliance::commander_of;
@@ -171,6 +173,7 @@ fn drop_kept(r: &mut Resident, script_id: u64) {
 /// Switches everyone the realm commands who works the workplace by its settings, and runs another
 /// script than its work script now, to that one (`switchWorkers`), as if given Work there again;
 /// a script a defence script interrupted too, which goes on as the new one.
+// all: whoever works there.
 fn switch_workers(
     world: &mut WorldState,
     host: &dyn WorkSettingsHost,
@@ -186,8 +189,7 @@ fn switch_workers(
     };
     // As giving Work writes it: what a smithy's worker makes kept, and a workplace still being
     // built in `siteId` too (`CONTEXT.md`: Working a site).
-    let site =
-        world.buildings.iter().find(|b| b.id == building_id).is_some_and(|b| b.site.is_some());
+    let site = building_by_id(world, building_id).is_some_and(|b| b.site.is_some());
     let work_memory = |s: &RunningScript| WorkMemory {
         workplace_id: building_id.to_string(),
         makes: s.memory.get("makes").and_then(Value::as_str).map(str::to_string),
@@ -245,7 +247,7 @@ impl OrderKind for SetWorkSettingsOrder {
             return Some("you have no realm".into());
         };
         let id = f.get("buildingId").and_then(Value::as_str);
-        let b = id.and_then(|id| world.buildings.iter().find(|b| b.id == id));
+        let b = id.and_then(|id| building_by_id(world, id));
         let Some(b) = b.filter(|b| {
             takes_work_settings(b)
                 && param_target(world, Some(&realm.id), ParamType::Building, &b.id).is_some()
@@ -326,7 +328,7 @@ impl OrderKind for SetWorkSettingsOrder {
                             ScriptParamValue::Number(n.as_f64().unwrap_or(0.0)),
                         );
                     }
-                    _ => {}
+                    Value::Bool(_) | Value::Array(_) | Value::Object(_) => {}
                 }
             }
         }
@@ -344,6 +346,8 @@ impl OrderKind for SetWorkSettingsOrder {
         }
     }
 }
+
+pub static SET_WORK_SETTINGS_META: OrderMeta = OrderMeta::by_host("setWorkSettings");
 
 /// Drops Workplace settings that no longer name anything, once a tick (`stepWorkplaceSettings`):
 /// those of a realm that is gone, those of a building that is gone, and values naming a building
@@ -398,7 +402,7 @@ pub fn workplace_settings_sound(world: &WorldState) -> Vec<InvariantViolation> {
             fail(format!("realm {realm_id} keeps an empty group"), vec![]);
         }
         for (building_id, settings) in all {
-            let b = world.buildings.iter().find(|b| &b.id == building_id);
+            let b = building_by_id(world, building_id);
             if !b.is_some_and(takes_work_settings) {
                 fail(
                     format!("realm {realm_id} keeps settings for {building_id}, no workplace"),

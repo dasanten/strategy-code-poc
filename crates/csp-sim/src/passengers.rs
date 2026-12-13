@@ -1,12 +1,15 @@
-//! Passengers (`apps/server/src/passengers.ts`, `CONTEXT.md`: Passenger, Beside a vessel): the
-//! board and get-off orders, the orders that get a passenger off first, and being aboard ending
-//! when it can't go on. Aboard a carriage a passenger stands on its tile; aboard a vessel, on its
-//! water tile, stepping on from a land tile beside it and off onto a free one.
+//! Passengers (`CONTEXT.md`: Passenger, Beside a vessel): the board and get-off orders, the orders
+//! that get a passenger off first, and being aboard ending when it can't go on. Aboard a carriage a
+//! passenger stands on its tile; aboard a vessel, on its water tile, stepping on from a land tile
+//! beside it and off onto a free one.
 
+use crate::world_index::{resident_by_id, resident_index};
 use csp_shared::terrain::{is_passable_terrain, terrain_at, TerrainMap};
 use csp_shared::world::{OrderRequest, Resident, Vessel, VesselKind, WorldState};
 
+use crate::awake;
 use crate::combat::{attack_target, Target};
+use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, OrderSender};
 use crate::orders::{bool_field, int_field, str_field, OrderKind};
 use crate::queries::building::building_at;
@@ -17,6 +20,9 @@ use crate::queries::vessels::{
     across_docked_ship, between_vessels, board_vessel_problem, landing_tile, shore_problem,
     vessel_aboard, vessel_by_id, vessel_of_resident,
 };
+use crate::running::{moving, By};
+use crate::script_actions::{arg, arg_as, ActionGroup, Request, ScriptAction};
+use crate::script_views::ScriptType;
 use crate::walking::WalkTo;
 use crate::walls::is_wall_or_gate;
 use crate::world::{is_walkable, nearest_free_tile};
@@ -69,10 +75,7 @@ impl OrderKind for Board {
         order: &OrderRequest,
         _terrain: Option<&TerrainMap>,
     ) {
-        let Some(i) = world
-            .residents
-            .iter()
-            .position(|x| Some(x.id.as_str()) == str_field(order, "residentId"))
+        let Some(i) = str_field(order, "residentId").and_then(|id| resident_index(world, id))
         else {
             return;
         };
@@ -93,6 +96,7 @@ impl OrderKind for Board {
             r.aboard = Some(id);
             (r.x, r.y) = (x, y);
             r.order = None;
+            crate::crowd::moved();
             return;
         }
         if as_crew(order) {
@@ -108,6 +112,18 @@ impl OrderKind for Board {
         r.order = None;
     }
 }
+
+pub(crate) static BOARD_META: OrderMeta =
+    OrderMeta::request("board", &Board).queue_step(StepGroup::Move).script(&[BOARD_ACTION]);
+
+const BOARD_ACTION: ScriptAction = ScriptAction {
+    name: "board",
+    group: ActionGroup::Movement,
+    request: Request::Fields(&[arg("carriageId"), arg_as("asCrew?", "asCrew")]),
+    cost: 10.0,
+    description: "Get on a carriage of my realm on my tile, or a boat of my realm beside me (on land touching its water tile), or a ship of my realm docked at the haven I stand on, as a passenger, and go along with it. With `asCrew` true, aboard a ship as one of its crew, who sail it and take no room (grown only). Riders dismount first: no horse goes aboard.",
+    returns: ScriptType::String,
+};
 
 /// Why a passenger can't get off onto (x, y) (`getOffTileProblem`): a tile right next to their
 /// carriage that is walkable and has no wall or gate on it.
@@ -178,10 +194,7 @@ impl OrderKind for GetOff {
         order: &OrderRequest,
         terrain: Option<&TerrainMap>,
     ) {
-        let Some(i) = world
-            .residents
-            .iter()
-            .position(|x| Some(x.id.as_str()) == str_field(order, "residentId"))
+        let Some(i) = str_field(order, "residentId").and_then(|id| resident_index(world, id))
         else {
             return;
         };
@@ -213,43 +226,17 @@ impl OrderKind for GetOff {
     }
 }
 
-/// The orders that act on a tile, and so get a passenger off their carriage first
-/// (`GETS_OFF_FIRST`).
-pub const GETS_OFF_FIRST: [&str; 33] = [
-    "walkTo",
-    "relocate",
-    "drive",
-    "unhitch",
-    "hitch",
-    "haul",
-    "pickUp",
-    "drop",
-    "store",
-    "fetch",
-    "build",
-    "tearDown",
-    "workAt",
-    "teach",
-    "train",
-    "breed",
-    "attack",
-    "climb",
-    "mount",
-    "roadLine",
-    "wallLine",
-    "buyCity",
-    "buy",
-    "sell",
-    "swap",
-    "buyHorse",
-    "sellHorse",
-    "handIn",
-    "transfer",
-    "buyOff",
-    "payDebt",
-    "acceptOffer",
-    "feed",
-];
+pub(crate) static GET_OFF_META: OrderMeta =
+    OrderMeta::request("getOff", &GetOff).queue_step(StepGroup::Move).script(&[GET_OFF_ACTION]);
+
+const GET_OFF_ACTION: ScriptAction = ScriptAction {
+    name: "getOff",
+    group: ActionGroup::Movement,
+    request: Request::Fields(&[arg_as("x?", "x"), arg_as("y?", "y")]),
+    cost: 10.0,
+    description: "Get off the carriage I am aboard, onto its tile or the tile x, y right next to it; off a boat, onto the free land tile x, y beside it, or without one the first free one.",
+    returns: ScriptType::String,
+};
 
 /// An order kind that first gets the ordered resident off their carriage (`getsOffFirst`).
 pub struct GetsOffFirst<K>(pub K);
@@ -267,7 +254,7 @@ impl<K: OrderKind> OrderKind for GetsOffFirst<K> {
         }
         // Off a boat only onto a shore beside it (`CONTEXT.md`: Beside a vessel).
         let id = str_field(order, "residentId");
-        let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id)?;
+        let r = id.and_then(|id| resident_by_id(world, id))?;
         let v = vessel_aboard(world, r)?;
         let map = terrain?;
         if fights_from_aboard(world, r, order, map.size) {
@@ -286,7 +273,7 @@ impl<K: OrderKind> OrderKind for GetsOffFirst<K> {
         terrain: Option<&TerrainMap>,
     ) {
         let id = str_field(order, "residentId");
-        if let Some(i) = world.residents.iter().position(|x| Some(x.id.as_str()) == id) {
+        if let Some(i) = id.and_then(|id| resident_index(world, id)) {
             if vessel_aboard(world, &world.residents[i]).is_some() {
                 let toward = order_tile(order).or_else(|| attack_tile(world, order));
                 let stays = terrain.is_some_and(|map| {
@@ -313,6 +300,7 @@ fn attack_tile(world: &WorldState, order: &OrderRequest) -> Option<(i32, i32)> {
     let (x, y) = match attack_target(world, str_field(order, "targetId")?)? {
         Target::Resident(t) => (world.residents[t].x, world.residents[t].y),
         Target::Building(b) => (world.buildings[b].x, world.buildings[b].y),
+        Target::Machine(m) => (world.siege_machines[m].x, world.siege_machines[m].y),
     };
     Some((x as i32, y as i32))
 }
@@ -322,8 +310,7 @@ fn attack_tile(world: &WorldState, order: &OrderRequest) -> Option<(i32, i32)> {
 /// next land tile; never someone aboard another vessel. They stay aboard for it.
 fn fights_from_aboard(world: &WorldState, r: &Resident, order: &OrderRequest, size: i32) -> bool {
     let Some(at) = attack_tile(world, order) else { return false };
-    let target =
-        str_field(order, "targetId").and_then(|id| world.residents.iter().find(|t| t.id == id));
+    let target = str_field(order, "targetId").and_then(|id| resident_by_id(world, id));
     let across = target.is_some_and(|t| between_vessels(world, r, t));
     // From a docked ship, anyone on its haven (`CONTEXT.md`: Fighting at a vessel).
     let haven = target.is_some_and(|t| across_docked_ship(world, r, t));
@@ -348,16 +335,27 @@ fn no_shore(v: &Vessel) -> String {
 }
 
 /// Puts the resident at `i` off whatever they are aboard, onto `tile`; one of a ship's crew is
-/// its crew no more (`CONTEXT.md`: Crew).
+/// its crew no more (`CONTEXT.md`: Crew). One rowing or sailing it leaves the oars or helm and
+/// that order with them, so it stops where it is: a boat nobody rows stays put (`CONTEXT.md`:
+/// Rowing; #1756).
 fn land(world: &mut WorldState, i: usize, tile: (i32, i32), size: i32) {
     let id = world.residents[i].id.clone();
     for v in &mut world.vessels {
         v.crew_ids.retain(|c| *c != id);
+        if v.rower_id.as_deref() == Some(id.as_str()) {
+            v.rower_id = None;
+        }
     }
     let r = &mut world.residents[i];
+    let steers =
+        moving(r.order.as_ref()).is_some_and(|g| matches!(g.by, By::Oars(_) | By::Sails(_)));
+    if steers {
+        r.order = None;
+    }
     r.aboard = None;
     r.x = f64::from(csp_shared::terrain::wrap(tile.0, size));
     r.y = f64::from(csp_shared::terrain::wrap(tile.1, size));
+    crate::crowd::moved();
 }
 
 /// Gets the passenger at `i` off the vessel they are aboard onto the free land tile beside it
@@ -381,7 +379,7 @@ pub fn get_off_vessel(
 /// the shore beside it instead (`get_off_vessel`), and stay aboard while there is none; with
 /// the vessel gone, onto the nearest land.
 pub fn step_passengers(world: &mut WorldState, map: &TerrainMap) {
-    for i in 0..world.residents.len() {
+    for i in awake::resident_indices(world) {
         let r = &world.residents[i];
         let Some(id) = r.aboard.as_deref() else { continue };
         if world.carriages.iter().all(|k| k.id != id) {
@@ -415,6 +413,7 @@ pub fn step_passengers(world: &mut WorldState, map: &TerrainMap) {
             continue;
         }
         let id = world.vessels[vi].id.clone();
+        // all: whoever is in this crew.
         let residents = &world.residents;
         world.vessels[vi]
             .crew_ids

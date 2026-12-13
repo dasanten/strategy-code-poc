@@ -1,4 +1,4 @@
-//! `apps/server/src/down.test.ts`, ported one to one.
+//! Residents going Down (`CONTEXT.md`: Down, Reviving).
 
 use std::sync::Arc;
 
@@ -168,11 +168,12 @@ fn rejected(reply: &OrderReply) -> Option<&str> {
 fn died_events(world: &WorldState, user: u64) -> Vec<(String, DeathCause, bool, Option<String>)> {
     events_for(world, user, 0)
         .into_iter()
-        .filter_map(|e| match &e.what {
-            RealmEventWhat::Died { resident_id, cause, leader, by, .. } => {
+        .filter_map(|e| {
+            if let RealmEventWhat::Died { resident_id, cause, leader, by, .. } = &e.what {
                 Some((resident_id.clone(), *cause, *leader, by.clone()))
+            } else {
+                None
             }
-            _ => None,
         })
         .collect()
 }
@@ -318,7 +319,7 @@ fn keeps_them_lying_still_when_the_game_gives_them_an_order_anyway() {
     go_down(&mut s.world, i);
     // As a fight or an army would: an order set after they went Down.
     s.world.residents[i].order = Some(walk_order(20.0, 11.0));
-    let mut walking = Walking::new(Arc::new(s.terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(s.terrain.clone()));
     run(&mut s, 5, &["a2"], Some(&mut walking));
     let ana = at(&mut s.world, "a2");
     assert_eq!((ana.x, ana.y), (10.0, 11.0));
@@ -490,7 +491,7 @@ fn kills_them_with_the_first_blow_lying_down_they_cant_dodge() {
     let b = at(&mut s.world, "b1");
     (b.x, b.y) = (x, y);
     b.order = Some(ResidentOrder::Attack(attack_order("a2", false, false)));
-    let strikes = [StrikeAction { attacker_id: "b1".into(), target_id: "a2".into() }];
+    let strikes = [StrikeAction { attacker_id: "b1".into(), target_id: "a2".into(), fine: 0 }];
     let result =
         resolve_strikes(&mut s.world, &strikes, SIZE, &mut NoAlarms, &mut Default::default());
     assert_eq!(result.died, ["a2"]);

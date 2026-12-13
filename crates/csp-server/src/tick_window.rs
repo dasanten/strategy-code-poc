@@ -4,6 +4,7 @@
 
 use std::collections::VecDeque;
 
+use csp_sim::resting::CityRestCounts;
 use csp_sim::tick::{Phases, TickHealth, TICK_PHASES};
 use indexmap::IndexMap;
 use serde::Serialize;
@@ -46,6 +47,12 @@ pub struct WindowStats {
     pub residents: Percentiles,
     /// The scripts that ran, per tick (`TickHealth.script_runs`).
     pub script_runs: Percentiles,
+    /// The cities Players watched, per tick (`TickHealth.watched_cities`).
+    pub watched_cities: Percentiles,
+    /// The cities awake, measuring a day and resting, per tick (`TickHealth.cities`).
+    pub awake_cities: Percentiles,
+    pub measuring_cities: Percentiles,
+    pub cities_resting: Percentiles,
     /// Every phase by its name, in the phases' order.
     #[ts(as = "IndexMap<String, Percentiles>")]
     pub phases: IndexMap<&'static str, Percentiles>,
@@ -77,6 +84,8 @@ struct Entry {
     phases: Phases,
     residents: usize,
     script_runs: usize,
+    watched_cities: usize,
+    cities: CityRestCounts,
     slow: bool,
 }
 
@@ -100,6 +109,8 @@ impl TickHealthWindow {
             phases: health.phases,
             residents: health.residents,
             script_runs: health.script_runs,
+            watched_cities: health.watched_cities,
+            cities: health.cities,
             slow: health.slow,
         });
         while self.entries.front().is_some_and(|e| e.at_ms <= at_ms - WINDOW_MS) {
@@ -146,6 +157,10 @@ impl TickHealthWindow {
             duration_ms: of(|e| e.duration_ms),
             residents: of(|e| e.residents as f64),
             script_runs: of(|e| e.script_runs as f64),
+            watched_cities: of(|e| e.watched_cities as f64),
+            awake_cities: of(|e| e.cities.awake as f64),
+            measuring_cities: of(|e| e.cities.measuring as f64),
+            cities_resting: of(|e| e.cities.resting as f64),
             phases,
         }
     }
@@ -168,6 +183,8 @@ mod tests {
             outsiders_ms: 0.0,
             script_runs: 0,
             sight_builds: 0,
+            watched_cities: 0,
+            cities: CityRestCounts::default(),
             slow,
         }
     }
@@ -230,16 +247,23 @@ mod tests {
     }
 
     #[test]
-    fn sums_up_residents_and_script_runs_per_tick() {
+    fn sums_up_residents_script_runs_and_watched_cities_per_tick() {
         let mut w = TickHealthWindow::new();
-        for (s, (residents, runs)) in [(10, 2), (12, 0), (11, 9)].into_iter().enumerate() {
+        for (s, (residents, runs, watched)) in
+            [(10, 2, 0), (12, 0, 3), (11, 9, 1)].into_iter().enumerate()
+        {
             let mut h = health(1.0, false);
-            (h.residents, h.script_runs) = (residents, runs);
+            (h.residents, h.script_runs, h.watched_cities) = (residents, runs, watched);
+            h.cities = CityRestCounts { awake: s, measuring: 5 - s, resting: 7 };
             w.push(1000.0 * (s as f64 + 1.0), &h);
         }
         let s = w.summary(3000.0);
         assert_eq!(s.last_minute.residents, Percentiles { p50: 11.0, p95: 12.0, max: 12.0 });
         assert_eq!(s.last_minute.script_runs, Percentiles { p50: 2.0, p95: 9.0, max: 9.0 });
+        assert_eq!(s.last_minute.watched_cities, Percentiles { p50: 1.0, p95: 3.0, max: 3.0 });
+        assert_eq!(s.last_minute.awake_cities, Percentiles { p50: 1.0, p95: 2.0, max: 2.0 });
+        assert_eq!(s.last_minute.measuring_cities, Percentiles { p50: 4.0, p95: 5.0, max: 5.0 });
+        assert_eq!(s.last_minute.cities_resting, Percentiles { p50: 7.0, p95: 7.0, max: 7.0 });
     }
 
     #[test]

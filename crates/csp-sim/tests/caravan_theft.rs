@@ -1,6 +1,5 @@
-//! `apps/server/src/caravan-theft.test.ts`: so far only its slow simulation (#1038), from
-//! `setup()` of `deliveries.fixture.ts` (`fixtures/trade/deliveries.json`). The file's other cases
-//! are not ported yet.
+//! Caravan theft: so far only its slow simulation (#1038), from the fixture
+//! `fixtures/trade/deliveries.json`. The other cases are not written yet.
 
 mod common;
 #[path = "goods_support/mod.rs"]
@@ -51,7 +50,7 @@ mod stealing_a_caravans_carriage {
     use super::*;
 
     #[test]
-    #[ignore = "8.9 s alone; see #1132"]
+    #[ignore = "10.5 s alone; see #1132"]
     fn gets_a_deliverys_goods_to_the_city_after_all() {
         let mut s = deliveries();
         let city = s.city.clone();

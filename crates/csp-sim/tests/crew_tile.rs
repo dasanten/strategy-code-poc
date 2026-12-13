@@ -1,5 +1,3 @@
-//! `apps/server/src/crew-tile.test.ts`, ported one to one.
-//!
 //! Crews spread over the footprint (`CONTEXT.md`: Spreading over the footprint): the Work, Build
 //! and Breed horses defaults send each resident to the footprint tile with the fewest of the crew
 //! on it, the nearest on ties, through `crewTile`. Which tile they stand on changes nothing else.
@@ -77,7 +75,7 @@ fn setup() -> Play {
         .push(building(json!({ "id": "mine", "kind": "mine", "cityId": "c1", "x": 5, "y": 5 })));
     let tasks = default_scripts(&terrain, vec![me()], None);
     let queue = OrderQueue::new(tasks.kinds.clone(), Some(Arc::new(terrain.clone())));
-    let walking = Walking::new(Arc::new(terrain.clone()));
+    let walking = Walking::without_budget(Arc::new(terrain.clone()));
     Play { world, terrain, tasks, queue, walking, scratch: Scratch::default() }
 }
 
@@ -210,7 +208,10 @@ fn sends_a_lone_worker_to_the_footprint_tile_nearest_them() {
     has(&order_json(r), "kind", json!("workAt"));
     has(&order_json(r), "buildingId", json!("mine"));
     let at = r.script.as_ref().and_then(|s| s.memory.get("at")).cloned();
-    assert_eq!(at, Some(json!({ "x": 6, "y": 6 })));
+    assert_eq!(
+        at,
+        Some(json!({ "x": 6, "y": 6, "region": null, "regionKind": null, "pickedOver": false }))
+    );
 }
 
 #[test]

@@ -1,7 +1,8 @@
-//! Script parameters (`apps/server/src/script-params.ts`, `CONTEXT.md`: Script parameter): a
-//! script's `param name: type` lines, read as `params.name`, and the values the Player picks for
-//! them on a resident's card, kept per resident per script (`Resident.scriptParams`) as plain ids.
+//! Script parameters (`CONTEXT.md`: Script parameter): a script's `param name: type` lines, read as
+//! `params.name`, and the values the Player picks for them on a resident's card, kept per resident
+//! per script (`Resident.scriptParams`) as plain ids.
 
+use crate::world_index::{building_by_id, building_index, resident_mut};
 use std::sync::Arc;
 
 use csp_lang::{script_params, ParamDefault, ParamType};
@@ -15,6 +16,7 @@ use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::default_scripts::target_param;
+use crate::order_meta::OrderMeta;
 use crate::order_sender::{commands, realm_of, OrderSender};
 use crate::orders::OrderKind;
 use crate::queries::names::kind_name;
@@ -64,7 +66,7 @@ pub fn param_target<'w>(
     id: &str,
 ) -> Option<ParamTarget<'w>> {
     let side = side?;
-    if let Some(b) = world.buildings.iter().find(|x| x.id == id) {
+    if let Some(b) = building_by_id(world, id) {
         if building_organization(world, b).as_deref() != Some(side) {
             let known = ty == ParamType::Building && anyones_to_work(b) && knows(world, side, b);
             return known.then_some(ParamTarget::Building(b));
@@ -121,8 +123,7 @@ fn still_fits(
         },
         ParamType::Building | ParamType::Storage => match value {
             ScriptParamValue::Id(id) => {
-                world.buildings.iter().any(|b| &b.id == id)
-                    || world.carriages.iter().any(|k| &k.id == id)
+                building_index(world, id).is_some() || world.carriages.iter().any(|k| &k.id == id)
             }
             ScriptParamValue::Number(_) => false,
         },
@@ -227,6 +228,8 @@ fn value_problem(
 }
 
 /// A picked value as it is kept: an id or word, or a number.
+// A JSON value: every other shape, also one to come, is kept as nothing.
+#[allow(clippy::wildcard_enum_match_arm)]
 fn kept_value(value: &Value) -> Option<ScriptParamValue> {
     match value {
         Value::String(s) => Some(ScriptParamValue::Id(s.clone())),
@@ -310,6 +313,26 @@ pub fn with_target_param(
     Some(out)
 }
 
+/// The param a single round of Feeding the stable is asked for in (`CONTEXT.md`: Feeding the
+/// stable, Once).
+pub const ONCE_PARAM: &str = "once";
+
+/// The param values a Feed the stable start sets, with `once` never kept from the start before:
+/// what the order gives, else cleared, so a queue's single round leaves the full-time task as it
+/// was. Only while the script declares it.
+pub fn with_once_param(
+    script: Option<(&str, Option<Task>)>,
+    params: Option<serde_json::Map<String, Value>>,
+) -> Option<serde_json::Map<String, Value>> {
+    let Some((source, Some(Task::FeedStable))) = script else { return params };
+    if !script_params(source).iter().any(|p| p.param.name == ONCE_PARAM) {
+        return params;
+    }
+    let mut out = params.unwrap_or_default();
+    out.entry(ONCE_PARAM).or_insert(Value::Null);
+    Some(out)
+}
+
 /// The set-script-param order (`setScriptParamOrder`, `CONTEXT.md`: Script parameter): the
 /// Player picks, or clears with a null `targetId`, the value of a `param` of the script one of
 /// their residents runs. Free and instant, from anywhere.
@@ -360,8 +383,12 @@ impl OrderKind for SetScriptParamOrder {
                 }
                 Some(_) => Some("takes a word, not a pick".into()),
             },
-            _ if value.is_some() => Some("takes no number or word".into()),
-            _ => value_problem(world, &realm.id, param, target.unwrap_or(&Value::Null)),
+            ParamType::Building | ParamType::Storage | ParamType::Waypoint if value.is_some() => {
+                Some("takes no number or word".into())
+            }
+            ParamType::Building | ParamType::Storage | ParamType::Waypoint => {
+                value_problem(world, &realm.id, param, target.unwrap_or(&Value::Null))
+            }
         }
     }
 
@@ -374,7 +401,7 @@ impl OrderKind for SetScriptParamOrder {
     ) {
         let f = &order.fields;
         let id = field_str(order, "residentId");
-        let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) else {
+        let Some(r) = id.and_then(|id| resident_mut(world, id)) else {
             return;
         };
         let script_id = f.get("scriptId").and_then(Value::as_f64).unwrap_or(0.0) as u64;
@@ -383,6 +410,8 @@ impl OrderKind for SetScriptParamOrder {
         keep(r, script_id, &name, value);
     }
 }
+
+pub static SET_SCRIPT_PARAM_META: OrderMeta = OrderMeta::by_host("setScriptParam").keeps_script();
 
 /// Invariant (`script-params-sound`, ADR 0004): every resident's picked script param values are
 /// plain ids, words or whole numbers of zero or more, kept by a whole positive script id, with no

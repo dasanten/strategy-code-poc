@@ -1,4 +1,4 @@
-//! `apps/server/src/city-layout.test.ts`, ported one to one.
+//! The layout an NPC city gets when it comes to be, and what it says about a tile.
 
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
@@ -132,7 +132,7 @@ fn can_walk_out(
             if seen.contains(&i) || !is_passable_terrain(terrain_at(terrain, x, y)) {
                 continue;
             }
-            if !may_step(&walls, Some(city), tile_index(size, tx, ty), i, false, false) {
+            if !may_step(&walls, Some(city), i) {
                 continue;
             }
             seen.insert(i);
@@ -370,7 +370,7 @@ fn leaves_a_lane_through_a_gate_wherever_it_stands() {
 
 /// The world as `migrateWorld` 102 → 103 leaves it for an NPC city without a layout: the layout
 /// its seed picks, and nothing else changed. That step stays in the TypeScript, which migrates
-/// saves older than the freeze (`FREEZE_FORMAT_VERSION`, ADR 0030), so here it is applied by hand.
+/// saves older than the freeze (format 111, ADR 0030), so here it is applied by hand.
 fn given_its_layout(world: &mut WorldState, city: &str) {
     let seed = world.seed;
     city_mut(world, city).layout = Some(pick_layout(seed, city));
@@ -516,7 +516,7 @@ fn still_has_its_project_go_to_the_edge_with_no_room_inside() {
             }
         }
         let p = next_project(&world, city_of(&world, &city), &home, &terrain);
-        let Some(CityProject::Build { building: BuildingKind::House, x, y }) = p else {
+        let Some(CityProject::Build { building: BuildingKind::House, x, y, .. }) = p else {
             panic!("{layout:?}: {p:?}");
         };
         let (x, y) = (x as i32, y as i32);

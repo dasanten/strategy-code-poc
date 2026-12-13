@@ -1,8 +1,8 @@
-//! `apps/server/src/contracts.test.ts`. Left out until their tickets land: the walking and sight
-//! of hired residents (T86.4, T85.5's `entitiesInSight` over walked residents), armies of
-//! mercenaries (`formArmy`, T86.7), hauling for the hirer (T86.5), `checkInvariants` after each
-//! tick (T86.13) and the `diplomacyFor` view (T87.6; `contracts_for` is checked instead). A
-//! Leader's death goes through `end_contracts_on_leader_death`, as `dieAll` (T86.3) calls it.
+//! Mercenary contracts. Left out until their tickets land: the walking and sight of hired
+//! residents (T86.4, T85.5's `entitiesInSight` over walked residents), armies of mercenaries
+//! (`formArmy`, T86.7), hauling for the hirer (T86.5), `checkInvariants` after each tick (T86.13)
+//! and the `diplomacyFor` view (T87.6; `contracts_for` is checked instead). A Leader's death goes
+//! through `end_contracts_on_leader_death`, as `dieAll` (T86.3) calls it.
 
 use csp_shared::balance::{STANDING_CONTRACT_BROKEN_LOSS, STANDING_PER_PAID_WEEK};
 use csp_shared::terrain::TerrainMap;
@@ -81,8 +81,8 @@ fn order(world: &mut WorldState, from: u64, o: Value) -> String {
         "pay" => send(world, &terrain(), &Pay, from, o),
         "handOverToAlliance" => send(world, &terrain(), &HAND_OVER_TO_ALLIANCE, from, o),
         _ => {
-            let orders = contract_orders();
-            let (_, k) = orders.iter().find(|(n, _)| *n == kind).expect("a contract order");
+            let kinds = crate::orders::order_kinds();
+            let k = kinds.get(&kind).expect("an order kind");
             send(world, &terrain(), k, from, o)
         }
     };
@@ -214,7 +214,7 @@ fn rejects_offers_that_are_not_sound() {
         "the residents must all be of one realm"
     );
     assert_eq!(bad(json!({"realmId": "r1"}), LENDER), "offer them to another realm");
-    assert_eq!(bad(json!({"days": 0}), LENDER), "a contract runs 1 to 120 game days");
+    assert_eq!(bad(json!({"days": 0}), LENDER), "a contract runs 1 to 480 game days");
     assert_eq!(
         bad(json!({"pricePerWeek": 0}), LENDER),
         "the price is a whole number of coins a week, at least 1"
@@ -415,6 +415,8 @@ fn ends_at_once_when_the_hirers_leader_dies_and_the_mercenaries_walk_home() {
     end_contracts_on_leader_death(&mut world, "r2");
     assert!(world.contracts.is_empty());
     // Ended, not broken, though no week was paid: no standing lost.
+    // Picks one kind of event out of the log.
+    #[allow(clippy::wildcard_enum_match_arm)]
     let ended: Vec<(u64, Option<ContractSide>)> = world
         .events
         .iter()
@@ -447,4 +449,19 @@ fn lets_an_offer_lapse_without_a_word_when_a_sides_leader_dies() {
     end_contracts_on_leader_death(&mut world, "r2");
     assert!(world.contracts.is_empty());
     assert_eq!(world.events.len(), before);
+}
+
+#[test]
+fn a_hirer_aboard_a_carriage_gets_off_first_to_pay() {
+    let mut world = setup();
+    let c = hire(&mut world);
+    world.carriages.push(crate::movement_test_world::carriage("k1", Some("r2"), 44.0, 40.0, None));
+    let b2 = at_mut(&mut world, "b2");
+    (b2.x, b2.y) = (44.0, 40.0);
+    b2.aboard = Some("k1".into());
+    let kinds = crate::orders::order_kinds();
+    let pay = json!({"kind": "pay", "residentId": "b2", "contractId": c.id, "weeks": 1});
+    assert_eq!(send(&mut world, &terrain(), kinds.get("pay").expect("pay"), HIRER, pay), Ok(()));
+    assert_eq!(at(&world, "b2").aboard, None);
+    assert!(matches!(at(&world, "b2").order, Some(ResidentOrder::Pay(_))));
 }

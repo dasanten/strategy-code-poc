@@ -1,4 +1,4 @@
-//! `apps/server/src/traders.test.ts`, ported one to one.
+//! Tests of wandering traders.
 
 use std::sync::Arc;
 
@@ -124,7 +124,7 @@ pub(crate) fn run_until(
     done: &dyn Fn(&WorldState) -> bool,
     ticks: usize,
 ) {
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
     for _ in 0..ticks {
         if done(world) {
@@ -246,7 +246,7 @@ fn places_none_twice_and_none_without_an_hq_or_with_no_post() {
 
 #[test]
 fn comes_with_a_generated_world() {
-    let terrain = crate::test_world::city_terrain();
+    let terrain = crate::test_support::new_land();
     let mut world = crate::world::generate_world(terrain, 1);
     crate::starting_city::found_starting_city(&mut world, terrain, 1, None);
     let posts = trading_posts(&world).len();
@@ -440,6 +440,38 @@ fn evens_out_with_the_warehouse_every_good_and_goes_on_to_the_next_post() {
 }
 
 #[test]
+fn waits_at_a_post_for_the_food_its_next_leg_needs_and_takes_it_from_the_goods_warehouse() {
+    // Waiting for Food holds at a post as at the HQ (T100.8): on the new land the legs between
+    // posts wind through passes, and a crew that set off short starved on the way.
+    let Fixture { mut world, terrain, .. } = fixture();
+    let bound = world.traders[0].post_id.clone();
+    let w = at_warehouse(&mut world, 0);
+    let ki = carriage_of(&world, 0);
+    world.carriages[ki].load = Stock::new();
+    world.buildings[w].stock = Some(Stock::new());
+    let storage = post_end(&world, &bound).storage.unwrap();
+    world.buildings[storage].stock = Some(Stock::new());
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
+    let mut scratch = Scratch::default();
+    for _ in 0..200 {
+        step_world(&mut world, &terrain, &mut scratch, Some(&mut walking), None);
+    }
+    assert_eq!(world.traders[0].post_id, bound, "it stays with no Food for the way");
+    assert_eq!(world.traders[0].stop, TraderStop::Warehouse);
+    assert_eq!(check_all(&world, &terrain), vec![]);
+
+    world.buildings[w].stock = Some(stock(&[(Good::Food, 200.0)]));
+    let b = bound.clone();
+    run_until(&mut world, &terrain, &move |w| w.traders[0].post_id != b, 200);
+    let t = &world.traders[0];
+    let want = way_food_to(&world, t, &t.post_id, ki, terrain.size);
+    assert!(want >= 1.0);
+    assert!(held(&world.carriages[ki].load, Good::Food) >= want);
+    assert!(held_in(world.buildings[w].stock.as_ref(), Good::Food) < 200.0);
+    assert_eq!(check_all(&world, &terrain), vec![]);
+}
+
+#[test]
 fn leaves_what_the_warehouse_keeps_for_a_delivery_alone() {
     let Fixture { mut world, terrain, .. } = fixture();
     let bound = world.traders[0].post_id.clone();
@@ -470,7 +502,7 @@ fn tops_up_its_food_at_the_storage_first_then_goes_to_the_warehouse() {
     run_until(&mut world, &terrain, &|w| w.traders[0].stop == TraderStop::Warehouse, 200);
     assert_eq!(held(&world.carriages[carriage_of(&world, 0)].load, Good::Food), CARAVAN_FOOD);
     assert_eq!(held_in(world.buildings[s].stock.as_ref(), Good::Food), 200.0 - CARAVAN_FOOD);
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     step_world(&mut world, &terrain, &mut Scratch::default(), Some(&mut walking), None);
     let (wx, wy) = (world.buildings[w].x, world.buildings[w].y);
     let o = &world.residents[crew_of(&world, 0)[0]].order;
@@ -494,7 +526,7 @@ fn waits_at_the_hq_until_its_escort_is_armed_as_it_wont_be_back_there_soon() {
     let ki = carriage_of(&world, 0);
     world.carriages[ki].load = stock(&[(Good::Food, CARAVAN_FOOD)]);
     let crew = crew_of(&world, 0);
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
     for _ in 0..10 {
         step_world(&mut world, &terrain, &mut scratch, Some(&mut walking), None);
@@ -524,7 +556,7 @@ fn goes_on_after_too_many_drives_that_end_short_so_one_post_cant_hold_up_the_loo
 }
 
 #[test]
-#[ignore = "8.6 s alone: a trader's whole loop, slow in the TypeScript too; see #1132"]
+#[ignore = "9.0 s alone: a trader's whole loop, slow in the TypeScript too; see #1132"]
 fn is_sent_from_the_hq_armed_goes_round_its_loop_the_hq_and_all_and_supplies_the_posts() {
     let Fixture { mut world, terrain, posts, .. } = fixture();
     world.traders.truncate(1);
@@ -540,7 +572,7 @@ fn is_sent_from_the_hq_armed_goes_round_its_loop_the_hq_and_all_and_supplies_the
     let start = world.traders[0].post_id.clone();
     let ki = carriage_of(&world, 0);
     let mut reached: Vec<String> = Vec::new();
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
     let mut farthest: f64 = 0.0;
     for t in 0..30_000 {
@@ -636,7 +668,7 @@ fn walks_to(world: &WorldState, ri: usize, x: f64, y: f64) -> bool {
 }
 
 fn step_once(world: &mut WorldState, terrain: &TerrainMap) {
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     step_world(world, terrain, &mut Scratch::default(), Some(&mut walking), None);
 }
 
@@ -753,7 +785,7 @@ fn goes_on_from_the_goods_warehouse_with_no_coins_to_move() {
     world.buildings[goods].stock = Some(stock(&[(Good::Wood, 10.0)]));
     world.buildings[coins].stock = Some(Stock::new());
     let mut stops = Vec::new();
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
     for _ in 0..100 {
         if world.traders[0].post_id != hq {
@@ -1316,6 +1348,8 @@ fn is_what_is_seen_of_a_caravan_seen_through_its_carriage_and_crew() {
     let ri = found_starting_city(&mut world, &terrain, 7, None);
     let realm = world.realms[ri].id.clone();
     let size = terrain.size;
+    // Picks one kind out of all: every other kind, also a later one, is not it.
+    #[allow(clippy::wildcard_enum_match_arm)]
     let seen = |w: &WorldState| -> Vec<SeenTrader> {
         let index = WorldIndex::new(w, size);
         entities_in_sight(w, &index, Some(&realm), None)

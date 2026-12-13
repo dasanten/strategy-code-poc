@@ -1,9 +1,11 @@
-//! `apps/server/src/trader-stops.test.ts`, ported one to one.
+//! Tests of wandering traders' stops.
 
+use crate::walls::wall_map;
 use std::sync::Arc;
 
 use csp_shared::balance::{
     AVERAGE_HORSE_STATS, CARAVAN_ESCORTS, CARAVAN_FOOD, NPC_VILLAGE, TRADER_STOP_REACH,
+    TRADER_STOP_TICKS,
 };
 use csp_shared::footprint::covers;
 use csp_shared::world::{Good, Heading, HorseStats, Stock, TradeSide, WorldState};
@@ -115,7 +117,7 @@ pub(crate) fn run_until(
     done: &dyn Fn(&WorldState) -> bool,
     ticks: usize,
 ) {
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
     for _ in 0..ticks {
         if done(world) {
@@ -364,7 +366,7 @@ fn passes_by_a_city_with_no_town_hall_left_and_leaves_one_that_lost_it() {
 fn stolen_it_starts_over_at_the_hq_with_no_stop_to_make() {
     let Fixture { mut world, terrain, .. } = fixture();
     let c = village(&mut world, &terrain, 300, 500, 9.0);
-    stand_at(&mut world, 0, &c, 290.0, 490.0, 500.0);
+    stand_at(&mut world, 0, &c, 290.0, 490.0, TRADER_STOP_TICKS);
     resident(&mut world, "thief", Some("r1"), 290.0, 490.0);
     let ki = carriage_of(&world, 0);
     crate::stealing::take_over(
@@ -414,15 +416,24 @@ fn moves_the_price_as_a_trade_goes_cut_down_to_what_it_holds_and_its_coins() {
     let load = Stock::from([(Good::Wood, 3.0), (Good::Coins, 10.0)]);
     let coins = Stock::from([(Good::Coins, 1_000.0)]);
     let hands = TradeHolder { stock: &coins, room: 100.0 };
-    let buy = quote_trader_trade(escorts(), &load, 400.0, hands, TradeSide::Buy, Good::Wood, 10.0);
+    let buy =
+        quote_trader_trade(escorts(), &load, 400.0, hands, TradeSide::Buy, Good::Wood, 10.0, &[]);
     assert_eq!(buy.units, 3.0);
     assert_eq!(buy.limit, Some(TradeLimit::Stock));
     let sum: f64 = [3.0, 2.0, 1.0].iter().map(|&n| trader_price_for(Good::Wood, n).sell).sum();
     assert_eq!(buy.coins, sum);
     let wood = Stock::from([(Good::Wood, 100.0)]);
     let selling = TradeHolder { stock: &wood, room: 100.0 };
-    let sell =
-        quote_trader_trade(escorts(), &load, 400.0, selling, TradeSide::Sell, Good::Wood, 100.0);
+    let sell = quote_trader_trade(
+        escorts(),
+        &load,
+        400.0,
+        selling,
+        TradeSide::Sell,
+        Good::Wood,
+        100.0,
+        &[],
+    );
     assert_eq!(sell.limit, Some(TradeLimit::TheirCoins));
     assert!(sell.coins <= 10.0);
 }
@@ -432,15 +443,24 @@ fn takes_goods_only_as_far_as_its_carriage_holds() {
     let load = Stock::from([(Good::Stone, 395.0), (Good::Coins, 100.0)]);
     let wood = Stock::from([(Good::Wood, 100.0)]);
     let selling = TradeHolder { stock: &wood, room: 100.0 };
-    let sell =
-        quote_trader_trade(escorts(), &load, 400.0, selling, TradeSide::Sell, Good::Wood, 100.0);
+    let sell = quote_trader_trade(
+        escorts(),
+        &load,
+        400.0,
+        selling,
+        TradeSide::Sell,
+        Good::Wood,
+        100.0,
+        &[],
+    );
     assert_eq!(sell.limit, Some(TradeLimit::TheirRoom));
     assert!(sell.units > 0.0 && sell.units < 10.0);
     // An overloaded carriage may still sell.
     let full = Stock::from([(Good::Stone, 500.0), (Good::Coins, 0.0)]);
     let coins = Stock::from([(Good::Coins, 100.0)]);
     let hands = TradeHolder { stock: &coins, room: 100.0 };
-    let buy = quote_trader_trade(escorts(), &full, 400.0, hands, TradeSide::Buy, Good::Stone, 2.0);
+    let buy =
+        quote_trader_trade(escorts(), &full, 400.0, hands, TradeSide::Buy, Good::Stone, 2.0, &[]);
     assert_eq!(buy.units, 2.0);
 }
 
@@ -449,7 +469,8 @@ fn sells_none_of_the_food_on_board() {
     let load = Stock::from([(Good::Food, CARAVAN_FOOD + 2.0)]);
     let coins = Stock::from([(Good::Coins, 1_000.0)]);
     let hands = TradeHolder { stock: &coins, room: 100.0 };
-    let buy = quote_trader_trade(escorts(), &load, 400.0, hands, TradeSide::Buy, Good::Food, 50.0);
+    let buy =
+        quote_trader_trade(escorts(), &load, 400.0, hands, TradeSide::Buy, Good::Food, 50.0, &[]);
     assert_eq!(buy.units, 2.0);
 }
 
@@ -472,7 +493,7 @@ fn at_stop() -> AtStop {
     );
     resident(&mut world, "a1", Some("r1"), 900.0, 900.0);
     resident(&mut world, "p1", Some("r1"), 290.0, 490.0);
-    stand_at(&mut world, 0, &c, 290.0, 490.0, 500.0);
+    stand_at(&mut world, 0, &c, 290.0, 490.0, TRADER_STOP_TICKS);
     let ki = carriage_of(&world, 0);
     world.carriages[ki].load =
         Stock::from([(Good::Food, CARAVAN_FOOD), (Good::Wood, 40.0), (Good::Coins, 200.0)]);
@@ -531,6 +552,8 @@ fn buys_goods_from_its_load_into_their_hands_coins_the_other_way_with_standing()
     assert_eq!(held(&l, Good::Wood), 38.0);
     assert_eq!(held(&l, Good::Coins), 200.0 + price);
     assert!(crate::queries::standing::standing_of(&s.world, "r1", trade_org()) > 0.0);
+    // Picks one kind out of all: every other kind, also a later one, is not it.
+    #[allow(clippy::wildcard_enum_match_arm)]
     let traded = s.world.events.iter().find_map(|e| match &e.what {
         csp_shared::world::RealmEventWhat::Traded { with_trader, units, side, .. } => {
             Some((*with_trader, *units, *side))
@@ -771,7 +794,7 @@ fn sends_a_spare_hand_never_a_soldier_who_sells_its_surplus_and_buys_what_it_is_
     assert!(held(&run.sells, Good::Wood) > 0.0);
     assert!(held(&run.buys, Good::Iron) > 0.0);
     let hand = v.world.residents.iter().find(|r| r.id == run.resident_id).unwrap();
-    assert!(!crate::queries::residents::is_armed(&hand.carried));
+    assert!(!crate::queries::residents::is_armed(hand));
     let ki = carriage_of(&v.world, 0);
     let wood_before = city_stock(&v.world, &v.city, Good::Wood);
     let load_before = held(&v.world.carriages[ki].load, Good::Wood);

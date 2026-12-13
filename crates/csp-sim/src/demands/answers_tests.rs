@@ -1,5 +1,5 @@
-//! `demand-answers.test.ts`: how NPC cities and the Trade Organization answer demands. The views of
-//! a realm's diplomacy (`diplomacyFor`) come with the server.
+//! How NPC cities and the Trade Organization answer demands. The views of a realm's diplomacy
+//! (`diplomacyFor`) come with the server.
 
 use super::*;
 use crate::invariants::{check_invariants, world_invariants};
@@ -132,7 +132,7 @@ fn setup(armed: usize) -> Setup {
 fn city_demand() -> Value {
     json!({
         "kind": "sendDemand", "realmId": "n1", "terms": { "kind": "city", "cityId": "n1" },
-        "note": "Open your gates.", "days": 3,
+        "note": "Open your gates.", "days": 12,
     })
 }
 
@@ -230,7 +230,7 @@ impl Setup {
     fn run(&mut self) {
         self.stayed();
         let terrain = self.terrain.clone();
-        let mut walking = Walking::new(terrain.clone());
+        let mut walking = Walking::without_budget(terrain.clone());
         let mut scratch = Scratch::default();
         for _ in 0..=NPC_PLAN_TICKS as usize {
             step_world(&mut self.world, &terrain, &mut scratch, Some(&mut walking), None);

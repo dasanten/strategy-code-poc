@@ -1,7 +1,8 @@
-//! How an NPC city sets out its town (`apps/server/src/city-layout.ts`, `CONTEXT.md`: City
-//! layout): the layout it gets when it comes to be, and what that says about a tile. Where the
-//! next building goes among those is `house_tile`'s (`npc-growth.ts`).
+//! How an NPC city sets out its town (`CONTEXT.md`: City layout): the layout it gets when it comes
+//! to be, and what that says about a tile. Where the next building goes among those is
+//! `house_tile`'s (in `npc_growth`).
 
+use crate::world_index::city_buildings;
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::FRAC_1_SQRT_2;
 
@@ -188,7 +189,7 @@ impl LayoutPlan {
     pub fn rank(&self, kind: BuildingKind, x: i32, y: i32) -> Option<i32> {
         match self.kind {
             PlanKind::MainStreet { .. } => Some(self.back(kind, x, y)),
-            _ => None,
+            PlanKind::Grid | PlanKind::Quarters | PlanKind::Rings { .. } => None,
         }
     }
 
@@ -202,7 +203,7 @@ impl LayoutPlan {
     pub fn spill(&self, kind: BuildingKind, x: i32, y: i32) -> Option<bool> {
         match self.kind {
             PlanKind::Quarters => Some(self.in_row(kind, x, y)),
-            _ => None,
+            PlanKind::Grid | PlanKind::Rings { .. } | PlanKind::MainStreet { .. } => None,
         }
     }
 
@@ -279,7 +280,28 @@ fn quarter_of(kind: BuildingKind) -> Quarter {
     match kind {
         BuildingKind::House => Quarter::Houses,
         BuildingKind::Storage => Quarter::Storages,
-        _ => Quarter::Workshops,
+        // The workshops (smelter, smithy, mint, stable), and what the layout never places.
+        BuildingKind::TownHall
+        | BuildingKind::Warehouse
+        | BuildingKind::Wall
+        | BuildingKind::Gate
+        | BuildingKind::Tower
+        | BuildingKind::Farm
+        | BuildingKind::Stable
+        | BuildingKind::Mine
+        | BuildingKind::Quarry
+        | BuildingKind::LumberCamp
+        | BuildingKind::Smelter
+        | BuildingKind::Mint
+        | BuildingKind::Smithy
+        | BuildingKind::TrainingGround
+        | BuildingKind::Road
+        | BuildingKind::Carriage
+        | BuildingKind::Haven
+        | BuildingKind::Boat
+        | BuildingKind::Ship
+        | BuildingKind::Ram
+        | BuildingKind::Catapult => Quarter::Workshops,
     }
 }
 
@@ -367,10 +389,8 @@ fn gate_offsets(
     gate: Option<GateAt>,
     size: i32,
 ) -> Vec<GateAt> {
-    let mut out: Vec<GateAt> = world
-        .buildings
-        .iter()
-        .filter(|b| b.kind == BuildingKind::Gate && b.city_id.as_ref() == Some(&city.id))
+    let mut out: Vec<GateAt> = city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::Gate)
         .map(|b| GateAt {
             dx: wrap_delta(home.x as i32, b.x as i32, size),
             dy: wrap_delta(home.y as i32, b.y as i32, size),
@@ -406,15 +426,13 @@ pub fn streets_owed(
 ) -> Vec<(i32, i32)> {
     let size = terrain.size;
     let Some(plan) = layout_plan(world, city, home, gate, size) else { return Vec::new() };
-    let own: HashSet<&String> = city.workplace_ids.iter().flatten().collect();
+
     // Insertion order, as a `Map` keeps it; the sort below is stable.
     let mut owed: Vec<(i32, i32)> = Vec::new();
     let mut seen: HashMap<usize, ()> = HashMap::new();
-    for b in &world.buildings {
+    for b in crate::world_index::buildings_and_workplaces(world, city) {
+        let b = &world.buildings[b];
         if b.site.is_some() || !STREET_SIDE.contains(&b.kind) {
-            continue;
-        }
-        if b.city_id.as_ref() != Some(&city.id) && !own.contains(&b.id) {
             continue;
         }
         for (fx, fy) in footprint_tiles(placed(b), size) {

@@ -1,8 +1,8 @@
-//! `apps/server/src/getting-food.test.ts`, ported (T86.17, part 5): Getting food (`CONTEXT.md`:
-//! Getting food, Own food). A resident running the Work, Build or Tear down default goes to get
-//! Food below `foodAt` units on them, up to `foodTake`, and comes back; storing a load or
-//! fetching materials tops their own food up to `foodTake` too. Both params have defaults, so they
-//! do it without any set; `foodAt` 0 turns it off.
+//! Getting food (T86.17, part 5; `CONTEXT.md`: Getting food, Own food). A resident running the
+//! Work, Build or Tear down default goes to get Food below `foodAt` units on them, up to
+//! `foodTake`, and comes back; storing a load or fetching materials tops their own food up to
+//! `foodTake` too. Both params have defaults, so they do it without any set; `foodAt` 0 turns it
+//! off.
 
 mod build_common;
 mod scripts_common;
@@ -96,7 +96,7 @@ fn run(
 ) -> bool {
     let (home_x, home_y) = (w1(world).x, w1(world).y);
     let mut runner = task_runner(terrain, task);
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
     let mut left = false;
     for _ in 0..ticks {
@@ -421,4 +421,70 @@ fn tear_down_with_food_at_0_without_leaving_however_little_food_they_carry() {
     assert!(!run(&mut world, &t, |_| false, 20, Task::TearDown));
     assert_matches(&order_json(w1(&world)), json!({ "kind": "tearDown", "buildingId": "camp" }));
     assert!(!truthy(memory(&world, "food")));
+}
+
+#[test]
+fn build_takes_food_at_and_food_take_from_its_memory_over_the_params() {
+    // #1379: an NPC city sets them for a builder of a far site.
+    let (mut world, t, _) = camp_world();
+    storage(&mut world, "s1", HOUSE_AT.0 as f64 + 6.0, HOUSE_AT.1 as f64, food(50.0));
+    add_builder(&mut world, 3.0, json!({ "source": "s1" }), house_materials());
+    let memory = &mut world.residents[0].script.as_mut().unwrap().memory;
+    let mut m = serde_json::to_value(&*memory).unwrap();
+    m["foodAt"] = json!(4);
+    m["foodTake"] = json!(12);
+    *memory = from(m);
+    let mut fetched = false;
+    let left = run(
+        &mut world,
+        &t,
+        |w| {
+            fetched |= carried(w, Good::Food) >= 12.0;
+            fetched && building_at_site(w)
+        },
+        400,
+        Task::Build,
+    );
+    assert!(left);
+    assert_eq!(carried(&world, Good::Food), 12.0);
+    assert_eq!(stock_of(&world, "s1", Good::Food), Some(50.0 - 9.0));
+    assert_sound(&world, &t);
+}
+
+#[test]
+fn fetching_materials_for_a_far_site_fetches_what_the_walk_there_eats_too() {
+    // #1379: Brackenholt's builder of a far quarry fetched Food up to foodTake as reckoned at the
+    // site, ate some of it on the walk to the storage, set out again short and went Down. Far out
+    // (memory.foodAt set by their city: about what the walk home eats), they fetch that too.
+    let (mut world, t, _) = camp_world();
+    storage(
+        &mut world,
+        "s1",
+        HOUSE_AT.0 as f64 + 6.0,
+        HOUSE_AT.1 as f64,
+        Stock::from([(Good::Food, 50.0), (Good::Wood, 100.0), (Good::Stone, 100.0)]),
+    );
+    add_builder(&mut world, 4.0, json!({}), Stock::new());
+    let script = world.residents[0].script.as_mut().unwrap();
+    script.memory.insert("foodAt".into(), json!(3));
+    script.memory.insert("foodTake".into(), json!(12));
+    run(&mut world, &t, |w| truthy(memory(w, "fetch")), 50, Task::Build);
+    let fetch = memory(&world, "fetch").expect("fetching");
+    assert_eq!(fetch["goods"]["food"], json!(12 - 4 + 3));
+    // The walk to the storage eats about that much.
+    world.residents[0].carried.insert(Good::Food, 1.0);
+    let mut went = false;
+    run(
+        &mut world,
+        &t,
+        |w| {
+            went |= w1(w).x != HOUSE_AT.0 as f64;
+            went && building_at_site(w) && !truthy(memory(w, "fetch"))
+        },
+        400,
+        Task::Build,
+    );
+    assert!(building_at_site(&world));
+    assert!(carried(&world, Good::Food) >= 12.0, "{}", carried(&world, Good::Food));
+    assert_sound(&world, &t);
 }

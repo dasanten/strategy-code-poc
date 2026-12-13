@@ -1,12 +1,12 @@
-//! The HQ (`hqLayout`, `foundTradeOrgHq`) against the one the TypeScript founded in the `hq-0`
-//! fixture (`hq()` of `trade-org.test.ts`, rebuilt in `scripts/dump-fixtures.mts`).
+//! The HQ (`hqLayout`, `foundTradeOrgHq`) against the one founded in the `hq-0` fixture.
 
 mod common;
 
 use std::collections::BTreeSet;
 
+use csp_shared::balance::TRADE_ORG_HQ;
 use csp_shared::terrain::{tile_index, Terrain, TerrainMap};
-use csp_shared::world::{BuildingKind, ResourceKind, ResourceNode};
+use csp_shared::world::{BuildingKind, Good, ResourceKind, ResourceNode};
 use csp_sim::random::Mulberry32;
 use csp_sim::trade_org::{found_trade_org_hq, hq_layout};
 use csp_sim::world::create_world;
@@ -43,7 +43,7 @@ fn lays_out_the_hq_as_the_typescript_did() {
 
 #[test]
 fn founds_the_hq_the_typescript_founded() {
-    let (want, _, _) = common::load_world("worlds/hq-0.json");
+    let (mut want, _, _) = common::load_world("worlds/hq-0.json");
     const MID: i32 = 320;
     let nodes = [
         (ResourceKind::Forest, MID + 80, MID),
@@ -65,14 +65,24 @@ fn founds_the_hq_the_typescript_founded() {
             kind: *kind,
             x: f64::from(*x),
             y: f64::from(*y),
+            richness: Default::default(),
+            stock: None,
         })
         .collect();
     let mut rand = Mulberry32::new(7.0);
     let mut next = || rand.next();
     found_trade_org_hq(&mut world, &terrain, MID, MID, &mut next);
+    csp_sim::fixture_ages::same_born_at(&mut want, &world);
     common::assert_same_json(
         "world",
         &serde_json::to_value(&want).unwrap(),
-        &serde_json::to_value(&world).unwrap(),
+        &common::without_coal(&serde_json::to_value(&world).unwrap()),
     );
+    // Coal, which the TypeScript knew nothing of: the goods warehouse starts with its Coal.
+    let coal = world
+        .buildings
+        .iter()
+        .filter_map(|b| b.stock.as_ref()?.get(&Good::Coal).copied())
+        .sum::<f64>();
+    assert_eq!(coal, TRADE_ORG_HQ.goods.get("coal").unwrap());
 }

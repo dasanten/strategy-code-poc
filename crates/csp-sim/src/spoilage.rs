@@ -1,9 +1,12 @@
-//! Spoilage (`apps/server/src/spoilage.ts`, `CONTEXT.md`: Spoilage).
+//! Spoilage (`CONTEXT.md`: Spoilage).
+
+use std::collections::HashMap;
 
 use csp_shared::balance::FOOD_SPOIL_PER_DAY;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{Good, RealmEventWhat, Stock, WorldState};
 
+use crate::awake;
 use crate::events::record_event;
 use crate::queries::names::held;
 
@@ -27,9 +30,7 @@ pub fn step_spoilage(world: &mut WorldState) {
         if food <= 0.0 {
             return;
         }
-        let due = food * FOOD_SPOIL_PER_DAY;
-        let extra = if chance(seed, tick, holder) < due % 1.0 { 1.0 } else { 0.0 };
-        let units = food.min(due.floor() + extra);
+        let units = spoils(seed, tick, holder, food);
         let left = food - units;
         if left > 0.0 {
             stock.insert(Good::Food, left);
@@ -45,23 +46,31 @@ pub fn step_spoilage(world: &mut WorldState) {
             }
         }
     };
-    let city_realm: Vec<(String, Option<String>)> =
+    let city_realm: HashMap<String, Option<String>> =
+        // all: Food spoils by the day in a resting city too (`CONTEXT.md`: Resting city).
         world.cities.iter().map(|c| (c.id.clone(), c.realm_id.clone())).collect();
-    for b in &mut world.buildings {
-        let realm = b.city_id.as_ref().and_then(|id| {
-            city_realm.iter().find(|(c, _)| c == id).and_then(|(_, realm)| realm.clone())
-        });
+    // all: as above. What those at rest have on them is on its way to a storage (`resting::measure`).
+    for i in 0..world.buildings.len() {
+        let b = &mut world.buildings[i];
+        if b.stock.is_none() {
+            continue;
+        }
+        let realm = b.city_id.as_ref().and_then(|id| city_realm.get(id).cloned().flatten());
         spoil(&b.id, b.stock.as_mut(), realm);
     }
-    for r in &mut world.residents {
+    for i in awake::resident_indices(world) {
+        let r = &mut world.residents[i];
         spoil(&r.id, Some(&mut r.carried), r.owner.clone());
     }
-    for k in &mut world.carriages {
+    let at_rest: Vec<bool> = world.carriages.iter().map(|k| awake::rests(world, &k.id)).collect();
+    for (k, _) in world.carriages.iter_mut().zip(at_rest).filter(|(_, rests)| !rests) {
         spoil(&k.id, Some(&mut k.load), k.realm_id.clone());
     }
-    for p in &mut world.piles {
+    for i in awake::pile_indices(world) {
+        let p = &mut world.piles[i];
         spoil(&p.id, Some(&mut p.goods), None);
     }
+    // all: an empty pile goes, wherever it lies.
     world.piles.retain(|p| p.goods.values().any(|n| *n > 0.0));
     for (realm_id, units) in lost {
         record_event(world, Some(&realm_id), RealmEventWhat::FoodSpoiled { units });
@@ -71,6 +80,14 @@ pub fn step_spoilage(world: &mut WorldState) {
 /// A number in [0, 1) that depends only on its inputs (`chance`: FNV-1a hash of
 /// `${seed}:${tick}:${id}`, then an integer mix). `for (const ch of text)` walks code points, and
 /// `ch.charCodeAt(0)` is the first UTF-16 unit of each.
+/// The units of `food` that `holder` holds which go bad at the end of the day whose last tick is
+/// `tick`.
+pub fn spoils(seed: i64, tick: u64, holder: &str, food: f64) -> f64 {
+    let due = food * FOOD_SPOIL_PER_DAY;
+    let extra = if chance(seed, tick, holder) < due % 1.0 { 1.0 } else { 0.0 };
+    food.min(due.floor() + extra)
+}
+
 fn chance(seed: i64, tick: u64, id: &str) -> f64 {
     let mut h = 0x811c_9dc5_u32 as i32;
     for ch in format!("{seed}:{tick}:{id}").chars() {
@@ -218,9 +235,12 @@ mod tests {
         let spoiled: Vec<f64> = world
             .events
             .iter()
-            .filter_map(|e| match e.what {
-                RealmEventWhat::FoodSpoiled { units } => Some(units),
-                _ => None,
+            .filter_map(|e| {
+                if let RealmEventWhat::FoodSpoiled { units } = e.what {
+                    Some(units)
+                } else {
+                    None
+                }
             })
             .collect();
         assert_eq!(spoiled.len(), 1);
@@ -235,7 +255,9 @@ mod tests {
             let want = &case["world"];
             let (mut world, _) = world_with_city();
             world.seed = case["seed"].as_i64().unwrap();
-            world.tick = 3 * TICKS_PER_GAME_DAY as u64 - 1;
+            // The tick the TypeScript spoiled them at, the last of a game day by today's clock too.
+            world.tick = 4319;
+            assert_eq!((world.tick + 1) as f64 % TICKS_PER_GAME_DAY, 0.0);
             world.next_id = 10;
             world.events.clear();
             world.realms.truncate(1);

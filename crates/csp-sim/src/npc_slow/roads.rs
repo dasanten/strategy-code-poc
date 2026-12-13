@@ -1,5 +1,5 @@
-//! `npc-roads.test.ts`, its slow simulations: an NPC city's road crew on the map (`CONTEXT.md`: NPC
-//! road, Spare hands' work).
+//! Slow simulations of an NPC city's road crew on the map (`CONTEXT.md`: NPC road, Spare hands'
+//! work).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -11,7 +11,7 @@ use csp_shared::balance::{
 use csp_shared::terrain::{terrain_at, tile_index, Terrain, TerrainMap};
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{
-    BuildingKind, CityJobKind, CityLayout, CityPlan, Good, ResourceKind, WorldState,
+    BuildingKind, CityJobKind, CityLayout, CityPlan, Good, ResourceKind, Stock, WorldState,
 };
 
 use super::big_city_fixture::big_city;
@@ -23,7 +23,7 @@ use crate::npc_cities::found_npc_city;
 use crate::npc_founding::{founding_materials, founding_party, full_but_materials};
 use crate::npc_growth::wall_rings;
 use crate::npc_plan::plan_city;
-use crate::npc_roads::WayFinder;
+use crate::npc_roads::{lay_road, WayFinder};
 use crate::npc_test_world::{plains, Runner};
 use crate::pathfinding::{PathFinder, PathOptions, PathResult, Point, WALKING_COSTS};
 use crate::queries::building::{road_at, road_tiles};
@@ -65,7 +65,8 @@ fn camp(world: &mut WorldState, terrain: &mut TerrainMap, city: &str, dx: f64) -
     add_workplace(world, terrain, city, BuildingKind::LumberCamp, Some(ResourceKind::Forest), x, y)
 }
 
-/// The city holds its reserve, its Food cap and Wood cap above that, and `past` above it
+/// The city holds its reserve, its founding party's materials, its Food cap and Wood cap above
+/// that, and `past` above it
 /// (`setStock`).
 fn set_stock(world: &mut WorldState, city: &str, past: &[(Good, f64)]) {
     let c = world.cities.iter().find(|c| c.id == city).expect("the city");
@@ -79,6 +80,13 @@ fn set_stock(world: &mut WorldState, city: &str, past: &[(Good, f64)]) {
             Some(slot) => slot.1 = *n,
             None => all.push((*good, *n)),
         }
+    }
+    // Its founding party's materials too, which its crew leaves untouched once its full wait is
+    // under way (`CONTEXT.md`: NPC road, Full city), so `past` is what the crew may use.
+    let residents = crate::queries::city::city_residents(world, city).len() as f64;
+    let party = crate::queries::npc_trade::npc_founding_party_size(residents);
+    for (good, n) in crate::npc_founding::founding_materials(Some(party)) {
+        all.push((good, n));
     }
     for (good, n) in all {
         *stock.entry(good).or_insert(0.0) += n;
@@ -191,6 +199,10 @@ impl WayFinder for Ways {
             PathOptions { realm_id: side.map(str::to_string), area, ..Default::default() };
         self.finder.find_path(from, to, &WALKING_COSTS, options)
     }
+
+    fn no_way(&self, _r: &csp_shared::world::Resident, _to: Point) -> bool {
+        false // nobody walks here
+    }
 }
 
 fn all_tiles(plan: &CityPlan) -> Vec<(f64, f64)> {
@@ -264,7 +276,7 @@ fn run(
 }
 
 #[test]
-#[ignore = "26.8 s alone; see #1132"]
+#[ignore = "30.0 s alone; see #1132"]
 fn on_the_map_stands_down_for_the_founding_with_a_further_road_unfinished_and_then_founds() {
     let mut s = big_city(None, 1300);
     let city = s.city.clone();
@@ -312,7 +324,7 @@ fn on_the_map_stands_down_for_the_founding_with_a_further_road_unfinished_and_th
     let tick = s.world.tick as f64;
     s.world.city_plans.get_mut(&city).expect("a plan").full_since = Some(tick - waited);
 
-    let mut runner = Runner { walking: unhurried_walking(&s.terrain), scratch: Scratch::default() };
+    let mut runner = Runner::with(unhurried_walking(&s.terrain), Scratch::default());
     let (mut stood_down, mut took_kept, mut others_took) = (0, 0, 0.0);
     let mut before = stock(&s.world, &city, Good::Stone);
     let mut last_pass = None;
@@ -334,21 +346,25 @@ fn on_the_map_stands_down_for_the_founding_with_a_further_road_unfinished_and_th
         let plan = s.world.city_plans[&city].clone();
         let stone = stock(&s.world, &city, Good::Stone);
         let c = s.world.cities.iter().find(|c| c.id == city).expect("the city");
+        // What the crew holds, watched every tick: one put on it carrying Stone from other work, or
+        // back on it with Stone taken meanwhile, hasn't taken it as the crew.
+        let crew = crew_of(&s.world, &plan);
+        let mut crew_took = false;
+        let mut now_held = HashMap::new();
+        for &i in &crew {
+            let r = &s.world.residents[i];
+            let now = r.carried.get(&Good::Stone).copied().unwrap_or(0.0);
+            if held.get(&r.id).is_some_and(|h| now > *h) {
+                crew_took = true;
+            }
+            now_held.insert(r.id.clone(), now);
+        }
+        held = now_held;
         if !founding_party(Some(&plan)).is_empty() {
             set_out =
                 Some((s.world.tick as f64 / TICKS_PER_GAME_DAY, unfinished(&s.world), before));
         } else if full_but_materials(&s.world, c, &plan) {
             // What others take isn't the crew's: its project is built from the store as ever.
-            let crew = crew_of(&s.world, &plan);
-            let mut crew_took = false;
-            for &i in &crew {
-                let r = &s.world.residents[i];
-                let now = r.carried.get(&Good::Stone).copied().unwrap_or(0.0);
-                if now > held.get(&r.id).copied().unwrap_or(0.0) {
-                    crew_took = true;
-                }
-                held.insert(r.id.clone(), now);
-            }
             if crew_took && stone < kept {
                 took_kept += 1;
             }
@@ -399,7 +415,7 @@ fn on_the_map_stands_down_for_the_founding_with_a_further_road_unfinished_and_th
 }
 
 #[test]
-#[ignore = "33.4 s alone; see #1132"]
+#[ignore = "36.4 s alone; see #1132"]
 fn a_big_city_lays_a_road_to_its_second_neighbour_on_the_map() {
     let (mut world, terrain, city, _) = town(&[(Good::Stone, 400.0)], 500, &BIG);
     let near = neighbour(&mut world, &terrain, 100, &[(Good::Stone, 400.0)]);
@@ -445,11 +461,72 @@ fn on_the_map_finishes_a_road_to_a_far_workplace_round_a_lake() {
     hangs_together(terrain.size, &tiles);
 }
 
+/// The tile one of the crew is sent to build, from their Build default.
+fn sent_to(world: &WorldState, i: usize) -> Option<(f64, f64)> {
+    let at = world.residents[i].script.as_ref()?.memory.get("at")?.as_object()?;
+    Some((at.get("x")?.as_f64()?, at.get("y")?.as_f64()?))
+}
+
 #[test]
-#[ignore = "18.9 s alone; see #1132"]
+fn one_of_the_crew_out_on_a_way_lays_the_tiles_near_them_before_a_street_back_home() {
+    let (mut world, terrain, city, place) = town(&[(Good::Stone, 400.0)], 300, &NPC_TOWN);
+    let mut ways = Ways::new(&terrain);
+    let mut plan = ways.plan(&mut world, &terrain, &city);
+    let mut n = 0;
+    while n < 8 && !plan.roads.iter().flatten().any(|r| r.to == place) {
+        lay_new(&mut world, &all_tiles(&plan));
+        plan = ways.plan(&mut world, &terrain, &city);
+        n += 1;
+    }
+    let tiles = road_to(&world, &city, &place).expect("a way");
+    let cut = tiles.len() - 5;
+    lay_new(&mut world, &tiles[..cut]);
+    // A street owed again, as when a new building stands: its road torn down.
+    let home = npc_home(&world, &city).expect("a home").clone();
+    let (hx, hy) = (home.x as i32, home.y as i32);
+    let street = world
+        .buildings
+        .iter()
+        .filter(|b| b.kind == BuildingKind::Road)
+        .min_by_key(|b| (b.x as i32 - hx).abs() + (b.y as i32 - hy).abs())
+        .map(|b| (b.x, b.y))
+        .expect("a street");
+    world.buildings.retain(|b| !(b.kind == BuildingKind::Road && (b.x, b.y) == street));
+    plan = ways.plan(&mut world, &terrain, &city);
+    assert!(plan.streets.iter().flatten().any(|t| *t == street), "{street:?}");
+    let c = world.cities.iter().find(|c| c.id == city).cloned().expect("the city");
+    let store = crate::npc_chain::chain_store_index(&world, &c);
+    let i = world
+        .residents
+        .iter()
+        .position(|r| r.city_id.as_deref() == Some(city.as_str()))
+        .expect("a resident");
+    // Out on the way, with Stone and Food in hand.
+    let (wx, wy) = tiles[cut - 1];
+    let r = &mut world.residents[i];
+    (r.x, r.y) = (wx, wy);
+    r.order = None;
+    r.script = None;
+    r.carried = Stock::from([(Good::Stone, 3.0), (Good::Food, 10.0)]);
+    assert!(lay_road(&mut world, &c, i, &[i], store, terrain.size));
+    assert_eq!(sent_to(&world, i), Some(tiles[cut]));
+    // Back in the city, its streets come first.
+    let r = &mut world.residents[i];
+    (r.x, r.y) = (home.x, home.y);
+    r.order = None;
+    r.script = None;
+    assert!(lay_road(&mut world, &c, i, &[i], store, terrain.size));
+    assert_eq!(sent_to(&world, i), Some(street));
+}
+
+#[test]
+#[ignore = "20.0 s alone; see #1132"]
 fn on_the_map_joins_two_cities_with_one_road_and_reaches_a_post_on_the_way() {
     // Past what they keep from their crews once they would be full (`CONTEXT.md`: NPC road).
     let (mut world, terrain, city, _) = town(&[(Good::Stone, 500.0)], 500, &NPC_TOWN);
+    let home = npc_home(&world, &city).expect("a home");
+    let home = (home.x as i32, home.y as i32);
+    super::room_for_daughters_at(&mut world, terrain.size, home, &[]);
     let next = neighbour(&mut world, &terrain, 130, &[(Good::Stone, 500.0)]);
     let mut m = Mulberry32::new(3.0);
     let post = found_trading_post(&mut world, &terrain, 60, 150, None, &mut || m.next());
@@ -479,7 +556,7 @@ fn on_the_map_joins_two_cities_with_one_road_and_reaches_a_post_on_the_way() {
 }
 
 #[test]
-#[ignore = "7.8 s alone; see #1132"]
+#[ignore = "2.7 s alone; see #1132"]
 fn on_the_map_does_not_starve_its_crew_on_a_long_road() {
     let far = 700.0;
     let mut terrain = plains(1600);

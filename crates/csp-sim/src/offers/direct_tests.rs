@@ -1,5 +1,5 @@
-//! `direct-offers.test.ts`: sending, accepting and ending Direct offers. The client view of them
-//! (`diplomacyFor`) comes with the server.
+//! Sending, accepting and ending Direct offers. The client view of them (`diplomacyFor`) comes with
+//! the server.
 
 use std::sync::Arc;
 
@@ -128,7 +128,13 @@ impl Setup {
     }
 
     fn last(&self, user_id: u64) -> Value {
-        serde_json::to_value(events_for(&self.world, user_id, 0).pop().unwrap()).unwrap()
+        serde_json::to_value(
+            events_for(&self.world, user_id, 0)
+                .into_iter()
+                .rfind(crate::events::not_city_seen)
+                .unwrap(),
+        )
+        .unwrap()
     }
 
     fn free(&self) -> Stock {

@@ -1,6 +1,5 @@
-//! The setup the NPC cities' tests share (`apps/server/src/npc-growth.fixture.ts`): a village
-//! alone on a Plains map with a forest node east of it, and helpers to fill it and run it.
-//! Test-only.
+//! The setup the NPC cities' tests share: a village alone on a Plains map with a forest node east
+//! of it, and helpers to fill it and run it. Test-only.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -13,7 +12,10 @@ use csp_shared::world::{
     Building, BuildingKind, City, CityLayout, ResourceKind, ResourceNode, WorldState,
 };
 
-use crate::invariants::check_all;
+use crate::invariants::{
+    all_at_rest, check_invariants_with, rests_untouched, world_invariants, InvariantViolation,
+    Ledgers,
+};
 use crate::npc_behaviour::npc_home;
 use crate::npc_cities::found_npc_city;
 use crate::npc_growth::{new_wall, wall_rings};
@@ -22,6 +24,7 @@ use crate::queries::city_area::free_housing;
 use crate::queries::names::placed;
 use crate::random::{new_id, Mulberry32};
 use crate::residents::{new_resident, NewResident};
+use crate::resting::census::Census;
 use crate::tick::Scratch;
 use crate::walking::Walking;
 use crate::world::{create_world, step_world};
@@ -77,6 +80,8 @@ pub fn village(layout: Option<CityLayout>) -> Village {
         kind: ResourceKind::Forest,
         x: f64::from(FOREST.0),
         y: f64::from(FOREST.1),
+        richness: Default::default(),
+        stock: None,
     });
     terrain.tiles[tile_index(terrain.size, FOREST.0, FOREST.1)] = Terrain::Forest as u8;
     let home = npc_home(&world, &city).expect("a home").clone();
@@ -107,6 +112,8 @@ pub fn fill_inside(world: &mut WorldState, terrain: &mut TerrainMap, home: &Buil
                 kind: ResourceKind::Stone,
                 x: f64::from(x),
                 y: f64::from(y),
+                richness: Default::default(),
+                stock: None,
             });
             terrain.tiles[tile_index(terrain.size, x, y)] = Terrain::Hills as u8;
         }
@@ -167,16 +174,52 @@ pub fn ring<'w>(
 pub struct Runner {
     pub walking: Walking,
     pub scratch: Scratch,
+    /// How its cities rested: said at the end of a run of a game day or more.
+    pub census: Census,
+}
+
+impl Drop for Runner {
+    fn drop(&mut self) {
+        if self.census.rested().0 >= 1.0 && !std::thread::panicking() {
+            eprint!("{}", self.census);
+        }
+    }
 }
 
 impl Runner {
     pub fn new(terrain: &TerrainMap) -> Self {
-        Runner { walking: Walking::new(Arc::new(terrain.clone())), scratch: Scratch::default() }
+        Runner::with(Walking::without_budget(Arc::new(terrain.clone())), Scratch::default())
     }
 
-    /// One `stepWorld`.
+    pub fn with(walking: Walking, mut scratch: Scratch) -> Self {
+        scratch.rest.log = Some(Vec::new());
+        Runner { walking, scratch, census: Census::default() }
+    }
+
+    /// One `stepWorld`, which changes a resting city only by its days.
     pub fn step(&mut self, world: &mut WorldState, terrain: &TerrainMap) {
-        step_world(world, terrain, &mut self.scratch, Some(&mut self.walking), None);
+        self.step_with_result(world, terrain);
+    }
+
+    /// One `stepWorld`, and what it did.
+    pub fn step_with_result(
+        &mut self,
+        world: &mut WorldState,
+        terrain: &TerrainMap,
+    ) -> crate::world::StepResult {
+        let resting = all_at_rest(world);
+        let did = step_world(world, terrain, &mut self.scratch, Some(&mut self.walking), None);
+        assert_eq!(rests_untouched(&resting, world), []);
+        self.census.tick(world, &mut self.scratch.rest);
+        did
+    }
+
+    /// What the world breaks of the invariants now, with what the latest tick's defence did about
+    /// the soldiers.
+    pub fn check(&self, world: &WorldState, terrain: &TerrainMap) -> Vec<InvariantViolation> {
+        let kept = Some(&self.scratch.soldiers_kept);
+        let ledgers = Ledgers { soldiers_kept: kept, ..Ledgers::default() };
+        check_invariants_with(world, terrain, &world_invariants(), &ledgers)
     }
 }
 
@@ -200,7 +243,7 @@ pub fn run(
         }
         runner.step(world, terrain);
         if world.tick.is_multiple_of(TICKS_PER_GAME_DAY as u64) {
-            assert_eq!(check_all(world, terrain), []);
+            assert_eq!(runner.check(world, terrain), []);
         }
         if coming_down {
             continue;

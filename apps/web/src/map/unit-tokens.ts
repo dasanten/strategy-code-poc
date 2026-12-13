@@ -1,5 +1,5 @@
-import { SHARES_A_TILE } from '../shared/building.js'
-import { isDown } from '../shared/world.js'
+import { SHARES_A_TILE } from '../building/building.js'
+import { isDown } from '../world/world.js'
 import type {
   Army,
   Building,
@@ -10,11 +10,28 @@ import type {
   SeenHorse,
   SeenResident,
   SeenVessel,
+  SeenMachine,
 } from '@csp/shared-types'
-import { caravanParts } from '../caravans.js'
-import { ACTIVITY_ART, BASE_ART, PAINTED_UNIT_ART, UNIT_ART, paintedCell } from './art.js'
+import { caravanParts } from '../trade/caravans.js'
+import {
+  ACTIVITY_ART,
+  BASE_ART,
+  GEAR_ART,
+  METAL_TINT,
+  PAINTED_UNIT_ART,
+  UNIT_ART,
+  paintedCell,
+} from './art.js'
 import { tileToScreen, zoomTier, type Camera, type Size } from './camera.js'
-import { residentActivity, tileFigures, type Activity } from './figures.js'
+import { artStyle } from './art-style.js'
+import { PIXEL_TILE, pixelTint, pixelUnit, pixelUnitSize, type UnitLook } from './pixel-art.js'
+import {
+  gearMarks,
+  residentActivity,
+  tileFigures,
+  type Activity,
+  type GearMarks,
+} from './figures.js'
 import {
   isLeader,
   relationshipColor,
@@ -43,6 +60,7 @@ export interface UnitWorld {
   caravans: readonly SeenCaravan[]
   traders?: readonly SeenTrader[]
   vessels?: readonly SeenVessel[]
+  machines?: readonly SeenMachine[]
   cities: readonly Pick<SeenCity, 'id' | 'realmId' | 'tradeOrg'>[]
   buildings: readonly Pick<Building, 'kind' | 'x' | 'y'>[]
 }
@@ -67,7 +85,7 @@ export interface Spot {
 export type Where = (id: string, x: number, y: number) => readonly [number, number]
 
 /** Every token in place: the map between ticks when nothing moves. */
-export const inPlace: Where = (_id, x, y) => [x, y]
+const inPlace: Where = (_id, x, y) => [x, y]
 
 /** How far a Down resident's or horse's figure is turned: lying on its side (`CONTEXT.md`: Down). */
 const LYING = -Math.PI / 2
@@ -75,7 +93,9 @@ const LYING = -Math.PI / 2
 /**
  * A unit as a token (ADR 0008): a dark round badge, the ring and glyph in the relationship
  * colour. The art's circle has a radius of 11 in its 24-unit box. A `lying` figure, someone
- * Down (`CONTEXT.md`: Down), lies on its side.
+ * Down (`CONTEXT.md`: Down), lies on its side. In the Pixel art style it is drawn from its pixel
+ * art where that is drawn, `look` picking the image and the gear layers. Returns the equipped
+ * gear it did not show, for the marks (`drawGear`).
  */
 function drawUnit(
   tokens: TokenLayer,
@@ -85,20 +105,35 @@ function drawUnit(
   r: number,
   rel: Tone | undefined,
   lying = false,
-) {
+  look: UnitLook = {},
+): GearMarks {
   const color = relationshipColor(rel)
   const base = (r * 24) / 11
   const turn = lying ? LYING : 0
-  const painted = PAINTED_UNIT_ART[file]
+  const style = artStyle()
+  const pixel = style === 'pixel' ? pixelUnit(file, look, tokens.has) : undefined
+  if (pixel) {
+    // Pixel art (`docs/art.md`): the image's layers inside a ring in the relationship colour, what
+    // is on the tint layer in that colour too.
+    tokens.place(BASE_ART.roundRing, x, y, base, color)
+    for (const key of pixel.layers) {
+      const [w, h] = pixelUnitSize(...(tokens.sizeOf(key) ?? [PIXEL_TILE, PIXEL_TILE]), r)
+      tokens.place(key, x, y, w, 0xffffff, 1, turn, h)
+      tokens.place(pixelTint(key), x, y, w, color, 1, turn, h)
+    }
+    return pixel.unshown
+  }
+  const painted = style === 'tokens' ? undefined : PAINTED_UNIT_ART[file]
   if (painted !== undefined) {
     // Painted art (`docs/art.md`): the figure inside a ring in the relationship colour.
     tokens.place(BASE_ART.roundRing, x, y, base, color)
     tokens.place(paintedCell(painted), x, y, r * 1.7, 0xffffff, 1, turn)
-    return
+    return look.gear ?? {}
   }
   tokens.place(BASE_ART.round, x, y, base)
   tokens.place(BASE_ART.roundRing, x, y, base, color)
   tokens.place(file, x, y, r * 1.2, color, 1, turn)
+  return look.gear ?? {}
 }
 
 /**
@@ -146,7 +181,8 @@ export function drawUnits(
   }
   const key = (e: { x: number; y: number }) => `${e.x},${e.y}`
   const built = new Set(world.buildings.filter((b) => !SHARES_A_TILE.includes(b.kind)).map(key))
-  const carted = new Set(world.carriages.map(key))
+  // People and horses step aside of a cart or a siege machine on their tile, as of a building.
+  const carted = new Set([...world.carriages.map(key), ...(world.machines ?? []).map(key)])
   const peopled = new Set(world.residents.map(key))
   const at = (x: number, y: number, dx = 0, dy = 0) =>
     tileToScreen(cam, view, size, x + 0.5 + dx, y + 0.5 + dy)
@@ -207,6 +243,8 @@ export function drawUnits(
       ...p,
       r,
       entityRelationship(k, viewer, known),
+      false,
+      { hitched: Boolean(k.horseId) },
     )
     const aboard = k.passengerIds ?? []
     if (aboard.length > 0) badge(`${aboard.length}`, ...p, r)
@@ -230,6 +268,17 @@ export function drawUnits(
     ]
     if (aboard.length > 0) badge(`${aboard.length}`, ...p, r)
     for (const id of [v.id, ...aboard]) spots.set(id, { x: p[0], y: p[1], r })
+  }
+
+  // Siege machines in the field (`CONTEXT.md`: Siege machine), their crew counted on them: the
+  // crew stand on its tile, found at it.
+  for (const m of world.machines ?? []) {
+    const p = at(...where(m.id, m.x, m.y))
+    if (!near(p)) continue
+    const r = unitRadius(m.kind, tile)
+    drawUnit(tokens, UNIT_ART[m.kind], ...p, r, entityRelationship(m, viewer, known))
+    if (m.crewIds.length > 0) badge(`${m.crewIds.length}`, ...p, r)
+    spots.set(m.id, { x: p[0], y: p[1], r })
   }
 
   // People step to the lower right of a building or a cart on their tile.
@@ -270,6 +319,7 @@ export function drawUnits(
         relOf: (id) => rels.get(id),
         leaders,
         activityOf: (id) => residentActivity(byId.get(id)!),
+        gearOf: (id) => gearMarks(byId.get(id)?.equipped),
         rides: (id) => byId.get(id)?.riding !== undefined,
         lies: (id) => isDown(byId.get(id) ?? {}),
         spots,
@@ -291,6 +341,22 @@ export function drawUnits(
   return spots
 }
 
+/**
+ * The marks of what a figure has equipped (`CONTEXT.md`: Equipment, Seeing it), tinted iron or
+ * steel: armour as a rim around the badge, the weapon at its upper left, a shield at its upper
+ * right. Figures are drawn at close zoom only, so the marks drop out further out.
+ */
+function drawGear(tokens: TokenLayer, gear: GearMarks, x: number, y: number, r: number) {
+  if (gear.armour) tokens.place(GEAR_ART.armour, x, y, r * 2.5, METAL_TINT[gear.armour])
+  const mark = (file: string, metal: keyof typeof METAL_TINT, dx: number) => {
+    const [mx, my] = [x + r * dx, y - r * 0.8]
+    tokens.place(BASE_ART.round, mx, my, r * 1.05)
+    tokens.place(file, mx, my, r * 0.7, METAL_TINT[metal])
+  }
+  if (gear.weapon) mark(GEAR_ART[gear.weapon.kind], gear.weapon.metal, -0.85)
+  if (gear.shield) mark(GEAR_ART.shield, gear.shield, 0.85)
+}
+
 /** From this many pixels per tile up, figures get their activity icon; below it they are too small. */
 const ACTIVITY_SCALE = 22
 
@@ -310,6 +376,7 @@ function drawFigures(
     relOf: (id: string) => Tone | undefined
     leaders: Leaders
     activityOf: (id: string) => Activity | undefined
+    gearOf: (id: string) => GearMarks
     rides: (id: string) => boolean
     lies: (id: string) => boolean
     spots: Map<string, Spot>
@@ -322,7 +389,9 @@ function drawFigures(
     const rel = of.relOf(f.id)
     const leader = isLeader(of.leaders, f.id)
     if (of.rides(f.id)) drawMount(tokens, { x, y, r }, rel)
-    drawUnit(tokens, leader ? UNIT_ART.leader : UNIT_ART.person, x, y, r, rel, of.lies(f.id))
+    const file = leader ? UNIT_ART.leader : UNIT_ART.person
+    const unshown = drawUnit(tokens, file, x, y, r, rel, of.lies(f.id), { gear: of.gearOf(f.id) })
+    drawGear(tokens, unshown, x, y, r)
     of.spots.set(f.id, { x, y, r })
     const activity = of.activityOf(f.id)
     if (activity && tile >= ACTIVITY_SCALE) {

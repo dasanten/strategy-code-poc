@@ -1,10 +1,11 @@
-//! Trading posts (`apps/server/src/trading-posts.ts`, `CONTEXT.md`: Trading post, Trade Org debt):
-//! one per region of the map, an NPC village of the Trade Organization's with a warehouse.
+//! Trading posts (`CONTEXT.md`: Trading post, Trade Org debt): one in every heartland and others
+//! across the frontier, an NPC village of the Trade Organization's with a warehouse.
 //!
 //! Laying a post out is `found_npc_city` with a warehouse beside its storage, and finding its site
-//! is `npc_site_fits` (`npc-cities.ts`).
+//! is `npc_site_fits`.
 
-use csp_shared::balance::{NpcCitySize, TRADING_POST, TRADING_POST_REGION};
+use crate::world_index::{city_by_id, city_mut};
+use csp_shared::balance::{NpcCitySize, NPC_CITY_MIN_DISTANCE, TRADING_POST, TRADING_POST_REGION};
 use csp_shared::footprint::{covers, footprint_tiles, Placed, FOOTPRINT};
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
@@ -16,7 +17,6 @@ use crate::npc_cities::{found_npc_city, npc_site_fits_among, taken_ground, SiteW
 use crate::placing::{node_workplace, Ground};
 use crate::queries::city::town_hall_of;
 use crate::queries::names::{good_of, held_in, placed};
-use crate::random::Mulberry32;
 use crate::residents::Rand;
 use crate::starting_city::FARM_RING;
 use crate::trade_org::nearest_free_node;
@@ -58,8 +58,13 @@ pub fn in_region(r: &Region, (x, y): (f64, f64)) -> bool {
 }
 
 /// The resource kinds in the order they win a tie for a region's most common (`KINDS`).
-const KINDS: [ResourceKind; 4] =
-    [ResourceKind::Forest, ResourceKind::Stone, ResourceKind::IronOre, ResourceKind::GoldOre];
+const KINDS: [ResourceKind; 5] = [
+    ResourceKind::Forest,
+    ResourceKind::Stone,
+    ResourceKind::IronOre,
+    ResourceKind::GoldOre,
+    ResourceKind::Coal,
+];
 
 /// The kind of resource node a region has most of, or none when it has no nodes
 /// (`commonResource`).
@@ -97,7 +102,9 @@ fn storages_of(world: &WorldState, city_id: &str) -> Vec<usize> {
 /// with all it holds, on the spot `foundTradingPost` gave it, or another storage than the one its
 /// people eat from; with none, a new empty one on that spot, unless something else stands there.
 pub fn restore_warehouse(world: &mut WorldState, post_id: &str, size: i32) {
-    let Some(post) = world.cities.iter().find(|c| c.id == post_id) else { return };
+    let Some(post) = city_by_id(world, post_id) else {
+        return;
+    };
     let side = csp_shared::footprint::FOOTPRINT.get("storage").expect("a footprint");
     let spot = town_hall_of(world, post)
         .map(|h| (h.x + f64::from(side) + 2.0, h.y - f64::from(side) - 1.0));
@@ -108,6 +115,7 @@ pub fn restore_warehouse(world: &mut WorldState, post_id: &str, size: i32) {
     let old = storages.iter().copied().find(at).or_else(|| storages.iter().skip(1).last().copied());
     if let Some(old) = old {
         world.buildings[old].kind = BuildingKind::Warehouse;
+        crate::world_index::forget_building_lookups();
         return;
     }
     let Some((x, y)) = spot else { return };
@@ -130,6 +138,10 @@ pub fn restore_warehouse(world: &mut WorldState, post_id: &str, size: i32) {
         closed: None,
         damage: None,
         breedings: None,
+        decay: None,
+        ruined_at: None,
+        repair: None,
+        material: None,
     });
 }
 
@@ -142,7 +154,7 @@ fn house_tile(
     terrain: Option<&TerrainMap>,
 ) -> Option<(f64, f64)> {
     let terrain = terrain?;
-    let city = world.cities.iter().find(|c| c.id == city_id)?;
+    let city = city_by_id(world, city_id)?;
     let hall = town_hall_of(world, city)?;
     crate::npc_growth::house_tile(world, city, hall, terrain, None, kind)
         .map(|(x, y)| (f64::from(x), f64::from(y)))
@@ -159,7 +171,9 @@ pub fn storages_become_warehouses(
     size: i32,
     terrain: Option<&TerrainMap>,
 ) {
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id) else { return };
+    let Some(city) = city_by_id(world, city_id) else {
+        return;
+    };
     if town_hall_of(world, city).is_none() {
         return;
     }
@@ -195,6 +209,10 @@ pub fn storages_become_warehouses(
             closed: None,
             damage: None,
             breedings: None,
+            decay: None,
+            ruined_at: None,
+            repair: None,
+            material: None,
         });
         Some(world.buildings.len() - 1)
     };
@@ -214,6 +232,7 @@ pub fn storages_become_warehouses(
     for &i in &storages {
         if Some(i) != kept {
             world.buildings[i].kind = BuildingKind::Warehouse;
+            crate::world_index::forget_building_lookups();
         }
     }
     if storages.is_empty() {
@@ -226,7 +245,7 @@ pub fn storages_become_warehouses(
 const SITE_STEP: usize = 3;
 
 /// A trading post as `found_npc_city` lays out a village (`TRADING_POST`).
-fn post_size() -> NpcCitySize {
+pub(crate) fn post_size() -> NpcCitySize {
     NpcCitySize {
         size: TRADING_POST.size,
         residents: TRADING_POST.residents,
@@ -246,6 +265,24 @@ pub fn find_trading_post_site(
     region: &Region,
     ground: Option<&Ground>,
 ) -> Option<(i32, i32)> {
+    let middle = (region.x + region.width / 2.0, region.y + region.height / 2.0);
+    let apart = Some(NPC_CITY_MIN_DISTANCE);
+    find_trading_post_site_where(world, terrain, region, middle, ground, apart, &|_, _| true)
+}
+
+/// `find_trading_post_site` nearest `middle` (the tile a post's middle is wanted on) rather than
+/// the region's, and only where `allowed` lets a post's top-left wall tile be: on the land, a
+/// heartland's or frontier land clear of the starting sites and ways (`land_sites`). It keeps
+/// `apart` tiles from every city's town hall; with none, no distance (`SiteWorld::players_only`).
+pub fn find_trading_post_site_where(
+    world: &WorldState,
+    terrain: &TerrainMap,
+    region: &Region,
+    middle: (f64, f64),
+    ground: Option<&Ground>,
+    apart: Option<f64>,
+    allowed: &dyn Fn(i32, i32) -> bool,
+) -> Option<(i32, i32)> {
     let made;
     let ground = match ground {
         Some(g) => g,
@@ -261,7 +298,8 @@ pub fn find_trading_post_site(
     while dy <= region.height - size - ring {
         let mut dx = ring;
         while dx <= region.width - size - ring {
-            let off = (dx + (size - region.width) / 2.0).hypot(dy + (size - region.height) / 2.0);
+            let off = (region.x + dx + size / 2.0 - middle.0)
+                .hypot(region.y + dy + size / 2.0 - middle.1);
             candidates.push((((region.x + dx) as i32, (region.y + dy) as i32), off));
             dx += SITE_STEP as f64;
         }
@@ -269,10 +307,15 @@ pub fn find_trading_post_site(
     }
     candidates.sort_by(|a, b| a.1.total_cmp(&b.1));
     let kind = post_size();
-    let among = SiteWorld::new(world);
+    let among = match apart {
+        Some(d) => SiteWorld::new(world).keeping(d),
+        None => SiteWorld::players_only(world),
+    };
     candidates
         .into_iter()
-        .find(|&((x, y), _)| npc_site_fits_among(&among, terrain, &kind, x, y, ground, true))
+        .find(|&((x, y), _)| {
+            allowed(x, y) && npc_site_fits_among(&among, terrain, &kind, x, y, ground, true)
+        })
         .map(|(at, _)| at)
 }
 
@@ -310,11 +353,12 @@ pub fn found_trading_post(
         closed: None,
         damage: None,
         breedings: None,
+        decay: None,
+        ruined_at: None,
+        repair: None,
+        material: None,
     });
-    let hall = world
-        .cities
-        .iter()
-        .find(|c| c.id == city_id)
+    let hall = city_by_id(world, &city_id)
         .and_then(|c| town_hall_of(world, c))
         .map(|h| (h.x as i32, h.y as i32))
         .expect("a founded post has its town hall");
@@ -335,36 +379,27 @@ pub fn found_trading_post(
             closed: None,
             damage: None,
             breedings: None,
+            decay: None,
+            ruined_at: None,
+            repair: None,
+            material: None,
         });
         workplaces.push(id);
     }
-    if let Some(city) = world.cities.iter_mut().find(|c| c.id == city_id) {
+    if let Some(city) = city_mut(world, &city_id) {
         city.workplace_ids = Some(workplaces);
     }
     update_city_membership(world, terrain.size);
     city_id
 }
 
-/// Places a trading post in every region that has none yet (`placeTradingPosts`: `regions`,
-/// `find_trading_post_site`, `found_trading_post`), skipping a region with no room. The same
-/// world always gets the same posts. Returns their ids.
+/// Places the trading posts that are missing (`placeTradingPosts`): one near the middle of every
+/// heartland, then one on frontier land in every square of the grid (`regions`) that has none yet,
+/// skipping where there is no room (`land_sites::place_trading_posts_on`). The same world always
+/// gets the same posts. Returns their ids.
 pub fn place_trading_posts(world: &mut WorldState, terrain: &TerrainMap) -> Vec<String> {
-    let mut m = Mulberry32::new((world.seed * 15_485_863 + 47) as f64);
-    let halls: Vec<(f64, f64)> = trading_posts(world)
-        .into_iter()
-        .filter_map(|c| town_hall_of(world, c))
-        .map(|h| (h.x, h.y))
-        .collect();
-    let mut placed_posts = Vec::new();
-    for region in regions(terrain.size) {
-        if halls.iter().any(|&h| in_region(&region, h)) {
-            continue;
-        }
-        let Some((x, y)) = find_trading_post_site(world, terrain, &region, None) else { continue };
-        let resource = common_resource(world, &region);
-        placed_posts.push(found_trading_post(world, terrain, x, y, resource, &mut || m.next()));
-    }
-    placed_posts
+    let land = crate::land_sites::LandSites::of(world, terrain);
+    crate::land_sites::place_trading_posts_on(world, terrain, &land)
 }
 
 #[cfg(test)]

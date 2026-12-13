@@ -2,36 +2,15 @@
 //! building's `x`, `y` is the north-west tile of its footprint; the footprint runs east and south
 //! from there, across the map's joins like everything else, and is never turned.
 //!
-//! Ported from `packages/shared/src/footprint.ts`. A building kind is its TypeScript name for now
-//! (`"farm"`): the `BuildingKind` enum comes with the world types. The map's `size` is always
-//! passed, where TypeScript defaults it to `MAP_SIZE`.
+//! A building kind is its name for now (`"farm"`): the `BuildingKind` enum comes with the world
+//! types. The map's `size` is always passed.
 
 use crate::balance::Table;
+use crate::building_spec::spec_table;
 use crate::terrain::{wrap, wrap_delta};
 
 /// Tiles along each side of each kind's footprint (`CONTEXT.md`: Footprint).
-pub const FOOTPRINT: Table<i32> = Table(&[
-    ("wall", 1),
-    ("gate", 1),
-    ("road", 1),
-    ("carriage", 1),
-    ("boat", 1),
-    ("ship", 1),
-    ("house", 2),
-    ("storage", 2),
-    ("smelter", 2),
-    ("mint", 2),
-    ("smithy", 2),
-    ("mine", 2),
-    ("quarry", 2),
-    ("lumberCamp", 2),
-    ("townHall", 3),
-    ("warehouse", 3),
-    ("stable", 3),
-    ("trainingGround", 3),
-    ("haven", 3),
-    ("farm", 4),
-]);
+pub const FOOTPRINT: Table<i32> = spec_table!(i32, |s| Some(s.footprint));
 
 /// What a footprint is worked out from: a building's kind and its north-west tile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,9 +106,13 @@ pub fn near_footprint(b: Placed, p: (i32, i32), reach: i32, size: i32) -> bool {
 /// edge of one to the edge of the other (0: they overlap or are in line, 1: they touch), the short
 /// way round.
 pub fn footprints_near(a: Placed, b: Placed, reach: i32, size: i32) -> bool {
-    let sa = side_of(a.kind);
-    let sb = side_of(b.kind);
-    footprint_gap(a.x, b.x, sa, sb, size) <= reach && footprint_gap(a.y, b.y, sa, sb, size) <= reach
+    squares_near((a.x, a.y, side_of(a.kind)), (b.x, b.y, side_of(b.kind)), reach, size)
+}
+
+/// `footprints_near` of two footprints given by their north-west corner and their side.
+pub fn squares_near(a: (i32, i32, i32), b: (i32, i32, i32), reach: i32, size: i32) -> bool {
+    footprint_gap(a.0, b.0, a.2, b.2, size) <= reach
+        && footprint_gap(a.1, b.1, a.2, b.2, size) <= reach
 }
 
 /// The steps between footprints of sides `sa` (from `from`) and `sb` (from `to`) along one

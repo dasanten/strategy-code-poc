@@ -1,8 +1,8 @@
-//! What the conflict tests share, as the TypeScript tests' `setup` helpers and `test-terrain.ts`
-//! give it: a plains world, residents with fixed stats, cities, and a step that runs the conflict
+//! What the conflict tests share, as the TypeScript tests' `setup` helpers and test terrain gave
+//! it: a plains world, residents with fixed stats, cities, and a step that runs the conflict
 //! phases in `stepRest`'s order. Test-only.
 
-use csp_shared::balance::{MAX_HEALTH, MAX_HUNGER};
+use csp_shared::balance::{FINE_STEPS, MAX_HEALTH, MAX_HUNGER, SHOT_TICKS, STRIKE_TICKS};
 use csp_shared::world::{
     Building, BuildingKind, City, CityLayout, Realm, Resident, Stat, StatRecord, TradeOrgCity,
     WorldState,
@@ -55,6 +55,7 @@ pub fn resident(world: &mut WorldState, id: &str, owner: Option<&str>, x: f64, y
         born_at: -20.0 * 24.0 * 3600.0,
         lifespan: 60.0,
         carried: Default::default(),
+        equipped: Default::default(),
         order: None,
         order_ended: None,
         struck: None,
@@ -71,6 +72,9 @@ pub fn resident(world: &mut WorldState, id: &str, owner: Option<&str>, x: f64, y
         riding: None,
         aboard: None,
         down_until: None,
+        up: None,
+        explore_food: None,
+        errand: None,
     });
     world.residents.len() - 1
 }
@@ -83,6 +87,8 @@ pub fn realm(world: &mut WorldState, id: &str, user_id: u64, leader_id: &str) {
         leader_id: leader_id.into(),
         name: None,
         demands_sent_at: None,
+        heir_id: None,
+        founded_at: None,
     });
 }
 
@@ -108,6 +114,10 @@ pub fn building(
         closed: None,
         damage: None,
         breedings: None,
+        decay: None,
+        ruined_at: None,
+        repair: None,
+        material: None,
     });
     world.buildings.len() - 1
 }
@@ -138,6 +148,11 @@ pub fn add_city(
         outsiders: None,
         alarmed_attackers: None,
         outweighed: None,
+        threats: None,
+        danger_places: None,
+        stance: None,
+        retaliating: None,
+        temperament: None,
         layout: (realm_id.is_none() && trade_org.is_none()).then_some(CityLayout::Grid),
     });
 }
@@ -152,13 +167,15 @@ pub fn live_mut<'w>(world: &'w mut WorldState, id: &str) -> &'w mut Resident {
     world.residents.iter_mut().find(|r| r.id == id).expect("a resident of that id")
 }
 
-/// One tick of the conflict phases, in `stepRest`'s order, residents kept fed: strikes, the tick
-/// turning, captures, crimes, standing, persuasion, armies. Nobody walks and no script runs.
+/// One fine step of the fighting (`fine_steps.rs`) and then the other conflict phases of a whole
+/// tick, in `step_rest`'s order, residents kept fed: strikes, the tick turning, captures, crimes,
+/// standing, persuasion, armies. So every blow is seen alone; count the steps to one with
+/// `STRIKE_STEPS` and `shot_steps`. Nobody walks and no script runs.
 pub fn step(world: &mut WorldState, size: i32) -> CombatResult {
     for r in &mut world.residents {
         r.hunger = 100.0;
     }
-    let strikes = request_strikes(world, size);
+    let strikes = request_strikes(world, size, 0);
     let result = resolve_strikes(world, &strikes, size, &mut NoAlarms, &mut Default::default());
     world.tick += 1;
     step_captures(world, size, None, &mut NoAlarms);
@@ -167,6 +184,14 @@ pub fn step(world: &mut WorldState, size: i32) -> CombatResult {
     step_persuasion(world, size);
     step_armies(world, size);
     result
+}
+
+/// The steps from one blow to the next.
+pub const STRIKE_STEPS: usize = (STRIKE_TICKS * FINE_STEPS as f64) as usize;
+
+/// The steps from one shot of a bow or crossbow to the next.
+pub fn shot_steps(weapon: &str) -> usize {
+    (SHOT_TICKS.get(weapon).expect("a shooting weapon") * FINE_STEPS as f64) as usize
 }
 
 /// Steps `ticks` times.
@@ -190,11 +215,17 @@ pub fn until_hit(world: &mut WorldState, size: i32, id: &str, limit: usize) -> O
     None
 }
 
-/// `cityTerrain()` of `test-terrain.ts`: the seed-1 map of 1536 tiles, made once.
+/// `cityTerrain()` of `test-terrain.ts`: the seed-1 map of 1536 tiles the TypeScript generated
+/// (`fixtures/terrain/1-1536.bin`), on which it founded the `sight` fixtures' worlds. Not today's
+/// generator: that makes the new land (ADR 0035). Read once.
 pub fn city_terrain() -> &'static csp_shared::terrain::TerrainMap {
     static TERRAIN: std::sync::OnceLock<csp_shared::terrain::TerrainMap> =
         std::sync::OnceLock::new();
-    TERRAIN.get_or_init(|| crate::terrain_gen::generate_terrain(1, 1536))
+    TERRAIN.get_or_init(|| {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/terrain/1-1536.bin");
+        let tiles = std::fs::read(path).expect("the terrain fixtures are in git");
+        csp_shared::terrain::TerrainMap { size: 1536, tiles }
+    })
 }
 
 /// `worldWithCity()`: a fresh world on `cityTerrain` where Player 1 has founded their city.
@@ -203,4 +234,17 @@ pub fn world_with_city() -> WorldState {
     let mut world = crate::world::create_world(terrain, 1);
     crate::starting_city::found_starting_city(&mut world, terrain, 1, None);
     world
+}
+
+/// A small Plains world where Players 1 and 2 have founded their starting cities, near enough to
+/// each other that orders between them (attack, steal, trade, offers) have a target: the world
+/// of the random-order run (Epic 125).
+pub fn two_realms_world(size: i32) -> (WorldState, csp_shared::terrain::TerrainMap) {
+    use csp_shared::terrain::{Terrain, TerrainMap};
+    let terrain = TerrainMap { size, tiles: vec![Terrain::Plains as u8; (size * size) as usize] };
+    let mut world = crate::world::create_world(&terrain, 1);
+    for user in [1, 2] {
+        crate::starting_city::found_starting_city(&mut world, &terrain, user, None);
+    }
+    (world, terrain)
 }

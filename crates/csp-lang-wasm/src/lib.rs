@@ -1,15 +1,20 @@
-//! The editor's script checker (ADR 0030, T88.3): `csp-lang`'s checker, built to WebAssembly
-//! with `wasm-bindgen` into `packages/lang-wasm` (`@csp/lang-wasm`), so the editor finds what the
-//! server finds. Every function answers JSON in the TypeScript's shapes (`packages/lang`), which
+//! The editor's script checker (ADR 0030, T88.3): `csp-lang`'s checker, built to WebAssembly with
+//! `wasm-bindgen` into `packages/lang-wasm` (`@csp/lang-wasm`), so the editor finds what the server
+//! finds. Every function answers JSON in the shapes the editor reads, which
 //! `packages/lang-wasm/src/index.ts` parses; that keeps the module free of `js-sys` and small.
 //!
 //! [`script_data`] is the other half: the game's script tables (views, API, default scripts) as
 //! the JSON `packages/lang-wasm/script-data.json`, written by the `script-data` binary.
 
-use std::cell::OnceCell;
-use std::collections::HashMap;
+pub mod area_rules;
+pub mod estimate_rules;
+pub mod rules;
+pub mod value_rules;
+pub mod world_rules;
 
-use csp_lang::{CheckEnv, CheckedGlobal, CheckedType, ParamType, KEYWORDS, PARAMS_SHAPE};
+use std::cell::OnceCell;
+
+use csp_lang::{CheckEnv, KEYWORDS, PARAMS_SHAPE};
 use csp_shared::world::Task;
 use csp_sim::default_scripts::{task_name, DEFAULT_SCRIPTS};
 use csp_sim::script_api::{Is, ScriptBinding, ARMY_SCRIPT_API, PARAM_DESCRIPTIONS, SCRIPT_API};
@@ -26,14 +31,6 @@ fn to_json(value: &impl serde::Serialize) -> String {
 #[wasm_bindgen(js_name = checkScript)]
 pub fn check_script(source: &str) -> String {
     to_json(&csp_lang::check_script(source))
-}
-
-/// The checker's warnings and reads (`checkNames`) against an env given as the TypeScript's
-/// `CheckEnv` in JSON ([`check_env_from_json`]).
-#[wasm_bindgen(js_name = checkNames)]
-pub fn check_names(source: &str, env: &str) -> String {
-    let env: Value = serde_json::from_str(env).expect("the env is JSON");
-    to_json(&csp_lang::check_names(source, &check_env_from_json(&env)))
 }
 
 thread_local! {
@@ -66,64 +63,6 @@ pub fn tokenize(source: &str) -> String {
 #[wasm_bindgen(js_name = scriptParams)]
 pub fn script_params(source: &str) -> String {
     to_json(&csp_lang::script_params(source))
-}
-
-fn checked_type(json: &Value) -> CheckedType {
-    if json == "unknown" {
-        return CheckedType::Unknown;
-    }
-    if let Some(item) = json.get("list") {
-        return CheckedType::list(checked_type(item));
-    }
-    if let Some(shape) = json.get("shape").and_then(Value::as_str) {
-        return CheckedType::shape(shape);
-    }
-    panic!("not a checked type: {json}");
-}
-
-/// A `CheckEnv` from the TypeScript's in JSON: `globals`, `shapes`, `paramTypes`, and
-/// `describedShapes` (a shape's words by name) for its `describeShape` function, which JSON
-/// can't carry.
-pub fn check_env_from_json(json: &Value) -> CheckEnv {
-    let map = |key: &str| json.get(key).and_then(Value::as_object).cloned().unwrap_or_default();
-    let globals = map("globals")
-        .into_iter()
-        .map(|(name, g)| {
-            let params = g.get("params").and_then(Value::as_array).map(|ps| {
-                ps.iter().map(|p| p.as_str().expect("a param name").to_string()).collect()
-            });
-            (name, CheckedGlobal { ty: checked_type(&g["type"]), params })
-        })
-        .collect();
-    let shapes = map("shapes")
-        .into_iter()
-        .map(|(shape, fields)| {
-            let fields = fields
-                .as_object()
-                .expect("fields")
-                .iter()
-                .map(|(f, t)| (f.clone(), checked_type(t)))
-                .collect();
-            (shape, fields)
-        })
-        .collect();
-    let param_types = map("paramTypes")
-        .into_iter()
-        .map(|(ty, t)| (ParamType::from_word(&ty).expect("a param type"), checked_type(&t)))
-        .collect();
-    let described: HashMap<String, String> = map("describedShapes")
-        .into_iter()
-        .map(|(s, d)| (s, d.as_str().expect("a description").to_string()))
-        .collect();
-    CheckEnv {
-        globals,
-        shapes,
-        param_types,
-        describe_shape: (!described.is_empty()).then(|| {
-            Box::new(move |s: &str| described.get(s).cloned().unwrap_or_else(|| format!("a {s}")))
-                as Box<dyn Fn(&str) -> String>
-        }),
-    }
 }
 
 /// A whole number as an integer, so the JSON reads `1`, not `1.0`.
@@ -164,12 +103,14 @@ fn binding_json(b: &ScriptBinding) -> Value {
 
 /// The order `DEFAULT_SCRIPTS` lists the default scripts in `default-scripts.ts`, which the
 /// Library's template picker shows them in; not the order of `TASKS`.
-pub const DEFAULT_SCRIPTS_ORDER: [Task; 11] = [
+pub const DEFAULT_SCRIPTS_ORDER: [Task; 13] = [
     Task::Work,
+    Task::Gather,
     Task::Build,
     Task::BuildLine,
     Task::Haul,
     Task::TearDown,
+    Task::Repair,
     Task::Breed,
     Task::FeedStable,
     Task::Train,
@@ -211,10 +152,28 @@ pub fn script_data() -> String {
         "scriptApi": SCRIPT_API.iter().map(binding_json).collect::<Vec<_>>(),
         "armyScriptApi": ARMY_SCRIPT_API.iter().map(binding_json).collect::<Vec<_>>(),
         "defaultScripts": default_scripts,
+        "orderKinds": order_kinds(),
     });
     let mut text = serde_json::to_string_pretty(&data).expect("plain data serialises");
     text.push('\n');
     text
+}
+
+/// Each order kind's facts the client reads (T121.8): whether it can be a queue step and the
+/// group it is shown under, whether it never ends as one, whether it goes on until stopped.
+fn order_kinds() -> Vec<Value> {
+    csp_sim::order_meta::ORDER_METAS
+        .iter()
+        .map(|m| {
+            json!({
+                "kind": m.kind,
+                "queueStep": m.queue_step,
+                "stepGroup": m.step_group,
+                "neverEnds": m.never_ends,
+                "goesOnUntilStopped": m.goes_on_until_stopped,
+            })
+        })
+        .collect()
 }
 
 /// Script names are at most this many characters (`SCRIPT_NAME_MAX_LENGTH`, the server's in

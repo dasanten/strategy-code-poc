@@ -1,6 +1,6 @@
-//! `apps/server/src/npc-revive.test.ts`, ported (T86.17, part 5): an NPC city revives its own
-//! (`CONTEXT.md`: Reviving), one grown resident per Down resident in or near its area, never a
-//! soldier and a spare hand first, while its storage holds Food.
+//! An NPC city revives its own (T86.17, part 5; `CONTEXT.md`: Reviving): one grown resident per
+//! Down resident in or near its area, never a soldier and a spare hand first, while its storage
+//! holds Food.
 
 use std::collections::BTreeMap;
 
@@ -312,6 +312,8 @@ fn camp(world: &mut WorldState, city: &str) -> Building {
         kind: ResourceKind::Forest,
         x: place.x,
         y: place.y,
+        richness: Default::default(),
+        stock: None,
     });
     let home = npc_home(world, city).unwrap().id.clone();
     let i = world.buildings.iter().position(|b| b.id == home).unwrap();

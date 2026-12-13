@@ -1,8 +1,7 @@
-//! `apps/server/src/build-haul-started-directly.test.ts`, ported (T86.17): Build and Haul started
-//! directly (`CONTEXT.md`: Default script, Started directly; ADR 0014). Build's site is the param
-//! `site`; unset, the construction site on the resident's tile when it starts, which they join.
-//! Haul's carriage is the param `carriage`, but its route comes only from the Haul order: started
-//! without one it ends. Neither target is kept between starts.
+//! Build and Haul started directly (T86.17; `CONTEXT.md`: Default script, Started directly; ADR
+//! 0014). Build's site is the param `site`; unset, the construction site on the resident's tile
+//! when it starts, which they join. Haul's carriage is the param `carriage`, but its route comes
+//! only from the Haul order: started without one it ends. Neither target is kept between starts.
 
 mod build_common;
 mod p_scripts_host;
@@ -118,7 +117,7 @@ fn setup() -> Setup {
         orders,
         queues,
         scripts,
-        walking: Walking::new(arc),
+        walking: Walking::without_budget(arc),
         scratch: Scratch::default(),
     }
 }
@@ -148,6 +147,8 @@ impl Setup {
         assert!(matches!(answer, OrderReply::Ack { .. }), "{answer:?}");
     }
 
+    // Picks one kind out of all: every other kind, also a later one, is not it.
+    #[allow(clippy::wildcard_enum_match_arm)]
     fn stopped(&self) -> Vec<String> {
         self.world
             .events
@@ -215,7 +216,10 @@ mod build {
         // (`CONTEXT.md`: Spreading over the footprint).
         let memory = Value::Object(s.r("w1").script.as_ref().unwrap().memory.clone());
         assert_eq!(memory["building"], "house");
-        assert_eq!(memory["at"], json!({ "x": 7, "y": 7 }));
+        assert_eq!(
+            memory["at"],
+            json!({ "x": 7, "y": 7, "region": null, "regionKind": null, "pickedOver": false })
+        );
         assert_eq!(memory["siteId"], "hs");
         // Nothing to build on w2's tile: the script ends, and the realm log says why.
         assert!(s.r("w2").script.is_none());

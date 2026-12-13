@@ -1,6 +1,6 @@
-import { FOOTPRINT } from '../shared/footprint.js'
+import { FOOTPRINT } from '../building/footprint.js'
 import type { BuildingKind, ResourceKind } from '@csp/shared-types'
-import type { Activity } from './figures.js'
+import type { Activity, Metal } from './figures.js'
 
 /**
  * The map's art registry (ADR 0008): which file in `assets/map/` draws each game kind. Glyphs are
@@ -14,6 +14,8 @@ export const BUILDING_ART: Record<BuildingKind, string> = {
   warehouse: 'warehouse.svg',
   wall: 'wall.svg',
   gate: 'gate.svg',
+  // A placeholder until Daniel's art (`CONTEXT.md`: Tower).
+  tower: 'tower.svg',
   farm: 'farm.svg',
   stable: 'stable.svg',
   mine: 'mine.svg',
@@ -27,6 +29,8 @@ export const BUILDING_ART: Record<BuildingKind, string> = {
   carriage: 'cart.svg',
   boat: 'boat.svg',
   ship: 'ship.svg',
+  ram: 'ram.svg',
+  catapult: 'catapult.svg',
   haven: 'haven.svg',
 }
 
@@ -116,6 +120,7 @@ export const NODE_ART: Record<ResourceKind, string> = {
   stone: 'node-stone.svg',
   ironOre: 'node-iron-ore.svg',
   goldOre: 'node-gold-ore.svg',
+  coal: 'node-coal.svg',
 }
 
 /** Residents, carriages, horses, Trade Org caravans and armies; your Leader gets the crown. */
@@ -125,6 +130,8 @@ export const UNIT_ART = {
   carriage: 'cart.svg',
   boat: 'boat.svg',
   ship: 'ship.svg',
+  ram: 'ram.svg',
+  catapult: 'catapult.svg',
   horse: 'horse.svg',
   caravan: 'caravan.svg',
   army: 'army-banner.svg',
@@ -138,6 +145,20 @@ export const ACTIVITY_ART: Record<Activity, string> = {
   working: 'activity-working.svg',
   fighting: 'activity-fighting.svg',
 }
+
+/**
+ * The marks of equipped gear on a resident's token (`figures.ts`, `CONTEXT.md`: Equipment): the
+ * weapon's kind, a shield, armour as a rim around the badge. Placeholders until real art.
+ */
+export const GEAR_ART = {
+  spear: 'gear-spear.svg',
+  sword: 'gear-sword.svg',
+  shield: 'gear-shield.svg',
+  armour: 'gear-armour-rim.svg',
+} as const
+
+/** The tint of a gear mark: iron a dull grey, steel a bright blue-white. */
+export const METAL_TINT: Record<Metal, number> = { iron: 0x9aa0a8, steel: 0xd8ecff }
 
 /**
  * Token bases: a building's dark hex badge and its ring (tinted per owner), a unit's dark round
@@ -175,6 +196,7 @@ export const artInUse = (): string[] => [
     ...Object.values(NODE_ART),
     ...Object.values(UNIT_ART),
     ...Object.values(ACTIVITY_ART),
+    ...Object.values(GEAR_ART),
     ...Object.values(BASE_ART),
     ...Object.values(CITY_ART),
   ]),

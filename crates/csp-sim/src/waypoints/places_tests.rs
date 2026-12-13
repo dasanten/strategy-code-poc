@@ -1,4 +1,4 @@
-//! `waypoint-places.test.ts`: a waypoint is a place like a tile (`CONTEXT.md`: Waypoint): picked
+//! A waypoint is a place like a tile (`CONTEXT.md`: Waypoint): picked
 //! for a walk-to or a queue step, the UI gives the order the waypoint's tile; scripts read, add
 //! and remove their Player's waypoints.
 
@@ -80,7 +80,7 @@ fn setup() -> Setup {
     let scripts = DefaultScripts::new(terrain.clone(), &[mara()]);
     let orders = OrderQueue::new(scripts.kinds.clone(), Some(terrain.clone()));
     let queues = QueueRunner::new(Box::new(Senders), scripts.kinds.clone(), Some(terrain.clone()));
-    let walking = Walking::new(terrain.clone());
+    let walking = Walking::without_budget(terrain.clone());
     Setup { world, terrain, scripts, orders, queues, walking, scratch: Scratch::default() }
 }
 
@@ -144,6 +144,7 @@ impl Setup {
                 explored: &explored,
                 kinds: &kinds,
                 edge: None,
+                land: None,
                 params: None,
             };
             let mut bound = bind_script(ctx).unwrap();

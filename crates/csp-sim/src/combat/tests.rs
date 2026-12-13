@@ -1,11 +1,10 @@
-//! `apps/server/src/combat.test.ts`, ported one to one. The TypeScript steps the whole world with
-//! the default scripts; most cases here step the conflict phases alone (`test_world::step`), and
-//! those that walk or flee by the Defend default step the running game (`game_test_world`).
+//! Combat cases. Most step the conflict phases alone (`test_world::step`); those that walk or flee
+//! by the Defend default step the running game (`game_test_world`).
 
 use csp_shared::balance::{
     AVERAGE_HORSE_STATS, BLOW_BASE, BLOW_PER_STRENGTH, COMBAT_SKILL_LIMIT, DODGE_LIMIT, MAX_HEALTH,
-    MAX_HUNGER, MIN_BLOW_DAMAGE, PROTECTION_DEFENCE, SIGHT_RANGE, STRIKE_TICKS,
-    WALK_TICKS_PER_TILE, WEAPON_ATTACK,
+    MAX_HUNGER, MIN_BLOW_DAMAGE, PROTECTION_DEFENCE, SIGHT_RANGE, WALK_TICKS_PER_TILE,
+    WEAPON_ATTACK,
 };
 use csp_shared::world::{
     Alliance, AllianceMember, Carriage, DeathCause, DriveOrder, Good, Horse, Interrupted,
@@ -18,7 +17,9 @@ use crate::game_test_world::Game;
 use crate::order_sender::OrderSender;
 use crate::queries::combat::protection;
 use crate::queries::residents::{best_weapon, is_armed};
-use crate::test_world::{add_city, empty_world, live, live_mut, realm, resident, run, until_hit};
+use crate::test_world::{
+    add_city, building, empty_world, live, live_mut, realm, resident, run, until_hit, STRIKE_STEPS,
+};
 
 const SIZE: i32 = 256;
 const ME: u64 = 7;
@@ -41,8 +42,11 @@ fn setup() -> WorldState {
 /// Sends an attack order from Player 7 and answers whether it was taken (`order`).
 fn order(world: &mut WorldState, resident_id: &str, target_id: &str) -> &'static str {
     let sender = OrderSender::player(ME, "Mara");
-    let request =
-        AttackRequest { resident_id: Some(resident_id.into()), target_id: Some(target_id.into()) };
+    let request = AttackRequest {
+        resident_id: Some(resident_id.into()),
+        target_id: Some(target_id.into()),
+        ..AttackRequest::default()
+    };
     if let Some(reason) = validate_attack(world, &sender, &request, Some(SIZE)) {
         return reason;
     }
@@ -62,7 +66,7 @@ fn a_blow_comes_from_strength_and_the_best_weapon_carried_harder_with_combat_ski
     assert!((attack_power(&world.residents[r], 0.0) - fist).abs() < 1e-9);
     world.residents[r].carried = stock(&[(Good::Spear, 1.0), (Good::Sword, 1.0)]);
     assert_eq!(best_weapon(&world.residents[r].carried), Some(Good::Sword));
-    assert!(is_armed(&world.residents[r].carried));
+    assert!(is_armed(&world.residents[r]));
     let sword = WEAPON_ATTACK.get("sword").unwrap();
     assert!((attack_power(&world.residents[r], 0.0) - (fist + sword)).abs() < 1e-9);
     world.residents[r].skills.insert(SkillName::Combat, 1000.0);
@@ -182,7 +186,7 @@ fn strikes_once_every_strike_ticks_for_the_blows_damage_and_both_learn_combat() 
         blow_damage(live(&world, "a1").unwrap(), live(&world, "b1").unwrap(), world.tick as f64);
     let armour = PROTECTION_DEFENCE.get("armour").unwrap();
     assert!((damage - (attack_power(live(&world, "a1").unwrap(), 0.0) - armour)).abs() < 1e-9);
-    run(&mut world, SIZE, STRIKE_TICKS as usize - 1);
+    run(&mut world, SIZE, STRIKE_STEPS - 1);
     assert!((live(&world, "b1").unwrap().health - MAX_HEALTH).abs() < 0.5);
     run(&mut world, SIZE, 1);
     assert!((live(&world, "b1").unwrap().health - (MAX_HEALTH - damage)).abs() < 0.5);
@@ -198,7 +202,7 @@ fn an_agile_resident_dodges_some_blows() {
     let mut landed = 0;
     for _ in 0..40 {
         let before = live(&world, "b1").unwrap().health;
-        run(&mut world, SIZE, STRIKE_TICKS as usize);
+        run(&mut world, SIZE, STRIKE_STEPS);
         if live(&world, "b1").unwrap().health < before - 0.5 {
             landed += 1;
         }
@@ -220,7 +224,7 @@ fn the_target_keeps_who_struck_them_and_when_a_dodged_blow_too() {
     let mut dodged = 0;
     for _ in 0..20 {
         let before = live(&world, "b1").unwrap().health;
-        run(&mut world, SIZE, STRIKE_TICKS as usize);
+        run(&mut world, SIZE, STRIKE_STEPS);
         if live(&world, "b1").unwrap().health >= before - 0.5 {
             dodged += 1;
         }
@@ -362,7 +366,7 @@ fn an_unarmed_passenger_stays_aboard_while_it_is_driven_and_gets_off_once_it_sta
     p.aboard = Some("k1".into());
     assert_eq!(order(&mut world, "a1", "n2"), "ack");
     // The blows alone, without the city's own orders for someone idle.
-    let strike = [StrikeAction { attacker_id: "a1".into(), target_id: "n2".into() }];
+    let strike = [StrikeAction { attacker_id: "a1".into(), target_id: "n2".into(), fine: 0 }];
     assert_eq!(
         resolve_strikes(
             &mut world,
@@ -419,11 +423,12 @@ fn a_fight_goes_in_both_realm_logs_once() {
     let fights: Vec<_> = world
         .events
         .iter()
-        .filter_map(|e| match &e.what {
-            RealmEventWhat::Fight { resident_id, other_id, attacker, .. } => {
+        .filter_map(|e| {
+            if let RealmEventWhat::Fight { resident_id, other_id, attacker, .. } = &e.what {
                 Some((e.user_id, resident_id.as_str(), other_id.as_str(), *attacker))
+            } else {
+                None
             }
-            _ => None,
         })
         .collect();
     assert_eq!(fights, vec![(7, "a1", "b1", true), (8, "b1", "a1", false)]);
@@ -438,7 +443,7 @@ fn a_killed_resident_leaves_everything_they_carried_as_loot_and_the_fight_ends()
     v.health = 1.0;
     live_mut(&mut world, "a1").carried = stock(&[(Good::Sword, 1.0)]);
     assert_eq!(order(&mut world, "a1", "b2"), "ack");
-    run(&mut world, SIZE, STRIKE_TICKS as usize);
+    run(&mut world, SIZE, STRIKE_STEPS);
     assert!(live(&world, "b2").is_none());
     let pile = world.piles.iter().find(|p| p.x == 10.0 && p.y == 11.0).unwrap();
     assert_eq!(pile.goods, stock(&[(Good::Food, 3.0), (Good::Coins, 40.0), (Good::Shield, 1.0)]));
@@ -456,7 +461,7 @@ fn killing_a_leader_ends_their_realm() {
     let mut world = setup();
     live_mut(&mut world, "b1").health = 1.0;
     assert_eq!(order(&mut world, "a1", "b1"), "ack");
-    run(&mut world, SIZE, STRIKE_TICKS as usize);
+    run(&mut world, SIZE, STRIKE_STEPS);
     assert_eq!(world.realms.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), vec!["r1"]);
 }
 
@@ -484,7 +489,7 @@ fn allied() -> WorldState {
 #[test]
 fn armed_allies_side_by_side_leave_each_other_alone() {
     let mut world = allied();
-    assert_eq!(until_hit(&mut world, SIZE, "a1", STRIKE_TICKS as usize * 3), None);
+    assert_eq!(until_hit(&mut world, SIZE, "a1", STRIKE_STEPS * 3), None);
     assert_eq!(
         (live(&world, "a1").unwrap().order.clone(), live(&world, "b1").unwrap().order.clone()),
         (None, None)
@@ -530,4 +535,105 @@ fn an_army_ordered_to_attack_an_ally_does_and_that_is_a_crime() {
     assert!(
         matches!(world.crimes.as_slice(), [c] if c.kind == csp_shared::world::CrimeKind::Attack && c.culprit.resident_id == "a1")
     );
+}
+
+// Steel weapons and armour (`CONTEXT.md`: Coal, Weapons and armour; T101.5).
+
+#[test]
+fn a_resident_carrying_an_iron_and_a_steel_sword_strikes_with_the_steel_one() {
+    let mut world = empty_world();
+    let r = resident(&mut world, "x", None, 0.0, 0.0);
+    let fist = BLOW_BASE + BLOW_PER_STRENGTH * 10.0;
+    world.residents[r].carried =
+        stock(&[(Good::Spear, 1.0), (Good::Sword, 1.0), (Good::SteelSword, 1.0)]);
+    assert_eq!(best_weapon(&world.residents[r].carried), Some(Good::SteelSword));
+    let steel = WEAPON_ATTACK.get("steelSword").unwrap();
+    assert!(steel > WEAPON_ATTACK.get("sword").unwrap());
+    assert!((attack_power(&world.residents[r], 0.0) - (fist + steel)).abs() < 1e-9);
+    world.residents[r].carried = stock(&[(Good::SteelSword, 1.0)]);
+    assert!(is_armed(&world.residents[r]));
+}
+
+#[test]
+fn only_the_best_shield_and_the_best_armour_carried_count_steel_over_iron() {
+    let mut world = empty_world();
+    let d = resident(&mut world, "d", None, 0.0, 0.0);
+    let defence = |g: &str| PROTECTION_DEFENCE.get(g).unwrap();
+    assert!(defence("steelShield") > defence("shield"));
+    assert!(defence("steelArmour") > defence("armour"));
+    world.residents[d].carried =
+        stock(&[(Good::Shield, 1.0), (Good::SteelShield, 1.0), (Good::Armour, 1.0)]);
+    assert_eq!(protection(&world.residents[d]), defence("steelShield") + defence("armour"));
+    world.residents[d].carried = stock(&[
+        (Good::Shield, 1.0),
+        (Good::SteelShield, 1.0),
+        (Good::Armour, 1.0),
+        (Good::SteelArmour, 1.0),
+    ]);
+    assert_eq!(protection(&world.residents[d]), defence("steelShield") + defence("steelArmour"));
+}
+
+/// Two equal soldiers fight to the death, one with a steel Sword and one with an iron one, a
+/// hundred times on different seeds and taking turns at which side gets steel: the steel one wins
+/// most of them.
+#[test]
+fn of_two_equal_soldiers_the_one_with_a_steel_sword_wins_most_of_a_hundred_fights() {
+    let mut steel_wins = 0;
+    for fight in 0..100 {
+        let mut world = setup();
+        world.seed = 1000 + fight;
+        resident(&mut world, "a2", Some("r1"), 10.0, 11.0);
+        resident(&mut world, "b2", Some("r2"), 11.0, 11.0);
+        let (steel, iron) = if fight % 2 == 0 { ("a2", "b2") } else { ("b2", "a2") };
+        live_mut(&mut world, steel).carried = stock(&[(Good::SteelSword, 1.0)]);
+        live_mut(&mut world, iron).carried = stock(&[(Good::Sword, 1.0)]);
+        // Both fight on: a struck resident's order ends and their Defence script, which this
+        // world doesn't run, would have them fight back, so each is told to again.
+        for _ in 0..200 * STRIKE_STEPS {
+            if live(&world, "a2").is_none() || live(&world, "b2").is_none() {
+                break;
+            }
+            for (who, whom) in [("a2", "b2"), ("b2", "a2")] {
+                if live(&world, who).unwrap().order.is_none() {
+                    let request = AttackRequest {
+                        resident_id: Some(who.into()),
+                        target_id: Some(whom.into()),
+                        ..AttackRequest::default()
+                    };
+                    apply_attack(&mut world, &request, Some(SIZE));
+                }
+            }
+            run(&mut world, SIZE, 1);
+        }
+        match (live(&world, steel).is_some(), live(&world, iron).is_some()) {
+            (true, false) => steel_wins += 1,
+            (false, true) => {}
+            other => panic!("fight {fight} ended undecided: {other:?}"),
+        }
+    }
+    assert!(steel_wins > 75, "steel won {steel_wins} of 100");
+}
+
+#[test]
+fn striking_someone_who_rams_or_throws_at_your_wall_is_no_crime_but_one_pushing_up_is() {
+    let mut world = setup();
+    add_city(&mut world, "c1", Some("r1"), 5.0, 5.0, None);
+    building(&mut world, "w1", csp_shared::world::BuildingKind::Wall, Some("c1"), 12.0, 10.0);
+    let held = |kind: &str| -> ResidentOrder {
+        serde_json::from_value(match kind {
+            "push" => serde_json::json!({
+                "kind": "push", "machineId": "m1", "target": {"x": 11, "y": 10},
+                "path": null, "progress": 0,
+            }),
+            _ => serde_json::json!({
+                "kind": kind, "machineId": "m1", "targetId": "w1", "progress": 0,
+            }),
+        })
+        .expect("an order")
+    };
+    for (kind, crime) in [("ram", false), ("throw", false), ("push", true)] {
+        live_mut(&mut world, "b1").order = Some(held(kind));
+        let (a, t) = (live(&world, "a1").unwrap(), live(&world, "b1").unwrap());
+        assert_eq!(is_aggression(&world, a, t, SIZE), crime, "{kind}");
+    }
 }

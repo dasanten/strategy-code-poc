@@ -1,7 +1,9 @@
-//! The trade half of `packages/shared/src/warehouse.ts` (`CONTEXT.md`: Trading with the Trade
-//! Organization, Warehouse prices, Delivery, Trade Org debt): quotes and the checks of trade,
-//! buy-off and pay-debt orders. Pure: nothing moves; `trading.rs` moves what they quote.
+//! The trade half of the warehouse queries (`CONTEXT.md`: Trading with the Trade Organization,
+//! Warehouse prices, Delivery, Trade Org debt): quotes and the checks of trade, buy-off and
+//! pay-debt orders. Pure: nothing moves; `trading.rs` moves what they quote.
 
+use crate::mending::{share_of, worn_price};
+use crate::world_index::{city_buildings, city_by_id};
 use csp_shared::balance::{DELIVERY_FEE_BASE, DELIVERY_FEE_PER_KG_TILE, DELIVERY_LOAD, MAP_SIZE};
 use csp_shared::footprint::{covers, is_at};
 use csp_shared::world::{
@@ -17,8 +19,10 @@ use super::goods::free_stock;
 use super::names::{held, held_in, placed, PRICED_GOODS};
 use super::residents::carry_capacity;
 use super::residents::{can_work, good_weight, stock_weight};
-use super::trade_org::{trade_org_hq, trade_org_refuses, NO_CARAVANS};
-use super::warehouse::{price_for, stock_floor, trade_coin_warehouse, warehouse_keeps};
+use super::trade_org::{trade_org_hq, trade_org_refuses, NO_CARAVANS, NO_TRADE_IN_THE_INNER_RING};
+use super::warehouse::{
+    in_hqs_inner_ring, price_for, stock_floor, trade_coin_warehouse, warehouse_keeps,
+};
 
 /// The Trade Org warehouse a resident on (x, y) can trade at (`tradingWarehouseAt`): a finished
 /// one covering the tile that prices goods and has its coins at hand.
@@ -28,6 +32,12 @@ pub fn trading_warehouse_at(world: &WorldState, x: f64, y: f64) -> Option<&Build
             && covers(placed(b), x as i32, y as i32, MAP_SIZE)
             && trade_coin_warehouse(world, b).is_some()
     })
+}
+
+/// The warehouse a resident on (x, y) trades at (`trading_warehouse_at`), but none inside the
+/// HQ's inner ring, which is no place to trade (`CONTEXT.md`: Warehouse; #1871).
+pub fn open_warehouse_at(world: &WorldState, x: f64, y: f64) -> Option<&Building> {
+    trading_warehouse_at(world, x, y).filter(|b| !in_hqs_inner_ring(world, b, MAP_SIZE))
 }
 
 /// What a trader trades with (`TradeHolder`): the goods in their hands or on their carriage, and
@@ -80,6 +90,7 @@ impl TradeQuote {
 
 /// What a trade of up to `wanted` units at a warehouse would move (`quoteTrade`), the `owed`
 /// units it keeps for deliveries aside.
+#[allow(clippy::too_many_arguments)]
 pub fn quote_trade(
     world: &WorldState,
     warehouse: &Building,
@@ -88,6 +99,7 @@ pub fn quote_trade(
     good: Good,
     wanted: f64,
     owed: f64,
+    shares: &[f64],
 ) -> TradeQuote {
     let floor = stock_floor(world, warehouse).get(&good).copied();
     let coin_warehouse = trade_coin_warehouse(world, warehouse);
@@ -96,7 +108,18 @@ pub fn quote_trade(
     };
     let coin_stock = held_in(coin_warehouse.stock.as_ref(), Good::Coins);
     let stock = held_in(warehouse.stock.as_ref(), good);
-    quote_at_prices(stock, floor, coin_stock, holder, side, good, wanted, owed, f64::INFINITY)
+    quote_at_prices(
+        stock,
+        floor,
+        coin_stock,
+        holder,
+        side,
+        good,
+        wanted,
+        owed,
+        f64::INFINITY,
+        shares,
+    )
 }
 
 /// What a trade of up to `wanted` units would move with a side holding `stock` of the good and
@@ -113,6 +136,7 @@ pub fn quote_at_prices(
     wanted: f64,
     owed: f64,
     their_room: f64,
+    shares: &[f64],
 ) -> TradeQuote {
     let held_units = held(holder.stock, good);
     let held_coins = held(holder.stock, Good::Coins);
@@ -128,7 +152,10 @@ pub fn quote_at_prices(
                 if n > held_units {
                     limit = Some(TradeLimit::Held);
                 } else {
-                    let p = price_for(good, stock + n, floor).buy;
+                    let p = worn_price(
+                        price_for(good, stock + n, floor).buy,
+                        share_of(shares, units as usize),
+                    );
                     let room = holder.room + n * gw - (coins + p) * cw;
                     let added = n * gw - (coins + p) * cw;
                     if coins + p > coin_stock {
@@ -146,7 +173,10 @@ pub fn quote_at_prices(
                 if n > stock - owed {
                     limit = Some(TradeLimit::Stock);
                 } else {
-                    let p = price_for(good, stock - units, floor).sell;
+                    let p = worn_price(
+                        price_for(good, stock - units, floor).sell,
+                        share_of(shares, units as usize),
+                    );
                     let room = holder.room + (coins + p) * cw - n * gw;
                     let added = (coins + p) * cw - n * gw;
                     if coins + p > held_coins {
@@ -218,6 +248,9 @@ pub fn trade_problem(
     let Some(warehouse) = trading_warehouse_at(world, resident.x, resident.y) else {
         return Some("not at a Trade Org warehouse".into());
     };
+    if in_hqs_inner_ring(world, warehouse, MAP_SIZE) {
+        return Some(NO_TRADE_IN_THE_INNER_RING.into());
+    }
     let Some(good) = good_in(good, &PRICED_GOODS) else {
         return Some("not a good warehouses trade".into());
     };
@@ -243,8 +276,7 @@ pub fn trade_problem(
         if trade_org_hq(world).is_none() {
             return Some(NO_CARAVANS.into());
         }
-        let city =
-            city_id.and_then(Value::as_str).and_then(|id| world.cities.iter().find(|c| c.id == id));
+        let city = city_id.and_then(Value::as_str).and_then(|id| city_by_id(world, id));
         let Some(city) = city.filter(|c| c.realm_id.as_deref() == Some(realm_id)) else {
             return Some("not one of your cities".into());
         };
@@ -395,11 +427,8 @@ pub fn pay_debt_problem(
 /// The storage deliveries go to and pick-ups come from (`deliveryStorage`): the city's first
 /// finished one.
 pub fn delivery_storage<'w>(world: &'w WorldState, city_id: &str) -> Option<&'w Building> {
-    world.buildings.iter().find(|b| {
-        b.city_id.as_deref() == Some(city_id)
-            && b.kind == csp_shared::world::BuildingKind::Storage
-            && b.site.is_none()
-    })
+    city_buildings(world, city_id)
+        .find(|b| b.kind == csp_shared::world::BuildingKind::Storage && b.site.is_none())
 }
 
 /// A delivery's fee, in coins (`deliveryFee`).

@@ -1,7 +1,6 @@
-//! `apps/server/src/transfers.test.ts`, one test per `it`. Each starts from `setup()` of
-//! `transfers.fixture.ts` as the TypeScript wrote it (`fixtures/trade/transfers.json`), as the
-//! deliveries tests do; the caravans walk with the ported `Walking` (T86.4), and the runs check
-//! `transfers-sound` (`checkInvariants` comes with T86.13).
+//! Transfers, one test per case. Each starts from the fixture `fixtures/trade/transfers.json`, as
+//! the deliveries tests do; the caravans walk with the ported `Walking` (T86.4), and the runs
+//! check `transfers-sound` (`checkInvariants` comes with T86.13).
 
 mod common;
 #[path = "goods_support/mod.rs"]
@@ -114,7 +113,7 @@ impl Setup {
     }
     /// Steps the world at least once and then until `done`, at most `ticks` times (`runUntil`).
     fn run_until(&mut self, done: impl Fn(&WorldState) -> bool, ticks: usize) {
-        let mut walking = Walking::new(Arc::new(self.terrain.clone()));
+        let mut walking = Walking::without_budget(Arc::new(self.terrain.clone()));
         for t in 0..ticks {
             if t > 0 && done(&self.world) {
                 break;
@@ -402,7 +401,7 @@ mod caravans_carrying_out_transfers {
     }
 
     #[test]
-    #[ignore = "7.0 s alone; see #1132"]
+    #[ignore = "7.5 s alone; see #1132"]
     fn take_what_the_senders_storage_holds_with_a_fee_for_what_it_takes() {
         let mut s = setup();
         let (st, to) = (s.storage_of(7), s.storage_of(8));
@@ -417,7 +416,7 @@ mod caravans_carrying_out_transfers {
     }
 
     #[test]
-    #[ignore = "7.8 s alone; see #1132"]
+    #[ignore = "7.6 s alone; see #1132"]
     fn drop_a_transfer_the_senders_storage_holds_none_of() {
         let mut s = setup();
         let st = s.storage_of(7);

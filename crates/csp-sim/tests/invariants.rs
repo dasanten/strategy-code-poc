@@ -1,6 +1,6 @@
-//! `apps/server/src/invariants.test.ts`, ported (T86.13). Its `worldWithCity()` is the fixture
-//! `sight/city.json` (`createWorld(cityTerrain())` and `foundStartingCity` for Player 1) on
-//! `cityTerrain()`, generated here (`generateTerrain(1, 1536)`).
+//! The invariants (T86.13). Its `worldWithCity()` is the fixture `sight/city.json`
+//! (`createWorld(cityTerrain())` and `foundStartingCity` for Player 1) on `cityTerrain()`,
+//! generated here (`generateTerrain(1, 1536)`).
 
 mod common;
 
@@ -14,18 +14,22 @@ use csp_shared::terrain::{Terrain, TerrainMap};
 use csp_shared::world::{BuildingKind, Good, ResourceKind, SkillName, Stat, Stock, WorldState};
 use csp_sim::invariants::{
     check_all, invariants_for_tick, should_check_invariants, world_invariants, InvariantViolation,
+    DOMAINS,
 };
 use csp_sim::queries::balance::carry_capacity;
 use csp_sim::queries::building::building_at;
 use csp_sim::queries::names::placed;
-use csp_sim::terrain_gen::generate_terrain;
 use csp_sim::tick::Scratch;
 use csp_sim::world::step_world;
 use serde_json::json;
 
 fn terrain() -> &'static TerrainMap {
     static T: OnceLock<TerrainMap> = OnceLock::new();
-    T.get_or_init(|| generate_terrain(1, 1536))
+    // The TypeScript's `cityTerrain()`, which `sight/city.json` was founded on.
+    T.get_or_init(|| {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/terrain/1-1536.bin");
+        TerrainMap { size: 1536, tiles: std::fs::read(path).expect("terrain fixture") }
+    })
 }
 
 /// A world on `cityTerrain()` where Player 1 founded their starting city (`worldWithCity`).
@@ -448,11 +452,36 @@ fn invariants_for_tick_runs_all_of_them_when_every_tick_is_sampled_none_at_a_rat
     let names = |v: &[csp_sim::invariants::Invariant]| v.iter().map(|i| i.name).collect::<Vec<_>>();
     assert_eq!(names(&invariants_for_tick(7, 1.0, &all)), names(&all));
     assert!(invariants_for_tick(7, 0.0, &all).is_empty());
-    // The TypeScript's list, by name and in order, 151 invariants, `vessels-in-place` (T90.2),
-    // `water-haul-routes-sound` (T91.5), `ship-crew` (T91.2), `respect-sound` (T96.1),
-    // `outweighed-sound` (T96.2), `lent-never-turn` (T96.4) and `npc-lending-keeps-reserve`
-    // (T96.3).
-    assert_eq!(all.len(), 159);
+}
+
+#[test]
+fn every_invariant_has_a_name_of_its_own() {
+    let mut seen = std::collections::HashSet::new();
+    for inv in world_invariants() {
+        assert!(!inv.name.trim().is_empty(), "an invariant has no name");
+        assert!(seen.insert(inv.name), "two invariants are named {}", inv.name);
+    }
+}
+
+/// Every domain file's list is joined into `world_invariants`, so adding an invariant edits its
+/// domain's file and nothing else.
+#[test]
+fn every_domain_file_is_joined_into_the_list() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/invariants");
+    let mut files: Vec<String> = std::fs::read_dir(dir)
+        .expect("the invariants folder")
+        .map(|f| f.unwrap().path().file_stem().unwrap().to_string_lossy().into_owned())
+        .filter(|name| name != "mod" && name != "shared")
+        .collect();
+    files.sort();
+    let mut domains: Vec<String> = DOMAINS.iter().map(|(name, _)| name.to_string()).collect();
+    domains.sort();
+    assert_eq!(domains, files);
+    let joined: Vec<&str> = world_invariants().iter().map(|i| i.name).collect();
+    for (domain, list) in DOMAINS {
+        assert!(!list.is_empty(), "{domain} lists no invariant");
+        assert!(list.iter().all(|i| joined.contains(&i.name)), "{domain} is not joined in");
+    }
 }
 
 /// A starting city with everyone idle on the storage's tile, carrying nothing (`atHome` of

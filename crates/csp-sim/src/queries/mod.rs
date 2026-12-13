@@ -1,7 +1,7 @@
-//! Read-only world queries of `packages/shared` that sight calls (ADR 0002: the game API orders,
-//! scripts and the UI share), ported with their rules unchanged (ADR 0030). Nothing here changes
-//! the world. Each module is named after its TypeScript file; each function keeps its TypeScript
-//! name in Rust spelling, so the rule tickets find them here instead of porting them again.
+//! Read-only world queries that sight calls (ADR 0002: the game API orders, scripts and the UI
+//! share), ported from the TypeScript with their rules unchanged (ADR 0030). Nothing here changes
+//! the world. Each function keeps its TypeScript name in Rust spelling, so the rule tickets find
+//! them here instead of porting them again.
 //!
 //! Where the TypeScript leaves a map size out (`covers(b, x, y)`, `isAt(p, b)`), it is
 //! `MAP_SIZE`; these do the same, which only matters for a footprint across a smaller map's join.
@@ -24,17 +24,22 @@ pub mod demand;
 pub mod direct_offer;
 pub mod driving;
 pub mod estimates;
+pub mod first_hour;
 pub mod goods;
 pub mod guard;
 pub mod horse_market;
 pub mod horses;
 pub mod leader;
 pub mod names;
+pub mod npc_gates;
+pub mod npc_idle;
 pub mod npc_trade;
 pub mod offers;
 pub mod pace;
 pub mod people;
 pub mod persuasion;
+pub mod player_land;
+pub mod reach;
 pub mod region_map;
 pub mod residents;
 pub mod riding;

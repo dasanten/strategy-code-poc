@@ -1,9 +1,10 @@
-//! A Trade Org army buys Food on the way (`trade-org-buying.ts`, `CONTEXT.md`: Trade Org debt).
+//! A Trade Org army buys Food on the way (`CONTEXT.md`: Trade Org debt).
 //! Each soldier packs Coins at the HQ, and one short of Food with Coins left goes to a trading
 //! post, NPC city or Player's Food offer near them and buys, by the same trade and accept orders
 //! anyone uses (ADR 0002). Their purse and what they buy are their own (`Punishment.members`), so
 //! neither counts as taken.
 
+use crate::world_index::building_index;
 use csp_shared::balance::TRADE_ORG_PUNISH;
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::wrap_distance;
@@ -113,7 +114,7 @@ fn sale_at(
     let mut got = 0.0;
     if b.kind == BuildingKind::Warehouse && city.trade_org.is_some() && city.id != hq.id {
         let owed = owed_by(world, &b.id, Good::Food);
-        got = quote_trade(world, b, hands, TradeSide::Buy, Good::Food, units, owed).units;
+        got = quote_trade(world, b, hands, TradeSide::Buy, Good::Food, units, owed, &[]).units;
     } else if b.kind == BuildingKind::Storage
         && for_sale(city)
         && city.id != p.city_id
@@ -129,6 +130,7 @@ fn sale_at(
             Good::Food,
             units,
             Some(TRADE_ORG),
+            &[],
         )
         .units;
     }
@@ -173,7 +175,7 @@ fn sales_near(
         if wrap_distance(size, at, tile(o.x, o.y)) > reach || !deals_with(world, p, &o.realm_id) {
             continue;
         }
-        let Some(place) = world.buildings.iter().position(|b| b.id == o.storage_id) else {
+        let Some(place) = building_index(world, &o.storage_id) else {
             continue;
         };
         let wanted = (units / o.gives_units).ceil();

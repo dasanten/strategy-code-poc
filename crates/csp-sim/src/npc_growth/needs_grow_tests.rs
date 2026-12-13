@@ -1,11 +1,11 @@
-//! `npc-needs-grow.test.ts`, one test per `it` (two for its `it.each`): needs grow with the city
-//! (`CONTEXT.md`: NPC reserve, Spare hands' work, NPC road, NPC city; ADR 0029): the Wood and Stone
-//! it keeps, its surplus caps, builders and road crew; a big city's second workplace; and farms
-//! built only for the farmers it wants. The big city is `npc_slow`'s staged one (`bigCity()`).
+//! Needs grow with the city (`CONTEXT.md`: NPC reserve, Spare hands' work, NPC road, NPC city; ADR
+//! 0029): the Wood and Stone it keeps, its surplus caps, builders and road crew; a big city's
+//! second workplace; and farms built only for the farmers it wants. The big city is `npc_slow`'s
+//! staged one.
 
 use csp_shared::balance::{
-    BUILD_MATERIALS, NPC_BUILDERS, NPC_RESIDENTS_PER_NEEDS_STEP, NPC_ROAD_CREW, NPC_SURPLUS_CAP,
-    NPC_TOWN, NPC_TRADE, NPC_VILLAGE,
+    BUILD_MATERIALS, NPC_BUILDERS, NPC_FOUND_FOOD_SURPLUS_SHARE, NPC_RESIDENTS_PER_NEEDS_STEP,
+    NPC_ROAD_CREW, NPC_SURPLUS_CAP, NPC_SURPLUS_PAST_CAP, NPC_TOWN, NPC_TRADE, NPC_VILLAGE,
 };
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
@@ -104,6 +104,11 @@ impl T {
 
     fn surplus(&self, place: &str) -> Option<f64> {
         SurplusWork::of(&self.world, self.c(), Some(self.home())).full(&self.world, self.b(place))
+    }
+
+    /// How far past its cap a workplace is to be worked past it (`SurplusWork::past`).
+    fn past(&self, place: &str) -> Option<f64> {
+        SurplusWork::of(&self.world, self.c(), Some(self.home())).past(&self.world, self.b(place))
     }
 
     /// A free node of `kind` the city knows of, near its home (`freeNode`).
@@ -264,7 +269,10 @@ fn and_so_does_a_town() {
     let t = npc_city(&NPC_TOWN);
     assert_eq!(t.scale(), 1.0);
     assert_eq!(npc_road_crew(&t.world, t.c()), NPC_ROAD_CREW);
-    assert_eq!(t.reserve().get(&Good::Stone), None);
+    // Only the Stone it sets aside for its wooden wall's upgrade to stone (Epic 113).
+    let aside = crate::npc_stone_walls::wall_stone_set_aside(&t.world, t.c());
+    assert!(aside > 0.0);
+    assert_eq!(t.reserve().get(&Good::Stone).copied(), Some(aside));
 }
 
 // a big city
@@ -286,7 +294,10 @@ fn keeps_more_wood_and_stone_by_the_step() {
     let reserve = t.reserve();
     // Wood for the weapons it hasn't armed yet comes on top, and it has armed all it keeps.
     assert_eq!(held(&reserve, Good::Wood), wood * steps);
-    assert_eq!(held(&reserve, Good::Stone), NPC_TRADE.reserve_stone_per_step * (steps - 1.0));
+    // And the Stone it sets aside for its wall while it has wooden tiles to upgrade (Epic 113).
+    let aside = crate::npc_stone_walls::wall_stone_set_aside(&t.world, t.c());
+    let stone = NPC_TRADE.reserve_stone_per_step * (steps - 1.0) + aside;
+    assert_eq!(held(&reserve, Good::Stone), stone);
 }
 
 #[test]
@@ -307,6 +318,41 @@ fn works_for_surplus_up_to_a_cap_by_the_step() {
     assert!(close_to(t.surplus(&camp), 0.5), "{:?}", t.surplus(&camp));
     t.stock().insert(Good::Wood, reserve + cap);
     assert_eq!(t.surplus(&camp), None);
+}
+
+#[test]
+fn works_on_past_its_cap_only_once_at_it_and_up_to_a_bound() {
+    let mut t = big();
+    let cap = cap("wood") * t.scale();
+    let reserve = held(&t.reserve(), Good::Wood);
+    let camp = t.camp.clone();
+    t.stock().insert(Good::Wood, reserve + cap / 2.0);
+    assert_eq!(t.past(&camp), None);
+    t.stock().insert(Good::Wood, reserve + 2.0 * cap);
+    assert!(close_to(t.past(&camp), 2.0), "{:?}", t.past(&camp));
+    t.stock().insert(Good::Wood, reserve + NPC_SURPLUS_PAST_CAP * cap);
+    assert_eq!(t.past(&camp), None);
+}
+
+#[test]
+fn sends_spare_hands_past_the_cap_rather_than_idle() {
+    let mut t = big();
+    let steps = t.scale();
+    let reserve = t.reserve();
+    let mut stock = reserve.clone();
+    // Every good it works for past its cap, Wood the least far.
+    for (name, cap) in NPC_SURPLUS_CAP.0 {
+        let Some(good) = crate::queries::names::good_of(name) else { continue };
+        let past = if good == Good::Wood { 1.5 } else { 3.0 };
+        stock.insert(good, held(&reserve, good) + past * cap * steps);
+    }
+    *t.stock() = stock;
+    let camp = t.camp.clone();
+    let terrain = t.terrain.clone();
+    plan_city(&mut t.world, &t.city, Some(&terrain), None, None);
+    let jobs = &t.world.city_plans[&t.city].jobs;
+    assert!(jobs.values().any(|j| j.building_id.as_deref() == Some(camp.as_str())));
+    assert_eq!(npc_surplus_capped(&t.world), vec![]);
 }
 
 // a second workplace
@@ -341,7 +387,12 @@ fn opens_with_the_first_crew_full_and_its_good_below_the_cap() {
     let (t, at) = ready();
     assert_eq!(
         t.project(),
-        Some(CityProject::Build { building: BuildingKind::LumberCamp, x: at.0, y: at.1 })
+        Some(CityProject::Build {
+            building: BuildingKind::LumberCamp,
+            x: at.0,
+            y: at.1,
+            material: None
+        })
     );
 }
 
@@ -394,6 +445,7 @@ fn does_not_open_in_a_small_city() {
         t.world.residents[i].city_id = None;
         left -= 1;
     }
+    crate::world_index::residents_moved();
     assert!(!is_big_npc_city(&t.world, t.c()));
     let mut stock = t.reserve();
     stock.insert(Good::Stone, 10_000.0);
@@ -428,6 +480,13 @@ fn stop_growing_past_what_its_farmers_need_however_full_spare_hands_keep_them() 
     for farm in &own {
         t.fill_crew(farm);
     }
+    // Once it holds the Food surplus that comes before its founding party's materials (#1379:
+    // short of that and of nothing else, it builds another).
+    let reserve = held(&t.reserve(), Good::Food);
+    let cap = NPC_SURPLUS_CAP.get("food").unwrap_or(0.0)
+        * crate::queries::npc_trade::npc_needs_scale(&t.world, t.c());
+    t.stock().insert(Good::Food, reserve + NPC_FOUND_FOOD_SURPLUS_SHARE * cap);
+    assert!(crate::npc_founding::holds_food_first(&t.world, t.c()));
     assert_ne!(t.planned(), Some(BuildingKind::Farm));
 }
 
@@ -471,9 +530,10 @@ fn hold_a_big_city_to_its_bigger_surplus_cap() {
     t.set_plan(json!({
         "plannedAt": tick, "jobs": { r: { "kind": "work", "buildingId": camp } },
     }));
-    t.stock().insert(Good::Wood, reserve + 2.0 * cap - 1.0);
+    let bound = (NPC_SURPLUS_PAST_CAP + 1.0) * cap;
+    t.stock().insert(Good::Wood, reserve + bound - 1.0);
     assert_eq!(npc_surplus_capped(&t.world), vec![]);
-    t.stock().insert(Good::Wood, reserve + 2.0 * cap);
+    t.stock().insert(Good::Wood, reserve + bound);
     assert_eq!(npc_surplus_capped(&t.world).len(), 1);
 }
 
@@ -597,7 +657,10 @@ fn finishes_a_farm_already_begun_before_it_opens_another() {
         "site": { "delivered": {}, "work": 0 },
     }));
     t.world.buildings.push(begun);
-    assert_eq!(t.project(), Some(CityProject::Build { building: BuildingKind::Farm, x, y }));
+    assert_eq!(
+        t.project(),
+        Some(CityProject::Build { building: BuildingKind::Farm, x, y, material: None })
+    );
 }
 
 /// The big city with three full farms and a fourth just finished, its lumber camp full and Wood

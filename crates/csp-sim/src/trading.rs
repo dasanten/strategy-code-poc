@@ -1,7 +1,8 @@
-//! Trading (`apps/server/src/trading.ts`, `CONTEXT.md`: Trading with the Trade Organization,
-//! Trading with an NPC city, Trader stop, Swap, Horse market, Delivery): the buy, sell, swap and
-//! horse orders, carried out the tick they are given, and the invariants over this tick's trades.
+//! Trading (`CONTEXT.md`: Trading with the Trade Organization, Trading with an NPC city, Trader
+//! stop, Swap, Horse market, Delivery): the buy, sell, swap and horse orders, carried out the
+//! tick they are given, and the invariants over this tick's trades.
 
+use crate::world_index::{city_index, horse_index, resident_index};
 use csp_shared::balance::{
     DELIVERY_LOAD, GOOD_WEIGHT, MAP_SIZE, NPC_HORSES_KEPT, STANDING_TRADE_COINS_PER_POINT,
 };
@@ -17,7 +18,9 @@ use crate::goods_deps::{
     end_breeding_of, hand_in, new_id, raise_standing_both_ways, raise_standing_by_trade, realm_of,
     record_event, OrderSender,
 };
-use crate::holders::{move_between, total, Holder};
+use crate::holders::{holder_id, move_between, total, Holder};
+use crate::mending::leaving_shares;
+use crate::order_meta::OrderMeta;
 use crate::queries::carriages::caravan_food_for;
 use crate::queries::city::npc_city_refuses;
 use crate::queries::command::{commander_of_resident, commands, commands_carriage};
@@ -34,14 +37,17 @@ use crate::queries::trade_quotes::{
 };
 use crate::queries::warehouse::trade_coin_warehouse;
 use crate::queries::warehouse_trade::{
-    delivery_storage, hands_of, load_of, owed_by, quote_delivery, quote_pick_up, quote_trade,
-    trade_problem, trading_warehouse_at, TradeHolder,
+    delivery_storage, hands_of, load_of, open_warehouse_at, owed_by, quote_delivery, quote_pick_up,
+    quote_trade, trade_problem, TradeHolder,
 };
+use crate::running::{in_place, no_ties, RunningOrder};
+use crate::script_actions::{arg, arg_as, place, ActionGroup, Request, ScriptAction};
+use crate::script_views::ScriptType;
 use crate::sight::InvariantViolation;
 
 fn resident_named(world: &WorldState, id: Option<&Value>) -> Option<usize> {
     let id = id?.as_str()?;
-    world.residents.iter().position(|r| r.id == id)
+    resident_index(world, id)
 }
 
 /// Checks a buy or sell order (`tradeOrder(side).validate`): at a trader standing at a stop with
@@ -91,6 +97,47 @@ pub fn apply_trade(
     }));
 }
 
+pub(crate) static TRADE_META: OrderMeta = OrderMeta::not_requested("trade").npc_city();
+
+impl RunningOrder for TradeOrder {
+    in_place!();
+    no_ties!();
+}
+
+pub(crate) static SELL_META: OrderMeta = OrderMeta::fns(
+    "sell",
+    |w, s, o, _| validate_trade(w, s, o, TradeSide::Sell),
+    |w, s, o, _| apply_trade(w, s, o, TradeSide::Sell),
+)
+.gets_off_first()
+.script(&[SELL_ACTION]);
+
+const SELL_ACTION: ScriptAction = ScriptAction {
+    name: "sell",
+    group: ActionGroup::Trade,
+    request: Request::Fields(&[arg("good"), arg("units"), arg_as("carriageId?", "carriageId"), arg_as("cityId?", "cityId")]),
+    cost: 10.0,
+    description: "On a Trade Org warehouse, an NPC city’s storage or the tile of a wandering trader standing at a stop, sell up to `units` of a good at its prices from my hands, or from my carriage there. At a warehouse, with `cityId` (and no carriage), a caravan picks them up from that city’s storage and pays there, less a fee.",
+    returns: ScriptType::String,
+};
+
+pub(crate) static BUY_META: OrderMeta = OrderMeta::fns(
+    "buy",
+    |w, s, o, _| validate_trade(w, s, o, TradeSide::Buy),
+    |w, s, o, _| apply_trade(w, s, o, TradeSide::Buy),
+)
+.gets_off_first()
+.script(&[BUY_ACTION]);
+
+const BUY_ACTION: ScriptAction = ScriptAction {
+    name: "buy",
+    group: ActionGroup::Trade,
+    request: Request::Fields(&[arg("good"), arg("units"), arg_as("carriageId?", "carriageId"), arg_as("cityId?", "cityId")]),
+    cost: 10.0,
+    description: "On a Trade Org warehouse, an NPC city’s storage or the tile of a wandering trader standing at a stop, buy up to `units` of a good at its prices with the coins in my hands, or on my carriage there. At a warehouse, with `cityId`, one of my realm’s cities, a caravan delivers them to its storage for a fee.",
+    returns: ScriptType::String,
+};
+
 /// Checks a swap order (`swap.validate`).
 pub fn validate_swap(
     world: &WorldState,
@@ -129,6 +176,25 @@ pub fn apply_swap(world: &mut WorldState, _sender: &OrderSender, order: &OrderRe
     }));
 }
 
+pub(crate) static SWAP_META: OrderMeta =
+    OrderMeta::fns("swap", |w, s, o, _| validate_swap(w, s, o), |w, s, o, _| apply_swap(w, s, o))
+        .gets_off_first()
+        .script(&[SWAP_ACTION]);
+
+const SWAP_ACTION: ScriptAction = ScriptAction {
+    name: "swap",
+    group: ActionGroup::Trade,
+    request: Request::Fields(&[arg("give"), arg("want"), arg("units"), arg_as("carriageId?", "carriageId")]),
+    cost: 10.0,
+    description: "On a Trade Org warehouse or an NPC city’s storage, get up to `units` of the good `want` for as much of the good `give` as pays for them at its prices, rounded up, from my hands, or from my carriage there. What is over comes back in Coins as far as it holds them. An NPC city swaps only its surplus for what it is short of.",
+    returns: ScriptType::String,
+};
+
+impl RunningOrder for SwapOrder {
+    in_place!();
+    no_ties!();
+}
+
 /// Checks a buy horse order (`buyHorse.validate`).
 pub fn validate_buy_horse(
     world: &WorldState,
@@ -164,9 +230,48 @@ pub fn apply_buy_horse(world: &mut WorldState, _sender: &OrderSender, order: &Or
     horse_order(world, order, true);
 }
 
+pub(crate) static BUY_HORSE_META: OrderMeta = OrderMeta::fns(
+    "buyHorse",
+    |w, s, o, _| validate_buy_horse(w, s, o),
+    |w, s, o, _| apply_buy_horse(w, s, o),
+)
+.gets_off_first()
+.script(&[BUY_HORSE_ACTION]);
+
+const BUY_HORSE_ACTION: ScriptAction = ScriptAction {
+    name: "buyHorse",
+    group: ActionGroup::Trade,
+    request: Request::Fields(&[place("horse", "horseId")]),
+    cost: 10.0,
+    description: "At an NPC city’s finished stable, buy a horse standing in it that it can spare, by it or its id, with the coins in my hands; they go into its storage, and the horse joins my realm where it stands. `city.horses` lists its horses with their prices and why it won’t sell one.",
+    returns: ScriptType::String,
+};
+
 /// Gives a sell horse order (`sellHorse.apply`).
 pub fn apply_sell_horse(world: &mut WorldState, _sender: &OrderSender, order: &OrderRequest) {
     horse_order(world, order, false);
+}
+
+pub(crate) static SELL_HORSE_META: OrderMeta = OrderMeta::fns(
+    "sellHorse",
+    |w, s, o, _| validate_sell_horse(w, s, o),
+    |w, s, o, _| apply_sell_horse(w, s, o),
+)
+.gets_off_first()
+.script(&[SELL_HORSE_ACTION]);
+
+const SELL_HORSE_ACTION: ScriptAction = ScriptAction {
+    name: "sellHorse",
+    group: ActionGroup::Trade,
+    request: Request::Fields(&[place("horse", "horseId")]),
+    cost: 10.0,
+    description: "At an NPC city’s finished stable, sell it a horse of my realm standing in it, by it or its id; the coins go into my hands, and it doesn’t go if I can’t carry them. The horse joins the city where it stands. `city.horsesToSell` lists my horses there with what it pays and why it won’t buy one.",
+    returns: ScriptType::String,
+};
+
+impl RunningOrder for HorseTradeOrder {
+    in_place!();
+    no_ties!();
 }
 
 fn horse_order(world: &mut WorldState, order: &OrderRequest, buy: bool) {
@@ -204,7 +309,7 @@ pub struct TradeLedger {
 }
 
 fn building_index(world: &WorldState, id: &str) -> usize {
-    world.buildings.iter().position(|b| b.id == id).expect("a building of the world")
+    crate::world_index::building_index(world, id).expect("a building of the world")
 }
 
 fn carriage_index(world: &WorldState, id: Option<&str>) -> Option<usize> {
@@ -223,11 +328,20 @@ fn holder_of(world: &WorldState, ri: usize, carriage: Option<usize>) -> (Holder,
     }
 }
 
+/// The price share of each unit of `good` that `from` would give up in a trade (`CONTEXT.md`: Wear:
+/// a worn piece sells and buys for less).
+fn shares_from(world: &WorldState, from: Holder, good: Good) -> Vec<f64> {
+    let units = held(&crate::holders::stock_of(world, from), good);
+    leaving_shares(world, holder_id(world, from), units, good)
+}
+
 fn holder_stock(world: &WorldState, h: Holder) -> &Stock {
     match h {
         Holder::Carriage(k) => &world.carriages[k].load,
         Holder::Resident(i) => &world.residents[i].carried,
-        _ => unreachable!("a trader holds goods in hands or on a carriage"),
+        Holder::Pile(_) | Holder::Storage(_) | Holder::Site(_) | Holder::Vessel(_) => {
+            unreachable!("a trader holds goods in hands or on a carriage")
+        }
     }
 }
 
@@ -241,7 +355,7 @@ pub fn resolve_trades(world: &mut WorldState, size: i32, ledger: &mut TradeLedge
     ledger.records.clear();
     let records = &mut ledger.records;
     let mut traded = 0;
-    for ri in 0..world.residents.len() {
+    for ri in crate::awake::resident_indices(world) {
         let Some(order) = world.residents[ri].order.clone() else { continue };
         match order {
             ResidentOrder::Swap(o) => {
@@ -266,7 +380,41 @@ pub fn resolve_trades(world: &mut WorldState, size: i32, ledger: &mut TradeLedge
                 continue;
             }
             ResidentOrder::Trade(_) | ResidentOrder::HandIn(_) => {}
-            _ => continue,
+            ResidentOrder::WalkTo(_)
+            | ResidentOrder::Drive(_)
+            | ResidentOrder::Haul(_)
+            | ResidentOrder::PickUp(_)
+            | ResidentOrder::Drop(_)
+            | ResidentOrder::Store(_)
+            | ResidentOrder::Fetch(_)
+            | ResidentOrder::Build(_)
+            | ResidentOrder::TearDown(_)
+            | ResidentOrder::Repair(_)
+            | ResidentOrder::WorkAt(_)
+            | ResidentOrder::Breed(_)
+            | ResidentOrder::Attack(_)
+            | ResidentOrder::Climb(_)
+            | ResidentOrder::Teach(_)
+            | ResidentOrder::Train(_)
+            | ResidentOrder::RoadLine(_)
+            | ResidentOrder::WallLine(_)
+            | ResidentOrder::Pay(_)
+            | ResidentOrder::BuyCity(_)
+            | ResidentOrder::BuyOff(_)
+            | ResidentOrder::PayDebt(_)
+            | ResidentOrder::AcceptOffer(_)
+            | ResidentOrder::Relocate(_)
+            | ResidentOrder::Feed(_)
+            | ResidentOrder::Row(_)
+            | ResidentOrder::HaulByWater(_)
+            | ResidentOrder::Sail(_)
+            | ResidentOrder::Equip(_)
+            | ResidentOrder::Crew(_)
+            | ResidentOrder::Push(_)
+            | ResidentOrder::Ram(_)
+            | ResidentOrder::Throw(_)
+            | ResidentOrder::Gather(_)
+            | ResidentOrder::Rally(_) => continue,
         }
         world.residents[ri].order = None;
         let (x, y) = (world.residents[ri].x, world.residents[ri].y);
@@ -287,7 +435,7 @@ pub fn resolve_trades(world: &mut WorldState, size: i32, ledger: &mut TradeLedge
                 continue;
             }
         }
-        let Some(warehouse) = trading_warehouse_at(world, x, y) else { continue };
+        let Some(warehouse) = open_warehouse_at(world, x, y) else { continue };
         let Some(coin_warehouse) = trade_coin_warehouse(world, warehouse) else { continue };
         let w = building_index(world, &warehouse.id);
         let cw = building_index(world, &coin_warehouse.id);
@@ -296,6 +444,8 @@ pub fn resolve_trades(world: &mut WorldState, size: i32, ledger: &mut TradeLedge
         if realm.as_deref().is_some_and(|realm| trade_org_refuses(world, realm)) {
             continue;
         }
+        // Only trade and hand-in orders get past the match above.
+        #[allow(clippy::wildcard_enum_match_arm)]
         let carriage_id = match &order {
             ResidentOrder::Trade(o) => o.carriage_id.clone(),
             ResidentOrder::HandIn(o) => o.carriage_id.clone(),
@@ -318,6 +468,8 @@ pub fn resolve_trades(world: &mut WorldState, size: i32, ledger: &mut TradeLedge
         ensure_stock(world, cw);
         let parties = [holder, Holder::Storage(w), Holder::Storage(cw)];
         let before = total(world, &parties);
+        // Only trade and hand-in orders get past the match above.
+        #[allow(clippy::wildcard_enum_match_arm)]
         let delivery = match &order {
             ResidentOrder::HandIn(_) => true,
             ResidentOrder::Trade(o) => o.city_id.is_some(),
@@ -325,6 +477,8 @@ pub fn resolve_trades(world: &mut WorldState, size: i32, ledger: &mut TradeLedge
         };
         if delivery {
             let Some(realm) = realm else { continue };
+            // Only trade and hand-in orders get past the match above.
+            #[allow(clippy::wildcard_enum_match_arm)]
             let ordered = match &order {
                 ResidentOrder::HandIn(o) => hand_in_order(world, size, ri, &realm, o, w, holder),
                 ResidentOrder::Trade(o) => order_delivery(world, size, ri, &realm, o, w, holder),
@@ -347,8 +501,11 @@ pub fn resolve_trades(world: &mut WorldState, size: i32, ledger: &mut TradeLedge
         }
         let ResidentOrder::Trade(o) = &order else { unreachable!() };
         let owed = owed_by(world, &world.buildings[w].id, o.good);
+        let seller = if o.side == TradeSide::Buy { Holder::Storage(w) } else { holder };
+        let shares = shares_from(world, seller, o.good);
         let hold = TradeHolder { stock: holder_stock(world, holder), room };
-        let q = quote_trade(world, &world.buildings[w], hold, o.side, o.good, o.units, owed);
+        let q =
+            quote_trade(world, &world.buildings[w], hold, o.side, o.good, o.units, owed, &shares);
         let (goods_from, goods_to) = match o.side {
             TradeSide::Buy => (Holder::Storage(w), holder),
             TradeSide::Sell => (holder, Holder::Storage(w)),
@@ -424,7 +581,7 @@ fn trade_with_city(
     if o.city_id.is_some() {
         return false;
     }
-    let ci = world.cities.iter().position(|c| c.id == city_id).expect("a city");
+    let ci = city_index(world, city_id).expect("a city");
     // The city may have come to refuse the realm since the order was given.
     if trader.as_deref().is_some_and(|t| npc_city_refuses(world, &world.cities[ci], t)) {
         return false;
@@ -446,6 +603,8 @@ fn trade_with_city(
     ensure_stock(world, s);
     let parties = [holder, Holder::Storage(s)];
     let before = total(world, &parties);
+    let seller = if o.side == TradeSide::Buy { Holder::Storage(s) } else { holder };
+    let shares = shares_from(world, seller, o.good);
     let hold = TradeHolder { stock: holder_stock(world, holder), room };
     let city = &world.cities[ci];
     let q = quote_npc_trade(
@@ -457,6 +616,7 @@ fn trade_with_city(
         o.good,
         o.units,
         trader.as_deref(),
+        &shares,
     );
     let (goods_from, goods_to) = match o.side {
         TradeSide::Buy => (Holder::Storage(s), holder),
@@ -542,9 +702,12 @@ fn trade_with_trader(
     let (holder, room) = holder_of(world, ri, carriage);
     let parties = [holder, Holder::Carriage(wagon)];
     let before = total(world, &parties);
+    let seller = if o.side == TradeSide::Buy { Holder::Carriage(wagon) } else { holder };
+    let shares = shares_from(world, seller, o.good);
     let hold = TradeHolder { stock: holder_stock(world, holder), room };
     let t = &world.traders[ti];
-    let q = quote_with_trader(world, t, &world.carriages[wagon], hold, o.side, o.good, o.units);
+    let wagon_k = &world.carriages[wagon];
+    let q = quote_with_trader(world, t, wagon_k, hold, o.side, o.good, o.units, &shares);
     let (goods_from, goods_to) = match o.side {
         TradeSide::Buy => (Holder::Carriage(wagon), holder),
         TradeSide::Sell => (holder, Holder::Carriage(wagon)),
@@ -604,7 +767,7 @@ fn swap_here(
     let npc = npc_trading_storage_at(world, r.x, r.y).map(|(c, s)| (c.id.clone(), s.id.clone()));
     let warehouse = match npc {
         Some(_) => None,
-        None => trading_warehouse_at(world, r.x, r.y).map(|b| b.id.clone()),
+        None => open_warehouse_at(world, r.x, r.y).map(|b| b.id.clone()),
     };
     let place = npc.as_ref().map(|(_, s)| s.clone()).or(warehouse.clone());
     let coin_place = match &warehouse {
@@ -613,8 +776,7 @@ fn swap_here(
         None => place.clone(),
     };
     let (Some(place), Some(coin_place)) = (place, coin_place) else { return false };
-    let city =
-        npc.as_ref().map(|(c, _)| world.cities.iter().position(|x| &x.id == c).expect("a city"));
+    let city = npc.as_ref().map(|(c, _)| city_index(world, c).expect("a city"));
     // The place may have come to refuse the realm since the order was given.
     let refuses = |world: &WorldState| {
         realm.as_deref().is_some_and(|realm| match city {
@@ -723,11 +885,10 @@ fn buy_horse_here(
 ) -> bool {
     let r = &world.residents[ri];
     let realm = commander_of_resident(world, r);
-    let Some(hi) = world.horses.iter().position(|h| h.id == o.horse_id) else { return false };
+    let Some(hi) = horse_index(world, &o.horse_id[..]) else { return false };
     let Some(realm) = realm else { return false };
     let Some((city, stable)) = npc_horse_at(world, r, &world.horses[hi]) else { return false };
-    let (ci, sx, sy) =
-        (world.cities.iter().position(|c| c.id == city.id).expect("a city"), stable.x, stable.y);
+    let (ci, sx, sy) = (city_index(world, &city.id[..]).expect("a city"), stable.x, stable.y);
     let horse = &world.horses[hi];
     let (horse_id, horse_name) = (horse.id.clone(), horse.name.clone());
     let (resident_id, name) = (r.id.clone(), r.name.clone());
@@ -790,13 +951,12 @@ fn sell_horse_here(
 ) -> bool {
     let r = &world.residents[ri];
     let realm = commander_of_resident(world, r);
-    let Some(hi) = world.horses.iter().position(|h| h.id == o.horse_id) else { return false };
+    let Some(hi) = horse_index(world, &o.horse_id[..]) else { return false };
     let Some(realm) = realm else { return false };
     let Some((city, stable)) = npc_horse_buyer_at(world, r, &world.horses[hi], &realm) else {
         return false;
     };
-    let (ci, sx, sy) =
-        (world.cities.iter().position(|c| c.id == city.id).expect("a city"), stable.x, stable.y);
+    let (ci, sx, sy) = (city_index(world, &city.id[..]).expect("a city"), stable.x, stable.y);
     let horse = &world.horses[hi];
     let (horse_id, horse_name) = (horse.id.clone(), horse.name.clone());
     let (resident_id, name) = (r.id.clone(), r.name.clone());
@@ -885,7 +1045,7 @@ fn order_delivery(
     w: usize,
     payer: Holder,
 ) -> bool {
-    let city = o.city_id.as_deref().and_then(|id| world.cities.iter().position(|c| c.id == id));
+    let city = o.city_id.as_deref().and_then(|id| city_index(world, id));
     let storage = city
         .filter(|&ci| world.cities[ci].realm_id.as_deref() == Some(realm))
         .and_then(|ci| delivery_storage(world, &world.cities[ci].id))

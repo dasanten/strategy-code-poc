@@ -186,7 +186,7 @@ fn stops_where_it_is_once_too_few_crew_are_aboard() {
     let t = terrain();
     let mut world = setup();
     assert_eq!(sail(&mut world, "w1", 25, 40), Ok(()));
-    run_walking(&mut world, &t, 60, |_| false);
+    run_walking(&mut world, &t, 15, |_| false);
     // One of the crew is lost at sea.
     let w4 = world.residents.iter().position(|r| r.id == "w4").unwrap();
     world.residents.remove(w4);

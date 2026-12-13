@@ -1,4 +1,4 @@
-//! `npc-far-nodes.test.ts`, its slow simulations: an NPC city builds on the far nodes its scouts
+//! Slow simulations of NPC cities on far nodes: an NPC city builds on the far nodes its scouts
 //! found (`CONTEXT.md`: NPC city, Scout; ADR 0026), and its road and crew follow out there.
 
 use csp_shared::balance::{BUILD_MATERIALS, CREW_FOOD, NPC_NODE_REACH, NPC_SURPLUS_CAP, NPC_TOWN};
@@ -36,7 +36,7 @@ fn town_with_far_forest() -> (WorldState, TerrainMap, String, (f64, f64)) {
     add_node(&mut world, &mut terrain, ResourceKind::Forest, node.0, node.1);
     let sector = sector_of(terrain.size, node.0 as i32, node.1 as i32);
     world.cities.iter_mut().find(|c| c.id == city).expect("the city").scouted =
-        Some(CityScouted { sectors: vec![sector], no_way: None, done: None });
+        Some(CityScouted { sectors: vec![sector], no_way: None, no_way_nodes: None, done: None });
     (world, terrain, city, node)
 }
 
@@ -52,7 +52,7 @@ fn no_way(world: &WorldState, city: &str) -> Option<Vec<f64>> {
 }
 
 #[test]
-#[ignore = "16.7 s alone; see #1132"]
+#[ignore = "14.7 s alone; see #1132"]
 fn a_road_follows_out_to_a_far_workplace() {
     let (mut world, terrain, city, node) = town_with_far_forest();
     let place = new_id("b", &mut world.next_id);
@@ -109,7 +109,7 @@ fn a_road_follows_out_to_a_far_workplace() {
 }
 
 #[test]
-#[ignore = "35.0 s alone; see #1132"]
+#[ignore = "37.5 s alone; see #1132"]
 fn a_city_short_of_a_good_builds_on_a_far_node_and_its_crew_stays_fed_there() {
     let (mut world, terrain, city, node) = town_with_far_forest();
     let c = world.cities.iter().find(|c| c.id == city).expect("the city");

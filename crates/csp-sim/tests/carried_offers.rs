@@ -1,6 +1,5 @@
-//! `apps/server/src/carried-offers.test.ts`, one test per `it`, from `setup()` of
-//! `transfers.fixture.ts` as the TypeScript wrote it (`fixtures/trade/transfers.json`). The ways
-//! a realm can name (`carriedWaysFor`) are a client view and come with the server.
+//! Carried offers, one test per case, from the fixture `fixtures/trade/transfers.json`. The ways a
+//! realm can name (`carriedWaysFor`) are a client view and come with the server.
 
 mod common;
 #[path = "goods_support/mod.rs"]
@@ -212,7 +211,7 @@ impl Setup {
     /// Steps until `done`, at least once, at most 20,000 ticks, checking every invariant now and
     /// then (`runUntil`).
     fn run_until(&mut self, mut done: impl FnMut(&WorldState) -> bool) {
-        let mut walking = Walking::new(self.terrain.clone());
+        let mut walking = Walking::without_budget(self.terrain.clone());
         let terrain = self.terrain.clone();
         let mut t = 0;
         while t < 20_000 && (t == 0 || !done(&self.world)) {

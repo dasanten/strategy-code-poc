@@ -1,7 +1,6 @@
-//! `apps/server/src/passengers.test.ts`, the cases on boarding, riding along and getting off.
-//! Still to come with their tickets: loading by `drop` and `unitsThatFitCarriage` (T86.5), the
-//! `stop` order and queue steps (T86.2, T86.12), refilling from a carriage (T86.3), and the
-//! `checkInvariants` checks (T86.13).
+//! The cases on boarding, riding along and getting off. Still to come with their tickets: loading
+//! by `drop` and `unitsThatFitCarriage` (T86.5), the `stop` order and queue steps (T86.2, T86.12),
+//! refilling from a carriage (T86.3), and the `checkInvariants` checks (T86.13).
 
 use std::sync::Arc;
 
@@ -49,7 +48,7 @@ fn board(world: &mut WorldState, map: &TerrainMap, id: &str) -> Result<(), Strin
 
 /// Steps the world until the resident's order is done or 2000 ticks pass.
 fn until(world: &mut WorldState, map: &TerrainMap, id: &str) {
-    walk_out(world, map, &mut Walking::new(Arc::new(map.clone())), id, 2000);
+    walk_out(world, map, &mut Walking::without_budget(Arc::new(map.clone())), id, 2000);
 }
 
 fn drive(world: &mut WorldState, map: &TerrainMap, x: f64, y: f64) -> Result<(), String> {
@@ -209,7 +208,7 @@ fn get_passengers_off_a_carriage_that_is_gone_or_no_longer_of_their_realm() {
 
 /// One tick of the world, walking included.
 fn tick(world: &mut WorldState, map: &TerrainMap) {
-    let mut walking = Walking::new(Arc::new(map.clone()));
+    let mut walking = Walking::without_budget(Arc::new(map.clone()));
     step_world(world, map, &mut Scratch::default(), Some(&mut walking), None);
 }
 
@@ -242,4 +241,22 @@ fn the_driver_and_anyone_beside_a_parked_carriage_refill_from_it() {
     assert_eq!(food(&world, "w1"), HOME_FOOD_LOW, "the driver, the drive over");
     assert_eq!(food(&world, "p2"), HOME_FOOD_LOW, "a resident of the realm next to it");
     assert_eq!(food(&world, "s1"), 0.0, "nobody of another realm");
+}
+
+#[test]
+fn the_invariant_finds_a_passenger_running_an_order_that_gets_them_off_first() {
+    use csp_shared::world::{PayOrder, ResidentOrder};
+    let (mut world, map) = setup();
+    board(&mut world, &map, "p1").expect("aboard");
+    let aboard = |world: &WorldState| -> Vec<String> {
+        crate::invariants::check_all(world, &map)
+            .into_iter()
+            .filter(|v| v.invariant == "passengers-aboard")
+            .map(|v| v.message)
+            .collect()
+    };
+    assert_eq!(aboard(&world), Vec::<String>::new());
+    who_mut(&mut world, "p1").order =
+        Some(ResidentOrder::Pay(PayOrder { contract_id: "c1".into(), weeks: 1.0 }));
+    assert_eq!(aboard(&world), ["resident p1 runs pay aboard"]);
 }

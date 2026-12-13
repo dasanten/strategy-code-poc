@@ -1,15 +1,14 @@
-//! `waiting-for-food.test.ts`'s slow simulations (#1038). The file's other cases are not ported
-//! yet.
+//! The slow simulations of Waiting for Food (#1038).
 
 use std::sync::Arc;
 
-use csp_shared::balance::{AVERAGE_HORSE_STATS, FOOD_PER_DAY, HQ_PEOPLE_FOOD_DAYS};
+use csp_shared::balance::{AVERAGE_HORSE_STATS, CARAVAN_FOOD, FOOD_PER_DAY, HQ_PEOPLE_FOOD_DAYS};
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{Good, Stock};
 
 use super::*;
 use crate::invariants::check_all;
-use crate::queries::carriages::crew_ids_of;
+use crate::queries::carriages::{caravan_food_for, crew_ids_of, trader_food};
 use crate::random::Mulberry32;
 use crate::realm_test_world::plains;
 use crate::tick::Scratch;
@@ -24,7 +23,7 @@ const HQ: i32 = 128;
 const LEG: i32 = 600;
 
 #[test]
-#[ignore = "9.0 s alone; see #1132"]
+#[ignore = "10.2 s alone; see #1132"]
 fn a_waiting_horse_doesnt_go_down_nor_the_hqs_people_go_hungry_for_it() {
     // `world({ posts: 3 })`: the HQ and three posts `LEG` tiles east of it, with their caravans.
     let terrain = plains(SIZE);
@@ -59,7 +58,7 @@ fn a_waiting_horse_doesnt_go_down_nor_the_hqs_people_go_hungry_for_it() {
     w.buildings[storage].stock = Some(Stock::from([(Good::Food, keep)]));
 
     // No Food in the warehouse, so they stand and wait, on what the farms bring.
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
     for _ in 0..6 * TICKS_PER_GAME_DAY as usize {
         step_world(&mut w, &terrain, &mut scratch, Some(&mut walking), None);
@@ -83,7 +82,7 @@ fn a_waiting_horse_doesnt_go_down_nor_the_hqs_people_go_hungry_for_it() {
 }
 
 #[test]
-#[ignore = "27.3 s alone; see #1132"]
+#[ignore = "29.8 s alone; see #1132"]
 fn its_carriages_wait_then_leave_with_enough_nobody_goes_down_on_the_first_legs_and_supply_goes_on()
 {
     use crate::queries::city::town_hall_of;
@@ -92,6 +91,7 @@ fn its_carriages_wait_then_leave_with_enough_nobody_goes_down_on_the_first_legs_
     use crate::traders::place_traders;
     use csp_shared::balance::CARAVAN_ESCORTS;
     use csp_shared::footprint::middle_of;
+    use csp_shared::terrain::wrap_distance;
 
     let terrain = plains(SIZE);
     let mut w = create_world(&terrain, 1);
@@ -138,7 +138,7 @@ fn its_carriages_wait_then_leave_with_enough_nobody_goes_down_on_the_first_legs_
     let hq_city = w.cities.iter().find(|c| c.id == hq).unwrap().clone();
     let hall = middle_of(placed(town_hall_of(&w, &hq_city).unwrap()), SIZE);
     let mut seen: std::collections::HashMap<String, f64> = Default::default();
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
     for _day in 1..=15 {
         for _ in 0..TICKS_PER_GAME_DAY as usize {
@@ -163,14 +163,89 @@ fn its_carriages_wait_then_leave_with_enough_nobody_goes_down_on_the_first_legs_
             w.horses.iter().filter(|h| h.down_until.is_some()).map(|h| &h.id).collect();
         assert_eq!(horses_down, Vec::<&String>::new());
     }
-    // All of them got away in the end, none of them short for the way.
+    // All of them got away in the end, none of them short for the way: a caravan's way is the one
+    // to its own post, which round the west side of the map is 424 to 640 tiles, not `LEG` (#1931:
+    // caravan1012's post, 449 tiles away, asks 24 Food; 60 tiles out it held 27 of the 30 the
+    // test asked for 600 tiles, and reached its post with 25).
     assert_eq!(seen.len(), convoys.len());
-    let enough = food_for_way(CARAVAN_ESCORTS, f64::from(LEG), 0.0) - 2.0;
+    let enough = |tiles: f64| food_for_way(CARAVAN_ESCORTS, tiles, 0.0, caravan_food_for) - 2.0;
+    let way_of = |id: &String| {
+        let Some(c) = w.caravans.iter().find(|c| &c.id == id) else { return f64::from(LEG) };
+        let post = w.cities.iter().find(|p| p.id == c.post_id).unwrap();
+        let there = middle_of(placed(town_hall_of(&w, post).unwrap()), SIZE);
+        wrap_distance(SIZE, hall, there)
+    };
     for (id, _, _) in &convoys {
-        assert!(seen[id] >= enough, "{id} left with {}", seen[id]);
+        assert!(seen[id] >= enough(way_of(id)), "{id} left with {}", seen[id]);
     }
     // And every post got what only a carriage brings it.
     for &b in &warehouses {
         assert!(w.buildings[b].stock.as_ref().is_some_and(|s| held(s, Good::GoldOre) > 0.0));
     }
+}
+
+#[test]
+fn a_trader_sets_off_with_food_for_its_longest_leg_round_the_land() {
+    // #1884: on a 63-city land a trader's first leg ran from the HQ to the far side of its loop,
+    // about 1,570 tiles round the land's north, with two stops: 27 game days' drive to the first,
+    // 3.3 times the plain walk, on ground where its crew and horse ate some 2.5 Food a day, and
+    // about 5 days more by its stops to its post. It set off with the 60 Food the way then asked,
+    // its horse went Down with the load empty, and its crew starved beside it.
+    let plain_days = 1570.0 * WALK_TICKS_PER_TILE / TICKS_PER_GAME_DAY;
+    assert!((8.0..9.0).contains(&plain_days), "{plain_days}");
+    let escorts = TRADER_ESCORTS;
+    let eaten = (27.0 + 5.0) * 2.5;
+    assert!(food_for_way(escorts, 1570.0, 2.0, trader_food) >= eaten);
+    // A caravan keeps what it did: its ways run between the HQ and one post.
+    assert_eq!(caravan_food_for(CARAVAN_ESCORTS), CARAVAN_FOOD);
+}
+
+#[test]
+fn a_caravan_waits_at_the_hq_for_food_for_its_way_to_a_far_post() {
+    // #1892: on the land of seed 1 the HQ stands at (2544, 4680) and a post at (960, 1039). Its
+    // caravan, wanting only the 72 Food it keeps, drove some 35 game days, its crew and horse eating
+    // 2.25 a day, and its crew went Down short of the post.
+    use csp_shared::balance::MAP_SIZE;
+    let terrain = plains(MAP_SIZE);
+    let mut w = create_world(&terrain, 1);
+    let mut m = Mulberry32::new(5.0);
+    found_trade_org_hq(&mut w, &terrain, 2544, 4680, &mut || m.next());
+    found_trading_post(&mut w, &terrain, 960, 1039, None, &mut || m.next());
+    place_caravans(&mut w);
+    let ci = 0;
+    let ki = w.carriages.iter().position(|k| k.id == w.caravans[ci].carriage_id).unwrap();
+    assert_eq!(w.caravans[ci].heading, Heading::Hq);
+    let eaten = 35.0 * 2.25;
+    let want = caravan_food_wanted(&w, ci, ki, MAP_SIZE);
+    assert!(want >= eaten && want > CARAVAN_FOOD, "{want}");
+    // With what it keeps on board, it still takes more from a storage that has it to spare.
+    let storage = hq_end(&w).storage.unwrap();
+    w.buildings[storage].stock = Some(Stock::from([(Good::Food, 5000.0)]));
+    w.carriages[ki].load.insert(Good::Food, CARAVAN_FOOD);
+    let driver = w.caravans[ci].driver_id.clone();
+    let ri = w.residents.iter().position(|r| Some(&r.id) == driver.as_ref()).unwrap();
+    assert!(top_up_food(&mut w, Convoy::Caravan(ci), ri, storage, ki, Some(want)));
+}
+
+#[test]
+fn a_caravan_takes_food_at_its_far_post_for_its_way_back() {
+    // #1892: the same caravan, at its post with the 72 Food it keeps, drove home and its crew went
+    // Down some 200 tiles short of the HQ.
+    use csp_shared::balance::{CARAVAN_ESCORTS, MAP_SIZE};
+    let terrain = plains(MAP_SIZE);
+    let mut w = create_world(&terrain, 1);
+    let mut m = Mulberry32::new(5.0);
+    found_trade_org_hq(&mut w, &terrain, 2544, 4680, &mut || m.next());
+    found_trading_post(&mut w, &terrain, 960, 1039, None, &mut || m.next());
+    place_caravans(&mut w);
+    let ci = 0;
+    let ki = w.carriages.iter().position(|k| k.id == w.caravans[ci].carriage_id).unwrap();
+    w.caravans[ci].heading = Heading::Post;
+    (w.carriages[ki].x, w.carriages[ki].y) = (960.0, 1039.0);
+    let eaten = 35.0 * 2.25;
+    let want = caravan_food_wanted(&w, ci, ki, MAP_SIZE);
+    assert!(want >= eaten && want > CARAVAN_FOOD, "{want}");
+    // A post near the HQ: what it keeps is enough.
+    (w.carriages[ki].x, w.carriages[ki].y) = (2544.0, 4400.0);
+    assert_eq!(caravan_food_wanted(&w, ci, ki, MAP_SIZE), caravan_food_for(CARAVAN_ESCORTS));
 }

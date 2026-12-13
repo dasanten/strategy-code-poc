@@ -1,6 +1,5 @@
-//! Not in the TypeScript tests: what the TypeScript language did through JavaScript without
-//! saying so, checked against Node (the expected values are what `node` printed for the same
-//! script on the frozen `packages/lang`).
+//! What the script language does through JavaScript without saying so, checked against Node (the
+//! expected values are what `node` printed for the same script on the original implementation).
 
 mod support;
 
@@ -15,7 +14,13 @@ fn orders_object_keys_as_javascript_does() {
         exec("let o = {b: 1, \"2\": 2, a: 3, \"1\": 4}; o[\"0\"] = 5; out(o)");
     let key_order: Vec<String> = match &printed[0] {
         csp_lang::Value::Object(o) => o.borrow().iter().map(|(k, _)| k.to_string()).collect(),
-        other => panic!("{other:?}"),
+        other @ (csp_lang::Value::Null
+        | csp_lang::Value::Bool(_)
+        | csp_lang::Value::Number(_)
+        | csp_lang::Value::String(_)
+        | csp_lang::Value::List(_)
+        | csp_lang::Value::Function(_)
+        | csp_lang::Value::Native(_)) => panic!("{other:?}"),
     };
     assert_eq!(key_order, ["0", "1", "2", "b", "a"]);
 }

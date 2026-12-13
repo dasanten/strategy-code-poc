@@ -1,8 +1,8 @@
-//! The people queries of `packages/shared`: relocating (`relocate.ts`), the Leader handover
-//! (`leader.ts`), the names Players give (`names.ts`) and the first-day card (`first-day.ts`).
-//! `CONTEXT.md`: Relocate, Leader handover, Renaming a resident, Renaming a city, Renaming a
+//! The people queries: relocating, the Leader handover, the names Players give and the first-day
+//! card. `CONTEXT.md`: Relocate, Leader handover, Renaming a resident, Renaming a city, Renaming a
 //! horse, Realm name, First day.
 
+use crate::world_index::city_by_id;
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -41,7 +41,7 @@ pub fn relocate_problem(
     residents: &[&Resident],
     city_id: Option<&str>,
 ) -> Option<String> {
-    let Some(city) = world.cities.iter().find(|c| Some(c.id.as_str()) == city_id) else {
+    let Some(city) = city_id.and_then(|id| city_by_id(world, id)) else {
         return Some("not a city of your realm".into());
     };
     if city.realm_id.as_deref() != Some(realm_id) {
@@ -109,7 +109,7 @@ impl<'a> Given<'a> {
     fn text(self) -> Option<&'a str> {
         match self {
             Given::Text(s) => Some(s),
-            _ => None,
+            Given::Missing | Given::NotText => None,
         }
     }
 }

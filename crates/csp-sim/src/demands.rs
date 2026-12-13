@@ -1,12 +1,13 @@
-//! Demands (`apps/server/src/demands.ts`, `CONTEXT.md`: Demand; ADR 0024): a realm sends another
-//! realm it knows of terms, a note and a deadline. It arrives at once, wherever the other is. They
-//! accept or decline it, or let it lapse, and both realm logs say so. Accepting carries out the
-//! terms. Otherwise it is only words. The game answers for an NPC city and the Trade Organization,
-//! at the next planning pass (ADR 0016).
+//! Demands (`CONTEXT.md`: Demand; ADR 0024): a realm sends another realm it knows of terms, a note
+//! and a deadline. It arrives at once, wherever the other is. They accept or decline it, or let it
+//! lapse, and both realm logs say so. Accepting carries out the terms. Otherwise it is only words.
+//! The game answers for an NPC city and the Trade Organization, at the next planning pass (ADR
+//! 0016).
 
 use csp_shared::balance::{
     DEMANDS_PER_GAME_DAY, DEMAND_DECLINED_STANDING_LOSS, DEMAND_MAX_DAYS, DEMAND_NOTE_MAX_LENGTH,
-    DEMAND_TRADE_ORG_STANDING_LOSS, NPC_PLAN_TICKS, TRADE_ORG_DEBT_DEMAND_DAYS, TRADE_ORG_LOSS,
+    DEMAND_TRADE_ORG_STANDING_LOSS, NPC_DEMAND_COINS, NPC_DEMAND_DAYS, NPC_PLAN_TICKS,
+    TRADE_ORG_DEBT_DEMAND_DAYS, TRADE_ORG_LOSS,
 };
 use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_DAY;
@@ -18,10 +19,11 @@ use serde_json::Value;
 
 use crate::capture::{hand_over_city, return_post};
 use crate::events::record_event;
-use crate::goods_deps::{new_id, realm_name};
+use crate::goods_deps::new_id;
 use crate::invariants::InvariantViolation;
 use crate::npc_plan::plan_due;
 use crate::offers::{sees_storage_of, set_aside_for_demand};
+use crate::order_meta::OrderMeta;
 use crate::order_sender::OrderSender;
 use crate::orders::OrderKind;
 use crate::queries::alliance_rules::is_alliance_city;
@@ -38,10 +40,12 @@ use crate::queries::offers::offer_storage;
 use crate::queries::persuasion::respect_seen_by;
 use crate::queries::standing::{organization_label, standing_organization, TRADE_ORG};
 use crate::queries::warehouse_trade::delivery_storage;
+use crate::script_actions::{arg, ActionGroup, Request, ScriptAction};
+use crate::script_views::ScriptType;
 use crate::sight::{sight_of, Spot};
 use crate::standing::change_standing;
 use crate::transfers::{order_debt_collection, order_pick_up};
-use crate::world_index::WorldIndex;
+use crate::world_index::{city_buildings, city_by_id, WorldIndex};
 
 fn text<'o>(order: &'o OrderRequest, k: &str) -> Option<&'o str> {
     order.fields.get(k).and_then(Value::as_str)
@@ -81,13 +85,11 @@ fn known_city(
     size: Option<i32>,
 ) -> Option<KnownCity> {
     let realm = &world.realms[realm];
-    let city = world.cities.iter().find(|c| Some(c.id.as_str()) == city_id);
+    let city = city_id.and_then(|id| city_by_id(world, id));
     if let (Some(city), Some(size)) = (city, size) {
         let index = WorldIndex::new(world, size);
         let eyes = sight_of(world, &index, &realm.id, None);
-        let seen = world.buildings.iter().any(|b| {
-            b.city_id.as_deref() == Some(city.id.as_str()) && eyes.sees(Spot { x: b.x, y: b.y })
-        });
+        let seen = city_buildings(world, &city.id).any(|b| eyes.sees(Spot { x: b.x, y: b.y }));
         if seen {
             return Some(KnownCity {
                 name: city.name.clone(),
@@ -102,7 +104,7 @@ fn known_city(
             realm_id: c.realm_id.clone(),
             trade_org: c.trade_org.is_some(),
         }),
-        _ => None,
+        Remembered::City(_) | Remembered::Building(_) => None,
     })
 }
 
@@ -249,7 +251,10 @@ fn tell_both(
         AnsweredBy::TradeOrg => DemandOtherIs::TradeOrg,
         AnsweredBy::City => DemandOtherIs::City,
     });
-    let sender_is = (d.from_id == TRADE_ORG).then_some(DemandOtherIs::TradeOrg);
+    let sender_is = answered_by_game(world, &d.from_id).map(|a| match a {
+        AnsweredBy::TradeOrg => DemandOtherIs::TradeOrg,
+        AnsweredBy::City => DemandOtherIs::City,
+    });
     let to_sender = RealmEventWhat::Demand {
         demand_id: d.id.clone(),
         what: sender,
@@ -265,7 +270,7 @@ fn tell_both(
         demand_id: d.id.clone(),
         what: receiver,
         mine: false,
-        other: realm_name(world, &d.from_id),
+        other: organization_label(world, &d.from_id),
         other_is: sender_is,
         terms: d.terms.clone(),
         leader_died: extra.leader_died,
@@ -313,6 +318,18 @@ impl OrderKind for SendDemand {
     }
 }
 
+pub(crate) static SEND_DEMAND_META: OrderMeta =
+    OrderMeta::request("sendDemand", &SendDemand).keeps_script().script(&[SEND_DEMAND_ACTION]);
+
+const SEND_DEMAND_ACTION: ScriptAction = ScriptAction {
+    name: "sendDemand",
+    group: ActionGroup::Ruling,
+    request: Request::Fields(&[arg("realmId"), arg("terms"), arg("note"), arg("days")]),
+    cost: 10.0,
+    description: "Send a realm my realm knows of a demand, wherever it is: `terms` is `{ kind: \"city\", cityId: id }` for a city of theirs I know of, or `{ kind: \"goods\", goods: { food: 5, coins: 20 } }`, with a note of at most 280 characters and a deadline 1 to 60 game days away. My realm sends at most 3 a game day. It is only words: nothing happens by itself when it is ignored. `realmId` can also be an NPC city I know of, or `\"trade-org\"`: the game answers within a game hour.",
+    returns: ScriptType::String,
+};
+
 /// The demand `demandId` sent to the Player's realm, or a reason it can't be answered
 /// (`demandToAnswer`).
 fn demand_to_answer(
@@ -355,10 +372,33 @@ fn answered(
         Answer::Lapsed => DemandWhat::Lapsed,
     };
     tell_both(world, d, what, what, Extra { leader_died: None, handed_over });
+    crate::npc_demands::npc_demand_ended(world, d, answer == Answer::Accepted);
     if answer != Answer::Accepted {
         debt_demand_ended(world, d);
     }
 }
+
+/// An NPC city sends `to` its demand (`CONTEXT.md`: NPC demand): `NPC_DEMAND_COINS`, by
+/// `NPC_DEMAND_DAYS`, with its note.
+pub fn send_npc_demand(world: &mut WorldState, city_id: &str, to: &str) {
+    let tick = world.tick as f64;
+    let demand = Demand {
+        id: new_id(world, "demand"),
+        from_id: city_id.to_string(),
+        to_id: to.to_string(),
+        terms: DemandTerms::Goods {
+            goods: [(Good::Coins, NPC_DEMAND_COINS)].into_iter().collect(),
+        },
+        note: NPC_DEMAND_NOTE.into(),
+        sent_at: tick,
+        deadline: tick + NPC_DEMAND_DAYS * TICKS_PER_GAME_DAY,
+    };
+    world.demands.push(demand.clone());
+    tell_both(world, &demand, DemandWhat::Sent, DemandWhat::Received, Extra::default());
+}
+
+/// What an NPC city writes in its demand (`CONTEXT.md`: NPC demand).
+pub const NPC_DEMAND_NOTE: &str = "We are stronger than you. Send us this by a Transfer, and we stay at peace. Refuse, and you are our enemy.";
 
 /// What the Trade Organization writes in its demand for a debt (`DEBT_DEMAND_NOTE`).
 pub const DEBT_DEMAND_NOTE: &str = "Pay what you owe at any of our warehouses, or hand it over here. Past the deadline our army comes for your workplaces.";
@@ -501,7 +541,7 @@ fn goods_problem(
     if let Some(p) = demand_hand_over_problem(world, &d.to_id, d, how) {
         return Some(p);
     }
-    let size = size.filter(|_| d.from_id != TRADE_ORG)?;
+    let size = size.filter(|_| answered_by_game(world, &d.from_id).is_none())?;
     if how.and_then(|h| h.get("way")).and_then(Value::as_str) != Some("transfer") {
         return None;
     }
@@ -511,7 +551,7 @@ fn goods_problem(
 }
 
 fn city_name(world: &WorldState, id: &str) -> String {
-    world.cities.iter().find(|c| c.id == id).map(|c| c.name.clone()).unwrap_or_default()
+    city_by_id(world, id).map(|c| c.name.clone()).unwrap_or_default()
 }
 
 /// The goods of an accepted demand change hands the way its receiver named, as far as the storage
@@ -611,6 +651,19 @@ impl OrderKind for AcceptDemand {
     }
 }
 
+pub(crate) static ACCEPT_DEMAND_META: OrderMeta = OrderMeta::request("acceptDemand", &AcceptDemand)
+    .keeps_script()
+    .script(&[ACCEPT_DEMAND_ACTION]);
+
+const ACCEPT_DEMAND_ACTION: ScriptAction = ScriptAction {
+    name: "acceptDemand",
+    group: ActionGroup::Ruling,
+    request: Request::Fields(&[arg("demandId"), arg("handOver")]),
+    cost: 10.0,
+    description: "Accept a demand sent to my realm. A demand for a city hands it over at once, also my last one; a city no longer mine is refused. A demand for goods or Coins names how they go in `handOver`: `{ way: \"setAside\", storageId: id }`, at a storage of mine for the sender alone to fetch, or `{ way: \"transfer\", fromCityId: id, toCityId: id }`, by Transfers from a city of mine to one of theirs whose storage I see, for a fee I pay. What the storage holds goes, up to what was demanded; with none of it there, it is refused. For the Trade Organization’s demand for my debt, its caravan fetches what is set aside at a storage in a city for no fee, and a Transfer goes to its nearest warehouse whatever `toCityId` says; what they bring in comes off the debt.",
+    returns: ScriptType::String,
+};
+
 /// Declining a demand (`declineDemand`): that is all that happens.
 pub struct DeclineDemand;
 
@@ -637,6 +690,20 @@ impl OrderKind for DeclineDemand {
         }
     }
 }
+
+pub(crate) static DECLINE_DEMAND_META: OrderMeta =
+    OrderMeta::request("declineDemand", &DeclineDemand)
+        .keeps_script()
+        .script(&[DECLINE_DEMAND_ACTION]);
+
+const DECLINE_DEMAND_ACTION: ScriptAction = ScriptAction {
+    name: "declineDemand",
+    group: ActionGroup::Ruling,
+    request: Request::Fields(&[arg("demandId")]),
+    cost: 10.0,
+    description: "Decline a demand sent to my realm.",
+    returns: ScriptType::String,
+};
 
 /// A realm's Leader died (`lapseDemandsOnLeaderDeath`, `CONTEXT.md`: Self-managed city): its
 /// demands, sent or received, lapse at once. Call it before the realm ends.
@@ -679,7 +746,7 @@ fn city_gives_in(world: &mut WorldState, city_id: &str, d: &Demand, size: i32) {
         DemandTerms::Goods { goods } => goods,
     };
     let units = |s: &Stock| s.values().sum::<f64>();
-    let city = world.cities.iter().find(|c| c.id == city_id).expect("checked");
+    let city = city_by_id(world, city_id).expect("checked");
     let mut from: Option<(Building, Stock)> = None;
     for storage in npc_storages(world, city) {
         let going =
@@ -704,7 +771,7 @@ fn city_gives_in(world: &mut WorldState, city_id: &str, d: &Demand, size: i32) {
 /// otherwise waits, wavering, and declines when the deadline comes first. A city that is no NPC
 /// city any more lapses it.
 fn answer_as_game(world: &mut WorldState, d: &Demand, size: i32) {
-    let city = world.cities.iter().find(|c| c.id == d.to_id);
+    let city = city_by_id(world, &d.to_id[..]);
     if d.to_id != TRADE_ORG && !city.is_some_and(for_sale) {
         answered(world, d, Answer::Lapsed, None);
         return;
@@ -753,6 +820,7 @@ pub fn step_demands(world: &mut WorldState) {
     world.demands.retain(|d| tick < d.deadline);
     for d in &lapsed {
         tell_both(world, d, DemandWhat::Lapsed, DemandWhat::Lapsed, Extra::default());
+        crate::npc_demands::npc_demand_ended(world, d, false);
         debt_demand_ended(world, d);
     }
 }
@@ -777,7 +845,13 @@ pub fn demands_sound(world: &WorldState) -> Vec<InvariantViolation> {
             report(format!("demand {} is sent to its own sender", d.id), &d.id);
         }
         let by_game = answered_by_game(world, &d.to_id).is_some();
-        let sides: &[&String] = if by_game { &[&d.from_id] } else { &[&d.from_id, &d.to_id] };
+        // An NPC city sends its own (`CONTEXT.md`: NPC demand), checked by `npc-demands-sound`.
+        let from_city = answered_by_game(world, &d.from_id) == Some(AnsweredBy::City);
+        let sides: &[&String] = match (by_game, from_city) {
+            (true, _) => &[&d.from_id],
+            (false, true) => &[&d.to_id],
+            (false, false) => &[&d.from_id, &d.to_id],
+        };
         for realm in sides {
             if realm.as_str() != TRADE_ORG && !world.realms.iter().any(|r| &&r.id == realm) {
                 report(format!("demand {} has realm {realm}, which does not exist", d.id), &d.id);

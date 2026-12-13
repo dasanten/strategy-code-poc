@@ -1,6 +1,6 @@
 # Proposal: NPC cities with ambitions
 
-Settled with Daniel on 2026-10-31 in a grilling session. The rules are in `CONTEXT.md` (Crew
+Settled with Daniel on 2026-10-31 in a grilling session. The rules are in `docs/context/` (Crew
 food, NPC city, NPC reserve, NPC trader, Full city, Founding, Trade Org HQ, Trading post); the
 compute model is ADR 0016. This file says what to build, in what order, and with which numbers.
 Ticketed as [Epic 48](https://github.com/dasanten/strategy-code-poc/issues/567), tickets #568–#573.
@@ -46,7 +46,7 @@ Trade Organization founding anything, any cap on daughters beyond "full" and fre
 ## Tickets, in order
 
 Each ticket is a vertical slice with its tests and invariants (ADR 0004) and updates its Wiki
-section. Balance numbers are first picks for `packages/shared/src/balance.ts`; list them in the
+section. Balance numbers are first picks for `crates/csp-shared/src/balance/`; list them in the
 PR.
 
 ### T1. Crew food in the Work default

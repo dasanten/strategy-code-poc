@@ -1,7 +1,7 @@
-//! The Players' realm logs (`apps/server/src/events.ts`): writing down what happened in a realm.
+//! The Players' realm logs: writing down what happened in a realm.
 //!
-//! Ported with the residents (T86.3), who write the most of it; T86.13 adds the rest of
-//! `events.ts` and the invariants over it here.
+//! Written with the residents (T86.3), who write the most of it; T86.13 adds the rest and the
+//! invariants over it here.
 
 use csp_shared::balance::REALM_LOG_LENGTH;
 use csp_shared::world::{RealmEvent, RealmEventWhat, WorldState};
@@ -43,6 +43,19 @@ pub fn events_for(world: &WorldState, user_id: u64, after: u64) -> Vec<&RealmEve
     world.events.iter().filter(|e| e.user_id == user_id && e.seq > after).collect()
 }
 
+/// For tests about something else: whether an event is not a city first seen, which a resident
+/// walking about may add to the realm log at any time (`CONTEXT.md`: Realm log).
+#[cfg(test)]
+pub(crate) fn not_city_seen(e: &&RealmEvent) -> bool {
+    !matches!(e.what, RealmEventWhat::CitySeen(_))
+}
+
+/// For tests about something else: the last event of the log but for the cities first seen.
+#[cfg(test)]
+pub(crate) fn last_but_cities_seen(world: &WorldState) -> Option<&RealmEvent> {
+    world.events.iter().rev().find(not_city_seen)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,6 +70,8 @@ mod tests {
             leader_id: "r1".into(),
             name: None,
             demands_sent_at: None,
+            heir_id: None,
+            founded_at: None,
         });
         let what = || RealmEventWhat::FoodSpoiled { units: 1.0 };
         record_event(&mut world, None, what());

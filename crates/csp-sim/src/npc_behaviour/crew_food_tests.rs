@@ -1,5 +1,5 @@
-//! `crew-food.test.ts`'s slow simulation (#1038): a far lumber camp of an NPC village kept at
-//! work for 30 game days, its carrier bringing the crew's Food. The file's other cases are not
+//! The slow simulation of crews' Food (#1038): a far lumber camp of an NPC village kept at work
+//! for 30 game days, its carrier bringing the crew's Food. The other crew Food cases are not
 //! ported yet.
 
 use std::collections::HashMap;
@@ -38,7 +38,7 @@ fn memory<'r>(r: &'r Resident, k: &str) -> Option<&'r Value> {
 }
 
 #[test]
-#[ignore = "26.1 s alone; see #1132"]
+#[ignore = "27.2 s alone; see #1132"]
 fn a_lumber_camp_160_tiles_from_home_keeps_six_workers_at_work_for_30_game_days_only_the_carrier_leaving(
 ) {
     // `village(400)`.

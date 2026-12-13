@@ -1,32 +1,35 @@
-//! An NPC city's own trade runs (`apps/server/src/npc-trader.ts`, `CONTEXT.md`: NPC trader). Its
-//! planning pass sends spare hands, up to the number its size allows, each with a full load of a
-//! surplus good to the nearest Trade Org warehouse in reach; between passes the city walks each
-//! through their run with orders a Player could give (`run_trader`, ADR 0002). The runs are kept in
-//! the city's plan (`CityPlan.traders`). A trader goes to a Player's offer in reach when one suits
-//! the city, and only the planning pass looks for one (ADR 0016).
+//! An NPC city's own trade runs (`CONTEXT.md`: NPC trader). Its planning pass sends spare hands, up
+//! to the number its size allows, each with a full load of a surplus good to the nearest Trade Org
+//! warehouse in reach; between passes the city walks each through their run with orders a Player
+//! could give (`run_trader`, ADR 0002). The runs are kept in the city's plan (`CityPlan.traders`).
+//! A trader goes to a Player's offer in reach when one suits the city, and only the planning pass
+//! looks for one (ADR 0016).
 
+use crate::world_index::building_by_id;
 use std::collections::HashSet;
 
 use csp_shared::balance::{
-    set_out_food, GOOD_WEIGHT, NPC_OFFER_REACH, NPC_RESIDENTS_PER_TRADER, NPC_TRADER_GIVE_UP_DAYS,
-    NPC_TRADER_REACH, OWN_FOOD, WALK_TICKS_PER_TILE,
+    road_crew_food, set_out_food, GOOD_WEIGHT, NPC_OFFER_REACH, NPC_RESIDENTS_PER_TRADER,
+    NPC_TRADER_GIVE_UP_DAYS, OWN_FOOD, WALK_TICKS_PER_TILE,
 };
 use csp_shared::footprint::is_at;
 use csp_shared::goods::{put_away_units, WEAPONS};
 use csp_shared::terrain::wrap_distance;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{
-    AcceptOfferOrder, Building, BuildingKind, Carriage, City, CityJob, CityJobKind, CityProject,
-    CityTrader, CityTraderOffer, DropOrder, Good, GoodsSpot, Offer, PickUpOrder, ResidentOrder,
-    Stock, TradeOrder, TradeSide, Trader, TraderLeg, WorldState,
+    AcceptOfferOrder, Building, Carriage, City, CityJob, CityJobKind, CityProject, CityTrader,
+    CityTraderOffer, DropOrder, Good, GoodsSpot, Offer, PickUpOrder, ResidentOrder, Stock,
+    TradeOrder, TradeSide, Trader, TraderLeg, WorldState,
 };
 
 use crate::npc_behaviour::{npc_home, walk_to, Jobs};
 use crate::npc_chain::{chain_input, makes, project_needs, reserve_lacks, short_goods};
+use crate::npc_escort::escort_run;
 use crate::npc_plan::farmers_wanted;
-use crate::npc_scouts::knows_node;
+use crate::npc_roads::WayFinder;
+use crate::npc_scouts::knows_node_of;
 use crate::queries::alliance::allied;
-use crate::queries::building::node_good;
+
 use crate::queries::city::{city_residents, in_city_area, npc_city_refuses};
 use crate::queries::names::{good_name, held, held_in, placed, PRICED_GOODS};
 use crate::queries::npc_trade::{npc_city_stock, npc_reserve, npc_storages};
@@ -34,9 +37,8 @@ use crate::queries::residents::{carry_capacity, good_weight, is_armed};
 use crate::queries::trade_quotes::{npc_offer_times, quote_with_trader, OfferTerms};
 use crate::queries::trader_trade::{trader_prices, trader_standing, trader_stock};
 use crate::queries::walls::wall_side;
-use crate::queries::warehouse::{stock_floor, trade_coin_warehouse};
+use crate::queries::warehouse::{nearest_pricing, stock_floor};
 use crate::queries::warehouse_trade::{hands_of, TradeHolder};
-use crate::sight::InvariantViolation;
 
 /// Ticks after it left that a city stops waiting for its trader (`GIVE_UP_TICKS`).
 const GIVE_UP_TICKS: f64 = NPC_TRADER_GIVE_UP_DAYS * TICKS_PER_GAME_DAY;
@@ -59,9 +61,11 @@ fn trade_job() -> CityJob {
 }
 
 /// How many traders a city has out at once (`tradersWanted`): one for each
-/// `NPC_RESIDENTS_PER_TRADER` of its residents, and a village keeps one.
+/// `NPC_RESIDENTS_PER_TRADER` of its residents, and a village keeps one; more under Trade
+/// (`NPC_STANCE.trade_traders`).
 pub fn traders_wanted(world: &WorldState, city: &City) -> usize {
     1.max((city_residents(world, &city.id).len() as f64 / NPC_RESIDENTS_PER_TRADER).floor() as usize)
+        + crate::npc_stance::extra_traders(city)
 }
 
 /// The city's traders still out (`tradersOut`), at the start of its planning pass: one out longer
@@ -90,16 +94,14 @@ struct SpokenFor {
 }
 
 /// What the city's traders out have spoken for (`spokenFor`).
-fn spoken_for(world: &WorldState, city: &City, adults: &[usize]) -> SpokenFor {
+fn spoken_for(world: &WorldState, city: &City) -> SpokenFor {
     let mut spoken = SpokenFor::default();
     let traders = world.city_plans.get(&city.id).and_then(|p| p.traders.as_ref());
     for t in traders.into_iter().flatten() {
-        let r = adults.iter().map(|&i| &world.residents[i]).find(|x| x.id == t.resident_id);
-        let fetched = if t.visiting_id.is_some() {
-            t.loaded == Some(true)
-        } else {
-            t.sells.keys().all(|g| r.is_some_and(|r| held(&r.carried, *g) >= 1.0))
-        };
+        // A run to a visiting trader or with a load to sell has picked it up once `loaded` (what
+        // they carry can't tell: a load of Food looks picked up by their own Food); one to an
+        // offer speaks for what it pays with through `offer` below.
+        let fetched = t.loaded == Some(true) || (t.visiting_id.is_none() && t.sells.is_empty());
         for (good, units) in &t.sells {
             spoken.sells.insert(*good);
             if !fetched {
@@ -148,6 +150,15 @@ pub fn send_traders(
         if !sent {
             return;
         }
+        // The run just added is the last; a town's takes its escort (`CONTEXT.md`: Escort).
+        let trader = world.city_plans[&city.id]
+            .traders
+            .as_ref()
+            .and_then(|t| t.last())
+            .map(|t| t.resident_id.clone());
+        if let Some(trader) = trader {
+            escort_run(world, city, adults, &trader, size);
+        }
     }
 }
 
@@ -176,7 +187,7 @@ fn plan_trader(
     }
     let Some(home) = npc_home(world, &city.id).cloned() else { return false };
     let Some(r) = spare_hand(world, city, adults, jobs) else { return false };
-    let spoken = spoken_for(world, city, adults);
+    let spoken = spoken_for(world, city);
     if plan_offer_run(world, city, r, &spoken, food_short, size) {
         jobs.insert(world.residents[r].id.clone(), trade_job());
         return true;
@@ -196,7 +207,7 @@ fn plan_trader(
         if surplus < 1.0 {
             continue;
         }
-        let Some(w) = nearest_warehouse(world, home_at, good, size) else { continue };
+        let Some(w) = nearest_pricing(world, home_at, good, size) else { continue };
         let wb = &world.buildings[w];
         let units =
             trader_load(world, r, good, wrap_distance(size, home_at, (wb.x as i32, wb.y as i32)));
@@ -226,6 +237,7 @@ fn plan_trader(
         sells: Stock::from([(good, units)]),
         buys,
         since: world.tick as f64,
+        escort_ids: Vec::new(),
     };
     add_run(world, &city.id, run);
     jobs.insert(world.residents[r].id.clone(), trade_job());
@@ -241,7 +253,7 @@ fn spare_hand(world: &WorldState, city: &City, adults: &[usize], jobs: &Jobs) ->
     let extra: HashSet<usize> = farmers.into_iter().skip(wanted).collect();
     let rank = |i: usize| -> Option<u8> {
         let r = &world.residents[i];
-        if is_armed(&r.carried) || r.carrying.is_some() {
+        if is_armed(r) || r.carrying.is_some() {
             return None;
         }
         match kind(i) {
@@ -288,7 +300,7 @@ fn plan_visit(
         return false;
     }
     let Some(r) = spare_hand(world, city, adults, jobs) else { return false };
-    let spoken = spoken_for(world, city, adults);
+    let spoken = spoken_for(world, city);
     let project = world.city_plans.get(&city.id).and_then(|p| p.project.clone());
     let Some((sells, buys)) =
         visit_deal(world, city, project.as_ref(), r, visitor, carriage, &spoken, size)
@@ -304,6 +316,7 @@ fn plan_visit(
         sells,
         buys,
         since: world.tick as f64,
+        escort_ids: Vec::new(),
     };
     add_run(world, &city.id, run);
     jobs.insert(world.residents[r].id.clone(), trade_job());
@@ -369,6 +382,7 @@ fn plan_offer_run(
         sells: Stock::new(),
         buys: Stock::new(),
         since: world.tick as f64,
+        escort_ids: Vec::new(),
     };
     add_run(world, &city.id, run);
     true
@@ -408,7 +422,8 @@ fn visit_deal(
         let arms = surplus.min((room / good_weight(good) + 1e-9).floor());
         let in_hand = Stock::from([(good, arms)]);
         let holder = TradeHolder { stock: &in_hand, room: f64::INFINITY };
-        let q = quote_with_trader(world, visitor, carriage, holder, TradeSide::Sell, good, arms);
+        let q =
+            quote_with_trader(world, visitor, carriage, holder, TradeSide::Sell, good, arms, &[]);
         if q.units < 1.0 || q.coins <= 0.0 || (fresh == best_fresh && q.coins <= best_coins) {
             continue;
         }
@@ -496,28 +511,6 @@ pub fn trader_load(world: &WorldState, r: usize, good: Good, tiles: f64) -> f64 
         .max(0.0)
 }
 
-/// The nearest finished Trade Org warehouse within `NPC_TRADER_REACH` of `home` that prices `good`
-/// and has its coins at hand (`nearestWarehouse`).
-fn nearest_warehouse(world: &WorldState, home: (i32, i32), good: Good, size: i32) -> Option<usize> {
-    let mut best: Option<(usize, f64)> = None;
-    for (i, b) in world.buildings.iter().enumerate() {
-        if b.kind != BuildingKind::Warehouse
-            || b.site.is_some()
-            || !stock_floor(world, b).contains_key(&good)
-        {
-            continue;
-        }
-        if trade_coin_warehouse(world, b).is_none() {
-            continue;
-        }
-        let d = wrap_distance(size, home, (b.x as i32, b.y as i32));
-        if d <= NPC_TRADER_REACH && best.is_none_or(|bb| d < bb.1) {
-            best = Some((i, d));
-        }
-    }
-    best.map(|b| b.0)
-}
-
 /// What a trader buys (`buyGood`): the good shortest of the city's reserve that it has no node for,
 /// the warehouse prices and no trader out brings. Never Food, Coins or a weapon.
 fn buy_good(
@@ -555,12 +548,10 @@ pub fn has_node_for(
     if !seen.insert(good) {
         return false;
     }
-    if let Some(input) = chain_input(good) {
+    if let Some(input) = chain_input(world, city, good) {
         return input.keys().all(|g| has_node_for(world, city, home, *g, size, seen));
     }
-    world.nodes.iter().any(|n| {
-        node_good(n.kind) == good && knows_node(city, home, (n.x as i32, n.y as i32), size)
-    })
+    knows_node_of(world, city, home, good, size)
 }
 
 /// Whether an armed outsider stands in the city's area (`armedOutsiders`): then it sends no trader.
@@ -570,9 +561,10 @@ fn armed_outsiders(
     size: i32,
     except: Option<&HashSet<String>>,
 ) -> bool {
-    world.residents.iter().any(|r| {
+    crate::crowd::in_area(world, &city.id, 0, size).into_iter().any(|i| {
+        let r = &world.residents[i];
         r.health > 0.0
-            && is_armed(&r.carried)
+            && is_armed(r)
             && !except.is_some_and(|e| e.contains(&r.id))
             && !allied(world, &city.id, wall_side(r).unwrap_or(""))
             && in_city_area(world, &city.id, r.x as i32, r.y as i32, size)
@@ -613,31 +605,32 @@ pub fn run_trader(
     city: &City,
     i: usize,
     storage: Option<usize>,
+    ways: Option<&dyn WayFinder>,
     size: i32,
 ) {
     let rid = world.residents[i].id.clone();
     let Some(t) = run_of(world, &city.id, &rid).cloned() else { return };
     if t.visiting_id.is_some() {
-        return run_visit(world, city, i, &t, storage, size);
+        return run_visit(world, city, i, &t, storage, ways, size);
     }
     if t.offer.is_some() && run_to_offer(world, city, i, storage, size) {
         return;
     }
-    let warehouse =
-        world.buildings.iter().find(|b| Some(&b.id) == t.warehouse_id.as_ref()).cloned();
+    let warehouse = t.warehouse_id.as_deref().and_then(|id| building_by_id(world, id)).cloned();
     let sell = t.sells.iter().next().map(|(g, n)| (*g, *n));
     let buy = t.buys.iter().next().map(|(g, n)| (*g, *n));
     let at = (world.residents[i].x as i32, world.residents[i].y as i32);
     let storage_b = storage.map(|s| world.buildings[s].clone());
     if storage_b.is_none() || (warehouse.is_none() && (sell.is_some() || buy.is_some())) {
-        if let Some(t) = run_of(world, &city.id, &rid) {
-            t.sells.clear();
-            t.buys.clear();
-        }
-        return go_home(world, &city.id, i, storage, size);
+        return turn_back(world, &city.id, i, storage, size);
+    }
+    if warehouse.as_ref().is_some_and(|w| found_no_way(world, i, (w.x, w.y), ways)) {
+        return turn_back(world, &city.id, i, storage, size);
     }
     if let (Some(store), Some(w), Some((sell, units))) = (&storage_b, &warehouse, sell) {
-        if held(&world.residents[i].carried, sell) < 1.0 {
+        // Whether the load is picked up goes by the run, not by what they carry: a load of Food
+        // looks picked up by the Food a resident carries for themselves (T100.8).
+        if t.loaded != Some(true) {
             if !is_at(at, placed(store), size) {
                 return walk_to(&mut world.residents[i], (store.x, store.y));
             }
@@ -645,20 +638,24 @@ pub fn run_trader(
             if has < 1.0 {
                 return end_run(world, &city.id, &rid);
             }
-            let mut goods = Stock::new();
+            let load = units.min(has);
+            let mut goods = Stock::from([(sell, load)]);
             let food = set_out_food(
                 wrap_distance(size, at, (w.x as i32, w.y as i32)) * WALK_TICKS_PER_TILE,
             );
-            let lacks = held_in(store.stock.as_ref(), Good::Food)
-                .min(food - held(&world.residents[i].carried, Good::Food));
+            let left = held_in(store.stock.as_ref(), Good::Food)
+                - if sell == Good::Food { load } else { 0.0 };
+            let lacks = left.min(food - held(&world.residents[i].carried, Good::Food));
             if lacks >= 1.0 {
-                goods.insert(Good::Food, lacks.floor());
+                *goods.entry(Good::Food).or_insert(0.0) += lacks.floor();
             }
-            goods.insert(sell, units.min(has));
             let coins = held_in(store.stock.as_ref(), Good::Coins)
                 - held(&npc_reserve(world, city), Good::Coins);
             if coins >= 1.0 && buy.is_some() {
                 goods.insert(Good::Coins, coins.floor());
+            }
+            if let Some(t) = run_of(world, &city.id, &rid) {
+                t.loaded = Some(true);
             }
             world.residents[i].order = Some(pick_up(&store.id, goods));
             return;
@@ -666,8 +663,18 @@ pub fn run_trader(
         if !is_at(at, placed(w), size) {
             return walk_to(&mut world.residents[i], (w.x, w.y));
         }
-        let units = held(&world.residents[i].carried, sell);
-        world.residents[i].order = Some(trade(TradeSide::Sell, sell, units));
+        // Selling Food, they keep what the walk home eats.
+        let keep = if sell == Good::Food {
+            road_crew_food(
+                wrap_distance(size, at, (store.x as i32, store.y as i32)) * WALK_TICKS_PER_TILE,
+            )
+        } else {
+            0.0
+        };
+        let units = (held(&world.residents[i].carried, sell) - keep).floor();
+        if units >= 1.0 {
+            world.residents[i].order = Some(trade(TradeSide::Sell, sell, units));
+        }
         if let Some(t) = run_of(world, &city.id, &rid) {
             t.sells.clear();
         }
@@ -696,6 +703,7 @@ fn run_visit(
     i: usize,
     t: &CityTrader,
     storage: Option<usize>,
+    ways: Option<&dyn WayFinder>,
     size: i32,
 ) {
     let rid = world.residents[i].id.clone();
@@ -738,6 +746,9 @@ fn run_visit(
         return;
     }
     if world.residents[i].x != stand.x || world.residents[i].y != stand.y {
+        if found_no_way(world, i, (stand.x, stand.y), ways) {
+            return turn_back(world, &city.id, i, storage, size);
+        }
         return walk_to(&mut world.residents[i], (stand.x, stand.y));
     }
     if let Some((sell, _)) = sell {
@@ -759,6 +770,27 @@ fn run_visit(
     }
     let (buy, wanted) = buy.expect("a good to buy");
     world.residents[i].order = Some(trade(TradeSide::Buy, buy, wanted));
+}
+
+/// Whether a trader's walk to `to` from where they stand just found no way (#1856).
+fn found_no_way(
+    world: &WorldState,
+    i: usize,
+    to: (f64, f64),
+    ways: Option<&dyn WayFinder>,
+) -> bool {
+    ways.is_some_and(|w| w.just_no_way(&world.residents[i], (to.0 as i32, to.1 as i32)))
+}
+
+/// A trader who can't get to whom they trade with has nothing more to sell or buy on this run, and
+/// goes home with what they carry.
+fn turn_back(world: &mut WorldState, city_id: &str, i: usize, storage: Option<usize>, size: i32) {
+    let rid = world.residents[i].id.clone();
+    if let Some(t) = run_of(world, city_id, &rid) {
+        t.sells.clear();
+        t.buys.clear();
+    }
+    go_home(world, city_id, i, storage, size);
 }
 
 /// The end of a trade run (`goHome`): the trader walks home to the storage and puts everything away
@@ -801,8 +833,7 @@ fn run_to_offer(
         return false;
     };
     let offer = world.offers.iter().find(|o| o.id == run.offer_id).cloned();
-    let target =
-        offer.as_ref().and_then(|o| world.buildings.iter().find(|b| b.id == o.storage_id)).cloned();
+    let target = offer.as_ref().and_then(|o| building_by_id(world, &o.storage_id)).cloned();
     let at = (world.residents[i].x as i32, world.residents[i].y as i32);
     if let (Some(offer), Some(target)) = (&offer, &target) {
         if run.leg == TraderLeg::Load {
@@ -883,93 +914,8 @@ fn end_run(world: &mut WorldState, city_id: &str, resident_id: &str) {
     plan.jobs.insert(resident_id.to_string(), idle);
 }
 
-/// Invariant `npc-traders-sound` (`CONTEXT.md`: NPC trader; ADR 0004).
-pub fn npc_traders_sound(world: &WorldState) -> Vec<InvariantViolation> {
-    let mut out = Vec::new();
-    let tick = world.tick as f64;
-    for (city_id, plan) in &world.city_plans {
-        let jobbed: Vec<&String> = plan
-            .jobs
-            .iter()
-            .filter(|(_, j)| j.kind == CityJobKind::Trade)
-            .map(|(id, _)| id)
-            .collect();
-        let runs = plan.traders.as_deref().unwrap_or(&[]);
-        let on_run: HashSet<&String> = runs.iter().map(|t| &t.resident_id).collect();
-        let city = world.cities.iter().find(|c| &c.id == city_id);
-        let mut push = |message: String, ids: Vec<String>| {
-            out.push(InvariantViolation {
-                invariant: "npc-traders-sound".into(),
-                message,
-                entity_ids: ids,
-            })
-        };
-        if jobbed.iter().any(|id| !on_run.contains(id)) || on_run.len() < runs.len() {
-            let names: Vec<&str> = jobbed.iter().map(|s| s.as_str()).collect();
-            let run_names: Vec<&str> = runs.iter().map(|t| t.resident_id.as_str()).collect();
-            let mut ids = vec![city_id.clone()];
-            ids.extend(jobbed.iter().map(|s| s.to_string()));
-            push(
-                format!(
-                    "{city_id} plans traders {}, with runs for {}",
-                    names.join(", "),
-                    run_names.join(", ")
-                ),
-                ids,
-            );
-        }
-        if let Some(city) = city {
-            if runs.iter().any(|t| t.since == tick) && runs.len() > traders_wanted(world, city) + 1
-            {
-                let mut ids = vec![city_id.clone()];
-                ids.extend(on_run.iter().map(|s| s.to_string()));
-                push(
-                    format!(
-                        "{city_id} sent a trader with {} out, for {} residents",
-                        runs.len(),
-                        city_residents(world, &city.id).len()
-                    ),
-                    ids,
-                );
-            }
-        }
-        for t in runs {
-            if let Some(o) = &t.offer {
-                if ![o.times, o.units].iter().all(|n| n.fract() == 0.0 && *n > 0.0) {
-                    push(
-                        format!(
-                            "{city_id}'s trader goes to {} {} times for {} {}",
-                            o.offer_id,
-                            o.times,
-                            o.units,
-                            good_name(o.pays)
-                        ),
-                        vec![city_id.clone(), t.resident_id.clone(), o.offer_id.clone()],
-                    );
-                }
-            }
-            if city.is_some_and(|c| c.trade_org.is_some()) {
-                push(
-                    format!("{city_id}, the Trade Organization's, sends trader {}", t.resident_id),
-                    vec![city_id.clone(), t.resident_id.clone()],
-                );
-            }
-            let Some(r) =
-                world.residents.iter().find(|r| r.id == t.resident_id).filter(|r| r.health > 0.0)
-            else {
-                continue;
-            };
-            if r.city_id.as_ref() != Some(city_id) || r.owner.is_some() || is_armed(&r.carried) {
-                let what = if is_armed(&r.carried) { "armed" } else { "not of the city" };
-                push(
-                    format!("{city_id}'s trader {} is {what}", r.id),
-                    vec![city_id.clone(), r.id.clone()],
-                );
-            }
-        }
-    }
-    out
-}
+mod sound;
+pub use sound::npc_traders_sound;
 
 #[cfg(test)]
 mod offer_tests;

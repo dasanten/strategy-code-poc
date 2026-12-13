@@ -1,20 +1,28 @@
-//! `script-views.test.ts` and the plain parts of `script-bindings.test.ts`: every value the
-//! queries and `me` hand a script holds exactly its view. The TypeScript world here has horses,
-//! carriages and a wandering trader too, and adds fields of the server's own to its objects to see
-//! them dropped; Rust's world types can't hold an undeclared field, and the horse, carriage and
-//! trader cases come with T86.14's fixture worlds.
+//! The plain parts of the script bindings' tests: every value the queries and `me` hand a script
+//! holds exactly its view. The TypeScript world here has horses, carriages and a wandering trader
+//! too, and adds fields of the server's own to its objects to see them dropped; Rust's world types
+//! can't hold an undeclared field, and the horse, carriage and trader cases come with T86.14's
+//! fixture worlds.
 
+use super::values::{as_view, order_value, resident_data, resident_view, to_json};
 use super::*;
 use crate::queues::tests::resident;
+use crate::regions::RegionKind;
+use crate::script_api::binding;
+use crate::script_views::ScriptType;
 use crate::script_views::{script_value_problems, SCRIPT_VIEWS};
 use crate::sight::{entities_in_sight, sight_of};
 use crate::world::create_world;
 use csp_lang::interpreter::run;
+use csp_lang::plain_value;
 use csp_lang::{parse, Object};
 use csp_shared::balance::{SCRIPT_MAX_CALL_DEPTH, SCRIPT_VALUE_LIMITS};
+use csp_shared::terrain::Terrain;
 use csp_shared::time::TICKS_PER_GAME_YEAR;
 use csp_shared::world::{City, Directive, Pile, Realm, ResourceNode};
+use csp_shared::world::{Resident, ResidentOrder, Waypoint};
 use serde_json::json;
+use serde_json::Map;
 
 const SIZE: i32 = 256;
 
@@ -75,6 +83,10 @@ fn setup() -> (WorldState, TerrainMap) {
     w.vessels.push(from(
         json!({ "id": "v1", "kind": "boat", "realmId": "r1", "x": 11, "y": 13, "load": { "wood": 2 } }),
     ));
+    // A battered ram being torn down (`CONTEXT.md`: Siege machine), so its every field is there.
+    w.siege_machines.push(from(json!({
+        "id": "m1", "kind": "ram", "realmId": "r1", "x": 12, "y": 13, "damage": 10, "teardown": 5
+    })));
     w.directives.push(from::<Directive>(json!({
         "id": "d1", "target": "r2", "withAlliance": false, "reason": "raiding", "givenBy": "admin", "givenAt": 1,
         "goals": [{ "kind": "city", "cityId": "c2", "city": "Brill", "met": false }, { "kind": "soldiers", "count": 2, "percent": 10 }],
@@ -90,6 +102,8 @@ fn setup() -> (WorldState, TerrainMap) {
 }
 
 /// What each expression in `calls` answers in one run of a1's script.
+// A JSON value: every shape but an object, also one to come, fails the test.
+#[allow(clippy::wildcard_enum_match_arm)]
 fn answers(calls: &[(&str, &str)], prepare: impl FnOnce(&mut WorldState)) -> Map<String, Json> {
     let (mut world, terrain) = setup();
     prepare(&mut world);
@@ -115,6 +129,7 @@ fn answers(calls: &[(&str, &str)], prepare: impl FnOnce(&mut WorldState)) -> Map
         explored: &explored,
         kinds: &kinds,
         edge: None,
+        land: None,
         params: None,
     };
     let mut bound = bind_script(ctx).unwrap();
@@ -140,7 +155,7 @@ fn answers(calls: &[(&str, &str)], prepare: impl FnOnce(&mut WorldState)) -> Map
 }
 
 fn returns_of(name: &str) -> ScriptType {
-    binding(SCRIPT_API, name).unwrap().returns
+    binding(&SCRIPT_API, name).unwrap().returns
 }
 
 #[test]
@@ -153,6 +168,7 @@ fn describe_every_field_of_everything_the_queries_and_me_hand_a_script() {
         ("horses", "horses()"),
         ("carriages", "carriages()"),
         ("vessels", "vessels()"),
+        ("machines", "machines()"),
         ("traders", "traders()"),
         ("piles", "piles()"),
         ("nodes", "nodes()"),
@@ -171,6 +187,8 @@ fn describe_every_field_of_everything_the_queries_and_me_hand_a_script() {
         ("pileAt", "pileAt(10, 10)"),
         ("outputOf", "outputOf(building(\"s1\"))"),
         ("materialsNeeded", "materialsNeeded(building(\"site1\"))"),
+        ("repairNeeded", "repairNeeded(building(\"s1\"))"),
+        ("wornBuildings", "wornBuildings(\"c1\")"),
         ("terrainAt", "terrainAt(10, 10)"),
         ("distance", "distance(me, building(\"s1\"))"),
         ("floor", "floor(2.5)"),
@@ -183,10 +201,12 @@ fn describe_every_field_of_everything_the_queries_and_me_hand_a_script() {
         ("wayFood", "wayFood(me, building(\"s1\"))"),
         ("exploredEdge", "exploredEdge(me, \"north\")"),
         ("crewTile", "crewTile(building(\"s1\"))"),
+        ("gatherTile", "gatherTile(\"wood\", me)"),
         (
             "lineTiles",
             "lineTiles({building: \"road\", from: {x: 10, y: 12}, to: {x: 13, y: 12}}, me)",
         ),
+        ("realm", "realm()"),
         ("debt", "debt"),
         ("tick", "tick"),
         ("mapSize", "mapSize"),
@@ -265,12 +285,13 @@ fn hand_a_script_exactly_its_view() {
 
 #[test]
 fn find_a_field_outside_its_view_a_missing_one_and_a_value_of_the_wrong_kind() {
-    let node = json!({ "id": "n1", "kind": "forest", "x": 1, "y": 2, "secret": 3 });
+    let node =
+        json!({ "id": "n1", "kind": "forest", "x": 1, "y": 2, "richness": "poor", "secret": 3 });
     assert_eq!(
         script_value_problems(Some(&node), ScriptType::View("node"), "n"),
         ["n.secret is not in the node view"]
     );
-    let short = json!({ "id": "n1", "kind": "forest", "x": 1 });
+    let short = json!({ "id": "n1", "kind": "forest", "x": 1, "richness": "rich" });
     assert_eq!(
         script_value_problems(Some(&short), ScriptType::View("node"), "n"),
         ["n.y is missing"]
@@ -378,6 +399,7 @@ fn bench_bindings() {
             explored: &explored,
             kinds: &kinds,
             edge: None,
+            land: None,
             params: None,
         };
         let mut bound = bind_script(ctx).unwrap();
@@ -395,7 +417,7 @@ fn bench_bindings() {
     time("to_json", &|| drop(std::hint::black_box(to_json(r))));
     let data = Json::Object(as_view(&world, to_json(r)));
     time("as_view", &|| drop(std::hint::black_box(as_view(&world, to_json(r)))));
-    let ty = binding(SCRIPT_API, "me").unwrap().returns;
+    let ty = binding(&SCRIPT_API, "me").unwrap().returns;
     time("view_value", &|| drop(std::hint::black_box(view_value(&data, ty))));
     time("from_json", &|| drop(std::hint::black_box(Value::from_json(&data))));
 }
@@ -455,7 +477,7 @@ fn me_from_the_struct_is_me_from_its_plain_data() {
                         &Json::Object(as_view(world, resident_data(world, r, side, alarm))),
                         ty,
                     );
-                    let direct = resident_view(world, r, side, alarm);
+                    let direct = resident_view(world, r, side, alarm, None);
                     assert_eq!(
                         format!("{direct:?}"),
                         format!("{by_json:?}"),
@@ -518,11 +540,12 @@ fn direct_queries_are_what_their_plain_data_gives() {
                 explored: &explored,
                 kinds: &kinds,
                 edge: None,
+                land: None,
                 params: None,
             };
             let bound = bind_script(ctx).unwrap();
             let mut ask = |name: &str, args: Vec<Value>| {
-                let ty = binding(SCRIPT_API, name).unwrap().returns;
+                let ty = binding(&SCRIPT_API, name).unwrap().returns;
                 let by_json = bound.query(name, &args).map(|d| view_value(&d, ty));
                 if let Some(direct) = bound.direct_query(name, &args) {
                     assert_eq!(format!("{direct:?}"), format!("{by_json:?}"), "{name} {args:?}");
@@ -540,4 +563,111 @@ fn direct_queries_are_what_their_plain_data_gives() {
         }
     }
     assert!(checked > 100, "{checked}");
+}
+
+/// A tile view as plain data.
+fn tile_data(land: Option<&TileLand<'_>>, x: i32, y: i32) -> serde_json::Value {
+    let v = view_value_in(&json!({ "x": x, "y": y }), ScriptType::View("tile"), land);
+    plain_value(&v, 10_000).expect("plain").value
+}
+
+#[test]
+fn a_tile_view_names_the_region_of_an_explored_tile_and_null_otherwise() {
+    let map = crate::terrain_gen::generate_terrain(1, SIZE);
+    let regions = crate::regions::Regions::of(1, &map);
+    let heartland = regions.of_kind(RegionKind::Heartland).next().expect("a heartland");
+    let (hx, hy) = (heartland.x, heartland.y);
+    // Only the heartland's middle tile is explored.
+    let explored = move |x: i32, y: i32| (x, y) == (hx, hy);
+    let land = TileLand { regions: &regions, explored: &explored };
+    assert_eq!(
+        tile_data(Some(&land), hx, hy),
+        json!({ "x": hx, "y": hy, "region": heartland.name, "regionKind": "heartland", "pickedOver": null })
+    );
+    // A tile next to it, of land or not, is unexplored.
+    let next = tile_data(Some(&land), hx + 1, hy);
+    assert_eq!((&next["region"], &next["regionKind"]), (&json!(null), &json!(null)));
+    // Water has no region, explored or not.
+    let sea = (0..SIZE * SIZE).find(|&t| regions.id_of_tile(t as usize).is_none()).expect("sea");
+    let (sx, sy) = (sea % SIZE, sea / SIZE);
+    let everywhere = |_: i32, _: i32| true;
+    let all = TileLand { regions: &regions, explored: &everywhere };
+    assert_eq!(tile_data(Some(&all), sx, sy)["region"], json!(null));
+    // Without the regions there is nothing to name.
+    assert_eq!(tile_data(None, hx, hy)["regionKind"], json!(null));
+    // A resident's order names its target's region too.
+    let order: ResidentOrder = serde_json::from_value(
+        json!({ "kind": "walkTo", "target": { "x": hx, "y": hy }, "path": null, "progress": 0 }),
+    )
+    .expect("a walk");
+    let v = order_value(Some(&order), ScriptType::View("residentOrder"), Some(&land));
+    let data = plain_value(&v, 10_000).expect("plain").value;
+    assert_eq!(data["target"]["region"], json!(heartland.name));
+}
+
+/// How the vein stands (`CONTEXT.md`: Running dry): `building(id).vein` is the word while the
+/// script's realm or an ally works the workplace, and null for a realm that doesn't.
+#[test]
+fn a_workplaces_vein_is_a_word_for_its_workers_and_their_allies_and_null_for_others() {
+    let mine = |worker: &'static str, allied: bool| {
+        move |w: &mut WorldState| {
+            w.nodes.push(from(json!({
+                "id": "n2", "kind": "ironOre", "x": 14, "y": 12, "richness": "rich",
+                "stock": { "first": 100, "left": 30, "made": 70 }
+            })));
+            w.buildings.push(from(
+                json!({ "id": "m1", "kind": "mine", "cityId": null, "x": 14, "y": 12 }),
+            ));
+            let r = w.residents.iter_mut().find(|r| r.id == worker).unwrap();
+            r.order = Some(from(json!({
+                "kind": "workAt", "buildingId": "m1", "at": { "x": 14, "y": 12 }, "progress": 0
+            })));
+            if allied {
+                w.alliances.push(from(json!({
+                    "id": "al1", "name": "North", "leaderId": "r1", "invites": [], "army": [],
+                    "members": [{ "realmId": "r1", "joinedAt": 0 }, { "realmId": "r2", "joinedAt": 0 }]
+                })));
+            }
+        }
+    };
+    let calls = [("vein", "building(\"m1\").vein")];
+    let own = answers(&calls, mine("a2", false));
+    assert_eq!(own["vein"], json!("thinning"));
+    let others = answers(&calls, mine("b1", false));
+    assert_eq!(others["vein"], json!(null));
+    let ally = answers(&calls, mine("b1", true));
+    assert_eq!(ally["vein"], json!("thinning"));
+}
+
+#[test]
+fn a_script_sees_whether_a_resident_is_up_on_a_wall_walk() {
+    let ground = answers(&[("up", "me.up")], |_| {});
+    assert_eq!(ground["up"], json!(false));
+    let up = answers(&[("up", "me.up")], |w| {
+        w.residents[0].up = Some(csp_shared::world::UpSide::Outside);
+    });
+    assert_eq!(up["up"], json!(true));
+}
+
+#[test]
+fn a_script_sees_the_condition_of_its_own_residents_gear_and_not_of_others() {
+    use csp_shared::world::Good;
+    let worn = |w: &mut WorldState| {
+        for (id, good, wear) in [("a1", Good::Sword, 0.6), ("b1", Good::Armour, 0.9)] {
+            let r = w.residents.iter_mut().find(|r| r.id == id).unwrap();
+            r.carried.insert(good, 1.0);
+            w.wear.insert(id.into(), [(good, vec![wear])].into_iter().collect());
+        }
+        crate::equipment::settle_all(w);
+    };
+    let out = answers(&[("me", "me.condition"), ("all", "residents()")], worn);
+    assert_eq!(
+        out["me"],
+        json!({ "weapon": "worn", "shield": null, "armour": null, "tools": null })
+    );
+    let seen =
+        |id: &str| out["all"].as_array().unwrap().iter().find(|e| e["id"] == id).unwrap().clone();
+    assert_eq!(seen("a1")["condition"], out["me"]);
+    assert_eq!(seen("b1")["equipped"]["armour"], json!("armour"));
+    assert_eq!(seen("b1")["condition"], json!(null), "another realm's gear shows no condition");
 }

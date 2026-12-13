@@ -1,9 +1,11 @@
-//! The gate order (`apps/server/src/gates.ts`, `CONTEXT.md`: Walls in combat): a city's realm
-//! opens or closes one of its gates, at the start of the next tick like an alliance's decision.
+//! The gate order (`CONTEXT.md`: Walls in combat): a city's realm opens or closes one of its
+//! gates, at the start of the next tick like an alliance's decision.
 
+use crate::world_index::{building_index, city_by_id};
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{BuildingKind, OrderRequest, WorldState};
 
+use crate::order_meta::OrderMeta;
 use crate::order_sender::{realm_of, OrderSender};
 use crate::orders::{bool_field, str_field, OrderKind};
 
@@ -15,17 +17,15 @@ fn own_gate(
     gate_id: Option<&str>,
 ) -> Result<usize, &'static str> {
     let realm = realm_of(world, sender.user_id);
-    let i = world
-        .buildings
-        .iter()
-        .position(|b| Some(b.id.as_str()) == gate_id)
+    let i = gate_id
+        .and_then(|id| building_index(world, id))
         .filter(|&i| world.buildings[i].kind == BuildingKind::Gate)
         .ok_or("no such gate")?;
     let gate = &world.buildings[i];
     if gate.site.is_some() {
         return Err("that gate is not finished yet");
     }
-    let city = world.cities.iter().find(|c| Some(&c.id) == gate.city_id.as_ref());
+    let city = gate.city_id.as_deref().and_then(|id| city_by_id(world, id));
     match (realm, city) {
         (Some(realm), Some(city)) if city.realm_id.as_deref() == Some(realm.id.as_str()) => Ok(i),
         _ => Err("not a gate of your cities"),
@@ -62,6 +62,8 @@ impl OrderKind for SetGate {
         gate.closed = if bool_field(order, "open") == Some(true) { None } else { Some(true) };
     }
 }
+
+pub(crate) static SET_GATE_META: OrderMeta = OrderMeta::request("setGate", &SetGate);
 
 #[cfg(test)]
 mod tests;

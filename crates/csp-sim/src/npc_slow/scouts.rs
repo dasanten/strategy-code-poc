@@ -1,4 +1,4 @@
-//! `npc-scouts.test.ts`, its slow simulation: a scout out past the set reach.
+//! Slow simulation: a scout out past the set reach.
 
 use csp_shared::balance::{
     NPC_NODE_REACH, NPC_SCOUT_LIMIT, NPC_SCOUT_SECTOR, NPC_SURPLUS_CAP, NPC_TOWN, SIGHT_RANGE,
@@ -37,7 +37,7 @@ fn town(size: i32) -> (WorldState, TerrainMap, String) {
 }
 
 #[test]
-#[ignore = "11.4 s alone; see #1132"]
+#[ignore = "5.6 s alone; see #1132"]
 fn a_scout_walks_out_past_the_set_reach_and_brings_what_they_saw_there_home() {
     let (mut world, terrain, city) = town(1300);
     let mut runner = Runner::new(&terrain);

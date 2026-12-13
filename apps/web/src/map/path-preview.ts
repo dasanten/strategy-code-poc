@@ -1,6 +1,6 @@
-import { CARRIAGE_SPEED, DIAGONAL_STEP, TERRAIN_SPEED } from '@csp/balance'
-import { Terrain, wrap, wrapDelta } from '../shared/terrain.js'
-import { roadLine } from '../shared/building.js'
+import { CARRIAGE_SPEED, DIAGONAL_STEP, TERRAIN_SPEED, WALK_TICKS_PER_TILE } from '@csp/balance'
+import { Terrain, wrap, wrapDelta } from '../world/terrain.js'
+import { roadLine } from '../building/building.js'
 
 /** A tile on the map. */
 export type Point = readonly [x: number, y: number]
@@ -12,7 +12,7 @@ export type Goer = 'foot' | 'carriage'
  * How many tiles the preview's search looks at before it gives up and draws a straight line: a
  * few dozen tiles of detour around a lake, cheap enough to run each time the pointer moves on.
  */
-export const PREVIEW_SEARCH_TILES = 20_000
+const PREVIEW_SEARCH_TILES = 20_000
 
 /**
  * The way a resident or carriage would go from `from` to `to` (`CONTEXT.md`: Picking a target),
@@ -32,6 +32,24 @@ export function previewPath(
   goer: Goer = 'foot',
   blocked: (x: number, y: number) => boolean = () => false,
 ): Point[] {
+  const found = searchPath(size, from, to, ground, goer, blocked)
+  return typeof found === 'string' ? roadLine(from, to, size).slice(1) : found
+}
+
+/**
+ * The way as `previewPath` finds it, or why it found none: `'none'` when every tile reachable
+ * from `from` was searched without reaching `to` (no way there: water or walls between),
+ * `'gaveUp'` when the search stopped at `PREVIEW_SEARCH_TILES` or `to` itself can't be stepped
+ * onto, so whether there is a way can't be told.
+ */
+export function searchPath(
+  size: number,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  ground: (x: number, y: number) => Terrain | undefined,
+  goer: Goer = 'foot',
+  blocked: (x: number, y: number) => boolean = () => false,
+): Point[] | 'none' | 'gaveUp' {
   const speeds: Partial<Record<number, number>> =
     goer === 'carriage' ? CARRIAGE_SPEED : TERRAIN_SPEED
   const cost = (x: number, y: number) => {
@@ -42,8 +60,7 @@ export function previewPath(
   const [gx, gy] = [wrap(to.x, size), wrap(to.y, size)]
   const [sx, sy] = [wrap(from.x, size), wrap(from.y, size)]
   if (sx === gx && sy === gy) return []
-  const straight = () => roadLine(from, to, size).slice(1)
-  if (cost(gx, gy) === Infinity) return straight()
+  if (cost(gx, gy) === Infinity) return 'gaveUp'
   // The cheapest a step can cost, for the heuristic: a road's, or else the fastest ground's.
   const cheapest = 1 / Math.max(...Object.values(speeds).filter((s): s is number => !!s))
   const h = (x: number, y: number) => {
@@ -83,7 +100,30 @@ export function previewPath(
       }
     }
   }
-  return straight()
+  return open.size === 0 ? 'none' : 'gaveUp'
+}
+
+/**
+ * About how many ticks an unloaded resident of average Agility takes on foot along `path` from
+ * `from` (`WALK_TICKS_PER_TILE`): each step at what its tile takes to cross, as `searchPath`
+ * weighs it, a diagonal step `DIAGONAL_STEP` times as long. For a card's trip, not one resident's
+ * arrival (that is `arrivalTicks`).
+ */
+export function footTicks(
+  size: number,
+  from: { x: number; y: number },
+  path: readonly Point[],
+  ground: (x: number, y: number) => Terrain | undefined,
+): number {
+  let ticks = 0
+  let [x, y] = [from.x, from.y]
+  for (const [nx, ny] of path) {
+    const speed = TERRAIN_SPEED[ground(nx, ny) ?? Terrain.Plains] || TERRAIN_SPEED[Terrain.Plains]!
+    const diagonal = wrapDelta(x, nx, size) !== 0 && wrapDelta(y, ny, size) !== 0
+    ticks += (WALK_TICKS_PER_TILE / speed) * (diagonal ? DIAGONAL_STEP : 1)
+    ;[x, y] = [nx, ny]
+  }
+  return ticks
 }
 
 /** The tiles from the start to tile `t`, without the start. */

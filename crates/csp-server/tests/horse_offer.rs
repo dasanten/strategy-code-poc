@@ -1,12 +1,12 @@
-//! `horse-offer.test.ts`, offering horses again (`CONTEXT.md`: Horse offer;
-//! `reopenHorseOffers`). The rest of that file is in `csp-sim/src/horse_grant/offer_tests.rs`.
+//! Offering horses again (`CONTEXT.md`: Horse offer; `reopenHorseOffers`). The other horse offer
+//! cases are in `csp-sim/src/horse_grant/offer_tests.rs`.
 
 use std::sync::{Arc, OnceLock};
 
-use csp_server::app::reopen_horse_offers;
 use csp_shared::balance::HORSE_GRANT_HORSES;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::WorldState;
+use csp_sim::horse_grant::reopen_horse_offers;
 use csp_sim::invariants::check_all;
 use csp_sim::order_sender::OrderSender;
 use csp_sim::orders::{order_kinds, OrderQueue, OrderReply};

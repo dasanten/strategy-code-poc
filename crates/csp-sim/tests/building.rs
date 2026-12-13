@@ -1,5 +1,4 @@
-//! `apps/server/src/building.test.ts`, ported (T86.6). Its `building invariants` block is in
-//! `invariants_rules.rs`.
+//! Building (T86.6). The `building invariants` cases are in `invariants_rules.rs`.
 
 mod build_common;
 
@@ -35,7 +34,7 @@ fn stranger() -> OrderSender {
 }
 
 fn node(id: &str, kind: ResourceKind, x: f64, y: f64) -> ResourceNode {
-    ResourceNode { id: id.into(), kind, x, y }
+    ResourceNode { id: id.into(), kind, x, y, richness: Default::default(), stock: None }
 }
 
 /// A world on a small map: a forest node at (3, 3), a stone node at (6, 6) and an iron ore node at
@@ -318,6 +317,11 @@ fn building_part_names_what_a_line_order_builds_on_its_next_tile() {
     .unwrap();
     assert_eq!(
         csp_sim::building::building_part(Some(&line)),
-        Some(BuildingPart { building: BuildingKind::Wall, at: (4, 5), site_id: Some("b3".into()) })
+        Some(BuildingPart {
+            building: BuildingKind::Wall,
+            at: (4, 5),
+            site_id: Some("b3".into()),
+            material: None
+        })
     );
 }

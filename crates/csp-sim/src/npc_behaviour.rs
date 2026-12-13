@@ -1,11 +1,12 @@
-//! What the cities the game runs do each tick (`apps/server/src/npc-behaviour.ts`, `CONTEXT.md`:
-//! NPC city): they only give their residents orders, which request actions like a Player's orders
-//! do (ADR 0002); the world resolves them later in the tick.
+//! What the cities the game runs do each tick (`CONTEXT.md`: NPC city): they only give their
+//! residents orders, which request actions like a Player's orders do (ADR 0002); the world
+//! resolves them later in the tick.
 //!
 //! Residents are referred to by their place in `world.residents`: a city's tick neither adds nor
 //! removes anyone, so the places hold through it. A city's plan stays in `world.city_plans`, where
 //! the TypeScript keeps it, and is looked up by the city's id.
 
+use crate::world_index::{city_buildings, city_by_id};
 use csp_shared::balance::{OWN_FOOD, WORK_OUTPUT_PER_DAY};
 use csp_shared::goods::put_away_units;
 use csp_shared::world::{
@@ -25,23 +26,7 @@ pub type Jobs = IndexMap<String, CityJob>;
 /// The orders an NPC city gives its residents (`NPC_ORDER_KINDS`): only kinds a Player's order can
 /// give too (ADR 0002), so the city does nothing a Player's residents couldn't.
 pub fn is_npc_order(o: &ResidentOrder) -> bool {
-    matches!(
-        o,
-        ResidentOrder::WalkTo(_)
-            | ResidentOrder::PickUp(_)
-            | ResidentOrder::Drop(_)
-            | ResidentOrder::Store(_)
-            | ResidentOrder::Fetch(_)
-            | ResidentOrder::WorkAt(_)
-            | ResidentOrder::Build(_)
-            | ResidentOrder::TearDown(_)
-            | ResidentOrder::Breed(_)
-            | ResidentOrder::Attack(_)
-            | ResidentOrder::Trade(_)
-            | ResidentOrder::Feed(_)
-            | ResidentOrder::Teach(_)
-            | ResidentOrder::Train(_)
-    )
+    crate::order_meta::running_meta(o).npc_city
 }
 
 /// Whether a resident is run by an NPC city (`runByNpcCity`): they live in one and belong to no
@@ -57,16 +42,10 @@ pub fn run_by_npc_city(world: &WorldState, r: &Resident) -> bool {
 /// Where an NPC city's residents go home to (`npcHome`): its finished storage, else its town
 /// hall.
 pub fn npc_home<'w>(world: &'w WorldState, city_id: &str) -> Option<&'w Building> {
-    world
-        .buildings
-        .iter()
-        .find(|b| {
-            b.kind == BuildingKind::Storage
-                && b.site.is_none()
-                && b.city_id.as_deref() == Some(city_id)
-        })
+    city_buildings(world, city_id)
+        .find(|b| b.kind == BuildingKind::Storage && b.site.is_none())
         .or_else(|| {
-            let hall = &world.cities.iter().find(|c| c.id == city_id)?.town_hall_id;
+            let hall = &city_by_id(world, city_id)?.town_hall_id;
             crate::world_index::building_by_id(world, hall)
         })
 }
@@ -98,9 +77,16 @@ pub fn default_script(task: Task, memory: Value) -> RunningScript {
 /// default for it, which walks them to its anchor tile (`at`) and once there picks the footprint
 /// tile they stand on (`CONTEXT.md`: Spreading over the footprint).
 pub fn put_to_work(r: &mut Resident, place: &Building) {
+    let makes = (place.kind == BuildingKind::Smithy).then_some(NPC_SMITHY_WEAPON);
+    put_to_work_making(r, place, makes);
+}
+
+/// Puts one of the city's residents to work a workplace, told what to make there where it has a
+/// choice (`chain_makes`).
+pub fn put_to_work_making(r: &mut Resident, place: &Building, makes: Option<Good>) {
     let mut memory = json!({ "workplaceId": place.id, "at": { "x": place.x, "y": place.y } });
-    if place.kind == BuildingKind::Smithy {
-        memory["makes"] = json!(good_name(NPC_SMITHY_WEAPON));
+    if let Some(makes) = makes {
+        memory["makes"] = json!(good_name(makes));
     }
     r.script = Some(default_script(Task::Work, memory));
 }
@@ -148,16 +134,25 @@ pub fn task_of(r: &Resident) -> Option<Task> {
     r.script.as_ref().and_then(|s| s.task)
 }
 
+mod far_food;
 mod invariants;
 mod run;
+mod stowing;
 #[cfg(test)]
 mod tests;
 
 pub use invariants::{
-    npc_idle_off_the_storage, npc_residents_kept_going, npc_road_crew_sized, npc_soldiers_on_posts,
+    npc_far_workers_go_home_fed, npc_idle_off_the_storage, npc_residents_kept_going,
+    npc_road_crew_sized, npc_soldiers_on_posts,
 };
 pub use run::step_npc_cities;
 #[cfg(test)]
 mod crew_food_tests;
 #[cfg(test)]
+mod far_way_food_tests;
+#[cfg(test)]
+mod far_work_food_tests;
+#[cfg(test)]
 mod kept_going_tests;
+#[cfg(test)]
+mod slow_way_food_tests;

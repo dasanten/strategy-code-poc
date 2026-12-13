@@ -1,6 +1,5 @@
-//! `apps/server/src/default-scripts-log.test.ts`, ported (T86.17): the defaults' script log
-//! (`CONTEXT.md`: Script log). The game's default scripts log their decisions and turns, such as
-//! carrying a load off or getting Food, never every tick.
+//! The defaults' script log (T86.17; `CONTEXT.md`: Script log). The game's default scripts log
+//! their decisions and turns, such as carrying a load off or getting Food, never every tick.
 
 mod build_common;
 
@@ -98,7 +97,7 @@ fn run_script(
 ) -> usize {
     let arc = Arc::new(terrain.clone());
     let mut runner = ScriptRunner::new(arc.clone(), Arc::new(Host), order_kinds());
-    let mut walking = Walking::new(arc);
+    let mut walking = Walking::without_budget(arc);
     let mut scratch = Scratch::default();
     let mut ran = 0;
     while ran < ticks && !done(&world.residents[0]) {

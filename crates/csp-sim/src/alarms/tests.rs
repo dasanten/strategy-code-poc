@@ -1,8 +1,7 @@
-//! `alarms.test.ts`, the cases over the alarm rules themselves: who an alarm reaches and what it
-//! starts. The TypeScript runs each through the whole tick (orders, queues, the default scripts,
-//! combat); those end-to-end cases (the Alarm default going after the occupier, back to work, the
-//! defence script handing back) need the default scripts running on every rule and come with
-//! T86.14.
+//! The cases over the alarm rules themselves: who an alarm reaches and what it starts. Each runs
+//! the rules alone, not the whole tick (orders, queues, the default scripts, combat); the
+//! end-to-end cases (the Alarm default going after the occupier, back to work, the defence script
+//! handing back) need the default scripts running on every rule and come with T86.14.
 
 use super::*;
 use crate::queues::tests::resident;
@@ -157,6 +156,32 @@ fn a_neighbour_attacked_brings_armed_ones_in_sight_once_per_attacker() {
 }
 
 #[test]
+fn a_city_under_attack_says_so_to_its_own_side_until_the_blows_have_stopped_for_the_calm_time() {
+    let mut world = setup();
+    let mut w2 = resident("w2", Some("r1"), 7.0, 6.0);
+    w2.city_id = Some("c1".into());
+    world.residents.push(w2);
+    world.residents[1].x = 8.0;
+    world.residents[1].y = 6.0;
+    let told = |world: &WorldState, realm: &str| {
+        let index = crate::world_index::WorldIndex::new(world, SIZE);
+        let seen = crate::sight::entities_in_sight(world, &index, Some(realm), None);
+        let city = seen.iter().find_map(|e| {
+            let csp_shared::protocol::SeenEntity::City(c) = e else { return None };
+            Some(c.under_attack)
+        });
+        city.expect("c1 is in sight")
+    };
+    assert_eq!(told(&world, "r1"), None);
+    raise_resident_attacked(&mut world, "x1", "w2", SIZE);
+    assert_eq!(told(&world, "r1"), Some(true));
+    // The attacker sees the city, not its alarms.
+    assert_eq!(told(&world, "r2"), None);
+    world.tick = DEFEND_CALM_TICKS as u64;
+    assert_eq!(told(&world, "r1"), None);
+}
+
+#[test]
 fn a_blow_struck_by_someone_of_the_realm_or_in_fighting_back_raises_nothing() {
     let mut world = setup();
     let mut w2 = resident("w2", Some("r1"), 7.0, 6.0);
@@ -229,4 +254,29 @@ fn invariants_flag_a_picked_alarm_script_that_cant_be_one() {
     assert_eq!(alarm_script_sound(&world).len(), 1);
     world.residents[0].alarm_script_id = Some(AlarmScriptId::Script(4));
     assert_eq!(alarm_script_sound(&world), vec![]);
+}
+
+/// A tower of c1 by its town hall, with r1's lookout l1 up on it (`CONTEXT.md`: Tower).
+fn with_lookout(world: &mut WorldState, up: bool) {
+    world
+        .buildings
+        .push(from(json!({ "id": "t1", "kind": "tower", "cityId": "c1", "x": 12, "y": 5 })));
+    let mut l1 = resident("l1", Some("r1"), 12.0, 6.0);
+    l1.city_id = Some("c1".into());
+    l1.up = up.then_some(csp_shared::world::UpSide::Inside);
+    world.residents.push(l1);
+}
+
+#[test]
+fn an_outsider_seen_only_from_a_tower_raises_the_alarm_across_the_city() {
+    // x1 comes in 60 tiles from w1, beyond a resident's sight but within a lookout's on the tower.
+    for up in [false, true] {
+        let mut world = setup();
+        with_lookout(&mut world, up);
+        (world.residents[1].x, world.residents[1].y) = (6.0, 66.0);
+        raise_outsider(&mut world, "c1", "x1", SIZE);
+        let alarmed = w1(&world).script.as_ref().and_then(|s| s.alarm.as_ref()).map(|a| a.kind);
+        let want = up.then_some(AlarmKind::Outsider);
+        assert_eq!(alarmed, want, "lookout up on the tower: {up}");
+    }
 }

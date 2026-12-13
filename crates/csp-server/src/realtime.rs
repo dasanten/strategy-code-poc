@@ -1,6 +1,5 @@
-//! The WebSocket side (ADR 0006; `apps/server/src/realtime.ts`): only logged-in sessions
-//! connect; each client gets what its Player sees and their realm log on connect, then the
-//! changes every tick; orders come back the same way.
+//! The WebSocket side (ADR 0006): only logged-in sessions connect; each client gets what its Player
+//! sees and their realm log on connect, then the changes every tick; orders come back the same way.
 //!
 //! The socket tasks do only what needs no world: the origin, the session, the connection cap,
 //! the message allowance, and passing frames on. Everything that reads or changes the world (the
@@ -9,7 +8,7 @@
 //! phase ([`Realtime::broadcast_tick`]). The clients' state lives in the [`Realtime`] hub, which
 //! both sides reach.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -19,40 +18,52 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use csp_shared::chunks::encode_explored_counts;
 use csp_shared::terrain::TerrainMap;
-use csp_shared::world::protocol::{OrderRequest, Remembered};
+use csp_shared::world::protocol::Remembered;
 use csp_shared::world::WorldState;
-use csp_sim::explored::ExploredTerrain;
+use csp_sim::explored::{ExploredTerrain, REVEAL_USER};
+use csp_sim::goods_on_the_way::goods_on_the_way;
 use csp_sim::last_seen::{
     last_seen_in_sight, last_seen_on_cadence, last_seen_out_of_sight, LastSeenState, OutOfSight,
     OutOfSightDiff,
 };
 use csp_sim::order_sender::{Account, OrderSender};
 use csp_sim::orders::OrderReply;
+use csp_sim::player_start::StartPlace;
 use csp_sim::queries::alliance::commander_of;
 use csp_sim::queries::city::town_hall_of;
 use csp_sim::queries::people::founding_problem;
-use csp_sim::queries::region_map::{
-    region_update, RegionChanges, RegionIndex, RegionMap, RegionSent,
-};
+use csp_sim::queries::region_map::{region_update, RegionChanges, RegionMap, RegionSent};
 use csp_sim::queries::territory::Territory;
 use csp_sim::region_map::region_map_unsound;
 use csp_sim::sight::{
-    entities_in_sight, sent_inside_unseen, sent_out_of_sight, with_sight, InvariantViolation,
+    entities_in_sight, entities_revealed, sent_inside_unseen, sent_out_of_sight, with_sight,
+    InvariantViolation,
 };
-use csp_sim::starting_city::{found_starting_city, suggested_leader_name, FoundingNames};
+use csp_sim::starting_city::{found_starting_city_in, suggested_leader_name, FoundingNames};
 use csp_sim::tick::Scratch;
+use csp_sim::vein_stands::veins_seen_by;
+use csp_sim::veins::gone_nodes_of;
 use csp_sim::world_index::{world_index, WorldIndex};
+use csp_sim::zeal::zeal_of;
 use flate2::{write::GzEncoder, Compression};
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 use tokio::sync::mpsc;
 
-use crate::app::{cookie_value, GameHandle, GameView, SESSION_COOKIE};
+use crate::app::{GameHandle, GameView};
 use crate::auth::{get_session_user, hash_token, now_ms, session_alive, SessionSockets};
 use crate::config::{Origins, RealtimeLimits};
 use crate::diplomacy::{carried_ways_for, diplomacy_for, realms_seen, storages_seen};
-use crate::first_day::{first_day_line_of, mark_first_day, read_first_day, FirstDay};
+use crate::first_day::FirstDay;
+use crate::first_hour::{FirstHour, FirstHourStep};
 use crate::sync::{ClientView, HasId, SyncRound};
+
+mod cards;
+mod region_cache;
+mod watching;
+use cards::{first_hour_ticked, look_for_first_hour, read_cards, FirstHourLook};
+use region_cache::RegionCache;
+use watching::{end_watching, send_script_logs, send_script_memory};
 
 /// Where the client opens its socket (`WS_PATH`).
 pub const WS_PATH: &str = "/ws";
@@ -64,10 +75,13 @@ pub const WS_CLOSE_LOGGED_OUT: u16 = 4001;
 /// (ADR 0034): the client shows "The game was updated" with a Reload button instead of
 /// reconnecting.
 pub const WS_CLOSE_UPDATED: u16 = 4426;
+/// The close code of every socket when a creative server restores a checkpoint (`CONTEXT.md`:
+/// Creative mode): the world was swapped whole, so the client loads the page again at once.
+pub const WS_CLOSE_RELOAD: u16 = 4205;
 /// The protocol version this server speaks (ADR 0034). A client names the version it speaks with
 /// the query flag `v` when it connects (`/ws?v=2`); one that names none speaks version 0, the
 /// protocol from before versions. Raise it when a message changes shape.
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 /// The oldest protocol version the server still serves; an older client is closed with
 /// [`WS_CLOSE_UPDATED`]. Raise it with [`PROTOCOL_VERSION`] when the old shape is no longer sent.
 pub const MIN_PROTOCOL_VERSION: u32 = 2;
@@ -146,6 +160,8 @@ struct Client {
     realm_id: String,
     /// The residents and armies whose Script tab the Player has open, in the order asked.
     watching: Vec<(String, Watched)>,
+    /// The city whose city view its tab is in (`CONTEXT.md`: Watching).
+    watched_city: Option<String>,
     view: ClientView,
     /// What the welcome sent of what the Player remembers out of sight, until the first tick
     /// after it, which sends the difference from it; from then on the socket gets what its
@@ -156,15 +172,49 @@ struct Client {
     /// What the Player was last sent of the Region map.
     region: RegionSent,
     leader_id: String,
+    heir_id: Option<String>,
     realm_name: Option<String>,
     horse_offer: bool,
+    /// How many dry nodes the Player was last told are gone (`CONTEXT.md`: Running dry): they only
+    /// ever learn of more.
+    gone_nodes: usize,
     last_work_settings: String,
+    /// What the Player was last told of drifters (`CONTEXT.md`: Drifters on the city card), as
+    /// JSON.
+    last_drifters: String,
+    /// The goods on the way the Player was last told of (`CONTEXT.md`: Goods in the top bar), as
+    /// JSON.
+    last_on_the_way: String,
+    /// The veins the Player was last sent (`CONTEXT.md`: Running dry), as JSON.
+    last_veins: String,
     last_waypoints: String,
     last_trader_visits: String,
+    /// The Zeal the Player was last sent (`CONTEXT.md`: Zeal).
+    last_zeal: f64,
+    /// The steps of the Player's first-hour card ticked so far (`CONTEXT.md`: First hour): the
+    /// others are looked for in the world each tick until every one is ticked.
+    first_hour_done: Vec<FirstHourStep>,
+    /// Its session reveals the whole map (`CONTEXT.md`: Creative mode, reveal): it is sent
+    /// everything in the world and every tile, and nothing of Last seen, which is all in sight.
+    revealed: bool,
+}
+
+impl Client {
+    /// Whose explored terrain its map shows: the Player's, or the whole map when revealed.
+    fn explored_id(&self) -> u64 {
+        if self.revealed {
+            REVEAL_USER
+        } else {
+            self.user_id as u64
+        }
+    }
 }
 
 #[derive(Default)]
 struct Hub {
+    /// The sessions (by token hash) that reveal the whole map (`CONTEXT.md`: Creative mode): kept
+    /// here, never in the world, until switched off or the server stops.
+    revealed: HashSet<String>,
     next_id: u64,
     /// Every connected socket, whether or not its Player has a realm yet, in the order they came.
     sessions: indexmap::IndexMap<u64, Session>,
@@ -175,33 +225,6 @@ struct Hub {
     last_seen: HashMap<String, OutOfSight>,
     /// The latest working-out of territory by chunk, shared by every client's Region map.
     region: Option<RegionCache>,
-}
-
-/// One working-out of territory by chunk, and the chunks that changed since the one before it
-/// (the territory's tick it changed from): worked out once for every client (ADR 0034).
-struct RegionCache {
-    index: RegionIndex,
-    changed: Option<(u64, BTreeSet<i32>)>,
-}
-
-impl RegionCache {
-    /// Keeps the cache at `territory`'s working-out.
-    fn update(
-        cache: &mut Option<RegionCache>,
-        world: &WorldState,
-        territory: &Territory,
-        size: i32,
-    ) {
-        if cache.as_ref().is_some_and(|c| c.index.tick == territory.tick) {
-            return;
-        }
-        let index = RegionIndex::new(world, territory, size);
-        let changed = cache.take().map(|before| {
-            let chunks = index.changed_since(&before.index);
-            (before.index.tick, chunks)
-        });
-        *cache = Some(RegionCache { index, changed });
-    }
 }
 
 /// Where the sampled sight checks report what they found.
@@ -362,7 +385,7 @@ fn region_for(
     grown: &[usize],
 ) -> Option<RegionMap> {
     let cache = cache?;
-    let user_id = client.user_id as u64;
+    let user_id = client.explored_id();
     let is_explored = |x: i32, y: i32| explored.is_explored(user_id, x, y);
     let changes =
         cache.changed.as_ref().map(|(from, chunks)| RegionChanges { from: *from, chunks });
@@ -379,6 +402,15 @@ fn founding_problem_of(realm_name: &Value, leader_name: &Value) -> Option<String
 /// The realms whose residents are among the entities, and the cities among them (`realmsSeen`).
 fn json_of<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_string(v).unwrap_or_default()
+}
+
+/// Puts `value` in a tick under `key` only when its JSON isn't what the client was last sent.
+fn if_changed(tick: &mut Map<String, Value>, key: &str, last: &mut String, value: Value) {
+    let json = json_of(&value);
+    if json != *last {
+        *last = json;
+        tick.insert(key.into(), value);
+    }
 }
 
 /// What a welcome is made from: the world, the map's side, its index and the broadcast's view.
@@ -400,8 +432,8 @@ fn build_welcome(
     realm_id: &str,
     user_id: i64,
     account: &Value,
-    first_day: Option<FirstDay>,
-    protocol: u32,
+    (first_day, first_hour): (Option<FirstDay>, Option<FirstHour>),
+    (protocol, revealed): (u32, bool),
 ) -> Option<Welcome> {
     let realm = world.realms.iter().find(|r| r.id == realm_id)?;
     let mut client = Client {
@@ -409,19 +441,28 @@ fn build_welcome(
         protocol,
         realm_id: realm.id.clone(),
         watching: Vec::new(),
+        watched_city: None,
         view: ClientView::new(),
         last_seen_welcome: None,
         last_event_seq: 0,
         last_diplomacy: String::new(),
         region: RegionSent::default(),
         leader_id: realm.leader_id.clone(),
+        heir_id: realm.heir_id.clone(),
         realm_name: realm.name.clone(),
         horse_offer: !world.horse_offers_claimed.contains(&(user_id as u64)),
+        gone_nodes: gone_nodes_of(world, user_id as u64).len(),
         last_work_settings: String::new(),
+        last_veins: String::new(),
+        last_drifters: String::new(),
+        last_on_the_way: String::new(),
         last_waypoints: json_of(
             &world.waypoints.get(&(user_id as u64)).cloned().unwrap_or_default(),
         ),
         last_trader_visits: json_of(&trader_visits_to(world, &realm.id)),
+        last_zeal: zeal_of(world, user_id as u64),
+        first_hour_done: first_hour_ticked(first_hour.as_ref()),
+        revealed,
     };
     // The view starts at the town hall of the realm's first city, or with the Leader if it has
     // none left.
@@ -432,12 +473,20 @@ fn build_welcome(
         .map(|b| (b.x, b.y))
         .or_else(|| leader.map(|r| (r.x, r.y)))
         .unwrap_or((0.0, 0.0));
-    let in_sight = entities_in_sight(world, index, Some(&realm.id), None);
+    // A reveal shows everything, so nothing is remembered out of sight.
+    let in_sight = if revealed {
+        entities_revealed(world, index, &realm.id)
+    } else {
+        entities_in_sight(world, index, Some(&realm.id), None)
+    };
     let entities = client.view.initial(&in_sight);
-    let remembered = last_seen_out_of_sight(world, index, user_id as u64);
-    let mut welcome_view = ClientView::new();
-    let last_seen = welcome_view.initial(&remembered);
-    client.last_seen_welcome = Some(welcome_view);
+    let mut last_seen = Vec::new();
+    if !revealed {
+        let remembered = last_seen_out_of_sight(world, index, user_id as u64);
+        let mut welcome_view = ClientView::new();
+        last_seen = welcome_view.initial(&remembered);
+        client.last_seen_welcome = Some(welcome_view);
+    }
     let (events, last) = events_json(world, user_id, 0);
     client.last_event_seq = last.unwrap_or(0);
     let diplomacy = diplomacy_of(world, size, &realm.id, &entities);
@@ -447,6 +496,12 @@ fn build_welcome(
         .get(&realm.id)
         .map_or_else(|| json!({}), |s| serde_json::to_value(s).unwrap_or(json!({})));
     client.last_work_settings = json_of(&work_settings);
+    let veins = json!(veins_seen_by(world, &realm.id));
+    client.last_veins = json_of(&veins);
+    let drifters = json!(csp_sim::drifters::drifter_card(world, &realm.id));
+    client.last_drifters = json_of(&drifters);
+    let on_the_way = json!(goods_on_the_way(world, &realm.id));
+    client.last_on_the_way = json_of(&on_the_way);
     let mut cache = None;
     if let Some(territory) = view.territory {
         RegionCache::update(&mut cache, world, territory, size);
@@ -462,6 +517,7 @@ fn build_welcome(
         "home": {
             "realmId": realm.id,
             "leaderId": realm.leader_id,
+            "heirId": realm.heir_id,
             "realmName": client.realm_name,
             "cityId": city.map(|c| c.id.clone()),
             "x": x,
@@ -473,14 +529,20 @@ fn build_welcome(
         "diplomacy": diplomacy,
         "region": region_json,
         "horseOffer": client.horse_offer,
+        "goneNodes": gone_nodes_of(world, user_id as u64),
         "waypoints": world.waypoints.get(&(user_id as u64)).cloned().unwrap_or_default(),
         "traderVisits": trader_visits_to(world, &realm.id),
+        "zeal": client.last_zeal,
         "firstDay": first_day,
+        "firstHour": first_hour,
         "workSettings": work_settings,
+        "veins": veins,
+        "drifters": drifters,
+        "onTheWay": on_the_way,
     });
     let mut message = message;
     // Explored terrain: the chunks with their counts, or the plain list for an older client.
-    let user = user_id as u64;
+    let user = client.explored_id();
     if protocol >= COUNTS_FROM_VERSION {
         message["exploredCounts"] =
             json!(encode_explored_counts(view.explored.explored_counts(user)));
@@ -498,9 +560,10 @@ pub fn welcome_message(
     realm_id: &str,
     user_id: i64,
     account: &Value,
-    first_day: Option<FirstDay>,
+    cards: (Option<FirstDay>, Option<FirstHour>),
 ) -> Option<Value> {
-    build_welcome(from, realm_id, user_id, account, first_day, PROTOCOL_VERSION).map(|w| w.message)
+    build_welcome(from, realm_id, user_id, account, cards, (PROTOCOL_VERSION, false))
+        .map(|w| w.message)
 }
 
 impl Realtime {
@@ -558,6 +621,8 @@ impl Realtime {
     /// Closes the sockets of one session: called when it is logged out.
     pub fn disconnect_session(&self, token_hash: &str) {
         let mut hub = self.hub();
+        // A reveal ends with its session.
+        hub.revealed.remove(token_hash);
         let ended: Vec<u64> = hub
             .sessions
             .iter()
@@ -566,6 +631,38 @@ impl Realtime {
             .collect();
         for socket in ended {
             Self::end_session(&mut hub, socket);
+        }
+    }
+
+    /// Whether the session reveals the whole map (`CONTEXT.md`: Creative mode, reveal).
+    pub fn reveals(&self, token_hash: &str) -> bool {
+        self.hub().revealed.contains(token_hash)
+    }
+
+    /// Switches the session's reveal on or off: its sockets are closed with [`WS_CLOSE_RELOAD`],
+    /// so its game views load again and are welcomed with the whole map, or with the Player's
+    /// sight again. Nothing of it is in the world.
+    pub fn set_reveal(&self, token_hash: &str, on: bool) {
+        let mut hub = self.hub();
+        let changed = if on {
+            hub.revealed.insert(token_hash.to_string())
+        } else {
+            hub.revealed.remove(token_hash)
+        };
+        if !changed {
+            return;
+        }
+        let sockets: Vec<u64> = hub
+            .sessions
+            .iter()
+            .filter(|(_, s)| s.token_hash == token_hash)
+            .map(|(id, _)| *id)
+            .collect();
+        for socket in sockets {
+            if let Some(s) = hub.sessions.shift_remove(&socket) {
+                let _ = s.out.send(Outgoing::Close(WS_CLOSE_RELOAD, "reveal switched"));
+            }
+            hub.clients.shift_remove(&socket);
         }
     }
 
@@ -645,7 +742,7 @@ impl Realtime {
     ) {
         let Some(territory) = view.territory else { return };
         let Some(check) = self.sampled() else { return };
-        let user_id = client.user_id as u64;
+        let user_id = client.explored_id();
         let is_explored = |x: i32, y: i32| view.explored.is_explored(user_id, x, y);
         let violations =
             region_map_unsound(region, territory, size, &is_explored, &client.realm_id);
@@ -682,20 +779,32 @@ impl Realtime {
             let index = world_index(&mut g.scratch.index, g.world, size);
             g.sight.update(g.world, index, g.explored);
         }
+        let (protocol, revealed) = {
+            let hub = self.hub();
+            let session = hub.sessions.get(&socket);
+            let protocol = session.map_or(PROTOCOL_VERSION, |s| s.protocol);
+            (protocol, session.is_some_and(|s| hub.revealed.contains(&s.token_hash)))
+        };
+        if revealed {
+            g.explored.reveal_all();
+        }
         let world = &*g.world;
         let index = world_index(&mut g.scratch.index, world, size);
-        let first_day = read_first_day(&self.db(), user_id).ok();
+        let cards = read_cards(&self.db(), user_id);
         let view = TickView { territory: g.territory, explored: &*g.explored };
         let parts = (world, size, index, view);
-        let protocol = self.hub().sessions.get(&socket).map_or(PROTOCOL_VERSION, |s| s.protocol);
-        let Some(welcome) = build_welcome(parts, realm_id, user_id, user, first_day, protocol)
-        else {
+        let client_of = (protocol, revealed);
+        let Some(welcome) = build_welcome(parts, realm_id, user_id, user, cards, client_of) else {
             return;
         };
-        self.check_sent(world, index, realm_id, &welcome.entities);
-        self.check_last_seen(world, g.terrain, &g.scratch.last_seen, realm_id, &welcome.last_seen);
-        if let Some(region) = &welcome.region {
-            self.check_region(world, size, view, &welcome.client, region);
+        // A reveal sends what lies outside the Player's sight on purpose: the checks are for theirs.
+        if !revealed {
+            self.check_sent(world, index, realm_id, &welcome.entities);
+            let cadence = &g.scratch.last_seen;
+            self.check_last_seen(world, g.terrain, cadence, realm_id, &welcome.last_seen);
+            if let Some(region) = &welcome.region {
+                self.check_region(world, size, view, &welcome.client, region);
+            }
         }
         // Their map is fresh from the next tick, not when the realm's turn comes round.
         g.scratch.last_seen.refresh_soon(realm_id);
@@ -703,23 +812,6 @@ impl Realtime {
         if let Some(s) = hub.sessions.get(&socket) {
             s.send(welcome.message.to_string());
             hub.clients.insert(socket, welcome.client);
-        }
-    }
-
-    /// Ticks the first-day line an accepted order of the Player's ticks, if any, and tells every
-    /// tab of theirs when that changed their card (`tickFirstDayFor`).
-    fn tick_first_day_for(&self, user_id: i64, order: &Value) {
-        let Ok(order) = serde_json::from_value::<OrderRequest>(order.clone()) else { return };
-        let Some(line) = first_day_line_of(&order) else { return };
-        let Ok(Some(card)) = mark_first_day(&self.db(), user_id, line) else { return };
-        let msg = json!({ "type": "firstDay", "firstDay": card }).to_string();
-        let hub = self.hub();
-        for (socket, client) in &hub.clients {
-            if client.user_id == user_id {
-                if let Some(s) = hub.sessions.get(socket) {
-                    s.send(msg.clone());
-                }
-            }
         }
     }
 
@@ -805,7 +897,17 @@ impl Realtime {
                 realm_name: realm_name.as_str().unwrap_or("").to_owned(),
                 leader_name: leader_name.as_str().unwrap_or("").to_owned(),
             };
-            let at = found_starting_city(g.world, g.terrain, user_id as u64, Some(&names));
+            let map = Arc::clone(g.explored.map());
+            let regions = map.regions(g.world.seed);
+            let (at, place) =
+                found_starting_city_in(g.world, g.terrain, regions, user_id as u64, Some(&names));
+            if let Some(StartPlace::WorldFull { x, y }) = place {
+                crate::log::log_event(
+                    tracing::Level::WARN,
+                    &json!({ "userId": user_id, "x": x, "y": y }),
+                    "every starting site is taken: a new Player starts on the free place nearest an open heartland",
+                );
+            }
             let realm = g.world.realms[at].id.clone();
             return self.welcome(g, socket, user, user_id, &realm);
         }
@@ -848,29 +950,10 @@ impl Realtime {
             }
         }
         if kind == Some("watch") && has_client {
-            let Some(ids) = msg.get("ids").and_then(Value::as_array) else { return };
-            let ids: Vec<String> = ids
-                .iter()
-                .filter_map(|v| v.as_str().map(str::to_owned))
-                .take(SCRIPT_WATCH_MAX)
-                .collect();
-            let mut hub = self.hub();
-            let Hub { sessions, clients, .. } = &mut *hub;
-            let (Some(client), Some(session)) = (clients.get_mut(&socket), sessions.get(&socket))
-            else {
-                return;
-            };
-            // Newly watched ones go out now; those still watched only when they change.
-            let mut before: HashMap<String, Watched> = client.watching.drain(..).collect();
-            client.watching = ids
-                .into_iter()
-                .map(|id| {
-                    let w = before.remove(&id).unwrap_or_default();
-                    (id, w)
-                })
-                .collect();
-            send_script_memory(g.world, session, client);
-            send_script_logs(g.world, session, client);
+            self.watch_scripts(g, socket, msg);
+        }
+        if kind == Some("watchCity") && has_client {
+            self.watch_city(g, socket, msg.get("cityId").and_then(Value::as_str));
         }
     }
 
@@ -894,6 +977,9 @@ impl Realtime {
         let changes = cadence.take_changes();
         let cadence = &*cadence;
         let index = world_index(index, world, size);
+        // The first-hour steps the world shows done this tick, by Player, written down once the
+        // hub is free (`CONTEXT.md`: First hour).
+        let mut first_hour: Vec<FirstHourLook> = Vec::new();
         with_sight(sight.as_mut(), size, |cache| {
             let mut round = SyncRound::<Seen>::default();
             let mut hub = self.hub();
@@ -907,43 +993,59 @@ impl Realtime {
             let region_cache = region_cache.as_ref();
             for (socket, client) in clients.iter_mut() {
                 let Some(session) = sessions.get(socket) else { continue };
-                let in_sight = entities_in_sight(world, index, Some(&client.realm_id), Some(cache));
+                // A reveal is everything, apart from any realm's sight (`CONTEXT.md`: Creative
+                // mode): its scripts' sight and the sight checks stay the Player's own.
+                let in_sight = if client.revealed {
+                    entities_revealed(world, index, &client.realm_id)
+                } else {
+                    entities_in_sight(world, index, Some(&client.realm_id), Some(cache))
+                };
                 let diff = client.view.diff(&in_sight, &mut round);
-                self.check_sent(world, index, &client.realm_id, &diff.changed);
+                if !client.revealed {
+                    self.check_sent(world, index, &client.realm_id, &diff.changed);
+                }
                 let mut tick = Map::new();
                 tick.insert("type".into(), json!("tick"));
                 tick.insert("tick".into(), json!(world.tick));
                 let user_id = client.user_id as u64;
-                let shared = Arc::clone(
-                    remembered_now.entry(client.realm_id.clone()).or_insert_with(|| {
-                        Arc::new(match out_of_sight.get_mut(&client.realm_id) {
-                            Some(kept) => {
-                                kept.update(world, index, Some(&mut *cache), changes.get(&user_id))
-                            }
-                            None => {
-                                let kept =
-                                    OutOfSight::new(world, index, Some(&mut *cache), user_id);
-                                out_of_sight.insert(client.realm_id.clone(), kept);
-                                OutOfSightDiff::default()
-                            }
-                        })
-                    }),
-                );
-                // A socket's first tick after its welcome sends the difference from what the
-                // welcome sent; from then on it is in step with its realm's.
-                let own = client.last_seen_welcome.take().map(|mut welcome| {
-                    welcome.diff_alone(&Arc::new(last_seen_out_of_sight(world, index, user_id)))
-                });
-                let (changed, gone) = match &own {
-                    Some(own) => (&own.changed, &own.gone),
-                    None => (&shared.changed, &shared.gone),
-                };
-                self.check_last_seen(world, terrain, cadence, &client.realm_id, changed);
-                if !changed.is_empty() || !gone.is_empty() {
-                    tick.insert("lastSeen".into(), json!({ "changed": changed, "gone": gone }));
+                // Last seen is what lies out of sight: none of it while revealed.
+                if !client.revealed {
+                    let shared = Arc::clone(
+                        remembered_now.entry(client.realm_id.clone()).or_insert_with(|| {
+                            Arc::new(match out_of_sight.get_mut(&client.realm_id) {
+                                Some(kept) => kept.update(
+                                    world,
+                                    index,
+                                    Some(&mut *cache),
+                                    changes.get(&user_id),
+                                ),
+                                None => {
+                                    let kept =
+                                        OutOfSight::new(world, index, Some(&mut *cache), user_id);
+                                    out_of_sight.insert(client.realm_id.clone(), kept);
+                                    OutOfSightDiff::default()
+                                }
+                            })
+                        }),
+                    );
+                    // A socket's first tick after its welcome sends the difference from what the
+                    // welcome sent; from then on it is in step with its realm's.
+                    let own = client.last_seen_welcome.take().map(|mut welcome| {
+                        welcome.diff_alone(&Arc::new(last_seen_out_of_sight(world, index, user_id)))
+                    });
+                    let (changed, gone) = match &own {
+                        Some(own) => (&own.changed, &own.gone),
+                        None => (&shared.changed, &shared.gone),
+                    };
+                    self.check_last_seen(world, terrain, cadence, &client.realm_id, changed);
+                    if !changed.is_empty() || !gone.is_empty() {
+                        tick.insert("lastSeen".into(), json!({ "changed": changed, "gone": gone }));
+                    }
                 }
+                // A revealed map knows every tile already.
                 let grown: Vec<usize> = explored
                     .get(&(client.user_id as u64))
+                    .filter(|_| !client.revealed)
                     .map(|s| s.iter().copied().collect())
                     .unwrap_or_default();
                 // A client that keeps terrain by count gets the grown chunks' new counts too.
@@ -962,11 +1064,7 @@ impl Realtime {
                 }
                 tick.insert("events".into(), events);
                 let diplomacy = diplomacy_of(world, size, &client.realm_id, &in_sight);
-                let diplomacy_json = json_of(&diplomacy);
-                if diplomacy_json != client.last_diplomacy {
-                    client.last_diplomacy = diplomacy_json;
-                    tick.insert("diplomacy".into(), diplomacy);
-                }
+                if_changed(&mut tick, "diplomacy", &mut client.last_diplomacy, diplomacy);
                 if let Some(region) = self.region(client, region_cache, (world, size, view), &grown)
                 {
                     tick.insert("region".into(), region);
@@ -976,6 +1074,13 @@ impl Realtime {
                     if leader_id != client.leader_id {
                         client.leader_id = leader_id.clone();
                         tick.insert("leaderId".into(), json!(leader_id));
+                    }
+                }
+                // Null once the realm has no heir (`CONTEXT.md`: Heir).
+                if let Some(heir_id) = realm.map(|r| r.heir_id.clone()) {
+                    if heir_id != client.heir_id {
+                        client.heir_id = heir_id.clone();
+                        tick.insert("heirId".into(), json!(heir_id));
                     }
                 }
                 if let Some(name) = realm.and_then(|r| r.name.clone()) {
@@ -990,39 +1095,67 @@ impl Realtime {
                     client.horse_offer = horse_offer;
                     tick.insert("horseOffer".into(), json!(horse_offer));
                 }
-                let work_settings = world
+                // The tiles of the dry nodes they know are gone, all of them again once they learn
+                // of another (`CONTEXT.md`: Running dry).
+                let gone = gone_nodes_of(world, client.user_id as u64);
+                if gone.len() != client.gone_nodes {
+                    client.gone_nodes = gone.len();
+                    tick.insert("goneNodes".into(), json!(gone));
+                }
+                let settings = world
                     .workplace_settings
                     .get(&client.realm_id)
                     .map_or_else(|| json!({}), |s| serde_json::to_value(s).unwrap_or(json!({})));
-                let settings_json = json_of(&work_settings);
-                if settings_json != client.last_work_settings {
-                    client.last_work_settings = settings_json;
-                    tick.insert("workSettings".into(), work_settings);
-                }
+                if_changed(&mut tick, "workSettings", &mut client.last_work_settings, settings);
+                // How the veins its realm and allies work stand, only when a word changed
+                // (`CONTEXT.md`: Running dry).
+                let veins = json!(veins_seen_by(world, &client.realm_id));
+                if_changed(&mut tick, "veins", &mut client.last_veins, veins);
+                // Whether drifters come to its Leader's city, only when that changed (`CONTEXT.md`:
+                // Drifters on the city card).
+                let drifters = json!(csp_sim::drifters::drifter_card(world, &client.realm_id));
+                if_changed(&mut tick, "drifters", &mut client.last_drifters, drifters);
+                // The goods on the way, only when they changed (`CONTEXT.md`: Goods in the top bar).
+                let on_the_way = json!(goods_on_the_way(world, &client.realm_id));
+                if_changed(&mut tick, "onTheWay", &mut client.last_on_the_way, on_the_way);
                 // Only the Player's own waypoints, only when they changed (`CONTEXT.md`: Waypoint).
                 let waypoints =
                     world.waypoints.get(&(client.user_id as u64)).cloned().unwrap_or_default();
-                let waypoints_json = json_of(&waypoints);
-                if waypoints_json != client.last_waypoints {
-                    client.last_waypoints = waypoints_json;
-                    tick.insert("waypoints".into(), json!(waypoints));
-                }
+                if_changed(&mut tick, "waypoints", &mut client.last_waypoints, json!(waypoints));
                 let visits = trader_visits_to(world, &client.realm_id);
-                let visits_json = json_of(&visits);
-                if visits_json != client.last_trader_visits {
-                    client.last_trader_visits = visits_json;
-                    tick.insert("traderVisits".into(), visits);
+                if_changed(&mut tick, "traderVisits", &mut client.last_trader_visits, visits);
+                // Only the Player's own Zeal, only when it changed (`CONTEXT.md`: Zeal).
+                let zeal = zeal_of(world, client.user_id as u64);
+                if zeal != client.last_zeal {
+                    client.last_zeal = zeal;
+                    tick.insert("zeal".into(), json!(zeal));
                 }
+                // First-hour steps the world shows done (`CONTEXT.md`: First hour).
+                first_hour.extend(look_for_first_hour(client, world, view.explored, size));
                 // `changed` and `gone` go last, as the JSON the realm's sockets in step share.
                 let rest = Value::Object(tick).to_string();
                 let fragment = round.fragment(&diff);
                 session.send(format!("{},{fragment}}}", &rest[..rest.len() - 1]));
+                end_watching(world, session, client, &in_sight);
                 send_script_memory(world, session, client);
                 send_script_logs(world, session, client);
             }
             // A realm with no socket left starts afresh when one connects again.
             out_of_sight.retain(|realm, _| remembered_now.contains_key(realm));
         });
+        for look in first_hour {
+            self.tick_first_hour_for(look);
+        }
+    }
+
+    /// Closes every socket with [`WS_CLOSE_RELOAD`]: the world was swapped for a checkpoint
+    /// (`CONTEXT.md`: Creative mode), so every client loads the page again.
+    pub fn reload_all(&self) {
+        let mut hub = self.hub();
+        for (_, s) in hub.sessions.drain(..) {
+            let _ = s.out.send(Outgoing::Close(WS_CLOSE_RELOAD, "world restored"));
+        }
+        hub.clients.clear();
     }
 
     /// Closes every socket (`close`).
@@ -1040,44 +1173,18 @@ impl Realtime {
     }
 }
 
-/// Sends the client the memory of each script it watches, and how it last ran, where they
-/// changed since they were last sent.
-fn send_script_memory(world: &WorldState, session: &Session, client: &mut Client) {
-    for (id, last) in &mut client.watching {
-        let memory = script_memory_for(world, &client.realm_id, id);
-        let memory_json = json_of(&memory);
-        if memory_json != last.memory {
-            last.memory = memory_json;
-            session.send(json!({ "type": "scriptMemory", "id": id, "memory": memory }).to_string());
-        }
-        let run = script_run_for(world, &client.realm_id, id);
-        let run_json = json_of(&run);
-        if run_json != last.run {
-            last.run = run_json;
-            session.send(json!({ "type": "scriptRun", "id": id, "run": run }).to_string());
-        }
-    }
-}
-
-/// Sends the client the script log of each resident it watches that changed since last sent.
-fn send_script_logs(world: &WorldState, session: &Session, client: &mut Client) {
-    for (id, last) in &mut client.watching {
-        let lines = script_log_for(world, &client.realm_id, id);
-        let json = json_of(&lines);
-        if json == last.log {
-            continue;
-        }
-        last.log = json;
-        session.send(json!({ "type": "scriptLog", "id": id, "lines": lines }).to_string());
-    }
-}
-
 impl SessionSockets for Realtime {
     fn disconnect_session(&self, token_hash: &str) {
         Realtime::disconnect_session(self, token_hash);
     }
     fn disconnect_user(&self, user_id: i64) {
         Realtime::disconnect_user(self, user_id);
+    }
+    fn reveals(&self, token_hash: &str) -> bool {
+        Realtime::reveals(self, token_hash)
+    }
+    fn set_reveal(&self, token_hash: &str, on: bool) {
+        Realtime::set_reveal(self, token_hash, on);
     }
 }
 
@@ -1111,13 +1218,14 @@ pub fn frame_of(json: String, protocol: u32, compress_over: usize) -> Message {
 }
 
 /// The WebSocket upgrade at `WS_PATH` (`verifyClient` and `connection`). `query` is the upgrade
-/// request's query, which names the client's protocol version.
+/// request's query, which names the client's protocol version; `token` its session cookie's.
 pub async fn upgrade(
     realtime: Arc<Realtime>,
     game: Arc<dyn GameHandle>,
     headers: HeaderMap,
     query: Option<String>,
     ws: WebSocketUpgrade,
+    token: Option<String>,
 ) -> Response {
     if !origin_allowed(&headers, &realtime.origins) {
         return refuse(StatusCode::FORBIDDEN, "Origin not allowed");
@@ -1134,8 +1242,6 @@ pub async fn upgrade(
             let _ = socket.send(Message::Close(Some(frame))).await;
         });
     }
-    let header = headers.get(header::COOKIE).and_then(|v| v.to_str().ok());
-    let token = cookie_value(header, SESSION_COOKIE);
     let user = match &token {
         Some(t) => match get_session_user(&realtime.db(), Some(t), now_ms()) {
             Ok(user) => user,

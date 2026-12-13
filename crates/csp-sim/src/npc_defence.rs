@@ -1,18 +1,22 @@
-//! NPC cities defending themselves (`apps/server/src/npc-defence.ts`, `CONTEXT.md`: NPC city,
-//! Combat, Trading post, Alarm): a trading post and the HQ send their armed residents in their
-//! area after attackers there; any NPC city keeps soldiers by its size and closes its gates while
-//! armed outsiders are near. Only orders a Player could give (ADR 0002), or opening and closing its
-//! own gates as a realm does.
+//! NPC cities defending themselves (`CONTEXT.md`: NPC city, Combat, Trading post, Alarm): a
+//! trading post and the HQ send their armed residents in their area after attackers there; any NPC
+//! city keeps soldiers by its size and closes its gates while armed outsiders are near. Only
+//! orders a Player could give (ADR 0002), or opening and closing its own gates as a realm does.
+
+mod standing_down;
 
 use std::collections::HashSet;
 
-use csp_shared::balance::{MAP_SIZE, NPC_GATE_WATCH_RANGE, TRADE_ORG_ARMY};
+use csp_shared::balance::{
+    MAP_SIZE, NPC_ARCHER_ARROWS, NPC_GATE_WATCH_RANGE, NPC_STEEL_KIT, PROTECTION_DEFENCE,
+    TRADE_ORG_ARMY,
+};
 use csp_shared::footprint::is_at;
-use csp_shared::goods::WEAPONS;
+use csp_shared::goods::{PROTECTION_KINDS, WEAPONS};
 use csp_shared::terrain::wrap_distance;
 use csp_shared::world::{
-    Building, BuildingKind, City, Good, GoodsSpot, PickUpOrder, ResidentOrder, Stock, Task,
-    TradeOrgCity, WorldState,
+    Building, BuildingKind, City, DropOrder, Good, GoodsSpot, PickUpOrder, ResidentOrder, Stock,
+    Task, TradeOrgCity, WorldState,
 };
 
 use crate::combat::attack_order;
@@ -20,18 +24,25 @@ use crate::crimes::{city_organization, known_thieves};
 use crate::npc_behaviour::{stop_work, walk_to};
 use crate::npc_founding::founding_party;
 use crate::npc_growth::no_storage_yet;
-use crate::queries::alliance::{allied, contract_of};
+use crate::npc_posts::free_soldiers;
+use crate::queries::alliance::contract_of;
 use crate::queries::building::{building_pile, recipe_for, recipe_input, work_problem};
-use crate::queries::city::{for_sale, in_city_area, npc_city_refuses};
+use crate::queries::city::{for_sale, in_city_area};
 use crate::queries::city_area::{defends_city, occupiers_of};
 use crate::queries::names::{good_name, good_of, held, held_in, placed};
-use crate::queries::npc_trade::{npc_soldier_target, NPC_SMITHY_WEAPON};
+use crate::queries::npc_trade::{
+    is_npc_archer, npc_archer_target, npc_city_soldier_target, npc_makes_steel, npc_smithy,
+    npc_soldier_kit, npc_soldier_target,
+};
+use crate::queries::residents::best_weapon;
 use crate::queries::residents::{can_work, carry_capacity, is_armed, stock_weight};
-use crate::queries::standing::TRADE_ORG;
-use crate::queries::walls::wall_side;
-use crate::queries::warehouse::warehouse_keeps;
+use crate::queries::warehouse::{stock_floor, warehouse_keeps};
+use crate::running::RunningOrder;
 use crate::sight::InvariantViolation;
 use crate::work::start_work;
+use crate::world_index::{building_of_city, city_buildings, city_by_id, resident_by_id};
+pub use standing_down::{npc_soldiers_stand_down, Kept, SoldiersKept};
+use standing_down::{on_its_hall, stand_down};
 
 /// A resident's tile.
 fn tile(world: &WorldState, i: usize) -> (i32, i32) {
@@ -50,17 +61,21 @@ fn raise_occupied(world: &mut WorldState, city: &City, occupier: &str, size: i32
     crate::alarms::raise_occupied(world, &city.id, occupier, size);
 }
 
+use crate::queries::npc_gates::{army_let_past, shuts_gates_to};
 use crate::queries::trade_org::trade_org_army_wanted;
 
 /// One tick of NPC cities defending themselves (`stepNpcDefence`). Run before `step_npc_cities`, so
-/// the work it hands out passes its soldiers by. `size` is the map's.
-pub fn step_npc_defence(world: &mut WorldState, size: i32) {
+/// the work it hands out passes its soldiers by. `size` is the map's. Returns how many soldiers each
+/// NPC city kept and whom it could stand down, for `npc-soldiers-stand-down`.
+pub fn step_npc_defence(world: &mut WorldState, size: i32) -> SoldiersKept {
+    let mut kept = SoldiersKept::new();
     let away = away_on_trade_org_business(world);
-    let ids: Vec<String> =
-        world.cities.iter().filter(|c| c.realm_id.is_none()).map(|c| c.id.clone()).collect();
-    for id in ids {
-        let Some(city) = world.cities.iter().find(|c| c.id == id).cloned() else { continue };
-        let people: Vec<usize> = (0..world.residents.len())
+    for id in crate::awake::npc_city_ids(world) {
+        let Some(city) = city_by_id(world, &id).cloned() else {
+            continue;
+        };
+        let people: Vec<usize> = crate::queries::city::living_in(world, &id)
+            .into_iter()
             .filter(|&i| {
                 let r = &world.residents[i];
                 r.owner.is_none()
@@ -80,30 +95,69 @@ pub fn step_npc_defence(world: &mut WorldState, size: i32) {
             people.iter().filter(|&&i| can_work(world.residents[i].born_at, tick)).count() as f64;
         if city.trade_org == Some(TradeOrgCity::Hq) {
             // Its army's weapons come from its goods warehouse, which keeps them in stock.
-            let goods = world.buildings.iter().position(|b| {
-                b.city_id.as_deref() == Some(id.as_str())
-                    && warehouse_keeps(world, b).iter().any(|g| WEAPONS.contains(&good_name(*g)))
+            let goods = building_of_city(world, &id, |b| {
+                warehouse_keeps(world, b).iter().any(|g| WEAPONS.contains(&good_name(*g)))
             });
             let target = trade_org_army_target(adults, trade_org_army_wanted(world));
             keep_soldiers(world, &city, &people, target, goods);
+            let tools =
+                building_of_city(world, &id, |b| warehouse_keeps(world, b).contains(&Good::Tools));
+            keep_tools(world, &city, &people, tools);
         }
         if city.trade_org == Some(TradeOrgCity::Post) {
             // A trading post arms from its warehouse, as far as it holds weapons.
-            let warehouse = world.buildings.iter().position(|b| {
-                b.city_id.as_deref() == Some(id.as_str()) && b.kind == BuildingKind::Warehouse
-            });
+            let warehouse = building_of_city(world, &id, |b| b.kind == BuildingKind::Warehouse);
             keep_soldiers(world, &city, &people, npc_soldier_target(adults), warehouse);
+            keep_tools(world, &city, &people, warehouse);
         }
         if city.trade_org.is_some() {
             continue;
         }
-        let storage = world.buildings.iter().position(|b| {
-            b.city_id.as_deref() == Some(id.as_str())
-                && b.kind == BuildingKind::Storage
-                && b.site.is_none()
-        });
-        keep_soldiers(world, &city, &people, npc_soldier_target(adults), storage);
+        let storage =
+            building_of_city(world, &id, |b| b.kind == BuildingKind::Storage && b.site.is_none());
+        let keeps = npc_city_soldier_target(&city, adults);
+        let free = keep_soldiers(world, &city, &people, keeps, storage);
+        keep_tools(world, &city, &people, storage);
         watch_gates(world, &city, size);
+        kept.insert(id, Kept { keeps, free });
+    }
+    kept
+}
+
+/// An NPC city's workers and builders carry a set of Tools each (`CONTEXT.md`: Tools, NPC
+/// reserve): while `store` holds a set, one grown, unarmed resident at a time who carries none,
+/// idle or at work, fetches one from it, as soldiers fetch their weapons (`fetch`); a set that
+/// breaks is replaced the same way. Not its traders nor a founding party's members, who are on
+/// their way. Trading posts and the HQ fetch from their warehouse, only what it holds above its
+/// floor (`stock_floor`), so their market of Tools stays (decided overnight, Daniel to confirm).
+/// Only orders a Player could give (ADR 0002).
+fn keep_tools(world: &mut WorldState, city: &City, people: &[usize], store: Option<usize>) {
+    let Some(st) = store else { return };
+    let b = &world.buildings[st];
+    let floor =
+        if city.trade_org.is_some() { held(&stock_floor(world, b), Good::Tools) } else { 0.0 };
+    if b.site.is_some() || held_in(b.stock.as_ref(), Good::Tools) - floor < 1.0 {
+        return;
+    }
+    let tick = world.tick as f64;
+    let plan = world.city_plans.get(&city.id);
+    let mut away: HashSet<String> = founding_party(plan).into_iter().collect();
+    away.extend(
+        plan.and_then(|p| p.traders.as_ref()).into_iter().flatten().map(|t| t.resident_id.clone()),
+    );
+    let lacking: Vec<usize> = people
+        .iter()
+        .copied()
+        .filter(|&i| {
+            let r = &world.residents[i];
+            can_work(r.born_at, tick)
+                && !is_armed(r)
+                && held(&r.carried, Good::Tools) < 1.0
+                && !away.contains(&r.id)
+        })
+        .collect();
+    if !lacking.is_empty() {
+        fetch(world, st, &lacking, &Stock::from([(Good::Tools, 1.0)]));
     }
 }
 
@@ -117,20 +171,17 @@ pub fn trade_org_army_target(adults: f64, wanted: f64) -> f64 {
 pub fn attackers_of(world: &WorldState, city: &City, size: i32) -> Vec<usize> {
     let occupiers = occupiers_of(world, city, size);
     let own = |id: &str| {
-        world
-            .residents
-            .iter()
-            .find(|x| x.id == id)
+        resident_by_id(world, id)
             .is_some_and(|t| t.owner.is_none() && t.city_id.as_ref() == Some(&city.id))
     };
     let own_wall = |id: &str| {
-        world.buildings.iter().any(|b| {
+        city_buildings(world, &city.id).any(|b| {
             b.id == id
-                && b.city_id.as_ref() == Some(&city.id)
-                && (b.kind == BuildingKind::Wall || b.kind == BuildingKind::Gate)
+                && matches!(b.kind, BuildingKind::Wall | BuildingKind::Gate | BuildingKind::Tower)
         })
     };
-    (0..world.residents.len())
+    crate::crowd::in_area(world, &city.id, 0, size)
+        .into_iter()
         .filter(|&i| {
             if occupiers.contains(&i) {
                 return true;
@@ -139,13 +190,11 @@ pub fn attackers_of(world: &WorldState, city: &City, size: i32) -> Vec<usize> {
             if r.health <= 0.0 || (r.owner.is_none() && r.city_id.as_ref() == Some(&city.id)) {
                 return false;
             }
-            let attacking = match &r.order {
-                Some(ResidentOrder::Attack(o)) => {
-                    o.defending != Some(true) && (own(&o.target_id) || own_wall(&o.target_id))
-                }
-                Some(ResidentOrder::Climb(o)) => own_wall(&o.wall_id),
-                _ => false,
-            };
+            let attacking = r
+                .order
+                .as_ref()
+                .and_then(|o| o.ties().strikes)
+                .is_some_and(|id| own(id) || own_wall(id));
             attacking && in_city_area(world, &city.id, r.x as i32, r.y as i32, size)
         })
         .collect()
@@ -154,7 +203,8 @@ pub fn attackers_of(world: &WorldState, city: &City, size: i32) -> Vec<usize> {
 /// The thieves a trading post goes after (`thievesOf`).
 pub fn thieves_of(world: &WorldState, city: &City, size: i32) -> Vec<usize> {
     let thieves = known_thieves(world, city_organization(city));
-    (0..world.residents.len())
+    crate::crowd::in_area(world, &city.id, 0, size)
+        .into_iter()
         .filter(|&i| {
             let r = &world.residents[i];
             thieves.contains(&r.id)
@@ -213,14 +263,15 @@ pub fn go_after_nearest(
 
 /// An NPC city keeps `target` soldiers (`keepSoldiers`): its armed adults are its soldiers and stop
 /// working. While it has too few, it arms one more adult at a time: with a weapon from `storage`,
-/// else with a spear from its smithy.
+/// else with a spear from its smithy. Returns the ids of those it could stand down, if it has more
+/// than it keeps.
 fn keep_soldiers(
     world: &mut WorldState,
     city: &City,
     people: &[usize],
     target: f64,
     storage: Option<usize>,
-) {
+) -> Vec<String> {
     let tick = world.tick as f64;
     // The armed member of a founding party goes with it, not counted here.
     let party: HashSet<String> =
@@ -233,7 +284,7 @@ fn keep_soldiers(
         })
         .collect();
     let soldiers: Vec<usize> =
-        adults.iter().copied().filter(|&i| is_armed(&world.residents[i].carried)).collect();
+        adults.iter().copied().filter(|&i| is_armed(&world.residents[i])).collect();
     let no_storage = no_storage_yet(world, city);
     for &i in &soldiers {
         let r = &mut world.residents[i];
@@ -250,9 +301,24 @@ fn keep_soldiers(
             r.script = None;
         }
     }
+    let (standing_down, free) = if city.trade_org.is_none() && !no_storage {
+        stand_down(world, city, &adults, &soldiers, target, storage)
+    } else {
+        Default::default()
+    };
+    let soldiers: Vec<usize> =
+        soldiers.into_iter().filter(|i| !standing_down.contains(i)).collect();
+    let archers = npc_archer_target(world, city, adults.len() as f64);
+    upgrade_soldiers(world, city, &soldiers, storage, archers);
     if soldiers.len() as f64 >= target {
-        return;
+        return free;
     }
+    arm_one_more(world, city, &adults, storage);
+    free
+}
+
+/// Arms one more of its unarmed `adults`, none of its traders (`keep_soldiers`).
+fn arm_one_more(world: &mut WorldState, city: &City, adults: &[usize], storage: Option<usize>) {
     // Its traders are never made soldiers.
     let traders: HashSet<String> = world
         .city_plans
@@ -267,7 +333,7 @@ fn keep_soldiers(
         .copied()
         .filter(|&i| {
             let r = &world.residents[i];
-            !is_armed(&r.carried)
+            !is_armed(r)
                 && !matches!(r.order, Some(ResidentOrder::Attack(_)))
                 && !traders.contains(&r.id)
         })
@@ -275,12 +341,7 @@ fn keep_soldiers(
     if unarmed.is_empty() {
         return;
     }
-    let smithy = world.buildings.iter().position(|b| {
-        b.kind == BuildingKind::Smithy
-            && b.site.is_none()
-            && (b.city_id.as_ref() == Some(&city.id)
-                || city.workplace_ids.iter().flatten().any(|id| *id == b.id))
-    });
+    let smithy = npc_smithy(world, city);
     if let Some(s) = smithy {
         if take_from_smithy(world, s, &unarmed) {
             return;
@@ -292,13 +353,14 @@ fn keep_soldiers(
             return;
         }
     }
-    let recipe = recipe_for(BuildingKind::Smithy, Some(good_name(NPC_SMITHY_WEAPON)));
+    let weapon = npc_soldier_kit(world, city)[0];
+    let recipe = recipe_for(BuildingKind::Smithy, Some(good_name(weapon)));
     let (Some(s), Some(st), Some(recipe)) = (smithy, storage, recipe) else { return };
     let input: Stock = recipe_input(recipe).into_iter().collect();
     // One carrying a child can't work, so can't forge what they would fetch.
     let smiths: Vec<usize> =
         unarmed.iter().copied().filter(|&i| world.residents[i].carrying.is_none()).collect();
-    if smithing(world, s, &smiths, &input) {
+    if smithing(world, s, &smiths, &input, weapon) {
         return;
     }
     let enough = input.iter().all(|(g, n)| held_in(world.buildings[st].stock.as_ref(), *g) >= *n);
@@ -307,9 +369,24 @@ fn keep_soldiers(
     }
 }
 
-/// The first weapon a stock holds, if any (`weaponIn`).
+/// What one standing down puts into the storage: all they carry but Food, Coins and Tools.
+fn gear_of(carried: &Stock) -> Stock {
+    carried
+        .iter()
+        .filter(|(g, n)| **n > 0.0 && !matches!(g, Good::Food | Good::Coins | Good::Tools))
+        .map(|(g, n)| (*g, *n))
+        .collect()
+}
+
+/// The best weapon a stock holds, if any (`weaponIn`): steel before iron.
 fn weapon_in(stock: Option<&Stock>) -> Option<Good> {
-    WEAPONS.iter().filter_map(|w| good_of(w)).find(|g| held_in(stock, *g) > 0.0)
+    let held: Stock = WEAPONS
+        .iter()
+        .filter_map(|w| good_of(w))
+        .map(|g| (g, held_in(stock, g)))
+        .filter(|(_, n)| *n > 0.0)
+        .collect();
+    best_weapon(&held)
 }
 
 /// A weapon lies on the smithy's pile: an unarmed adult working there, or idle at it, picks it up
@@ -371,7 +448,13 @@ fn fetch(world: &mut WorldState, storage: usize, unarmed: &[usize], goods: &Stoc
 /// The smith's part (`smithing`): an unarmed adult already working the smithy keeps at it; one
 /// carrying the spear's Iron and Wood with nothing to do goes there and makes a spear. Whether
 /// someone is on it.
-fn smithing(world: &mut WorldState, smithy: usize, unarmed: &[usize], input: &Stock) -> bool {
+fn smithing(
+    world: &mut WorldState,
+    smithy: usize,
+    unarmed: &[usize],
+    input: &Stock,
+    weapon: Good,
+) -> bool {
     let sb = world.buildings[smithy].clone();
     if unarmed.iter().any(|&i| matches!(&world.residents[i].order, Some(ResidentOrder::WorkAt(o)) if o.building_id == sb.id)) {
         return true;
@@ -393,63 +476,32 @@ fn smithing(world: &mut WorldState, smithy: usize, unarmed: &[usize], input: &St
         walk_to(&mut world.residents[i], (sb.x, sb.y));
         return true;
     }
-    if work_problem(world, &world.residents[i], Some(NPC_SMITHY_WEAPON)).is_some() {
+    if work_problem(world, &world.residents[i], Some(weapon)).is_some() {
         return false;
     }
-    start_work(&mut world.residents[i], &sb, Some(NPC_SMITHY_WEAPON));
+    start_work(&mut world.residents[i], &sb, Some(weapon));
     true
-}
-
-/// The Trade Org army an NPC city keeps its gates open for, by id (`armyLetPast`).
-fn army_let_past(world: &WorldState, city: &City) -> HashSet<String> {
-    let mut ids = HashSet::new();
-    if npc_city_refuses(world, city, TRADE_ORG) {
-        return ids;
-    }
-    let org = city_organization(city);
-    let aimed_here = |pid: Option<&String>| {
-        pid.and_then(|id| world.punishments.iter().find(|p| &p.id == id))
-            .is_some_and(|p| p.culprit_org == org)
-    };
-    for p in &world.punishments {
-        if p.culprit_org != org {
-            ids.extend(p.members.iter().map(|m| m.resident_id.clone()));
-        }
-    }
-    for w in &world.supply_wagons {
-        if let Some(d) = &w.driver_id {
-            if !aimed_here(w.punishment_id.as_ref()) {
-                ids.insert(d.clone());
-            }
-        }
-    }
-    ids
 }
 
 /// An NPC city closes its gates while an armed outsider stands within `NPC_GATE_WATCH_RANGE` of one
 /// of them, and opens them again once none does (`watchGates`).
 fn watch_gates(world: &mut WorldState, city: &City, size: i32) {
-    let gates: Vec<usize> = (0..world.buildings.len())
-        .filter(|&i| {
-            let b = &world.buildings[i];
-            // The kind first: cheaper than comparing the city's id.
-            b.kind == BuildingKind::Gate && b.site.is_none() && b.city_id.as_ref() == Some(&city.id)
-        })
+    let gates: Vec<usize> = crate::world_index::buildings_of_city(world, &city.id)
+        .filter(|(_, b)| b.kind == BuildingKind::Gate && b.site.is_none())
+        .map(|(i, _)| i)
         .collect();
     if gates.is_empty() {
         return;
     }
     let let_past = army_let_past(world, city);
-    let near = world.residents.iter().any(|r| {
-        r.health > 0.0
-            && is_armed(&r.carried)
-            && !let_past.contains(&r.id)
-            && !allied(world, &city.id, wall_side(r).unwrap_or(""))
-            && gates.iter().any(|&g| {
-                let b = &world.buildings[g];
-                wrap_distance(size, (r.x as i32, r.y as i32), (b.x as i32, b.y as i32))
-                    <= NPC_GATE_WATCH_RANGE
-            })
+    let watched = NPC_GATE_WATCH_RANGE * crate::npc_stance::gate_watch_factor(city);
+    let near = gates.iter().any(|&g| {
+        let gate = (world.buildings[g].x as i32, world.buildings[g].y as i32);
+        crate::crowd::near(world, gate, watched.ceil() as i32, size).into_iter().any(|i| {
+            let r = &world.residents[i];
+            wrap_distance(size, (r.x as i32, r.y as i32), gate) <= watched
+                && shuts_gates_to(world, city, &let_past, r)
+        })
     });
     for g in gates {
         world.buildings[g].closed = near.then_some(true);
@@ -469,19 +521,12 @@ pub fn npc_gate_shut_to_its_punishers(world: &WorldState, size: i32) -> Vec<Inva
         else {
             continue;
         };
-        let open: Vec<&Building> = world
-            .buildings
-            .iter()
-            .filter(|b| {
-                b.city_id.as_ref() == Some(&city.id)
-                    && b.kind == BuildingKind::Gate
-                    && b.site.is_none()
-                    && b.closed != Some(true)
-            })
+        let open: Vec<&Building> = city_buildings(world, &city.id)
+            .filter(|b| b.kind == BuildingKind::Gate && b.site.is_none() && b.closed != Some(true))
             .collect();
         for m in &p.members {
-            let Some(r) = world.residents.iter().find(|x| x.id == m.resident_id) else { continue };
-            if r.health <= 0.0 || !is_armed(&r.carried) {
+            let Some(r) = resident_by_id(world, &m.resident_id) else { continue };
+            if r.health <= 0.0 || !is_armed(r) {
                 continue;
             }
             let at = (r.x as i32, r.y as i32);
@@ -504,3 +549,187 @@ pub fn npc_gate_shut_to_its_punishers(world: &WorldState, size: i32) -> Vec<Inva
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod archer_tests;
+
+/// The steel kit a city's soldiers fetch from its store (`upgradeKit`, `CONTEXT.md`: NPC reserve,
+/// Trade Org army): `NPC_STEEL_KIT` for a Trade Org city and an NPC city that goes for Steel
+/// (`npc_makes_steel`); none for any other, whose soldiers keep the spear they were armed with.
+fn upgrade_kit(world: &WorldState, city: &City) -> Vec<Good> {
+    if city.trade_org.is_some() || npc_makes_steel(world, city) {
+        NPC_STEEL_KIT.iter().filter_map(|g| good_of(g)).collect()
+    } else {
+        Vec::new()
+    }
+}
+
+/// What a soldier carries beyond their gear and the Food and Coins they keep (`spare`): every
+/// weapon but one of their best (an archer's Bow: `is_npc_archer`), of each kind of protection
+/// every piece but one of the best, and any other goods, such as the Steel a smith who took up arms
+/// still carries; an archer keeps `NPC_ARCHER_ARROWS` Arrows.
+fn spare(carried: &Stock) -> Stock {
+    let archer = held(carried, Good::Bow) > 0.0;
+    let weapon = if archer { Some(Good::Bow) } else { best_weapon(carried) };
+    let mut keep: Vec<Good> = weapon.into_iter().collect();
+    for kind in PROTECTION_KINDS {
+        let best = kind
+            .iter()
+            .filter_map(|p| good_of(p).map(|g| (g, PROTECTION_DEFENCE.get(p).unwrap_or(0.0))))
+            .filter(|(g, _)| held(carried, *g) > 0.0)
+            .max_by(|a, b| a.1.total_cmp(&b.1));
+        keep.extend(best.map(|(g, _)| g));
+    }
+    carried
+        .iter()
+        .filter(|(g, n)| **n > 0.0 && **g != Good::Food && **g != Good::Coins)
+        .map(|(g, n)| {
+            let kept = if *g == Good::Arrows && archer {
+                NPC_ARCHER_ARROWS
+            } else if keep.contains(g) {
+                1.0
+            } else {
+                0.0
+            };
+            (*g, n - kept)
+        })
+        .filter(|(_, n)| *n > 0.0)
+        .collect()
+}
+
+/// A city's soldiers arm themselves with steel as far as its store holds it (`upgradeSoldiers`,
+/// `CONTEXT.md`: NPC reserve, Trade Org army): a soldier at the store with nothing to do puts back
+/// what they carry spare (`spare`: what a better piece outdoes, more than one of a piece, other
+/// goods); one with something spare elsewhere goes there to, one at a time; otherwise one soldier at
+/// a time fetches the first piece of the city's steel kit (`upgrade_kit`) they lack that the store
+/// holds. Before the steel kit, a city that wants `archers` (`npc_archer_target`) has an archer
+/// low on Arrows fetch more, and while it has fewer archers one soldier at a time fetches a Bow and
+/// Arrows (`CONTEXT.md`: Ranged combat); an archer fetches no weapon or shield of the kit. Only
+/// orders a Player could give (ADR 0002).
+fn upgrade_soldiers(
+    world: &mut WorldState,
+    city: &City,
+    soldiers: &[usize],
+    storage: Option<usize>,
+    archers: f64,
+) {
+    let Some(st) = storage else { return };
+    let kit = upgrade_kit(world, city);
+    if kit.is_empty() && archers <= 0.0 {
+        return;
+    }
+    let sb = &world.buildings[st];
+    let (sx, sy) = (sb.x, sb.y);
+    let to_store = |o: &Option<ResidentOrder>| matches!(o, Some(ResidentOrder::WalkTo(w)) if w.target.x == sx && w.target.y == sy);
+    // A trader's escort keeps with them (`CONTEXT.md`: Escort): not sent home for gear (#1379:
+    // Thornbury's escort, just at the warehouse 495 tiles out, walked home for a new shield, and
+    // its trader stood waiting for it until they starved).
+    let escorts = crate::npc_escort::escorts_out(world, &city.id);
+    let free: Vec<usize> = soldiers
+        .iter()
+        .copied()
+        .filter(|&i| {
+            let r = &world.residents[i];
+            r.script.is_none()
+                && (r.order.is_none() || to_store(&r.order))
+                && !escorts.contains(&r.id)
+        })
+        .collect();
+    let at_store = |world: &WorldState, i: usize| {
+        is_at(tile(world, i), placed(&world.buildings[st]), MAP_SIZE)
+    };
+    for &i in &free {
+        if world.residents[i].order.is_some() || !at_store(world, i) {
+            continue;
+        }
+        let put = spare(&world.residents[i].carried);
+        if !put.is_empty() {
+            let to = GoodsSpot::Storage { storage_id: world.buildings[st].id.clone() };
+            world.residents[i].order = Some(ResidentOrder::Drop(DropOrder { to, goods: put }));
+            return;
+        }
+    }
+    if free.iter().any(|&i| to_store(&world.residents[i].order)) {
+        return;
+    }
+    if let Some(&i) = free.iter().find(|&&i| !spare(&world.residents[i].carried).is_empty()) {
+        walk_to(&mut world.residents[i], (sx, sy));
+        return;
+    }
+    let stock = world.buildings[st].stock.clone();
+    if archers > 0.0 && arm_archers(world, city, st, soldiers, &free, archers) {
+        return;
+    }
+    for g in kit {
+        if held_in(stock.as_ref(), g) < 1.0 {
+            continue;
+        }
+        let bow_hands = g == Good::SteelShield || WEAPONS.contains(&good_name(g));
+        let lacking: Vec<usize> = free
+            .iter()
+            .copied()
+            .filter(|&i| {
+                let r = &world.residents[i];
+                held(&r.carried, g) <= 0.0 && !(bow_hands && is_npc_archer(r))
+            })
+            .collect();
+        if !lacking.is_empty() {
+            fetch(world, st, &lacking, &Stock::from([(g, 1.0)]));
+            return;
+        }
+    }
+}
+
+/// The archers' part of `upgrade_soldiers` (`CONTEXT.md`: Ranged combat, NPC reserve): an archer
+/// with fewer than half `NPC_ARCHER_ARROWS` fetches that half from the storage as far as it holds
+/// them; else, with fewer archers among its `soldiers` than it wants, one of its `free` soldiers
+/// who is none, by id, but none its posts put on its hall (#1892), fetches a Bow and up to `NPC_ARCHER_ARROWS`, while the storage holds a Bow
+/// and Arrows. Whether one is on it.
+fn arm_archers(
+    world: &mut WorldState,
+    city: &City,
+    st: usize,
+    soldiers: &[usize],
+    free: &[usize],
+    archers: f64,
+) -> bool {
+    let stock = world.buildings[st].stock.clone();
+    let arrows = held_in(stock.as_ref(), Good::Arrows);
+    if arrows < 1.0 {
+        return false;
+    }
+    let half = (NPC_ARCHER_ARROWS / 2.0).ceil();
+    let low: Vec<usize> = free
+        .iter()
+        .copied()
+        .filter(|&i| {
+            let r = &world.residents[i];
+            is_npc_archer(r) && held(&r.carried, Good::Arrows) < half
+        })
+        .collect();
+    if !low.is_empty() {
+        fetch(world, st, &low, &Stock::from([(Good::Arrows, half.min(arrows))]));
+        return true;
+    }
+    let now = soldiers.iter().filter(|&&i| is_npc_archer(&world.residents[i])).count() as f64;
+    if now >= archers || held_in(stock.as_ref(), Good::Bow) < 1.0 {
+        return false;
+    }
+    // Those on its hall stay off the wall (#1892): with a Bow they would leave the hall.
+    let on_hall = on_its_hall(world, city, &free_soldiers(world, city, soldiers));
+    let mut others: Vec<usize> = free
+        .iter()
+        .copied()
+        .filter(|&i| {
+            let r = &world.residents[i];
+            !is_npc_archer(r) && !on_hall.contains(&r.id)
+        })
+        .collect();
+    others.sort_by(|&a, &b| world.residents[a].id.cmp(&world.residents[b].id));
+    if others.is_empty() {
+        return false;
+    }
+    let goods = Stock::from([(Good::Bow, 1.0), (Good::Arrows, NPC_ARCHER_ARROWS.min(arrows))]);
+    fetch(world, st, &others, &goods);
+    true
+}

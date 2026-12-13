@@ -1,6 +1,6 @@
-//! `apps/server/src/trade-org-debt-demand.test.ts`, one test per `it`, from `setup()` of
-//! `transfers.fixture.ts` (`fixtures/trade/transfers.json`). How a realm's Demands read to its
-//! client (`demandsFor`) is a client view and comes with the server.
+//! Trade Org debt demands, one test per case, from the fixture `fixtures/trade/transfers.json`.
+//! How a realm's Demands read to its client (`demandsFor`) is a client view and comes with the
+//! server.
 
 mod common;
 #[path = "goods_support/mod.rs"]
@@ -291,7 +291,7 @@ mod accepting {
     use super::*;
 
     #[test]
-    #[ignore = "7.1 s alone; see #1132"]
+    #[ignore = "7.9 s alone; see #1132"]
     fn sets_the_coins_aside_for_a_caravan_which_fetches_them_for_no_fee_and_settles_the_debt() {
         let mut s = owing(OWED);
         let before = coins(&s);
@@ -335,7 +335,7 @@ mod accepting {
     }
 
     #[test]
-    #[ignore = "7.0 s alone; see #1132"]
+    #[ignore = "7.8 s alone; see #1132"]
     fn sends_them_by_a_transfer_to_its_nearest_warehouse_for_the_fee_whoever_it_refuses() {
         let mut s = owing(OWED);
         let realm = s.realm.clone();
@@ -384,7 +384,7 @@ mod accepting {
     }
 
     #[test]
-    #[ignore = "7.1 s alone; see #1132"]
+    #[ignore = "7.8 s alone; see #1132"]
     fn leaves_what_a_short_storage_doesnt_cover_owed_and_starts_the_next_step_at_the_deadline() {
         let mut s = owing(OWED);
         let storage = s.storage.clone();
@@ -418,7 +418,7 @@ mod accepting {
     }
 
     #[test]
-    #[ignore = "7.1 s alone; see #1132"]
+    #[ignore = "7.8 s alone; see #1132"]
     fn takes_only_what_is_still_owed_when_the_caravan_gets_there() {
         let mut s = owing(OWED);
         let before = coins(&s);
@@ -455,7 +455,7 @@ mod accepting {
     }
 
     #[test]
-    #[ignore = "5.4 s alone; see #1132"]
+    #[ignore = "5.9 s alone; see #1132"]
     fn leaves_it_owed_when_what_was_set_aside_is_taken_back() {
         let mut s = owing(OWED);
         let hand_over = set_aside(&s);

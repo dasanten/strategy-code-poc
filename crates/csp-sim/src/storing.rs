@@ -1,7 +1,8 @@
-//! Storing and fetching (`apps/server/src/storing.ts`, `CONTEXT.md`: Store, Fetch, Getting food):
-//! a resident walks to a storage, a stable or a carriage of their side and puts goods down or
-//! takes them there, through the take and put actions of `carrying.rs`.
+//! Storing and fetching (`CONTEXT.md`: Store, Fetch, Getting food): a resident walks to a storage,
+//! a stable or a carriage of their side and puts goods down or takes them there, through the take
+//! and put actions of `carrying.rs`.
 
+use crate::world_index::building_by_id;
 use csp_shared::balance::OWN_FOOD;
 use csp_shared::footprint::covers;
 use csp_shared::terrain::wrap_distance;
@@ -12,15 +13,24 @@ use csp_shared::world::{
 };
 use serde_json::Value;
 
+use crate::awake;
 use crate::carrying::{CarryAction, CarryKind};
 use crate::goods_deps::{
     building_organization, carriage_organization, ordered_resident, realm_of, OrderSender,
 };
+use crate::order_meta::{OrderMeta, StepGroup};
+use crate::orders::map_size;
 use crate::queries::command::commander_of_resident;
 use crate::queries::command::steals_carriage;
 use crate::queries::goods::{can_handle, free_stock, put_away_units};
 use crate::queries::names::{good_of, held, placed};
 use crate::queries::vessels::{docked_at, resident_beside_vessel, vessel_by_id};
+use crate::ruins::is_ruin;
+use crate::running::{
+    no_ties_mut, same_when_equal, Arrival, By, Going, GoingMut, Handles, RunningOrder, Ties, To,
+};
+use crate::script_actions::{arg, arg_as, place_if_any, ActionGroup, Request, ScriptAction};
+use crate::script_views::ScriptType;
 use csp_shared::balance::MAP_SIZE;
 
 /// `Number.MAX_SAFE_INTEGER`: a fetch of as many as there are.
@@ -55,7 +65,7 @@ pub fn read_wanted(goods: Option<&Value>) -> Option<GoodsWanted> {
                 out.insert(good, Some(n));
             }
         }
-        _ => return None,
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => return None,
     }
     (!out.is_empty()).then_some(out)
 }
@@ -72,10 +82,14 @@ fn side_of(world: &WorldState, sender: &OrderSender) -> Option<String> {
 fn named_place(world: &WorldState, side: Option<&str>, id: &Value) -> Option<GoodsPlace> {
     let key = match id {
         Value::Object(o) => o.get("id")?,
-        v => v,
+        v @ (Value::Null
+        | Value::Bool(_)
+        | Value::Number(_)
+        | Value::String(_)
+        | Value::Array(_)) => v,
     };
     let key = key.as_str()?;
-    if let Some(b) = world.buildings.iter().find(|x| x.id == key) {
+    if let Some(b) = building_by_id(world, key) {
         let own_warehouse =
             b.kind == BuildingKind::Warehouse && side.is_some() && b.city_id.as_deref() == side;
         return ((PLACE_KINDS.contains(&b.kind) || own_warehouse) && b.site.is_none())
@@ -174,6 +188,7 @@ fn nearest<T>(r: &Resident, places: Vec<(f64, f64, T)>, size: i32) -> Option<T> 
 
 /// Where a store order goes (`storePlace`): `to`, or the nearest finished storage of the sender's
 /// side. A reason when there is none.
+// all: the nearest storage of theirs, resting or not.
 fn store_place(
     world: &WorldState,
     sender: &OrderSender,
@@ -183,15 +198,22 @@ fn store_place(
 ) -> Result<GoodsPlace, String> {
     let side = side_of(world, sender);
     if let Some(to) = to.filter(|v| !v.is_null()) {
-        return named_place(world, side.as_deref(), to)
-            .ok_or_else(|| "to must be a storage, a stable, a carriage or a boat of yours".into());
+        let place = named_place(world, side.as_deref(), to)
+            .ok_or("to must be a storage, a stable, a carriage or a boat of yours")?;
+        // A ruin takes nothing in (`CONTEXT.md`: Ruin).
+        if let GoodsPlace::Storage { storage_id } = &place {
+            if crate::world_index::building_by_id(world, storage_id).is_some_and(is_ruin) {
+                return Err("that is a ruin, it takes nothing in".into());
+            }
+        }
+        return Ok(place);
     }
     let storages = world
         .buildings
         .iter()
         .filter(|b| {
             b.kind == BuildingKind::Storage
-                && b.site.is_none()
+                && crate::ruins::standing(b)
                 && side.is_some()
                 && building_organization(world, b) == side
         })
@@ -204,6 +226,7 @@ fn store_place(
 
 /// Where a fetch order goes (`fetchPlace`): `from`, or the nearest finished storage or carriage of
 /// the sender's holding any of the goods. A reason when there is none.
+// all: the nearest storage of theirs, resting or not.
 fn fetch_place(
     world: &WorldState,
     sender: &OrderSender,
@@ -315,6 +338,57 @@ pub fn apply_store(world: &mut WorldState, sender: &OrderSender, order: &OrderRe
     }));
 }
 
+pub(crate) static STORE_META: OrderMeta = OrderMeta::fns(
+    "store",
+    |w, s, o, t| validate_store(w, s, o, map_size(t)),
+    |w, s, o, t| apply_store(w, s, o, map_size(t)),
+)
+.queue_step(StepGroup::Goods)
+.gets_off_first()
+.npc_city()
+.script(&[STORE_ACTION]);
+
+const STORE_ACTION: ScriptAction = ScriptAction {
+    name: "store",
+    group: ActionGroup::Work,
+    request: Request::Fields(&[arg("goods"), place_if_any("to?", "to"), arg_as("ownFood?", "ownFood")]),
+    cost: 10.0,
+    description: "Walk to `to` (a storage, a stable or a carriage of mine, or beside a boat of mine; by default the nearest storage of my realm), put the goods down there and, at a storage with Food, top up my own food. Goods like {wood: 10}, or a list like [\"wood\"] for all I carry of them (Food beyond my own food). `ownFood`, units of Food, is the own food to keep and top up to instead of the usual. My order is \"store\" until done; then `me.orderEnded` says how it ended.",
+    returns: ScriptType::String,
+};
+
+impl RunningOrder for StoreOrder {
+    fn going(&self) -> Option<Going<'_>> {
+        Some(Going {
+            path: &self.path,
+            progress: self.progress,
+            now: self.phase == StorePhase::Walking,
+            by: By::Foot,
+            to: To::Place(&self.to),
+            near: false,
+            after: None,
+            estimated: true,
+        })
+    }
+    fn going_mut(&mut self) -> Option<GoingMut<'_>> {
+        Some(GoingMut::new(&mut self.path, &mut self.progress))
+    }
+    fn arrive(&mut self) -> Arrival {
+        self.phase = StorePhase::Putting;
+        GoingMut::new(&mut self.path, &mut self.progress).reset();
+        Arrival::GoesOn
+    }
+    fn resume(&mut self, _: &WorldState, _: &Resident) -> bool {
+        GoingMut::new(&mut self.path, &mut self.progress).reset_found();
+        true
+    }
+    same_when_equal!();
+    fn ties(&self) -> Ties<'_> {
+        Ties { handles: Handles::Wanted(&self.goods), ..Ties::NONE }
+    }
+    no_ties_mut!();
+}
+
 /// Checks a fetch order (`fetch.validate`): one of the Player's residents walks to `from` (by
 /// default the nearest storage or carriage of their realm holding the goods) and takes them.
 pub fn validate_fetch(
@@ -349,12 +423,100 @@ pub fn apply_fetch(world: &mut WorldState, sender: &OrderSender, order: &OrderRe
     }));
 }
 
+pub(crate) static FETCH_META: OrderMeta = OrderMeta::fns(
+    "fetch",
+    |w, s, o, t| validate_fetch(w, s, o, map_size(t)),
+    |w, s, o, t| apply_fetch(w, s, o, map_size(t)),
+)
+.queue_step(StepGroup::Goods)
+.gets_off_first()
+.npc_city()
+.script(&[FETCH_ACTION]);
+
+const FETCH_ACTION: ScriptAction = ScriptAction {
+    name: "fetch",
+    group: ActionGroup::Work,
+    request: Request::Fields(&[arg("goods"), place_if_any("from?", "from")]),
+    cost: 10.0,
+    description: "Walk to `from` (a storage, a stable or a carriage of mine, or beside a boat of mine; by default the nearest storage or carriage of my realm holding any of the goods) and take the goods there, as much as fits. Goods like {wood: 10}, or a list like [\"wood\"] for as much as there is. My order is \"fetch\" until done; then `me.orderEnded` says how it ended.",
+    returns: ScriptType::String,
+};
+
+impl RunningOrder for FetchOrder {
+    fn going(&self) -> Option<Going<'_>> {
+        Some(Going {
+            path: &self.path,
+            progress: self.progress,
+            now: self.phase == FetchPhase::Walking,
+            by: By::Foot,
+            to: To::Place(&self.from),
+            near: false,
+            after: None,
+            estimated: true,
+        })
+    }
+    fn going_mut(&mut self) -> Option<GoingMut<'_>> {
+        Some(GoingMut::new(&mut self.path, &mut self.progress))
+    }
+    fn arrive(&mut self) -> Arrival {
+        self.phase = FetchPhase::Taking;
+        GoingMut::new(&mut self.path, &mut self.progress).reset();
+        Arrival::GoesOn
+    }
+    fn resume(&mut self, _: &WorldState, _: &Resident) -> bool {
+        GoingMut::new(&mut self.path, &mut self.progress).reset_found();
+        true
+    }
+    same_when_equal!();
+    fn ties(&self) -> Ties<'_> {
+        Ties { handles: Handles::Wanted(&self.goods), ..Ties::NONE }
+    }
+    no_ties_mut!();
+}
+
 /// A store or fetch order's place (`placeOf`).
 pub fn place_of(o: &ResidentOrder) -> Option<&GoodsPlace> {
     match o {
         ResidentOrder::Store(s) => Some(&s.to),
         ResidentOrder::Fetch(f) => Some(&f.from),
-        _ => None,
+        ResidentOrder::WalkTo(_)
+        | ResidentOrder::Drive(_)
+        | ResidentOrder::Haul(_)
+        | ResidentOrder::PickUp(_)
+        | ResidentOrder::Drop(_)
+        | ResidentOrder::Build(_)
+        | ResidentOrder::TearDown(_)
+        | ResidentOrder::Repair(_)
+        | ResidentOrder::WorkAt(_)
+        | ResidentOrder::Breed(_)
+        | ResidentOrder::Attack(_)
+        | ResidentOrder::Climb(_)
+        | ResidentOrder::Teach(_)
+        | ResidentOrder::Train(_)
+        | ResidentOrder::RoadLine(_)
+        | ResidentOrder::WallLine(_)
+        | ResidentOrder::Pay(_)
+        | ResidentOrder::BuyCity(_)
+        | ResidentOrder::Trade(_)
+        | ResidentOrder::Swap(_)
+        | ResidentOrder::BuyHorse(_)
+        | ResidentOrder::SellHorse(_)
+        | ResidentOrder::HandIn(_)
+        | ResidentOrder::BuyOff(_)
+        | ResidentOrder::PayDebt(_)
+        | ResidentOrder::AcceptOffer(_)
+        | ResidentOrder::Relocate(_)
+        | ResidentOrder::Feed(_)
+        | ResidentOrder::Row(_)
+        | ResidentOrder::HaulByWater(_)
+        | ResidentOrder::Sail(_)
+        | ResidentOrder::Equip(_)
+        | ResidentOrder::Crew(_)
+        | ResidentOrder::Push(_)
+        | ResidentOrder::Ram(_)
+        | ResidentOrder::Throw(_)
+        | ResidentOrder::Gather(_)
+        | ResidentOrder::Rally(_) => None,
     }
 }
 
@@ -391,7 +553,7 @@ fn carriage_lost(world: &WorldState, r: &Resident, place: &GoodsPlace) -> bool {
 /// walks there again.
 pub fn request_storing(world: &mut WorldState) -> Vec<CarryAction> {
     let mut actions = Vec::new();
-    for ri in 0..world.residents.len() {
+    for ri in awake::resident_indices(world) {
         let Some(order) = world.residents[ri].order.clone() else { continue };
         let order = &order;
         let Some(place) = place_of(order).cloned() else { continue };
@@ -405,6 +567,8 @@ pub fn request_storing(world: &mut WorldState) -> Vec<CarryAction> {
             end_order(world, ri, Some(reason.into()));
             continue;
         }
+        // Only store and fetch orders get past `place_of` above.
+        #[allow(clippy::wildcard_enum_match_arm)]
         let walking = match order {
             ResidentOrder::Store(s) => s.phase == StorePhase::Walking,
             ResidentOrder::Fetch(f) => f.phase == FetchPhase::Walking,
@@ -438,6 +602,8 @@ pub fn request_storing(world: &mut WorldState) -> Vec<CarryAction> {
             }
             GoodsPlace::Vessel { vessel_id } => GoodsSpot::Vessel { vessel_id: vessel_id.clone() },
         };
+        // Only store and fetch orders get past `place_of` above.
+        #[allow(clippy::wildcard_enum_match_arm)]
         let (kind, goods) = match order {
             // As many as there are: take clips them to what is there and fits.
             ResidentOrder::Fetch(f) => (

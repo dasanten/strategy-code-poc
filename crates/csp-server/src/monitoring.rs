@@ -1,7 +1,7 @@
-//! Monitoring (`apps/server/src/monitoring.ts`, ADR 0004): the tick reporter that sends what a
-//! tick found to the log and to Sentry, with the same tags, fingerprints and metrics as the
-//! TypeScript, plus the rolling tick health summary ([`crate::tick_window`]) logged once a minute.
-//! Without a Sentry DSN every Sentry call is a no-op and only logs are written.
+//! Monitoring (ADR 0004): the tick reporter that sends what a tick found to the log and to Sentry,
+//! with tags, fingerprints and metrics, plus the rolling tick health summary
+//! ([`crate::tick_window`]) logged once a minute. Without a Sentry DSN every Sentry call is a no-op
+//! and only logs are written.
 
 use std::{
     sync::{Arc, Mutex},
@@ -25,6 +25,10 @@ use crate::{
     log::log_event,
     tick_window::{TickHealthSummary, TickHealthWindow, MINUTE_MS},
 };
+
+/// How often the NPC cities' figures go out, in ticks: once a real minute, however fast the game
+/// clock runs.
+const NPC_REPORT_TICKS: u64 = 60;
 
 /// Where the reporter writes its log lines; [`TracingLog`] in the server.
 pub trait LogSink {
@@ -200,6 +204,27 @@ impl<L: LogSink> TickReporter for ServerReporter<L> {
         metrics::gauge("tick.residents", health.residents as f64)
             .attribute("world_seed", seed)
             .capture();
+        // Once a real minute: the share of the game-run cities' adults standing idle, soldiers just
+        // standing on a post counted (`CONTEXT.md`: Standing idle; T97.9).
+        if world.tick.is_multiple_of(NPC_REPORT_TICKS) {
+            metrics::gauge("npc.idle_share", csp_sim::queries::npc_idle::npc_idle_share(world))
+                .attribute("world_seed", seed)
+                .capture();
+            // What NPC cities are after and fear (`CONTEXT.md`: Stance, Threat; T98.9).
+            let intent = csp_sim::npc_stance::intent_report(world);
+            for (stance, n) in &intent.stances {
+                metrics::gauge(format!("npc.stance.{stance}"), *n as f64)
+                    .attribute("world_seed", seed)
+                    .capture();
+            }
+            for (name, v) in [
+                ("npc.threat.max", intent.threat_max),
+                ("npc.threat.total", intent.threat_total),
+                ("npc.danger_places", intent.danger_places as f64),
+            ] {
+                metrics::gauge(name, v).attribute("world_seed", seed).capture();
+            }
+        }
         metrics::gauge("tick.actions", health.actions as f64)
             .attribute("world_seed", seed)
             .capture();
@@ -214,6 +239,14 @@ impl<L: LogSink> TickReporter for ServerReporter<L> {
         metrics::gauge("tick.scriptRuns", health.script_runs as f64)
             .attribute("world_seed", seed)
             .capture();
+        for (name, cities) in [
+            ("tick.watchedCities", health.watched_cities),
+            ("tick.awakeCities", health.cities.awake),
+            ("tick.measuringCities", health.cities.measuring),
+            ("tick.citiesResting", health.cities.resting),
+        ] {
+            metrics::gauge(name, cities as f64).attribute("world_seed", seed).capture();
+        }
         let slowest_first = phases_slowest_first(&health.phases);
         for (phase, ms) in &slowest_first {
             metrics::distribution(format!("tick.phase.{}", phase.name()), *ms)
@@ -379,6 +412,8 @@ mod tests {
             outsiders_ms: 0.0,
             script_runs: 0,
             sight_builds: 0,
+            watched_cities: 0,
+            cities: Default::default(),
             slow,
         }
     }

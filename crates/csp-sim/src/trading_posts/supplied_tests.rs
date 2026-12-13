@@ -1,4 +1,4 @@
-//! `posts-supplied.test.ts` (#1038): trading posts stay supplied with nobody interfering
+//! Trading posts stay supplied (#1038) with nobody interfering
 //! (`CONTEXT.md`: Stock floor, Wandering trader; ADR 0023). Nothing tops up their warehouses, so
 //! all they hold comes by caravan and trader, and those carriages' crews eat from the same
 //! storages as the posts' people.
@@ -32,7 +32,7 @@ const DAYS: usize = 30;
 const SETTLE_DAYS: usize = 5;
 
 #[test]
-#[ignore = "48.5 s alone; see #1132"]
+#[ignore = "55.2 s alone; see #1132"]
 fn hold_food_weapons_and_coins_over_many_game_days_and_their_people_do_not_starve() {
     // `posts()`: the HQ in the middle of an open map with its nodes beside it, and a post at each
     // corner of a square round it, with no node of its own.
@@ -56,6 +56,8 @@ fn hold_food_weapons_and_coins_over_many_game_days_and_their_people_do_not_starv
             kind,
             x: x as f64,
             y: y as f64,
+            richness: Default::default(),
+            stock: None,
         })
         .collect();
     let mut m = Mulberry32::new(11.0);
@@ -78,7 +80,7 @@ fn hold_food_weapons_and_coins_over_many_game_days_and_their_people_do_not_starv
         h.stats.endurance = AVERAGE_HORSE_STATS.endurance;
     }
 
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
     let people = |w: &csp_shared::world::WorldState| -> Vec<usize> {
         posts

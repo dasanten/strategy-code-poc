@@ -1,8 +1,8 @@
-//! A big NPC city's training ground and who trains there (`apps/server/src/npc-training.ts`,
-//! `CONTEXT.md`: Bigger projects, Who trains; ADR 0029). Nothing about it is stored but the jobs
-//! of its plan: its ground is the one in its area, and whose turn it is follows from the tick and
-//! their ids.
+//! A big NPC city's training ground and who trains there (`CONTEXT.md`: Bigger projects, Who
+//! trains; ADR 0029). Nothing about it is stored but the jobs of its plan: its ground is the one in
+//! its area, and whose turn it is follows from the tick and their ids.
 
+use crate::world_index::{building_by_id, city_by_id, resident_by_id};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -185,7 +185,7 @@ pub fn plan_training(
         ground_job(CityJobKind::Teach, &ground_id, Some(subject)),
     );
     let armed: Vec<usize> =
-        adults.iter().copied().filter(|&i| is_armed(&world.residents[i].carried)).collect();
+        adults.iter().copied().filter(|&i| is_armed(&world.residents[i])).collect();
     for i in their_turn(world, &armed, &learners, places as usize, tick) {
         jobs.insert(
             world.residents[i].id.clone(),
@@ -273,8 +273,7 @@ pub fn go_train(
     else {
         return false;
     };
-    let Some(ground) = world.buildings.iter().find(|b| Some(&b.id) == job.ground_id.as_ref())
-    else {
+    let Some(ground) = job.ground_id.as_deref().and_then(|id| building_by_id(world, id)) else {
         return false;
     };
     if ground.site.is_some() {
@@ -313,14 +312,16 @@ pub fn go_train(
 pub fn npc_training_grounds_bounded(world: &WorldState, size: i32) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     for (city_id, plan) in &world.city_plans {
-        let Some(CityProject::Build { building, x, y }) = &plan.project else { continue };
+        let Some(CityProject::Build { building, x, y, .. }) = &plan.project else { continue };
         if plan.planned_at != world.tick as f64 || *building != BuildingKind::TrainingGround {
             continue;
         }
         if building_at(world, *x as i32, *y as i32, MAP_SIZE).is_some() {
             continue;
         }
-        let Some(city) = world.cities.iter().find(|c| &c.id == city_id) else { continue };
+        let Some(city) = city_by_id(world, city_id) else {
+            continue;
+        };
         let problem = if city.trade_org.is_some() || !is_big_npc_city(world, city) {
             "is not a big NPC city"
         } else if city_ground(world, city, size).is_some() {
@@ -362,7 +363,7 @@ pub fn npc_trains_its_soldiers(world: &WorldState) -> Vec<InvariantViolation> {
                 entity_ids,
             });
         };
-        if world.cities.iter().find(|c| &c.id == city_id).is_some_and(|c| c.trade_org.is_some()) {
+        if city_by_id(world, city_id).is_some_and(|c| c.trade_org.is_some()) {
             report("is the Trade Organization\u{2019}s, and trains".into(), names.clone());
         }
         if teachers.len() != 1 {
@@ -372,7 +373,7 @@ pub fn npc_trains_its_soldiers(world: &WorldState) -> Vec<InvariantViolation> {
             report(format!("plans {} trainees", trainees.len()), names.clone());
         }
         for id in &names {
-            if world.residents.iter().find(|r| &r.id == id).is_some_and(|r| !is_armed(&r.carried)) {
+            if resident_by_id(world, id).is_some_and(|r| !is_armed(r)) {
                 report(format!("trains {id}, who is no soldier"), vec![id.clone()]);
             }
         }

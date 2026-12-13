@@ -1,4 +1,4 @@
-//! `trade-org.test.ts`'s slow simulation (#1038): the HQ left alone for seven game weeks.
+//! The Trade Org HQ's slow simulation (#1038): the HQ left alone for seven game weeks.
 
 use std::sync::Arc;
 
@@ -21,7 +21,7 @@ use crate::world::{create_world, step_world};
 const MID: i32 = 320;
 
 #[test]
-#[ignore = "32.5 s alone; see #1132"]
+#[ignore = "38.5 s alone; see #1132"]
 fn left_alone_keeps_itself_fed_over_seven_game_weeks() {
     // The HQ alone on a Plains map 640 across, with one node of each kind near it (`hq`).
     let mut terrain = plains(640);
@@ -47,7 +47,7 @@ fn left_alone_keeps_itself_fed_over_seven_game_weeks() {
     let mut m = Mulberry32::new(7.0);
     let city = found_trade_org_hq(&mut world, &terrain, MID, MID, &mut || m.next());
 
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
     let people: Vec<String> = world.residents.iter().map(|r| r.id.clone()).collect();
     for _ in 0..49 * TICKS_PER_GAME_DAY as usize {

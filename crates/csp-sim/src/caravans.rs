@@ -1,16 +1,17 @@
-//! Caravans (`apps/server/src/caravans.ts`, `CONTEXT.md`: Caravan, Caravan crew lost, Waiting
-//! for Food, Guaranteed carriage): the Trade Organization's carriages, each on the fixed route
-//! between one trading post and the HQ, driven by an HQ resident and escorted by others on foot.
-//! The caravan is plain data (ADR 0002); each tick the game gives its crew drive, pick-up, drop
-//! and walk orders, which request actions like a Player's do.
+//! Caravans (`CONTEXT.md`: Caravan, Caravan crew lost, Waiting for Food, Guaranteed carriage): the
+//! Trade Organization's carriages, each on the fixed route between one trading post and the HQ,
+//! driven by an HQ resident and escorted by others on foot. The caravan is plain data (ADR 0002);
+//! each tick the game gives its crew drive, pick-up, drop and walk orders, which request actions
+//! like a Player's do.
 
+use crate::world_index::{building_of_city, city_mut, resident_by_id, resident_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
     CARAVAN_ESCORTS, CARAVAN_ESCORTS_MAX, CARAVAN_GUARD_RANGE, CARAVAN_ROBBERIES_PER_ESCORT,
     CARAVAN_SPREAD, CARRIAGE_CAPACITY, DEFEND_CALM_TICKS, FOOD_PER_DAY, HORSE_FOOD_PER_DAY,
-    HQ_PEOPLE_FOOD_DAYS, MAP_SIZE, SET_OFF_FOOD_SLACK, START_CARRIED_FOOD, TRADER_ESCORTS,
-    TRADER_STOP_TICKS, WAITING_HORSE_FOOD, WALK_TICKS_PER_TILE, WAY_FOOD_MARGIN,
+    MAP_SIZE, SET_OFF_FOOD_SLACK, START_CARRIED_FOOD, TRADER_ESCORTS, TRADER_STOP_TICKS,
+    WALK_TICKS_PER_TILE, WAY_FOOD_MARGIN,
 };
 use csp_shared::footprint::{is_at, middle_of};
 use csp_shared::goods::WEAPONS;
@@ -29,10 +30,10 @@ use crate::goods_deps::new_id;
 use crate::horses::{new_horse, NewHorse};
 use crate::names::resident_names_taken;
 use crate::queries::alliance::contract_of;
-use crate::queries::carriages::{caravan_food_for, carriage_capacity, crew_ids_of};
+use crate::queries::carriages::{carriage_capacity, crew_ids_of};
 use crate::queries::city::town_hall_of;
 use crate::queries::goods::{units_that_fit, units_that_fit_carriage};
-use crate::queries::names::{good_of, held, held_in, placed, ALL_GOODS};
+use crate::queries::names::{good_of, held, placed, ALL_GOODS};
 use crate::queries::residents::{can_work, good_weight, is_armed, is_down, stock_weight};
 use crate::queries::trade_org::{punishers, trade_org_hq};
 use crate::queries::warehouse_trade::owed_by;
@@ -141,11 +142,11 @@ pub fn trader_escorts_wanted(trader: &Trader) -> f64 {
     escorts_after(TRADER_ESCORTS, trader.robberies)
 }
 
-/// The Food a crew wants for a way of `tiles` tiles and `stops` stops (`foodForWay`).
-pub fn food_for_way(escorts: f64, tiles: f64, stops: f64) -> f64 {
+/// The Food a crew wants for a way of `tiles` tiles and `stops` stops (`foodForWay`), up to `keeps`.
+pub fn food_for_way(escorts: f64, tiles: f64, stops: f64, keeps: fn(f64) -> f64) -> f64 {
     let ticks = tiles * WALK_TICKS_PER_TILE * WAY_FOOD_MARGIN + stops * TRADER_STOP_TICKS;
     let per_day = (1.0 + escorts) * FOOD_PER_DAY + HORSE_FOOD_PER_DAY;
-    caravan_food_for(escorts).min((ticks / TICKS_PER_GAME_DAY * per_day).ceil())
+    keeps(escorts).min((ticks / TICKS_PER_GAME_DAY * per_day).ceil())
 }
 
 /// One end of a caravan's route (`RouteEnd`): its storage and warehouse, by index.
@@ -166,15 +167,13 @@ pub fn route_end(world: &WorldState, post_id: &str, end: Heading) -> RouteEnd {
 /// The storage and warehouse of trading post `post_id` (`postEnd`).
 pub fn post_end(world: &WorldState, post_id: &str) -> RouteEnd {
     let own = |kind: BuildingKind| {
-        world.buildings.iter().position(|b| {
-            b.city_id.as_deref() == Some(post_id) && b.site.is_none() && b.kind == kind
-        })
+        building_of_city(world, post_id, |b| b.site.is_none() && b.kind == kind)
     };
     RouteEnd { storage: own(BuildingKind::Storage), warehouse: own(BuildingKind::Warehouse) }
 }
 
 /// The HQ's town hall's middle tile, the round layout's middle.
-fn hq_middle(world: &WorldState) -> Option<(i32, i32)> {
+pub(super) fn hq_middle(world: &WorldState) -> Option<(i32, i32)> {
     let hall = town_hall_of(world, trade_org_hq(world)?)?;
     Some(middle_of(placed(hall), MAP_SIZE))
 }
@@ -214,7 +213,7 @@ fn end_caravan(world: &mut WorldState, ci: usize) {
 /// robberies are forgotten; deliveries and transfers waiting at its warehouse go over to the HQ's
 /// goods warehouse.
 pub fn leave_trade_org(world: &mut WorldState, post_id: &str) {
-    let Some(post) = world.cities.iter_mut().find(|c| c.id == post_id) else { return };
+    let Some(post) = city_mut(world, post_id) else { return };
     if post.trade_org != Some(TradeOrgCity::Post) {
         return;
     }
@@ -225,6 +224,7 @@ pub fn leave_trade_org(world: &mut WorldState, post_id: &str) {
             continue;
         }
         b.kind = BuildingKind::Storage;
+        crate::world_index::forget_building_lookups();
         warehouses.insert(b.id.clone());
     }
     let mut i = 0;
@@ -265,10 +265,11 @@ pub fn leave_trade_org(world: &mut WorldState, post_id: &str) {
 
 /// A lost post comes back to the Trade Organization (`rejoinTradeOrg`).
 pub fn rejoin_trade_org(world: &mut WorldState, post_id: &str, size: i32) {
-    let Some(post) = world.cities.iter_mut().find(|c| c.id == post_id) else { return };
+    let Some(post) = city_mut(world, post_id) else { return };
     post.trade_org = Some(TradeOrgCity::Post);
-    // A Trade Org city has no layout (`CONTEXT.md`: City layout).
+    // A Trade Org city has no layout (`CONTEXT.md`: City layout) and no temperament.
     post.layout = None;
+    post.temperament = None;
     restore_warehouse(world, post_id, size);
     place_caravans(world);
 }
@@ -280,9 +281,10 @@ pub fn join_trade_org(
     size: i32,
     terrain: Option<&TerrainMap>,
 ) {
-    let Some(city) = world.cities.iter_mut().find(|c| c.id == city_id) else { return };
+    let Some(city) = city_mut(world, city_id) else { return };
     city.trade_org = Some(TradeOrgCity::Post);
     city.layout = None;
+    city.temperament = None;
     city.former_player = None;
     storages_become_warehouses(world, city_id, size, terrain);
     for b in &mut world.buildings {
@@ -422,10 +424,6 @@ pub fn leave_caravans(world: &mut WorldState, resident_id: &str) {
     }
 }
 
-fn resident_index(world: &WorldState, id: &str) -> Option<usize> {
-    world.residents.iter().position(|r| r.id == id)
-}
-
 /// A surviving escort takes over from the driver who is gone (`replaceDriver`).
 fn replace_driver(world: &mut WorldState, c: Convoy) {
     let escorts: Vec<usize> =
@@ -458,7 +456,7 @@ pub fn free_hands(world: &WorldState, hq_id: Option<&str>) -> Vec<usize> {
                 && r.health > 0.0
                 && !is_down(r.down_until)
                 && can_work(r.born_at, tick)
-                && !is_armed(&r.carried)
+                && !is_armed(r)
                 && matches!(r.order, None | Some(ResidentOrder::WorkAt(_)))
                 && !crew.contains(&r.id)
                 && !away.contains(&r.id)
@@ -560,13 +558,20 @@ pub fn crew_threats(
     size: i32,
 ) -> Vec<usize> {
     let k = &world.carriages[ki];
-    (0..world.residents.len())
+    let reach = CARAVAN_GUARD_RANGE.ceil() as i32 + 1;
+    let close = crate::crowd::held_near(world, (k.x as i32, k.y as i32), reach, size);
+    // Whoever attacks or robs is awake.
+    let close = close.unwrap_or_else(|| crate::awake::resident_indices(world).collect());
+    close
+        .into_iter()
         .filter(|&i| {
             let r = &world.residents[i];
-            if r.health <= 0.0 || crew.contains(&r.id) {
+            // The order first: next to nobody is after somebody.
+            if !matches!(r.order, Some(ResidentOrder::Attack(_) | ResidentOrder::PickUp(_))) {
                 return false;
             }
-            if dist(size, (r.x, r.y), (k.x, k.y)) > CARAVAN_GUARD_RANGE {
+            let far = || dist(size, (r.x, r.y), (k.x, k.y)) > CARAVAN_GUARD_RANGE;
+            if r.health <= 0.0 || crew.contains(&r.id) || far() {
                 return false;
             }
             match &r.order {
@@ -593,13 +598,13 @@ fn guard_caravan(world: &mut WorldState, c: Convoy, ki: usize, size: i32) {
             continue;
         }
         if let Some(ResidentOrder::Attack(o)) = &world.residents[i].order {
-            let t = world.residents.iter().find(|x| x.id == o.target_id);
+            let t = resident_by_id(world, &o.target_id);
             if t.is_some_and(|t| dist(size, (t.x, t.y), k) > CARAVAN_GUARD_RANGE) {
                 world.residents[i].order = None;
             }
             continue;
         }
-        if threats.is_empty() || !is_armed(&world.residents[i].carried) {
+        if threats.is_empty() || !is_armed(&world.residents[i]) {
             continue;
         }
         let me = xy_r(&world.residents[i]);
@@ -651,7 +656,7 @@ fn man_escort(world: &mut WorldState, c: Convoy, ki: usize, wanted: f64, size: i
     let mut arming = false;
     for id in c.escort_ids(world) {
         let Some(i) = resident_index(world, &id) else { continue };
-        if is_armed(&world.residents[i].carried) {
+        if is_armed(&world.residents[i]) {
             continue;
         }
         if let Some(o) = &world.residents[i].order {
@@ -727,83 +732,6 @@ pub fn put_down_held(world: &mut WorldState, c: Convoy, ri: usize, stop: usize, 
     true
 }
 
-/// The Food of storage `stop` a carriage holding `on_board` may take (`foodToSpare`).
-fn food_to_spare(world: &WorldState, stop: usize, on_board: f64) -> f64 {
-    let b = &world.buildings[stop];
-    let food = held_in(b.stock.as_ref(), Good::Food);
-    if b.city_id.as_deref() != trade_org_hq(world).map(|c| c.id.as_str()) {
-        return food;
-    }
-    let crew = caravan_crew(world);
-    let people =
-        world.residents.iter().filter(|r| r.city_id == b.city_id && !crew.contains(&r.id)).count()
-            as f64;
-    let left = people * FOOD_PER_DAY * HQ_PEOPLE_FOOD_DAYS;
-    (food - left).floor().max(food.min(WAITING_HORSE_FOOD - on_board))
-}
-
-/// The driver takes the Food the crew keep on board from storage `stop` (`topUpFood`). Whether
-/// there was any to take.
-pub fn top_up_food(world: &mut WorldState, c: Convoy, ri: usize, stop: usize, ki: usize) -> bool {
-    let on_board = held(&world.carriages[ki].load, Good::Food);
-    let escorts = c.escort_ids(world).len() as f64;
-    let food = (caravan_food_for(escorts) - on_board)
-        .min(food_to_spare(world, stop, on_board))
-        .min(units_that_fit(&world.residents[ri], Good::Food, world.tick as f64))
-        .min(units_that_fit_carriage(world, &world.carriages[ki], Good::Food));
-    if food <= 0.0 {
-        return false;
-    }
-    let from = GoodsSpot::Storage { storage_id: world.buildings[stop].id.clone() };
-    take(world, c, ri, from, Stock::from([(Good::Food, food)]), Onto::Carriage);
-    true
-}
-
-/// The Food a caravan wants on board to leave the HQ for its post (`caravanWayFood`).
-fn caravan_way_food(world: &WorldState, ci: usize, ki: usize, size: i32) -> f64 {
-    let c = &world.caravans[ci];
-    let post = world.cities.iter().find(|x| x.id == c.post_id);
-    let hall = post.and_then(|p| town_hall_of(world, p));
-    let k = &world.carriages[ki];
-    let tiles = hall.map_or(0.0, |h| {
-        let (mx, my) = middle_of(placed(h), MAP_SIZE);
-        wrap_distance(size, (k.x as i32, k.y as i32), (mx, my))
-    });
-    food_for_way(c.escort_ids.len() as f64, tiles, 0.0)
-}
-
-/// Whether a caravan at the HQ holds too little Food to leave (`shortOfFood`).
-fn short_of_food(world: &WorldState, ci: usize, ki: usize, size: i32) -> bool {
-    let RouteEnd { storage, warehouse } = hq_end(world);
-    let c = &world.caravans[ci];
-    if c.heading != Heading::Hq || storage.is_none() {
-        return false;
-    }
-    let wid = warehouse.map(|w| world.buildings[w].id.as_str());
-    let job = world
-        .deliveries
-        .iter()
-        .any(|d| d.caravan_id.is_none() && Some(d.warehouse_id.as_str()) == wid)
-        || world
-            .transfers
-            .iter()
-            .any(|t| t.caravan_id.is_none() && Some(t.warehouse_id.as_str()) == wid);
-    let want = if job {
-        caravan_food_for(c.escort_ids.len() as f64)
-    } else {
-        caravan_way_food(world, ci, ki, size)
-    };
-    held(&world.carriages[ki].load, Good::Food) < want
-}
-
-/// The whole units of Food a warehouse holds beyond what it keeps for deliveries
-/// (`warehouseFood`).
-fn warehouse_food(world: &WorldState, w: Option<usize>) -> f64 {
-    let Some(w) = w else { return 0.0 };
-    let b = &world.buildings[w];
-    (held_in(b.stock.as_ref(), Good::Food) - owed_by(world, &b.id, Good::Food)).floor()
-}
-
 fn drive(world: &mut WorldState, ri: usize, ki: usize, target: (f64, f64)) {
     let carriage_id = world.carriages[ki].id.clone();
     world.residents[ri].order = Some(ResidentOrder::Drive(DriveOrder {
@@ -816,17 +744,8 @@ fn drive(world: &mut WorldState, ri: usize, ki: usize, target: (f64, f64)) {
     }));
 }
 
-/// Whether the carriage's hitched horse lies Down (`horseLiesDown`).
-pub fn horse_lies_down(world: &WorldState, ki: usize) -> bool {
-    let k = &world.carriages[ki];
-    k.horse_id
-        .as_deref()
-        .and_then(|h| world.horses.iter().find(|x| x.id == h))
-        .is_some_and(|h| is_down(h.down_until))
-}
-
 /// One tick of a caravan whose driver is idle with the carriage (`runCaravan`).
-fn run_caravan(world: &mut WorldState, ci: usize, ri: usize, ki: usize, size: i32) {
+pub(crate) fn run_caravan(world: &mut WorldState, ci: usize, ri: usize, ki: usize, size: i32) {
     if world.caravans[ci].job.is_some() {
         return run_delivery(world, ci, ri, ki, size);
     }
@@ -865,7 +784,8 @@ fn run_caravan(world: &mut WorldState, ci: usize, ri: usize, ki: usize, size: i3
     let hands = |world: &WorldState, g: Good| units_that_fit(&world.residents[ri], g, tick);
     let carried = carried_goods();
     if at_storage {
-        if top_up_food(world, c, ri, stop, ki) {
+        let want = caravan_food_wanted(world, ci, ki, size);
+        if top_up_food(world, c, ri, stop, ki, Some(want)) {
             return;
         }
         let unloaded = carried.iter().all(|g| held(&world.carriages[ki].load, *g) <= 0.0);
@@ -884,8 +804,8 @@ fn run_caravan(world: &mut WorldState, ci: usize, ri: usize, ki: usize, size: i3
             }
         }
         if short_of_food(world, ci, ki, size) {
-            let escorts = world.caravans[ci].escort_ids.len() as f64;
-            let food = (caravan_food_for(escorts) - held(&world.carriages[ki].load, Good::Food))
+            let want = caravan_food_wanted(world, ci, ki, size);
+            let food = (want - held(&world.carriages[ki].load, Good::Food))
                 .min(warehouse_food(world, Some(stop)))
                 .min(hands(world, Good::Food))
                 .min(units_that_fit_carriage(world, &world.carriages[ki], Good::Food));
@@ -985,6 +905,7 @@ pub fn step_crew(
     let Some(ri) = c.driver_id(world).and_then(|d| resident_index(world, &d)) else { return };
     guard_caravan(world, c, ki, size);
     let arming = man_escort(world, c, ki, wanted, size);
+    walk_on::crew_walks_on(world, c, ki, size);
     follow_carriage(world, c, ki, size);
     let driver = &world.residents[ri];
     if arming || driver.order.is_some() || !can_work(driver.born_at, world.tick as f64) {
@@ -1002,9 +923,7 @@ pub fn step_crew(
 pub fn waiting_for_escort(world: &WorldState, size: i32) -> HashSet<String> {
     let mut waiting = HashSet::new();
     for c in convoys_of(world) {
-        let Some(driver) =
-            c.driver_id(world).and_then(|d| world.residents.iter().find(|r| r.id == d))
-        else {
+        let Some(driver) = c.driver_id(world).and_then(|d| resident_by_id(world, &d)) else {
             continue;
         };
         if !matches!(driver.order, Some(ResidentOrder::Drive(_))) {
@@ -1014,7 +933,7 @@ pub fn waiting_for_escort(world: &WorldState, size: i32) -> HashSet<String> {
             continue;
         }
         let behind = c.escort_ids(world).iter().any(|id| {
-            let r = world.residents.iter().find(|x| &x.id == id);
+            let r = resident_by_id(world, id);
             match r.and_then(|r| r.order.as_ref().map(|o| (r, o))) {
                 Some((_, ResidentOrder::Attack(_))) => true,
                 Some((r, ResidentOrder::WalkTo(_))) => {
@@ -1164,7 +1083,7 @@ pub fn caravans_sound(world: &WorldState, size: i32) -> Vec<InvariantViolation> 
             fail(c, "has no driver, though an escort could take over".into(), vec![]);
         }
         for id in crew_ids_of(c.driver_id.as_deref(), &c.escort_ids) {
-            match world.residents.iter().find(|x| x.id == id) {
+            match resident_by_id(world, &id) {
                 None => fail(c, format!("has crew {id}, who doesn't exist"), vec![]),
                 Some(r) if r.owner.is_some() || r.city_id != hq => fail(
                     c,
@@ -1193,8 +1112,7 @@ pub fn caravans_sound(world: &WorldState, size: i32) -> Vec<InvariantViolation> 
                 vec![],
             );
         }
-        let driver =
-            c.driver_id.as_deref().and_then(|d| world.residents.iter().find(|x| x.id == d));
+        let driver = c.driver_id.as_deref().and_then(|d| resident_by_id(world, d));
         if let Some(d) = driver {
             if let Some(ResidentOrder::Drive(o)) = &d.order {
                 if o.carriage_id != c.carriage_id {
@@ -1265,6 +1183,13 @@ pub fn hq_city(world: &WorldState) -> Option<&City> {
 pub fn building(world: &WorldState, i: usize) -> &Building {
     &world.buildings[i]
 }
+
+mod food;
+pub mod walk_on;
+
+pub use food::top_up_food;
+use food::{caravan_food_wanted, caravan_way_food, short_of_food, warehouse_food};
+pub use walk_on::horse_lies_down;
 
 #[cfg(test)]
 mod escort_tests;

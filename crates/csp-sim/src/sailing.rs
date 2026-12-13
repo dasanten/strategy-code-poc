@@ -10,9 +10,13 @@ use csp_shared::world::{
     OrderRequest, Resident, ResidentOrder, RowOrder, Tile, Vessel, VesselKind, WorldState,
 };
 
+use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, realm_of, OrderSender};
 use crate::orders::{int_field, str_field, OrderKind};
 use crate::queries::vessels::{crew_short, sail_target, steals_vessel, vessel_by_id};
+use crate::running::{no_ties, same_when_equal, Arrival, By, Going, GoingMut, RunningOrder, To};
+use crate::script_actions::{arg, place, ActionGroup, Request, ScriptAction};
+use crate::script_views::ScriptType;
 use crate::stealing::{take_over, Taken};
 
 /// Why a resident can't sail a ship now (`CONTEXT.md`: Sailing): a ship, which they are aboard as
@@ -112,6 +116,7 @@ impl OrderKind for Sail {
         });
         let vessel_id = world.vessels[vi].id.clone();
         // One captain at a time: another of the crew sailing it stops.
+        // all: whoever had an order on it, wherever they are.
         for r in &mut world.residents {
             if matches!(&r.order, Some(ResidentOrder::Sail(o)) if o.vessel_id == vessel_id) {
                 r.order = None;
@@ -124,4 +129,48 @@ impl OrderKind for Sail {
             progress: 0.0,
         }));
     }
+}
+
+pub(crate) static SAIL_META: OrderMeta = OrderMeta::request("sail", &Sail)
+    .queue_step(StepGroup::Move)
+    .adults_only()
+    .script(&[SAIL_ACTION]);
+
+const SAIL_ACTION: ScriptAction = ScriptAction {
+    name: "sail",
+    group: ActionGroup::Movement,
+    request: Request::Fields(&[place("ship", "vesselId"), arg("x"), arg("y")]),
+    cost: 10.0,
+    description: "Sail a ship, by it or its id, to the Sea tile x, y, or to the haven on x, y, docking on the free Sea tile beside it nearest the ship. I must be aboard it as one of its crew, with at least the fewest crew it sails with aboard. A Step at a time over Sea only, never onto a Lake; the crew's Seafaring sets the pace, and sailing teaches it to all of them. My order is \"sail\" until it gets there.",
+    returns: ScriptType::String,
+};
+
+impl RunningOrder<Sail> for RowOrder {
+    fn going(&self) -> Option<Going<'_>> {
+        Some(Going {
+            path: &self.path,
+            progress: self.progress,
+            now: true,
+            by: By::Sails(&self.vessel_id),
+            to: To::tile(&self.target),
+            near: false,
+            after: None,
+            // Over water: no arrival estimate until sailing has a pace of its own (Daniel,
+            // 2026-11-25, #1621).
+            estimated: false,
+        })
+    }
+    fn going_mut(&mut self) -> Option<GoingMut<'_>> {
+        Some(GoingMut::new(&mut self.path, &mut self.progress))
+    }
+    fn arrive(&mut self) -> Arrival {
+        Arrival::Done
+    }
+    fn resume(&mut self, _: &WorldState, _: &Resident) -> bool {
+        // Found again from where they stand: they may have moved meanwhile (#1619).
+        GoingMut::new(&mut self.path, &mut self.progress).reset_found();
+        true
+    }
+    same_when_equal!();
+    no_ties!();
 }

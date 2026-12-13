@@ -1,11 +1,11 @@
-//! Alliances (`apps/server/src/alliances.ts`, `CONTEXT.md`: Alliance, Alliance leader, Alliance
-//! army, NPC city in an alliance): the alliance orders, members leaving, and one tick of alliances.
+//! Alliances (`CONTEXT.md`: Alliance, Alliance leader, Alliance army, NPC city in an alliance): the
+//! alliance orders, members leaving, and one tick of alliances.
 //!
 //! The orders are agreements between Players, not physical actions: they change the alliance
 //! records, plain data (ADR 0002). Each is checked when it arrives and again when it applies.
-//! Where the TypeScript compares objects (`world.alliances.includes(alliance)`, `parts.includes`),
-//! this compares ids, which are unique.
+//! Alliances and their parts are compared by id, which is unique.
 
+use crate::world_index::{city_by_id, city_index, resident_by_id};
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{ALLIANCE_LEAVE_DELAY, ALLIANCE_RECALL_DELAY};
@@ -17,6 +17,7 @@ use csp_shared::world::{
 
 use crate::armies::leave_armies;
 use crate::events::record_event;
+use crate::order_meta::OrderMeta;
 use crate::order_sender::{realm_of, OrderSender};
 use crate::orders::{str_field, OrderKind};
 use crate::queries::alliance::realm_name;
@@ -126,6 +127,9 @@ pub const FOUND_ALLIANCE: AllianceOrder = AllianceOrder {
     },
 };
 
+pub(crate) static FOUND_ALLIANCE_META: OrderMeta =
+    OrderMeta::request("foundAlliance", &FOUND_ALLIANCE);
+
 /// The alliance leader invites a realm or an NPC city in no alliance (`inviteToAlliance`). An NPC
 /// city answers at once (`answer_as_city`).
 pub const INVITE_TO_ALLIANCE: AllianceOrder = AllianceOrder {
@@ -152,17 +156,56 @@ pub const INVITE_TO_ALLIANCE: AllianceOrder = AllianceOrder {
     act: |world, realm_id, order| {
         let a = alliance_index_of(world, realm_id).expect("the leader's alliance");
         let id = str_field(order, "realmId").expect("checked").to_string();
-        if is_alliance_city(world, &id) {
-            return answer_as_city(world, a, &id);
-        }
-        world.alliances[a].invites.push(id.clone());
-        let what = RealmEventWhat::AllianceInvited {
-            alliance_id: world.alliances[a].id.clone(),
-            name: world.alliances[a].name.clone(),
-        };
-        record_event(world, Some(&id), what);
+        invite(world, a, &id);
     },
 };
+
+pub(crate) static INVITE_TO_ALLIANCE_META: OrderMeta =
+    OrderMeta::request("inviteToAlliance", &INVITE_TO_ALLIANCE);
+
+/// The alliance `a` invites the realm or NPC city `id` (`invite`): an NPC city answers at once
+/// (`answer_as_city`); a realm hears of it and answers when it will.
+pub fn invite(world: &mut WorldState, a: usize, id: &str) {
+    if is_alliance_city(world, id) {
+        return answer_as_city(world, a, id);
+    }
+    world.alliances[a].invites.push(id.to_string());
+    let what = RealmEventWhat::AllianceInvited {
+        alliance_id: world.alliances[a].id.clone(),
+        name: world.alliances[a].name.clone(),
+    };
+    record_event(world, Some(id), what);
+}
+
+/// An NPC city founds an alliance on its own (`CONTEXT.md`: Acting first), named after itself; it
+/// is its only member and its leader. Its place in `world.alliances`.
+pub fn npc_found_alliance(world: &mut WorldState, city_id: &str) -> usize {
+    let city = city_by_id(world, city_id).map_or("", |c| c.name.as_str());
+    let mut name = String::new();
+    for ch in city.chars() {
+        if name.encode_utf16().count() + ch.len_utf16() > ALLIANCE_NAME_MAX_LENGTH - " League".len()
+        {
+            break;
+        }
+        name.push(ch);
+    }
+    name.push_str(" League");
+    let id = new_id("alliance", &mut world.next_id);
+    world.alliances.push(Alliance {
+        id,
+        name: name.trim().to_string(),
+        leader_id: city_id.to_string(),
+        members: vec![AllianceMember {
+            realm_id: city_id.to_string(),
+            joined_at: world.tick as f64,
+            leaving: None,
+        }],
+        invites: Vec::new(),
+        army: Vec::new(),
+    });
+    drop_invites_to(world, city_id);
+    world.alliances.len() - 1
+}
 
 /// The NPC city `city_id` answers the alliance's invitation: it joins or declines
 /// (`answerAsCity`).
@@ -214,6 +257,9 @@ pub const WITHDRAW_INVITE: AllianceOrder = AllianceOrder {
     },
 };
 
+pub(crate) static WITHDRAW_INVITE_META: OrderMeta =
+    OrderMeta::request("withdrawInvite", &WITHDRAW_INVITE);
+
 /// The invitation the realm holds from the alliance `allianceId`, or why it holds none
 /// (`invitation`).
 fn invitation(world: &WorldState, realm_id: &str, order: &OrderRequest) -> Result<usize, String> {
@@ -254,6 +300,9 @@ pub const ACCEPT_INVITE: AllianceOrder = AllianceOrder {
     },
 };
 
+pub(crate) static ACCEPT_INVITE_META: OrderMeta =
+    OrderMeta::request("acceptInvite", &ACCEPT_INVITE);
+
 /// Declining an invitation (`declineInvite`): it is gone, and the realm stays out.
 pub const DECLINE_INVITE: AllianceOrder = AllianceOrder {
     check: |world, realm_id, order| invitation(world, realm_id, order).err(),
@@ -262,6 +311,9 @@ pub const DECLINE_INVITE: AllianceOrder = AllianceOrder {
         world.alliances[a].invites.retain(|x| x != realm_id);
     },
 };
+
+pub(crate) static DECLINE_INVITE_META: OrderMeta =
+    OrderMeta::request("declineInvite", &DECLINE_INVITE);
 
 /// The realm's own membership, to change.
 fn member_mut<'w>(
@@ -291,6 +343,9 @@ pub const LEAVE_ALLIANCE: AllianceOrder = AllianceOrder {
     },
 };
 
+pub(crate) static LEAVE_ALLIANCE_META: OrderMeta =
+    OrderMeta::request("leaveAlliance", &LEAVE_ALLIANCE);
+
 /// The alliance leader removes a member (`removeFromAlliance`); it goes after the leave delay.
 pub const REMOVE_FROM_ALLIANCE: AllianceOrder = AllianceOrder {
     check: |world, realm_id, order| {
@@ -315,6 +370,9 @@ pub const REMOVE_FROM_ALLIANCE: AllianceOrder = AllianceOrder {
         m.leaving = Some(Leaving { at, removed: true });
     },
 };
+
+pub(crate) static REMOVE_FROM_ALLIANCE_META: OrderMeta =
+    OrderMeta::request("removeFromAlliance", &REMOVE_FROM_ALLIANCE);
 
 /// The realm's alliance, or why it can't hand over or recall (`standingMember`).
 fn standing_member<'w>(world: &'w WorldState, realm_id: &str) -> Result<&'w Alliance, String> {
@@ -356,11 +414,8 @@ pub const HAND_OVER_TO_ALLIANCE: AllianceOrder = AllianceOrder {
             return Some("hand over at least one".into());
         }
         for id in &resident_ids {
-            let Some(r) = world
-                .residents
-                .iter()
-                .find(|x| x.id == *id)
-                .filter(|r| r.owner.as_deref() == Some(realm_id))
+            let Some(r) =
+                resident_by_id(world, id).filter(|r| r.owner.as_deref() == Some(realm_id))
             else {
                 return Some("not all of them are your residents".into());
             };
@@ -373,7 +428,7 @@ pub const HAND_OVER_TO_ALLIANCE: AllianceOrder = AllianceOrder {
             if world.contracts.iter().any(|c| c.resident_ids.contains(id)) {
                 return Some(format!("{} is in a mercenary contract", r.name));
             }
-            if !is_armed(&r.carried) {
+            if !is_armed(r) {
                 return Some(format!("{} is not a soldier: they carry no weapon", r.name));
             }
         }
@@ -412,6 +467,9 @@ pub const HAND_OVER_TO_ALLIANCE: AllianceOrder = AllianceOrder {
     },
 };
 
+pub(crate) static HAND_OVER_TO_ALLIANCE_META: OrderMeta =
+    OrderMeta::request("handOverToAlliance", &HAND_OVER_TO_ALLIANCE);
+
 /// Recalling what the realm handed over (`recallFromAlliance`): theirs to command again after
 /// `ALLIANCE_RECALL_DELAY`.
 pub const RECALL_FROM_ALLIANCE: AllianceOrder = AllianceOrder {
@@ -446,13 +504,14 @@ pub const RECALL_FROM_ALLIANCE: AllianceOrder = AllianceOrder {
     },
 };
 
+pub(crate) static RECALL_FROM_ALLIANCE_META: OrderMeta =
+    OrderMeta::request("recallFromAlliance", &RECALL_FROM_ALLIANCE);
+
 /// The realm the soldier or carriage belongs to (`ownerOfPart`): `None` when it is gone,
 /// `Some(None)` for nobody's.
 fn owner_of_part<'w>(world: &'w WorldState, part: &AllianceArmyPart) -> Option<Option<&'w str>> {
     match part.is {
-        AllianceArmyPartIs::Resident => {
-            world.residents.iter().find(|r| r.id == part.id).map(|r| r.owner.as_deref())
-        }
+        AllianceArmyPartIs::Resident => resident_by_id(world, &part.id).map(|r| r.owner.as_deref()),
         AllianceArmyPartIs::Carriage => {
             world.carriages.iter().find(|k| k.id == part.id).map(|k| k.realm_id.as_deref())
         }
@@ -460,7 +519,8 @@ fn owner_of_part<'w>(world: &'w WorldState, part: &AllianceArmyPart) -> Option<O
 }
 
 /// The residents and carriages `ids` now take another realm's orders (`changedCommand`): the
-/// residents stop what they did and leave their army; a driver who no longer commands their
+/// residents stop what they did, what their defence or Alarm script interrupted too, and leave
+/// their army; a driver who no longer commands their
 /// carriage stops driving.
 fn changed_command(world: &mut WorldState, ids: &[String]) {
     let changed: HashSet<String> = ids.iter().cloned().collect();
@@ -476,16 +536,20 @@ fn changed_command(world: &mut WorldState, ids: &[String]) {
             stop.push(i);
         }
     }
+    // Stopping ends a defence or Alarm script and what it interrupted with it, as any order the
+    // Player gives meanwhile does (`CONTEXT.md`: Defence script; bug #1758).
     for i in stop {
-        world.residents[i].order = None;
-        world.residents[i].script = None;
+        let r = &mut world.residents[i];
+        r.order = None;
+        r.script = None;
+        r.interrupted = None;
     }
     leave_armies(world, &changed);
 }
 
 /// Who commands the resident or carriage `id` now (`commanderOfId`): `None` when it is gone.
 fn commander_of_id(world: &WorldState, id: &str) -> Option<Option<String>> {
-    if let Some(r) = world.residents.iter().find(|x| x.id == id) {
+    if let Some(r) = resident_by_id(world, id) {
         return Some(commander_of(world, &r.id, r.owner.as_deref()));
     }
     world.carriages.iter().find(|k| k.id == id).map(|k| carriage_commander_of(world, k))
@@ -505,21 +569,6 @@ fn give_back(world: &mut WorldState, a: usize, ids: Vec<String>) {
     changed_command(world, &changed);
 }
 
-/// The alliance orders that exist (`allianceOrders`).
-pub fn alliance_orders() -> Vec<(&'static str, AllianceOrder)> {
-    vec![
-        ("foundAlliance", FOUND_ALLIANCE),
-        ("inviteToAlliance", INVITE_TO_ALLIANCE),
-        ("withdrawInvite", WITHDRAW_INVITE),
-        ("acceptInvite", ACCEPT_INVITE),
-        ("declineInvite", DECLINE_INVITE),
-        ("leaveAlliance", LEAVE_ALLIANCE),
-        ("removeFromAlliance", REMOVE_FROM_ALLIANCE),
-        ("handOverToAlliance", HAND_OVER_TO_ALLIANCE),
-        ("recallFromAlliance", RECALL_FROM_ALLIANCE),
-    ]
-}
-
 /// Takes back every invitation to the realm (`dropInvitesTo`).
 fn drop_invites_to(world: &mut WorldState, realm_id: &str) {
     for a in &mut world.alliances {
@@ -537,10 +586,10 @@ fn tell_members(world: &mut WorldState, a: usize, what: RealmEventWhat) {
 }
 
 /// Ends a member's membership now (`endMembership`): it and the members staying are told; what it
-/// handed over comes back; the alliance leader's role passes to the longest-standing realm left;
-/// an alliance with no realm left ends.
+/// handed over comes back; the alliance leader's role passes to the longest-standing realm left, or
+/// NPC city with no realm left; an alliance with nobody left ends.
 fn end_membership(world: &mut WorldState, a: usize, realm_id: &str, why: AllianceLeftWhy) {
-    let city = world.cities.iter().any(|c| c.id == realm_id);
+    let city = city_index(world, realm_id).is_some();
     let realm =
         if city { organization_label(world, realm_id) } else { realm_name(world, realm_id) };
     let (alliance_id, name) = (world.alliances[a].id.clone(), world.alliances[a].name.clone());
@@ -562,10 +611,14 @@ fn end_membership(world: &mut WorldState, a: usize, realm_id: &str, why: Allianc
         .collect();
     give_back(world, a, own);
     world.alliances[a].members.retain(|m| m.realm_id != realm_id);
-    let next = world.alliances[a]
-        .members
+    // The longest-standing realm takes over, or with none left the longest-standing NPC city (an
+    // alliance an NPC city founded, `CONTEXT.md`: Acting first; decided overnight, Daniel to
+    // confirm). With nobody left it ends.
+    let members = &world.alliances[a].members;
+    let next = members
         .iter()
         .find(|m| world.realms.iter().any(|r| r.id == m.realm_id))
+        .or_else(|| members.first())
         .map(|m| m.realm_id.clone());
     let Some(next) = next else {
         world.alliances.remove(a);
@@ -578,7 +631,7 @@ fn end_membership(world: &mut WorldState, a: usize, realm_id: &str, why: Allianc
     let what = RealmEventWhat::AllianceLeader {
         alliance_id,
         name,
-        realm: realm_name(world, &next),
+        realm: organization_label(world, &next),
         realm_id: next,
     };
     tell_members(world, a, what);
@@ -590,6 +643,21 @@ pub fn leave_on_leader_death(world: &mut WorldState, realm_id: &str) {
     drop_invites_to(world, realm_id);
     if let Some(a) = alliance_index_of(world, realm_id) {
         end_membership(world, a, realm_id, AllianceLeftWhy::LeaderDied);
+    }
+}
+
+/// The residents and carriages `ids` left their realm with a city that became self-managed while
+/// the realm went on under its heir (`CONTEXT.md`: Leader death with an heir): any alliance army
+/// gives them back. Call it while they are still the realm's, before they walk home.
+pub fn give_back_everywhere(world: &mut WorldState, ids: &HashSet<String>) {
+    for a in 0..world.alliances.len() {
+        let own: Vec<String> = world.alliances[a]
+            .army
+            .iter()
+            .filter(|p| ids.contains(&p.id))
+            .map(|p| p.id.clone())
+            .collect();
+        give_back(world, a, own);
     }
 }
 
@@ -630,7 +698,7 @@ pub fn step_alliances(world: &mut WorldState) {
             let leaving = member.leaving.clone();
             let city = !realms.contains(&m) && is_alliance_city(world, &m);
             if !realms.contains(&m) && !city {
-                let was_city = world.cities.iter().any(|c| c.id == m);
+                let was_city = city_index(world, &m).is_some();
                 end_membership(
                     world,
                     a,

@@ -15,9 +15,10 @@ use serde_json::{json, Value};
 use crate::auth::now_ms;
 use crate::explored::{load_explored, save_explored};
 use crate::first_day::read_first_day;
+use crate::first_hour::read_first_hour;
 use crate::realtime::{welcome_message, TickView};
 use crate::saves::{gzip, latest_save, load_terrain};
-use crate::world_format::{migrate_world, MigrationContext, RESET_BEFORE};
+use crate::world_format::{migrate_world, MigrationContext};
 
 /// What `explore` marks as explored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,12 +35,9 @@ Run it on a copy of a world (DB_PATH) or with the server stopped: a running serv
 own bitmap back at its next save. Add --yes to write.";
 
 /// The newest save and the terrain, as the server would start with them, read without writing:
-/// no world is made, no terrain generated and no old world reset.
+/// no world is made and no terrain generated. A save from before the reset is refused.
 pub fn load_world(conn: &Connection) -> Result<(WorldState, TerrainMap), String> {
     let (state, version) = latest_save(conn).map_err(|e| e.to_string())?.ok_or("no saved world")?;
-    if version < RESET_BEFORE {
-        return Err(format!("the saved world's format {version} is from before the last reset"));
-    }
     let (_, terrain) = load_terrain(conn).map_err(|e| e.to_string())?.ok_or("no terrain stored")?;
     let migrated = migrate_world(state, version, &MigrationContext { terrain: &terrain })
         .map_err(|e| e.to_string())?;
@@ -169,7 +167,8 @@ pub struct PlayerMap {
 pub fn map_stats(conn: &Connection) -> Result<Vec<PlayerMap>, String> {
     let (world, terrain) = load_world(conn)?;
     let size = terrain.size;
-    let mut explored = load_explored(conn, terrain, &world.nodes).map_err(|e| e.to_string())?;
+    let mut explored =
+        load_explored(conn, terrain, &world.nodes_ever()).map_err(|e| e.to_string())?;
     let mut slot = None;
     SightTracker::new().update(&world, world_index(&mut slot, &world, size), &mut explored);
     let territory = compute_territory(&world, size);
@@ -188,9 +187,9 @@ pub fn map_stats(conn: &Connection) -> Result<Vec<PlayerMap>, String> {
             .map_err(|e| e.to_string())?;
         let (name, is_admin) = account.unwrap_or_else(|| (format!("#{user_id}"), false));
         let account = json!({ "name": name, "isAdmin": is_admin });
-        let first_day = read_first_day(conn, user_id).ok();
+        let cards = (read_first_day(conn, user_id).ok(), read_first_hour(conn, user_id).ok());
         let from = (&world, size, index, view);
-        let Some(welcome) = welcome_message(from, &realm.id, user_id, &account, first_day) else {
+        let Some(welcome) = welcome_message(from, &realm.id, user_id, &account, cards) else {
             continue;
         };
         let holders = welcome["region"]["holders"].as_array().cloned().unwrap_or_default();

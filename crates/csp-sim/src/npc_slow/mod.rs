@@ -5,19 +5,33 @@
 
 use std::sync::Arc;
 
-use csp_shared::terrain::{tile_index, Terrain, TerrainMap};
-use csp_shared::world::{Building, BuildingKind, ResourceKind, ResourceNode, Stock, WorldState};
+use csp_shared::balance::NPC_VILLAGE;
+use csp_shared::terrain::{tile_index, wrap, wrap_distance, Terrain, TerrainMap};
+use csp_shared::world::{
+    Building, BuildingKind, ResourceKind, ResourceNode, StartingSite, Stock, WorldState,
+};
 
+use crate::land_sites::starting_site_clearance;
 use crate::queries::npc_trade::npc_reserve;
 use crate::random::new_id;
+use crate::starting_sites::site_middle;
 use crate::walking::Walking;
 
 mod big_city;
 pub(crate) mod big_city_fixture;
+mod dry_mine;
+mod early_siege;
 mod far_nodes;
+mod game_year;
 mod inner_wall;
+mod intent;
+mod rested_meals;
+mod rested_plan;
+mod rested_trading_post;
 mod roads;
 mod scouts;
+mod steel;
+mod stone_walls;
 mod surplus;
 mod training;
 
@@ -26,7 +40,7 @@ pub fn node_terrain(kind: ResourceKind) -> Terrain {
     match kind {
         ResourceKind::Forest => Terrain::Forest,
         ResourceKind::Stone | ResourceKind::IronOre => Terrain::Hills,
-        ResourceKind::GoldOre => Terrain::Mountain,
+        ResourceKind::GoldOre | ResourceKind::Coal => Terrain::Mountain,
     }
 }
 
@@ -39,9 +53,40 @@ pub fn add_node(
     y: f64,
 ) -> String {
     let id = new_id("n", &mut world.next_id);
-    world.nodes.push(ResourceNode { id: id.clone(), kind, x, y });
+    world.nodes.push(ResourceNode {
+        id: id.clone(),
+        kind,
+        x,
+        y,
+        richness: Default::default(),
+        stock: None,
+    });
     terrain.tiles[tile_index(terrain.size, x as i32, y as i32)] = node_terrain(kind) as u8;
     id
+}
+
+/// Leaves room for daughters of the city at `home` only round `spots`, offsets from it: the rest of
+/// the land is free starting sites, which no NPC city comes near and nothing else minds. For a run
+/// about something else, whose city would send one party after the other.
+pub fn room_for_daughters_at(
+    world: &mut WorldState,
+    size: i32,
+    home: (i32, i32),
+    spots: &[(i32, i32)],
+) {
+    let clear = starting_site_clearance(size);
+    for y in (0..size).step_by(clear as usize) {
+        for x in (0..size).step_by(clear as usize) {
+            let site = StartingSite { x, y, region: 1, city_id: None };
+            let open = spots.iter().any(|(dx, dy)| {
+                let spot = (wrap(home.0 + dx, size), wrap(home.1 + dy, size));
+                wrap_distance(size, spot, site_middle(&site)) < clear + NPC_VILLAGE.size
+            });
+            if !open {
+                world.starting_sites.push(site);
+            }
+        }
+    }
 }
 
 /// A finished workplace of `kind` of `city` at (x, y), on a new node of `resource` when given;
@@ -83,7 +128,7 @@ pub fn past_reserve(
 /// never moves leaves it all the time it wants, so a run comes out the same however busy the
 /// machine is.
 pub fn unhurried_walking(terrain: &TerrainMap) -> Walking {
-    Walking::with_clock(Arc::new(terrain.clone()), Box::new(|| 0.0))
+    Walking::without_budget(Arc::new(terrain.clone()))
 }
 
 /// `wrapDistance` on positions that may lie between tiles, as a resident's do.

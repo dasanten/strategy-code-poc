@@ -1,20 +1,28 @@
-//! Last seen (`apps/server/src/last-seen.ts`, `CONTEXT.md`: Last seen): what each Player
-//! remembers of buildings and cities once out of their sight, brought up to date for each realm
-//! once every `LAST_SEEN_EVERY_TICKS`, staggered by its id (T49.9).
+//! Last seen (`CONTEXT.md`: Last seen): what each Player remembers of buildings and cities once
+//! out of their sight, brought up to date for each realm once every `LAST_SEEN_EVERY_TICKS`,
+//! staggered by its id (T49.9).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use csp_shared::balance::LAST_SEEN_EVERY_TICKS;
+use csp_shared::balance::{LAST_SEEN_EVERY_TICKS, SIGHT_RANGE};
 use csp_shared::footprint::Placed;
 use csp_shared::protocol::SeenEntity;
-use csp_shared::terrain::TerrainMap;
-use csp_shared::world::{Remembered, WorldState};
+use csp_shared::terrain::{wrap_distance, TerrainMap};
+use csp_shared::world::{
+    protocol::RememberedCity, CitySeen, CitySeenWhose, RealmEventWhat, Remembered, WorldState,
+};
 use serde_json::Value;
 
+use rustc_hash::FxHashSet;
+
+use crate::new_veins::see_new_veins;
+use crate::queries::alliance::{allied, realm_name};
 use crate::queries::names::kind_name;
+use crate::queries::standing::TRADE_ORG;
 use crate::random::hash_str;
-use crate::sight::{buildings_by_square, places_in_sight, InvariantViolation, SightCache, Squares};
+use crate::sight::{places_in_sight, InvariantViolation, SightCache, Squares};
+use crate::veins::see_dry_nodes;
 use crate::world_index::{world_index, WorldIndex};
 
 /// When each realm's Last seen was last brought up to date, whether it had anyone to see through
@@ -27,6 +35,9 @@ pub struct LastSeenState {
     /// What the refreshes changed in each Player's memory since [`LastSeenState::take_changes`]
     /// last took it, by user id (T99.7).
     changes: HashMap<u64, MemoryChanges>,
+    /// The tiles of new nodes the refreshes showed to Players who had them hidden (`CONTEXT.md`:
+    /// Running dry), by user id, until `veins::reveal_new_veins` takes them.
+    pub revealed_veins: Vec<(u64, i32, i32)>,
 }
 
 /// What refreshes changed in a Player's memory (T99.7): the ids remembered anew, again or as they
@@ -134,7 +145,18 @@ fn seen_id(e: &SeenEntity) -> Option<String> {
     match e {
         SeenEntity::Building(b) => Some(b.building.id.clone()),
         SeenEntity::City(c) => Some(c.city.id.clone()),
-        _ => serde_json::to_value(e).ok()?.get("id")?.as_str().map(str::to_owned),
+        SeenEntity::Resident(_)
+        | SeenEntity::Horse(_)
+        | SeenEntity::Carriage(_)
+        | SeenEntity::Pile(_)
+        | SeenEntity::Army(_)
+        | SeenEntity::Caravan(_)
+        | SeenEntity::Trader(_)
+        | SeenEntity::Vessel(_)
+        | SeenEntity::Machine(_)
+        | SeenEntity::Patch(_) => {
+            serde_json::to_value(e).ok()?.get("id")?.as_str().map(str::to_owned)
+        }
     }
 }
 
@@ -159,18 +181,22 @@ pub fn refresh_last_seen(
     index: &mut Option<WorldIndex>,
     mut cache: Option<&mut SightCache>,
 ) {
-    let by_square = (!realms.is_empty()).then(|| buildings_by_square(world, size));
     for realm_id in realms {
         let Some(user_id) = world.realms.iter().find(|r| &r.id == realm_id).map(|r| r.user_id)
         else {
             continue;
         };
         let index = world_index(index, world, size);
-        let places =
-            places_in_sight(world, index, realm_id, by_square.as_ref(), cache.as_deref_mut());
+        let places = places_in_sight(world, index, realm_id, cache.as_deref_mut());
         state
             .refreshes
             .insert(realm_id.clone(), Refresh { tick: world.tick, looking: places.looking });
+        // A node that ran dry is gone from their map once they see its tile again, as a building
+        // is (`CONTEXT.md`: Running dry).
+        see_dry_nodes(world, user_id, &places.eyes);
+        // A new node they had explored the tile of shows once they see that tile again.
+        let revealed = see_new_veins(world, user_id, &places.eyes);
+        state.revealed_veins.extend(revealed.into_iter().map(|(x, y)| (user_id, x, y)));
         let remembers = world.last_seen.get(&user_id).is_some_and(|m| !m.is_empty());
         if places.seen.is_empty() && !remembers {
             continue;
@@ -179,11 +205,11 @@ pub fn refresh_last_seen(
         // out and put back, not copied (T99.7).
         let mut memory: Vec<Remembered> = world.last_seen.remove(&user_id).unwrap_or_default();
         let changes = state.changes.entry(user_id).or_default();
-        let in_sight: HashSet<String> = places.seen.iter().filter_map(seen_id).collect();
+        let in_sight: FxHashSet<String> = places.seen.iter().filter_map(seen_id).collect();
         // Its spot is in sight again and it is not there any more.
         memory.retain(|e| {
             let keep = match placed_of(e) {
-                Some(p) => in_sight.contains(id_of(e)) || !places.sees(p),
+                Some(p) => !places.sees(p) || in_sight.contains(id_of(e)),
                 None => true,
             };
             if !keep {
@@ -191,11 +217,18 @@ pub fn refresh_last_seen(
             }
             keep
         });
-        // Where each id is remembered, the first with it, as a scan of the memory finds it (T89.6).
+        // Where what is in sight is remembered, the first with each id, as a scan of the memory
+        // finds it (T89.6). What is out of sight is nobody's question: a Player may remember all
+        // the buildings of a large world.
         let mut at: HashMap<String, usize> = HashMap::new();
         for (i, e) in memory.iter().enumerate() {
-            at.entry(id_of(e).to_string()).or_insert(i);
+            if let Some(id) = in_sight.get(id_of(e)) {
+                at.entry(id.clone()).or_insert(i);
+            }
         }
+        let mut other = !changes.removed.is_empty();
+        // The cities they remember from now on that they didn't before (`CONTEXT.md`: Realm log).
+        let mut first_seen: Vec<String> = Vec::new();
         for seen_now in places.seen.iter() {
             let Ok(mut v) = serde_json::to_value(seen_now) else { continue };
             // Who occupies a town hall is seen only while it is in sight, never remembered, and
@@ -220,17 +253,26 @@ pub fn refresh_last_seen(
             }
             v.as_object_mut().expect("an object").insert("seenAt".into(), Value::from(world.tick));
             let Ok(copy) = serde_json::from_value::<Remembered>(v) else { continue };
+            other = true;
             changes.touched.insert(id.clone());
             match was {
                 Some(i) => memory[i] = copy,
                 None => {
+                    if matches!(copy, Remembered::City(_)) {
+                        first_seen.push(id.clone());
+                    }
                     at.entry(id).or_insert(memory.len());
                     memory.push(copy);
                 }
             }
         }
+        // A city is forgotten with its last building: none is while nothing else changed.
+        if !other {
+            world.last_seen.insert(user_id, memory);
+            continue;
+        }
         let keep: Vec<bool> = {
-            let cities: HashSet<&str> = memory
+            let cities: FxHashSet<&str> = memory
                 .iter()
                 .filter_map(|e| match e {
                     Remembered::Building(b) => b.city_id.as_deref(),
@@ -253,8 +295,67 @@ pub fn refresh_last_seen(
             }
             kept
         });
+        let seen: Vec<RealmEventWhat> = first_seen
+            .iter()
+            .filter_map(|id| {
+                memory.iter().find_map(|e| {
+                    let Remembered::City(c) = e else { return None };
+                    (&c.id == id).then(|| city_seen(world, size, realm_id, c)).flatten()
+                })
+            })
+            .collect();
         world.last_seen.insert(user_id, memory);
+        for what in seen {
+            crate::events::record_event(world, Some(realm_id), what);
+        }
     }
+}
+
+/// The realm log's line for a city `realm_id` first saw (`CONTEXT.md`: Realm log): its name, its
+/// kind and whose it is, at its town hall, and the realm's resident nearest to it within twice
+/// sight if one is. None for a city of the realm's own.
+// all: who saw it is whoever of the realm stood nearest, asleep or not.
+fn city_seen(
+    world: &WorldState,
+    size: i32,
+    realm_id: &str,
+    c: &RememberedCity,
+) -> Option<RealmEventWhat> {
+    if c.realm_id.as_deref() == Some(realm_id) {
+        return None;
+    }
+    let hall = world.buildings.iter().find(|b| b.id == c.town_hall_id)?;
+    let (x, y) = (hall.x, hall.y);
+    let (whose, owner) = if c.trade_org.is_some() {
+        (CitySeenWhose::TradeOrg, Some(realm_name(world, TRADE_ORG)))
+    } else if let Some(other) = c.realm_id.as_deref() {
+        let ally = allied(world, realm_id, other);
+        let whose = if ally { CitySeenWhose::Ally } else { CitySeenWhose::Player };
+        (whose, Some(realm_name(world, other)))
+    } else if c.former_player.is_some() {
+        (CitySeenWhose::SelfManaged, None)
+    } else {
+        (CitySeenWhose::Npc, None)
+    };
+    let reach = 2.0 * SIGHT_RANGE;
+    let by = world
+        .residents
+        .iter()
+        .filter(|r| r.owner.as_deref() == Some(realm_id))
+        .map(|r| (r, wrap_distance(size, (r.x as i32, r.y as i32), (x as i32, y as i32))))
+        .filter(|(_, d)| *d <= reach)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(r, _)| r.name.clone());
+    Some(RealmEventWhat::CitySeen(CitySeen {
+        city_id: c.id.clone(),
+        city: c.name.clone(),
+        x,
+        y,
+        whose,
+        owner,
+        temperament: c.temperament.filter(|_| whose == CitySeenWhose::Npc),
+        by,
+    }))
 }
 
 /// What a Player remembers that is out of their sight now (`lastSeenOutOfSight`): their sight
@@ -269,7 +370,7 @@ pub fn last_seen_out_of_sight(
     if memory.is_empty() {
         return memory;
     }
-    let places = places_in_sight(world, index, &realm.id, None, None);
+    let places = places_in_sight(world, index, &realm.id, None);
     if !places.looking {
         return memory;
     }
@@ -330,7 +431,17 @@ fn seen_id_ref(e: &SeenEntity) -> Option<&str> {
     match e {
         SeenEntity::Building(b) => Some(&b.building.id),
         SeenEntity::City(c) => Some(&c.city.id),
-        _ => None,
+        // The rest: by their JSON (`seen_id`).
+        SeenEntity::Resident(_)
+        | SeenEntity::Horse(_)
+        | SeenEntity::Carriage(_)
+        | SeenEntity::Pile(_)
+        | SeenEntity::Army(_)
+        | SeenEntity::Caravan(_)
+        | SeenEntity::Trader(_)
+        | SeenEntity::Vessel(_)
+        | SeenEntity::Machine(_)
+        | SeenEntity::Patch(_) => None,
     }
 }
 
@@ -449,7 +560,7 @@ impl OutOfSight {
         if memory.is_empty() {
             return hidden;
         }
-        let places = places_in_sight(world, index, &realm.id, None, cache);
+        let places = places_in_sight(world, index, &realm.id, cache);
         if !places.looking {
             return hidden;
         }
@@ -610,7 +721,7 @@ pub fn last_seen_in_sight(
     sent: &[Remembered],
 ) -> Vec<InvariantViolation> {
     let index = WorldIndex::new(world, terrain.size);
-    let places = places_in_sight(world, &index, realm_id, None, None);
+    let places = places_in_sight(world, &index, realm_id, None);
     let in_sight: HashSet<String> = places.seen.iter().filter_map(seen_id).collect();
     sent.iter()
         .filter(|e| in_sight.contains(id_of(e)) || placed_of(e).is_some_and(|p| places.sees(p)))

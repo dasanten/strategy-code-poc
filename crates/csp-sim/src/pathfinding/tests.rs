@@ -1,4 +1,4 @@
-//! `apps/server/src/pathfinding.test.ts`, one test for each of its tests, and the path fixtures.
+//! Path finding tests, and the path fixtures.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -30,14 +30,18 @@ fn find(finder: &mut PathFinder, from: Point, to: Point) -> PathResult {
 fn path_of(r: &PathResult) -> &[Point] {
     match r {
         PathResult::Found { path, .. } => path,
-        other => panic!("expected a path, got {other:?}"),
+        other @ (PathResult::Searching | PathResult::Unreachable) => {
+            panic!("expected a path, got {other:?}")
+        }
     }
 }
 
 fn cost_of(r: &PathResult) -> f64 {
     match r {
         PathResult::Found { cost, .. } => *cost,
-        other => panic!("expected a path, got {other:?}"),
+        other @ (PathResult::Searching | PathResult::Unreachable) => {
+            panic!("expected a path, got {other:?}")
+        }
     }
 }
 
@@ -267,6 +271,82 @@ mod settling_requests_before_any_search {
         // Twenty corridors over: about 2000 steps for 40 as the crow flies, past the limit.
         const { assert!(PATH_DETOUR_LIMIT * 40.0 + PATH_DETOUR_SLACK < 1900.0) };
         assert_eq!(find(&mut finder, (0, 50), (40, 50)), PathResult::Unreachable);
+    }
+
+    /// A road built anywhere on the map never takes a way away (#1892: a city's builder walked to a
+    /// mine site by a way found before the map had any road, and was refused the same way home
+    /// once a road stood somewhere else, and starved there). Roads only make ways cheaper.
+    #[test]
+    fn a_road_far_off_the_way_leaves_it_within_the_detour_limit() {
+        // A lake wall between the ends, with its one gap far to the south. Lake round the edges,
+        // so no way leads across the joins.
+        let size = 400;
+        let mut map = blank(size, Terrain::Plains);
+        for i in 0..size {
+            paint(&mut map, i, 0, Terrain::Lake);
+            paint(&mut map, i, size - 1, Terrain::Lake);
+            paint(&mut map, 0, i, Terrain::Lake);
+            paint(&mut map, size - 1, i, Terrain::Lake);
+        }
+        for y in 1..size - 1 {
+            if y != 393 {
+                paint(&mut map, 40, y, Terrain::Lake);
+            }
+        }
+        let mut finder = PathFinder::new(Arc::new(map));
+        let (from, to) = ((20, 10), (60, 10));
+        let found = find(&mut finder, from, to);
+        // Dearer than the limit would be if every step could be a road's, within it on plains.
+        let crow = 40.0;
+        let by_road =
+            PATH_DETOUR_LIMIT * crow * walking().get(Terrain::Road as u8) + PATH_DETOUR_SLACK;
+        let on_plains = PATH_DETOUR_LIMIT * crow + PATH_DETOUR_SLACK;
+        assert!(by_road < cost_of(&found) && cost_of(&found) < on_plains, "{}", cost_of(&found));
+        // One road tile, far from the way.
+        finder.set_roads([300 * size as usize + 300]);
+        assert!(close(cost_of(&find(&mut finder, from, to)), cost_of(&found), 3));
+        assert_eq!(find(&mut finder, to, from).status(), "found");
+    }
+
+    /// An ask that found no way costs nothing asked again (#1839: an NPC city's builders asked for
+    /// the same way across the water each tick, and took most of the tick's time for ways), until a
+    /// road or a wall changes.
+    #[test]
+    fn an_ask_that_found_no_way_is_not_searched_again_until_the_roads_or_walls_change() {
+        // Mountains cut the plains in two, so a carriage has to search to find no way.
+        let mut map = blank(64, Terrain::Plains);
+        for y in 0..64 {
+            paint(&mut map, 10, y, Terrain::Mountain);
+            paint(&mut map, 50, y, Terrain::Mountain);
+        }
+        let mut finder = PathFinder::new(Arc::new(map));
+        let (from, to) = ((30, 30), (60, 30));
+        let ask = |finder: &mut PathFinder| {
+            finder.request("them", from, to, carriage(), PathOptions::default());
+            finder.pending()
+        };
+        let o = PathOptions::default();
+        assert!(!finder.found_none(from, to, carriage(), &o));
+        assert_eq!(finder.find_path(from, to, carriage(), o.clone()), PathResult::Unreachable);
+        assert!(finder.found_none(from, to, carriage(), &o));
+        assert_eq!(ask(&mut finder), 0);
+        assert_eq!(finder.result("them"), Some(PathResult::Unreachable));
+        // Someone else's ask is another: on foot, or through their own gates.
+        assert!(!finder.found_none(from, to, walking(), &o));
+        let side = PathOptions { realm_id: Some("realm".into()), ..o.clone() };
+        assert!(!finder.found_none(from, to, carriage(), &side));
+        // Walls elsewhere: searched anew, with the same end.
+        finder.set_walls(walls_on(64, &[5]));
+        assert!(!finder.found_none(from, to, carriage(), &o));
+        // A road over the mountains comes while it is asked: what that search finds is not kept
+        // if it had begun before.
+        assert_eq!(ask(&mut finder), 1);
+        finder.set_roads([]);
+        finder.advance(f64::INFINITY);
+        assert_eq!(finder.result("them"), Some(PathResult::Unreachable));
+        assert!(!finder.found_none(from, to, carriage(), &o));
+        finder.set_roads([64 * 30 + 50]);
+        assert_eq!(finder.find_path(from, to, carriage(), o).status(), "found");
     }
 
     #[test]
@@ -600,6 +680,7 @@ fn matches_the_path_fixtures_exactly() {
             on_walls: o["onWalls"].as_bool().unwrap_or(false),
             near: o["near"].as_bool().unwrap_or(false),
             area: None,
+            up: None,
         };
         let costs = match req["costs"].as_str().unwrap() {
             "walking" => walking(),
@@ -681,6 +762,7 @@ fn answers_on_the_same_ticks_as_the_typescript() {
                     on_walls: o["onWalls"].as_bool().unwrap_or(false),
                     near: o["near"].as_bool().unwrap_or(false),
                     area: None,
+                    up: None,
                 };
                 let costs = if r["costs"] == "walking" { walking() } else { carriage() };
                 f.request(&r["id"].to_string(), point(&r["from"]), point(&r["to"]), costs, options);

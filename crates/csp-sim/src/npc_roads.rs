@@ -1,28 +1,29 @@
-//! An NPC city's road crew (`apps/server/src/npc-roads.ts`, `CONTEXT.md`: NPC road, City layout,
-//! Spare hands' work; ADR 0026): with nothing short, up to `npc_road_crew` of its spare hands build
-//! its layout's streets beside the buildings that stand, then road from its home to each of its
-//! workplaces outside its area, nearest first, then on to the nearest Trade Org warehouse in its
-//! trader's reach and the edge of its nearest neighbour's area. A way is worked out once and kept
-//! in the plan as plain data (`CityPlan.roads`); its streets are worked out each pass.
+//! An NPC city's road crew (`CONTEXT.md`: NPC road, City layout, Spare hands' work; ADR 0026):
+//! with nothing short, up to `npc_road_crew` of its spare hands build its layout's streets beside
+//! the buildings that stand, then road from its home to each of its workplaces outside its area,
+//! nearest first, then on to the nearest Trade Org warehouse in its trader's reach and the edge of
+//! its nearest neighbour's area. A way is worked out once and kept in the plan as plain data
+//! (`CityPlan.roads`); its streets are worked out each pass.
 
+use crate::world_index::{building_by_id, city_by_id};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
     road_crew_food, set_out_food, CITY_AREA_MARGIN, NPC_ROAD_CREW, NPC_ROAD_LONGEST,
-    NPC_TRADER_REACH, TRADE_ORG_HQ, WALK_TICKS_PER_TILE,
+    NPC_TRADER_REACH, WALK_TICKS_PER_TILE,
 };
-use csp_shared::footprint::{footprint_tiles, is_at, middle_of};
+use csp_shared::footprint::{footprint_tiles, is_at};
 use csp_shared::terrain::{tile_index, wrap_delta, wrap_distance, TerrainMap};
 use csp_shared::world::{
     Building, BuildingKind, City, CityJobKind, CityRoad, Good, GoodsSpot, PickUpOrder,
-    ResidentOrder, Stock, Task, TradeOrgCity, WorldState,
+    ResidentOrder, Stock, Task, WorldState,
 };
 use serde_json::json;
 
 use crate::city_layout::{streets_owed, GateAt};
 use crate::npc_behaviour::{default_script, walk_to};
 use crate::npc_chain::{holds_batch, own_workplaces, project_needs};
-use crate::npc_founding::{founding_materials, full_but_materials};
+use crate::npc_founding::{founding_materials, founding_party};
 use crate::npc_growth::wall_rings;
 use crate::pathfinding::{PathResult, Point};
 use crate::queries::building::{build_materials, is_road_at, road_tiles};
@@ -31,8 +32,8 @@ use crate::queries::goods::carried_food;
 use crate::queries::names::{held, held_in, placed};
 use crate::queries::npc_trade::{is_big_npc_city, npc_needs_scale, npc_reserve};
 use crate::queries::residents::{carry_capacity, stock_weight};
+use crate::queries::warehouse::in_hqs_inner_ring;
 use crate::sight::InvariantViolation;
-use crate::terrain_gen::js_hypot;
 use crate::walking::Walking;
 
 /// What a road crew asks for a way (`WayFinder`): `Walking` in the game, a found path a little at
@@ -47,6 +48,14 @@ pub trait WayFinder {
         side: Option<&str>,
         area: Option<HashSet<usize>>,
     ) -> PathResult;
+
+    /// Whether a resident's walk from where they stand to `to` found no way (`Walking::no_way`).
+    fn no_way(&self, r: &csp_shared::world::Resident, to: Point) -> bool;
+
+    /// Whether it ended so in the last tick (`Walking::just_no_way`).
+    fn just_no_way(&self, r: &csp_shared::world::Resident, to: Point) -> bool {
+        self.no_way(r, to)
+    }
 }
 
 /// The way finder for one call, borrowed again from an optional one (as `tick::reborrow`).
@@ -68,6 +77,14 @@ impl WayFinder for Walking {
     ) -> PathResult {
         Walking::way(self, key, from, to, side, area)
     }
+
+    fn no_way(&self, r: &csp_shared::world::Resident, to: Point) -> bool {
+        Walking::no_way(self, r, to)
+    }
+
+    fn just_no_way(&self, r: &csp_shared::world::Resident, to: Point) -> bool {
+        Walking::just_no_way(self, r, to)
+    }
 }
 
 /// What one tile of road takes (`roadMaterials`).
@@ -76,7 +93,8 @@ fn road_materials() -> Stock {
 }
 
 /// What the city keeps from its crew (`keeps`): its reserve, what its project still needs, and
-/// once it would otherwise be full a town hall's and a storage's materials.
+/// once its full wait is under way (`CONTEXT.md`: Full city) a town hall's and a storage's
+/// materials, which then count as short (T100.8), until its founding party sets out with them.
 fn keeps(world: &WorldState, city: &City) -> Stock {
     let mut want = npc_reserve(world, city);
     let plan = world.city_plans.get(&city.id);
@@ -86,7 +104,7 @@ fn keeps(world: &WorldState, city: &City) -> Stock {
         }
     };
     add(project_needs(world, plan.and_then(|p| p.project.as_ref())));
-    if plan.is_some_and(|p| full_but_materials(world, city, p)) {
+    if plan.is_some_and(|p| p.full_since.is_some() && founding_party(Some(p)).is_empty()) {
         add(founding_materials(None));
     }
     want
@@ -123,7 +141,22 @@ fn next_tile(
     size: i32,
     taken: &HashSet<(i32, i32)>,
 ) -> Option<((i32, i32), usize)> {
+    next_tile_from(world, streets, roads, size, taken, None)
+}
+
+/// [`next_tile`], or with `near`, where one of the crew stands out on a way, the tile still to
+/// build nearest them: they lay the way they are on before they walk home to its streets
+/// (`CONTEXT.md`: NPC road).
+fn next_tile_from(
+    world: &WorldState,
+    streets: &[(f64, f64)],
+    roads: &[CityRoad],
+    size: i32,
+    taken: &HashSet<(i32, i32)>,
+    near: Option<(i32, i32)>,
+) -> Option<((i32, i32), usize)> {
     let mut tile = None;
+    let mut nearest = f64::INFINITY;
     let mut left = 0;
     let all = std::iter::once(streets).chain(roads.iter().map(|r| r.tiles.as_slice()));
     for tiles in all {
@@ -133,8 +166,19 @@ fn next_tile(
                 continue;
             }
             left += 1;
-            if tile.is_none() && !taken.contains(&at) {
-                tile = Some(at);
+            if taken.contains(&at) {
+                continue;
+            }
+            match near {
+                Some(from) => {
+                    let d = wrap_distance(size, from, at);
+                    if d < nearest {
+                        nearest = d;
+                        tile = Some(at);
+                    }
+                }
+                None if tile.is_none() => tile = Some(at),
+                None => {}
             }
         }
     }
@@ -160,30 +204,14 @@ fn area_tiles(world: &WorldState, city_id: &str, size: i32) -> HashSet<usize> {
     tiles
 }
 
-/// Whether a tile lies in the HQ's inner ring round its hall (`inInnerRingAround`).
-fn in_inner_ring_around(hall: &Building, at: (i32, i32), size: i32) -> bool {
-    let c = middle_of(placed(hall), size);
-    let d =
-        js_hypot(f64::from(wrap_delta(c.0, at.0, size)), f64::from(wrap_delta(c.1, at.1, size)));
-    d <= TRADE_ORG_HQ.inner_radius + 0.5
-}
-
 /// Whether a building is a finished Trade Org warehouse a road can lead to (`isPost`): not one in
 /// the HQ's inner ring.
 fn is_post(world: &WorldState, b: &Building, size: i32) -> bool {
     if b.kind != BuildingKind::Warehouse || b.site.is_some() {
         return false;
     }
-    let Some(owner) = world.cities.iter().find(|c| Some(&c.id) == b.city_id.as_ref()) else {
-        return false;
-    };
-    let Some(trade_org) = owner.trade_org else { return false };
-    let hall = if trade_org == TradeOrgCity::Hq {
-        world.buildings.iter().find(|x| x.id == owner.town_hall_id)
-    } else {
-        None
-    };
-    hall.is_none_or(|h| !in_inner_ring_around(h, (b.x as i32, b.y as i32), size))
+    let owner = b.city_id.as_deref().and_then(|id| city_by_id(world, id));
+    owner.is_some_and(|c| c.trade_org.is_some()) && !in_hqs_inner_ring(world, b, size)
 }
 
 /// A place a road goes on to past its workplaces (`RoadOn`).
@@ -225,7 +253,7 @@ fn neighbours(world: &WorldState, city: &City, home: &Building, size: i32) -> Ve
         .iter()
         .filter(|o| o.id != city.id && o.trade_org.is_none())
         .filter_map(|o| {
-            let hall = world.buildings.iter().find(|b| b.id == o.town_hall_id)?;
+            let hall = building_by_id(world, &o.town_hall_id)?;
             let at = (hall.x as i32, hall.y as i32);
             Some(RoadOn {
                 to: o.id.clone(),
@@ -267,7 +295,7 @@ fn leads_on(world: &WorldState, to: &str, size: i32) -> bool {
     if world.cities.iter().any(|c| c.id == to && c.trade_org.is_none()) {
         return true;
     }
-    world.buildings.iter().find(|b| b.id == to).is_some_and(|b| is_post(world, b, size))
+    building_by_id(world, to).is_some_and(|b| is_post(world, b, size))
 }
 
 /// Brings its streets and ways up to date and says whether it has a road to build now
@@ -305,7 +333,7 @@ fn plan_roads(
         let tiles = match found {
             PathResult::Searching => return None,
             PathResult::Found { path, .. } if path.len() as f64 <= NPC_ROAD_LONGEST => path,
-            _ => Vec::new(),
+            PathResult::Found { .. } | PathResult::Unreachable => Vec::new(),
         };
         Some(CityRoad {
             to: to.to_string(),
@@ -358,9 +386,17 @@ fn plan_roads(
     has_next
 }
 
+/// Whether the city has what a road takes to spare in its storage, so that its spare hands go out
+/// to lay or repair one if there is any left to (`road_crew`).
+pub fn spares_for_a_road(world: &WorldState, city: &City, store: Option<usize>) -> bool {
+    let Some(store) = store.filter(|_| city.trade_org.is_none()) else { return false };
+    let above = above_kept(world, city, &world.buildings[store]);
+    above.values().all(|n| *n >= 0.0) && tiles_in(&above) >= 1.0
+}
+
 /// The road crew of this planning pass (`roadCrew`), from `unneeded`, the spare hands nothing short
 /// has a use for: none at a Trade Org city, or while what a road takes is short or neither the
-/// storage nor the crew has any to spare, or with no road to build. Those on the crew stay on it;
+/// storage nor the crew has any to spare, or with no road to build or repair. Those on the crew stay on it;
 /// next come those free of any workplace, then those who would go back to one, and last a scout
 /// out. `old_jobs` are the plan's jobs from its last pass.
 #[allow(clippy::too_many_arguments)]
@@ -413,7 +449,9 @@ pub fn road_crew(
             (i, rank)
         })
         .collect();
-    if !plan_roads(world, city, home, ways, terrain) {
+    // With no road to build, the crew repairs its roads (`CONTEXT.md`: Repairing).
+    let to_build = plan_roads(world, city, home, ways, terrain);
+    if !to_build && !crate::npc_repair::repair_due(world, city, Some(store), true) {
         return Vec::new();
     }
     let mut sorted = ranks;
@@ -470,7 +508,10 @@ pub fn lay_road(
     let plan = world.city_plans.get(&city.id).expect("a plan");
     let streets = plan.streets.clone().unwrap_or_default();
     let roads = plan.roads.clone().unwrap_or_default();
-    let Some(((x, y), left)) = next_tile(world, &streets, &roads, size, &taken) else {
+    // Out on a way, they lay the tiles near them first; in the city its streets come first.
+    let (rx, ry) = (world.residents[i].x as i32, world.residents[i].y as i32);
+    let near = (!in_city_area(world, &city.id, rx, ry, size)).then_some((rx, ry));
+    let Some(((x, y), left)) = next_tile_from(world, &streets, &roads, size, &taken, near) else {
         return false;
     };
     let r = &world.residents[i];

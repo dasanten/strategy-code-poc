@@ -1,6 +1,7 @@
-//! The breeding queries of `packages/shared/src/horses.ts` (`CONTEXT.md`: Breeding): which pair a
-//! stable keeps progress for, and why two horses can't be bred.
+//! The breeding queries (`CONTEXT.md`: Breeding): which pair a stable keeps progress for, and why
+//! two horses can't be bred.
 
+use crate::world_index::horse_by_id;
 use csp_shared::balance::{MAP_SIZE, STABLE_CAPACITY};
 use csp_shared::footprint::is_at;
 use csp_shared::world::{
@@ -9,6 +10,9 @@ use csp_shared::world::{
 
 use super::horses::{horses_in, owns_horse, HorseOwner};
 use super::names::placed;
+
+/// Why a resident can't breed horses another resident breeds, or was just ordered to.
+pub const ALREADY_BRED: &str = "those horses are already being bred";
 
 /// The residents breeding at a stable (`breedersAt`).
 pub fn breeders_at<'w>(residents: &'w [Resident], stable: &Building) -> Vec<&'w Resident> {
@@ -45,8 +49,7 @@ pub fn breed_problem(
     let Some(ids) = horse_ids.filter(|ids| ids.len() == 2 && ids[0] != ids[1]) else {
         return Some("pick two horses");
     };
-    let horses: Vec<Option<&Horse>> =
-        ids.iter().map(|id| world.horses.iter().find(|h| h.id == *id)).collect();
+    let horses: Vec<Option<&Horse>> = ids.iter().map(|id| horse_by_id(world, id)).collect();
     let at = |h: &Horse| is_at((h.x as i32, h.y as i32), placed(stable), MAP_SIZE);
     if horses.iter().any(|h| !h.is_some_and(at)) {
         return Some("both horses must stand in the stable");
@@ -66,7 +69,7 @@ pub fn breed_problem(
             && matches!(&r.order, Some(ResidentOrder::Breed(o)) if o.horse_ids.iter().any(|id| ids.contains(id)))
     });
     if taken {
-        return Some("those horses are already being bred");
+        return Some(ALREADY_BRED);
     }
     None
 }
@@ -97,7 +100,7 @@ pub fn breeding_pair<'w>(
     owner: HorseOwner,
     breeder: Option<&str>,
 ) -> Option<[&'w Horse; 2]> {
-    let find = |id: &str| world.horses.iter().find(|h| h.id == id);
+    let find = |id: &str| horse_by_id(world, id);
     if let Some([a, b]) = kept_pair(world, stable, owner, breeder) {
         return Some([find(&a)?, find(&b)?]);
     }

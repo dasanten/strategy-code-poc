@@ -1,5 +1,5 @@
-//! One tick of the simulation with monitoring around it (`apps/server/src/tick.ts`, ADR 0004):
-//! the phases in their order, their timer, tick health and the reporter it goes to.
+//! One tick of the simulation with monitoring around it (ADR 0004): the phases in their order,
+//! their timer, tick health and the reporter it goes to.
 //!
 //! What the TypeScript passes in as optional collaborators (`TickOptions.orders`, `queues`,
 //! `scripts`, `walking`) are traits here, so this file does not change when the tickets that
@@ -11,6 +11,7 @@
 //! loop and handed to every rule that needs it.
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::Instant;
 
@@ -20,8 +21,10 @@ use serde::{Serialize, Serializer};
 
 use crate::goods_made::{tally_goods, GoodsMade};
 use crate::invariants::{
-    check_invariants_with, invariants_for_tick, world_invariants, Invariant, Ledgers,
+    all_at_rest, check_invariants_with, invariants_for_tick, nobody_skips_a_tile, rests_untouched,
+    where_all_stand, world_invariants, Invariant, Ledgers,
 };
+use crate::resting::CityRestCounts;
 use crate::sight::{InvariantViolation, SightCache};
 use crate::trading::TradeLedger;
 use crate::world::step_world;
@@ -162,6 +165,10 @@ pub struct TickHealth {
     /// How many times a side's sight was worked out this tick (`SightCache.builds`): about one
     /// per realm or NPC city looking, per phase; one per socket would show here.
     pub sight_builds: u32,
+    /// The cities a Player watches (`CONTEXT.md`: Watching).
+    pub watched_cities: usize,
+    /// How many cities are awake, measuring a day and resting (`CONTEXT.md`: Resting city).
+    pub cities: CityRestCounts,
     /// The tick took longer than the slow-tick threshold.
     pub slow: bool,
 }
@@ -276,8 +283,8 @@ pub trait RunScripts {
 
 /// Turns walk orders into steps (`Walking`, T86.4); without it nobody walks.
 pub trait Walk {
-    /// Requests this tick's steps and resolves them together (`requestSteps` then `resolve`);
-    /// returns how many steps were requested, which count as actions.
+    /// Requests the steps of one of the tick's fine steps (ADR 0049) and resolves them together
+    /// (`requestSteps` then `resolve`); returns how many steps were requested, which count as actions.
     fn walk(&mut self, world: &mut WorldState, scratch: &mut Scratch) -> usize;
 
     /// The same walking as the road crews' way finder (`WayFinder`), if it finds ways.
@@ -319,6 +326,24 @@ pub struct Scratch {
     /// What lent residents took from their NPC city's storages in the latest `stepNpcHire`, for
     /// `npc-lending-keeps-reserve`.
     pub lent_gear: Vec<crate::npc_hire::LentGear>,
+    /// What the latest `step_npc_defence` did about each NPC city's soldiers, for
+    /// `npc-soldiers-stand-down`.
+    pub soldiers_kept: crate::npc_defence::SoldiersKept,
+    /// The Players' explored terrain and the map's regions, shared with the server (`Game`):
+    /// where a new node may come into being and who had explored its tile (`CONTEXT.md`: Running
+    /// dry). Without it the regions are worked out from the terrain and nobody explored anything.
+    pub land: Option<std::sync::Arc<std::sync::Mutex<crate::explored::ExploredTerrain>>>,
+    /// The chunks of new nodes this tick showed to Players who had them hidden, by user id
+    /// (`CONTEXT.md`: Running dry): their maps load those chunks again.
+    pub found_veins: Vec<(u64, u32)>,
+    /// What the server logs of the veins this tick: a node waiting to come back where it ran dry,
+    /// as no tile fits it elsewhere, and its coming back (`CONTEXT.md`: Running dry).
+    pub vein_log: Vec<String>,
+    /// The cities Players watch now (`CONTEXT.md`: Watching), as the sockets had it when the tick
+    /// began: the server fills it in before each tick, and nothing of it is saved.
+    pub watched: BTreeSet<String>,
+    /// What the resting cities keep between ticks (`CONTEXT.md`: Resting city).
+    pub rest: crate::resting::RestScratch,
 }
 
 impl Scratch {
@@ -442,6 +467,11 @@ pub fn run_tick(
     } = opts;
     let timer = TickTimer::new(now.unwrap_or_else(wall_clock));
     let outcome = catch_unwind(AssertUnwindSafe(|| {
+        let check = match rand {
+            Some(r) => should_check_invariants(invariant_sample_rate, r),
+            None => should_check_invariants(invariant_sample_rate, &mut default_rand),
+        };
+        let resting = timer.time(TickPhase::Invariants, || check.then(|| all_at_rest(world)));
         timer.time(TickPhase::Orders, || {
             if let Some(o) = orders {
                 o.apply_all(world, scratch);
@@ -454,15 +484,13 @@ pub fn run_tick(
         });
         // What each side sees is worked out once per phase and shared, up to the broadcast.
         scratch.sight = Some(SightCache::open(terrain.size));
-        let check = match rand {
-            Some(r) => should_check_invariants(invariant_sample_rate, r),
-            None => should_check_invariants(invariant_sample_rate, &mut default_rand),
-        };
         let script_violations = timer.time(TickPhase::Scripts, || match scripts.as_deref_mut() {
             Some(s) => s.run_all(world, scratch, check),
             None => Vec::new(),
         });
-        let before = timer.time(TickPhase::Invariants, || check.then(|| tally_goods(world)));
+        let before = timer.time(TickPhase::Invariants, || {
+            check.then(|| (tally_goods(world), where_all_stand(world)))
+        });
         let step = timer.time(TickPhase::World, || {
             scratch.made.take();
             step_world(world, terrain, scratch, reborrow(&mut walking), Some(&timer))
@@ -477,9 +505,15 @@ pub fn run_tick(
                     debt_payments: Some(&scratch.debt_payments),
                     lent_gear: &scratch.lent_gear,
                     buy_offs: &step.buy_offs,
+                    measured: &scratch.rest.measured,
+                    soldiers_kept: Some(&scratch.soldiers_kept),
                 };
                 violations.extend(check_invariants_with(world, terrain, &slice, &ledgers));
-                if let Some(before) = &before {
+                if let Some(resting) = &resting {
+                    violations.extend(rests_untouched(resting, world));
+                }
+                if let Some((before, stood)) = &before {
+                    violations.extend(nobody_skips_a_tile(stood, world, terrain.size));
                     let made = scratch.made.take();
                     violations.extend(goods_only_from_nothing_at_the_floor(before, world, &made));
                 }
@@ -502,6 +536,8 @@ pub fn run_tick(
             outsiders_ms: step.outsiders_ms,
             script_runs: scripts.as_deref().map_or(0, |s| s.runs()) + step.npc_script_runs,
             sight_builds: scratch.sight.as_ref().map_or(0, |s| s.builds),
+            watched_cities: scratch.watched.len(),
+            cities: CityRestCounts::of(world),
             slow: duration_ms > slow_tick_ms,
         };
         reporter.tick_health(world, &health);

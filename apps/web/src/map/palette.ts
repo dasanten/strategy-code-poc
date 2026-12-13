@@ -1,9 +1,14 @@
-import { Terrain, UNEXPLORED } from '../shared/terrain.js'
+import { BUILDING_KINDS, BUILDING_SPECS } from '@csp/balance'
+import { Terrain } from '../world/terrain.js'
+import { UNEXPLORED } from '@csp/shared-types'
 import type { BuildingKind, ResourceKind } from '@csp/shared-types'
-import { THEME, hex, type Relationship } from '../theme.js'
+import { THEME, hex, type Relationship } from '../ui/theme.js'
 
 /** Roads, wide and light over the terrain (ADR 0008). */
 export const ROAD_COLOR = hex(THEME.terrain.road)
+
+/** A ruin's painted art, greyed (`CONTEXT.md`: Ruin). */
+export const RUIN_TINT = 0x8c8680
 
 /** Terrain colours from the theme (ADR 0008), as 0xRRGGBB. */
 export const TERRAIN_COLORS: Record<number, number> = {
@@ -49,6 +54,7 @@ export const NODE_COLORS: Record<ResourceKind, number> = {
   stone: 0xc9c2b0,
   ironOre: 0xb5653e,
   goldOre: 0xe2b93b,
+  coal: 0x6e7480,
 }
 
 export const NODE_NAMES: Record<ResourceKind, string> = {
@@ -56,6 +62,7 @@ export const NODE_NAMES: Record<ResourceKind, string> = {
   stone: 'Stone',
   ironOre: 'Iron ore',
   goldOre: 'Gold ore',
+  coal: 'Coal',
 }
 
 /** The selection ring and a selected resident's way. */
@@ -65,57 +72,27 @@ export const LEADER_COLOR = RELATIONSHIP_COLORS.own
 export const WALL_COLOR = 0x8a5a2b
 /** A city's area, laid faintly over the terrain. */
 export const CITY_AREA_COLOR = 0xf2e3b8
-export const BUILDING_COLORS: Record<BuildingKind, number> = {
-  townHall: 0xd8c08a,
-  wall: WALL_COLOR,
-  gate: 0xb88a55,
-  house: 0xc7b391,
-  storage: 0x8c6a44,
-  warehouse: 0x6e5236,
-  farm: 0x9db05f,
-  stable: 0xa0703f,
-  mine: 0x5e5a57,
-  quarry: 0xb3ada3,
-  lumberCamp: 0x6b7f3c,
-  smelter: 0x9a4a2f,
-  mint: 0xc9a227,
-  smithy: 0x4a4e57,
-  trainingGround: 0xb8925a,
-  road: ROAD_COLOR,
-  carriage: 0xa0703f,
-  boat: 0x8a6a45,
-  ship: 0x6b5236,
-  haven: 0x5f8fa8,
-}
 
-export const BUILDING_NAMES: Record<BuildingKind, string> = {
-  townHall: 'Town hall',
-  wall: 'Wall',
-  gate: 'Gate',
-  house: 'House',
-  storage: 'Storage',
-  warehouse: 'Warehouse',
-  farm: 'Farm',
-  stable: 'Stable',
-  mine: 'Mine',
-  quarry: 'Quarry',
-  lumberCamp: 'Lumber camp',
-  smelter: 'Smelter',
-  mint: 'Mint',
-  smithy: 'Smithy',
-  trainingGround: 'Training ground',
-  road: 'Road',
-  carriage: 'Carriage',
-  boat: 'Boat',
-  ship: 'Ship',
-  haven: 'Haven',
-}
+/** What the game calls each kind of building (its spec's label). */
+export const BUILDING_NAMES: Record<BuildingKind, string> = Object.fromEntries(
+  BUILDING_KINDS.map((kind) => [kind, BUILDING_SPECS[kind].label]),
+) as Record<BuildingKind, string>
 /** A Trade Org caravan's carriage and crew (`CONTEXT.md`: Caravan). */
 export const CARAVAN_COLOR = RELATIONSHIP_COLORS.tradeOrg
 /** Goods lying on the ground. */
 export const PILE_COLOR = 0xd9c27a
 
+/** Bare soil washed over a tile gathered bare (`CONTEXT.md`: Patch), up close. */
+export const PICKED_OVER_COLOR = 0x8a6f4a
+
 export const css = (color: number) => `#${color.toString(16).padStart(6, '0')}`
 
 /** The Player's waypoints (`CONTEXT.md`: Waypoint), on the map and the minimap: no relationship's colour. */
 export const WAYPOINT_COLOR = 0xd36cf0
+
+/** The darkest tone of the palette: outlines of marks and pins, and the pills behind labels. */
+export const INK_COLOR = hex(THEME.palette.ink)
+/** The palette's lightest parchment: a ring that must show on any colour. */
+export const PAPER_COLOR = hex(THEME.palette.paper)
+/** What doesn't fit, in a pick's preview: a footprint where it can't go, a line too long. */
+export const REFUSED_COLOR = hex(THEME.palette.red)

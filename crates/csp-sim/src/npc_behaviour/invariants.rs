@@ -1,16 +1,18 @@
-//! The invariants of what NPC residents do between passes (`npc-behaviour.ts`, `npc-roads.ts`,
-//! `npc-posts.ts`; ADR 0004).
+//! The invariants of what NPC residents do between passes (ADR 0004).
 
+use crate::world_index::{building_by_id, city_by_id};
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::TerrainMap;
-use csp_shared::world::{Building, BuildingKind, CityJobKind, Good, ResidentOrder, WorldState};
+use csp_shared::world::{
+    Building, BuildingKind, CityJobKind, Good, GoodsSpot, ResidentOrder, WorldState,
+};
 use indexmap::IndexMap;
 
 use super::{haul, run_by_npc_city};
 use crate::npc_plan::{runners, violation};
-use crate::npc_posts::{free_soldiers, stands_posts};
+use crate::npc_posts::{free_soldiers, soldier_posts, stands_posts};
 use crate::npc_roads::npc_road_crew;
 use crate::queries::city::town_hall_of;
 use crate::queries::goods::units_that_fit;
@@ -115,8 +117,7 @@ pub fn npc_idle_off_the_storage(
             crowds.entry(city_id).or_default().push(r.id.clone());
         }
     }
-    let stands_at_houses =
-        |id: &str| !world.cities.iter().find(|c| c.id == id).is_some_and(|c| c.trade_org.is_some());
+    let stands_at_houses = |id: &str| !city_by_id(world, id).is_some_and(|c| c.trade_org.is_some());
     crowds
         .into_iter()
         .filter(|(id, crowd)| crowd.len() > IDLE_CROWD && stands_at_houses(id))
@@ -158,7 +159,9 @@ pub fn npc_road_crew_sized(world: &WorldState) -> Vec<InvariantViolation> {
 }
 
 /// Invariant `npc-soldiers-on-posts` (`CONTEXT.md`: Soldier posts): the tick after a pass, its
-/// soldiers do not crowd the storage, and someone armed holds or is going to the town hall.
+/// soldiers do not crowd the storage, and someone armed holds or is going to the town hall: one whose
+/// post it is and who puts a load into the city's storage first, or fetches gear from it, is on their
+/// way (#1892).
 pub fn npc_soldiers_on_posts(world: &WorldState, terrain: &TerrainMap) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     let tick = world.tick as f64;
@@ -215,14 +218,93 @@ pub fn npc_soldiers_on_posts(world: &WorldState, terrain: &TerrainMap) -> Vec<In
             _ => false,
         };
         let held_hall = own.iter().map(|&i| &world.residents[i]).any(|r| {
-            is_armed(&r.carried)
+            is_armed(r)
                 && (is_at((r.x as i32, r.y as i32), placed(hall), size) || on_the_way(&r.order))
         });
+        let held_hall = held_hall
+            || {
+                let stores: Vec<&Building> = world
+                    .buildings
+                    .iter()
+                    .filter(|b| b.city_id.as_deref() == Some(city.id.as_str()) && b.site.is_none())
+                    .filter(|b| matches!(b.kind, BuildingKind::Storage | BuildingKind::Warehouse))
+                    .collect();
+                let stowing = |order: &Option<ResidentOrder>| match order {
+                    Some(ResidentOrder::WalkTo(o)) => {
+                        let at = (o.target.x as i32, o.target.y as i32);
+                        stores.iter().any(|b| is_at(at, placed(b), size))
+                    }
+                    Some(ResidentOrder::Drop(_)) => true,
+                    // Or fetches gear from it there, as its steel kit (city21373, day 338).
+                    Some(ResidentOrder::PickUp(o)) => matches!(&o.from,
+                    GoodsSpot::Storage { storage_id } if stores.iter().any(|b| &b.id == storage_id)),
+                    _ => false,
+                };
+                let free = free_soldiers(world, city, &adults);
+                let posts = soldier_posts(world, city, &free, size, Some(terrain));
+                free.iter().map(|&i| &world.residents[i]).any(|r| {
+                    stowing(&r.order)
+                        && posts.get(&r.id).is_some_and(|p| is_at(p.at, placed(hall), size))
+                })
+            };
         if !held_hall {
             let message = format!("nobody holds or is going to the town hall of {}", city.id);
             let mut ids = vec![hall.id.clone()];
             ids.extend(soldiers.iter().map(|&i| world.residents[i].id.clone()));
             out.push(violation("npc-soldiers-on-posts", message, ids));
+        }
+    }
+    out
+}
+
+/// Invariant `npc-far-workers-go-home-fed` (`CONTEXT.md`: Crew food; #1379): a worker of an NPC city
+/// at a workplace further from its storage than `NPC_NODE_REACH` runs the Work default with a
+/// `foodAt` over the default's, so they go home for Food while they still have what the walk home
+/// eats, as its builders of a far site do.
+pub fn npc_far_workers_go_home_fed(
+    world: &WorldState,
+    terrain: &TerrainMap,
+) -> Vec<InvariantViolation> {
+    use csp_shared::balance::{GET_FOOD_AT, NPC_NODE_REACH};
+    use csp_shared::terrain::wrap_distance;
+    use csp_shared::world::Task;
+    let mut out = Vec::new();
+    for r in &world.residents {
+        let Some(city_id) = r.city_id.as_deref() else { continue };
+        let Some(script) = r.script.as_ref().filter(|s| s.task == Some(Task::Work)) else {
+            continue;
+        };
+        if !run_by_npc_city(world, r) {
+            continue;
+        }
+        let Some(place) = script
+            .memory
+            .get("workplaceId")
+            .and_then(|v| v.as_str())
+            .and_then(|id| building_by_id(world, id))
+        else {
+            continue;
+        };
+        let Some(store) =
+            super::npc_home(world, city_id).filter(|b| b.kind == BuildingKind::Storage)
+        else {
+            continue;
+        };
+        let away = wrap_distance(
+            terrain.size,
+            (store.x as i32, store.y as i32),
+            (place.x as i32, place.y as i32),
+        );
+        if away <= NPC_NODE_REACH {
+            continue;
+        }
+        let food_at = script.memory.get("foodAt").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        if food_at <= GET_FOOD_AT {
+            let message = format!(
+                "NPC resident {} works {} {away:.0} tiles out with foodAt {food_at}",
+                r.id, place.id
+            );
+            out.push(violation("npc-far-workers-go-home-fed", message, vec![r.id.clone()]));
         }
     }
     out

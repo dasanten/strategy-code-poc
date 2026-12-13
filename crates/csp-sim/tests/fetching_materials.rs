@@ -1,7 +1,6 @@
-//! `apps/server/src/fetching-materials.test.ts`. Fetching materials (`CONTEXT.md`: Fetching
-//! materials): the Build default builds a site, and while it lacks materials one of its builders,
-//! picked at random, fetches a load of what is missing from the nearest storage of the realm that
-//! holds it, one at a time.
+//! Fetching materials (`CONTEXT.md`: Fetching materials): the Build default builds a site, and
+//! while it lacks materials one of its builders, picked at random, fetches a load of what is
+//! missing from the nearest storage of the realm that holds it, one at a time.
 
 mod build_common;
 mod ts_match;
@@ -115,7 +114,7 @@ fn run(
 ) {
     let map = Arc::new(terrain.clone());
     let mut runner = ScriptRunner::new(map.clone(), Arc::new(Host), order_kinds());
-    let mut walking = Walking::new(map);
+    let mut walking = Walking::without_budget(map);
     let mut scratch = Scratch::default();
     for _ in 0..ticks {
         if done(world) {

@@ -1,5 +1,4 @@
-//! `apps/server/src/smithy.test.ts`: the smithy, and weapons and armour (`CONTEXT.md`: Smithy,
-//! Weapons and armour).
+//! The smithy, and weapons and armour (`CONTEXT.md`: Smithy, Weapons and armour).
 
 mod build_common;
 mod ts_match;
@@ -9,7 +8,7 @@ use csp_shared::balance::{
     BATCHES_PER_DAY, BUILD_MATERIALS, BUILD_WORK, GOOD_WEIGHT, PROTECTION_DEFENCE, RECIPES,
     WEAPON_ATTACK, WORKPLACE_SKILL, WORK_SKILL_PER_DAY,
 };
-use csp_shared::goods::{PROTECTION, WEAPONS};
+use csp_shared::goods::{PROTECTION, TWO_HANDED, WEAPONS};
 use csp_shared::terrain::{Terrain, TerrainMap};
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{BuildingKind, Good, Pile, SkillName, Stock, WorldState};
@@ -27,6 +26,21 @@ fn terrain() -> TerrainMap {
 
 fn arms() -> Vec<&'static str> {
     WEAPONS.iter().chain(PROTECTION.iter()).copied().collect()
+}
+
+/// Everything a smithy makes: each weapon and piece of armour, and Arrows (`CONTEXT.md`: Smithy).
+fn made_at_smithy() -> Vec<&'static str> {
+    arms().into_iter().chain(["arrows"]).collect()
+}
+
+/// What a weapon or piece of armour is forged from besides Wood: Steel for the steel ones
+/// (`CONTEXT.md`: Coal), else Iron.
+fn metal(made: &str) -> &'static str {
+    if made.starts_with("steel") {
+        "steel"
+    } else {
+        "iron"
+    }
 }
 
 fn good(name: &str) -> Good {
@@ -90,14 +104,37 @@ mod weapons_and_armour_balance_file {
     use super::*;
 
     #[test]
-    fn a_smithy_has_one_recipe_from_iron_and_wood_for_each_weapon_and_piece_of_armour() {
+    fn a_smithy_has_one_recipe_from_iron_or_steel_and_wood_for_each_weapon_and_piece_of_armour() {
         let recipes = RECIPES.get("smithy").expect("smithy recipes");
-        assert_eq!(recipes.iter().map(recipe_good).collect::<Vec<_>>(), arms());
+        let mut made: Vec<&str> = recipes.iter().map(recipe_good).collect();
+        // And one for Tools (`CONTEXT.md`: Tools), of Iron and Wood too.
+        let mut want = made_at_smithy();
+        want.push("tools");
+        made.sort_unstable();
+        want.sort_unstable();
+        assert_eq!(made, want);
         for r in recipes {
             let mut inputs: Vec<&str> = r.input.0.iter().map(|(g, _)| *g).collect();
             inputs.sort_unstable();
-            assert_eq!(inputs, ["iron", "wood"]);
-            assert_eq!(json_of(&r.output), json!({ recipe_good(r): 1.0 }));
+            let good = recipe_good(r);
+            // A Bow is all Wood (`CONTEXT.md`: Smithy); everything else takes metal too.
+            if good == "bow" {
+                assert_eq!(inputs, ["wood"]);
+            } else {
+                assert_eq!(inputs, [metal(good), "wood"]);
+            }
+            // One of each a batch, but Arrows come by the batch.
+            let units = if good == "arrows" { 40.0 } else { 1.0 };
+            assert_eq!(json_of(&r.output), json!({ good: units }));
+            if good == "arrows" {
+                // A little iron: far less than the wood.
+                assert!(r.input.get("iron") < r.input.get("wood"));
+                let weight: f64 =
+                    r.input.0.iter().map(|(g, n)| n * GOOD_WEIGHT.get(g).expect("a weight")).sum();
+                let made = units * GOOD_WEIGHT.get("arrows").expect("a weight");
+                assert!((weight - made).abs() < 1e-9, "arrows: {weight} in, {made} out");
+                continue;
+            }
             // Nothing is lost or gained in weight at the anvil.
             let weight: f64 =
                 r.input.0.iter().map(|(g, n)| n * GOOD_WEIGHT.get(g).expect("a weight")).sum();
@@ -108,9 +145,33 @@ mod weapons_and_armour_balance_file {
     }
 
     #[test]
+    fn a_steel_sword_shield_and_armour_take_steel_where_the_iron_one_takes_iron_and_beat_it() {
+        let steel_of =
+            [("sword", "steelSword"), ("shield", "steelShield"), ("armour", "steelArmour")];
+        for (iron, steel) in steel_of {
+            let i = recipe_for(BuildingKind::Smithy, Some(iron)).expect("an iron recipe");
+            let s = recipe_for(BuildingKind::Smithy, Some(steel)).expect("a steel recipe");
+            assert_eq!(i.input.get("iron"), s.input.get("steel"), "{steel}");
+            assert_eq!(i.input.get("wood"), s.input.get("wood"), "{steel}");
+            let better = |t: &csp_shared::balance::Table<f64>| t.get(steel) > t.get(iron);
+            assert!(better(&WEAPON_ATTACK) || better(&PROTECTION_DEFENCE), "{steel}");
+        }
+        // The Spear stays iron only.
+        assert!(recipe_for(BuildingKind::Smithy, Some("steelSpear")).is_none());
+        assert_eq!(WEAPONS.iter().filter(|w| w.contains("pear")).count(), 1);
+    }
+
+    #[test]
     fn weapons_attack_shields_and_armour_defend_and_all_of_them_weigh_something() {
         for w in WEAPONS {
-            assert!(WEAPON_ATTACK.get(w).expect("an attack") > 0.0);
+            let attack = WEAPON_ATTACK.get(w).expect("an attack");
+            // A Bow or Crossbow shoots; in a blow its archer has only their fists (`CONTEXT.md`:
+            // Ranged combat).
+            if TWO_HANDED.contains(&w) {
+                assert_eq!(attack, 0.0, "{w}");
+            } else {
+                assert!(attack > 0.0, "{w}");
+            }
         }
         for p in PROTECTION {
             assert!(PROTECTION_DEFENCE.get(p).expect("a defence") > 0.0);
@@ -135,7 +196,7 @@ mod the_smithy {
     /// `it.each(ARMS)`: one run per weapon and piece of armour.
     #[test]
     fn turns_the_iron_and_wood_its_worker_carries_into_each_on_its_pile() {
-        for made in arms() {
+        for made in made_at_smithy() {
             let (mut world, mut q) = setup();
             assert_eq!(work(&mut world, &mut q, "w1", Some(json!(made))), "ack");
             assert_matches(&world.residents[0].order, json!({ "kind": "workAt", "makes": made }));
@@ -145,18 +206,21 @@ mod the_smithy {
                 json!(made),
                 "{made}"
             );
-            world.residents[0].carried = stock(&[(Good::Iron, 20.0), (Good::Wood, 10.0)]);
+            let m = good(metal(made));
+            world.residents[0].carried = stock(&[(m, 20.0), (Good::Wood, 10.0)]);
             run(&mut world, TICKS_PER_GAME_DAY as usize + 2);
             let batches = BATCHES_PER_DAY.get("smithy").expect("batches");
             let recipe = recipe_for(BuildingKind::Smithy, Some(made)).expect("a recipe");
             let g = good(made);
+            let per_batch = recipe.output.get(made).expect("an output");
             assert_eq!(
                 pile_at(&world, 2.0, 2.0).and_then(|p| p.goods.get(&g)).copied(),
-                Some(batches)
+                Some(batches * per_batch),
+                "{made}"
             );
             let r = &world.residents[0];
-            let input = |n: &str| recipe.input.get(n).expect("an input");
-            assert_eq!(r.carried.get(&Good::Iron).copied(), Some(20.0 - batches * input("iron")));
+            let input = |n: &str| recipe.input.get(n).unwrap_or(0.0);
+            assert_eq!(r.carried.get(&m).copied(), Some(20.0 - batches * input(metal(made))));
             assert_eq!(r.carried.get(&Good::Wood).copied(), Some(10.0 - batches * input("wood")));
             let skill = r.skills.get(&SkillName::Smithing).copied().unwrap_or(0.0);
             assert!((skill - WORK_SKILL_PER_DAY).abs() < 0.005, "{made}: {skill}");
@@ -225,12 +289,17 @@ mod the_smithy {
     }
 
     #[test]
-    fn a_smelter_takes_no_choice() {
+    fn a_mint_takes_no_choice_a_smelter_iron_unless_told_steel() {
+        // A smelter makes Iron or Steel (`CONTEXT.md`: Coal, T101.4), Iron when told nothing.
         let (mut world, mut q) = setup();
-        world.buildings[0].kind = BuildingKind::Smelter;
-        let said = work(&mut world, &mut q, "w1", Some(json!("iron")));
+        world.buildings[0].kind = BuildingKind::Mint;
+        let said = work(&mut world, &mut q, "w1", Some(json!("coins")));
         assert!(said.contains("nothing to choose"), "{said}");
+        world.buildings[0].kind = BuildingKind::Smelter;
+        let said = work(&mut world, &mut q, "w1", Some(json!("spear")));
+        assert!(said.contains("can't make spear"), "{said}");
         assert_eq!(work(&mut world, &mut q, "w1", None), "ack");
+        assert_eq!(work(&mut world, &mut q, "w1", Some(json!("steel"))), "ack");
     }
 
     #[test]
@@ -258,7 +327,14 @@ mod the_smithy {
         assert!(first(&world).is_some_and(|m| m.contains("can't make iron")));
         set(&mut world, Some("spear"));
         assert_eq!(first(&world), None);
-        world.buildings[0].kind = BuildingKind::Smelter;
+        world.buildings[0].kind = BuildingKind::Mint;
         assert!(first(&world).is_some_and(|m| m.contains("nothing to choose")));
+        // A smelter makes Iron unless told Steel (`CONTEXT.md`: Coal), but no weapons.
+        world.buildings[0].kind = BuildingKind::Smelter;
+        assert!(first(&world).is_some_and(|m| m.contains("can't make spear")));
+        for makes in [None, Some("iron"), Some("steel")] {
+            set(&mut world, makes);
+            assert_eq!(first(&world), None);
+        }
     }
 }

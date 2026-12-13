@@ -1,4 +1,4 @@
-//! `alarm-theft.test.ts`: a theft seen, and force at home (`CONTEXT.md`: Alarm, Crime; ADR 0028).
+//! A theft seen, and force at home (`CONTEXT.md`: Alarm, Crime; ADR 0028).
 //! A theft from a realm in its City area raises an alarm for those there who see it, and in that
 //! area striking someone occupying the town hall, or a thief the realm knows of, is no crime.
 
@@ -98,7 +98,7 @@ fn setup_with(library: HashMap<u64, RunnableScript>) -> Setup {
     let scripts = DefaultScripts::with_library(terrain.clone(), &[me()], library);
     let orders = OrderQueue::new(scripts.kinds.clone(), Some(terrain.clone()));
     let queues = QueueRunner::new(Box::new(Senders), scripts.kinds.clone(), Some(terrain.clone()));
-    let walking = Walking::new(terrain.clone());
+    let walking = Walking::without_budget(terrain.clone());
     Setup { world, terrain, scripts, orders, queues, walking, scratch: Scratch::default() }
 }
 

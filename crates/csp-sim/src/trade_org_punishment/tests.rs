@@ -1,5 +1,5 @@
-//! `apps/server/src/trade-org-punishment.test.ts`, ported one to one. Orders go through the order
-//! queue as a Player's do; the world steps with the ported `Walking`.
+//! Tests of the Trade Organization's punishment. Orders go through the order queue as a Player's
+//! do; the world steps with `Walking`.
 
 use std::sync::Arc;
 
@@ -32,6 +32,7 @@ use crate::test_world::add_city;
 use crate::tick::Scratch;
 use crate::trade_org::found_trade_org_hq;
 use crate::trading::refused_trade_nothing;
+use crate::trading_posts::found_trading_post;
 use crate::walking::Walking;
 use crate::world::{create_world, step_world};
 
@@ -83,7 +84,7 @@ fn setup(s1: Stock) -> Setup {
         terrain,
         hq,
         queue: OrderQueue::new(order_kinds(), Some(shared.clone())),
-        walking: Walking::new(shared),
+        walking: Walking::without_budget(shared),
         scratch: Scratch::default(),
     }
 }
@@ -203,9 +204,10 @@ fn last_punished(world: &WorldState) -> &RealmEventWhat {
 }
 
 fn punished_what(e: &RealmEventWhat) -> PunishedWhat {
-    match e {
-        RealmEventWhat::Punished { what, .. } => *what,
-        _ => panic!("no punished line"),
+    if let RealmEventWhat::Punished { what, .. } = e {
+        *what
+    } else {
+        panic!("no punished line")
     }
 }
 
@@ -215,10 +217,17 @@ fn punishment<'w>(world: &'w WorldState, id: &str) -> &'w Punishment {
 
 // the Trade Organization refusing trade
 
-/// A1 standing on the HQ's goods warehouse with coins to buy iron.
+/// A1 standing on a trading post's warehouse with coins to buy iron: nobody trades at the HQ's,
+/// inside its inner ring (#1871).
 fn at_warehouse() -> Setup {
     let mut s = default_setup();
-    let w = warehouse_for(&s.world, &s.hq, Good::Iron);
+    let mut m = Mulberry32::new(9.0);
+    let post = found_trading_post(&mut s.world, &s.terrain, MID - 200, MID, None, &mut || m.next());
+    let w = s.world.buildings.iter().position(|b| {
+        b.city_id.as_deref() == Some(post.as_str())
+            && warehouse_keeps(&s.world, b).contains(&Good::Iron)
+    });
+    let w = w.expect("the post's warehouse");
     let (x, y) = (s.world.buildings[w].x, s.world.buildings[w].y);
     let a1 = at_mut(&mut s.world, "a1");
     a1.x = x;
@@ -277,7 +286,7 @@ fn hires_out_no_soldiers_to_the_realm_and_asks_none_of_its_residents() {
     assert_eq!(order(&mut s, offer), "ack");
     run(&mut s, 1, &never);
     assert!(s.world.contracts.is_empty());
-    let last = &s.world.events.last().unwrap().what;
+    let last = &crate::events::last_but_cities_seen(&s.world).unwrap().what;
     assert!(
         matches!(
             last,
@@ -312,7 +321,7 @@ fn takes_twice_the_loss_from_the_culprits_nearest_city_and_goes_home_without_cap
     assert_eq!((p.culprit_org.as_str(), p.city_id.as_str(), p.worth), ("r1", "c1", worth));
     assert_eq!(p.heading, PunishmentHeading::Out);
     assert_eq!(p.members.len(), 4);
-    let last = &s.world.events.last().unwrap().what;
+    let last = &crate::events::last_but_cities_seen(&s.world).unwrap().what;
     assert!(
         matches!(last, RealmEventWhat::Punished { what: PunishedWhat::Coming, city, .. } if city == "Ashford"),
         "{last:?}"
@@ -336,7 +345,7 @@ fn takes_twice_the_loss_from_the_culprits_nearest_city_and_goes_home_without_cap
         Some(stock(&[(Good::Coins, 1000.0 - worth), (Good::Iron, 40.0)]))
     );
     assert_eq!(held_in(s.world.buildings[coins].stock.as_ref(), Good::Coins), before + worth);
-    let last = &s.world.events.last().unwrap().what;
+    let last = &crate::events::last_but_cities_seen(&s.world).unwrap().what;
     assert!(
         matches!(last, RealmEventWhat::Punished { what: PunishedWhat::Left, took: Some(t), .. } if *t == worth),
         "{last:?}"
@@ -353,7 +362,7 @@ fn takes_goods_once_the_coins_run_out_the_most_worth_first() {
     let goods = warehouse_for(&s.world, &hq, Good::Iron);
     // Nobody but its soldiers, and at its floor in every good, so its own chain leaves its Iron
     // be for as long as the trip takes.
-    s.world.residents.retain(|r| r.owner.is_some() || is_armed(&r.carried));
+    s.world.residents.retain(|r| r.owner.is_some() || is_armed(r));
     let mut full = stock_floor(&s.world, &s.world.buildings[goods]);
     for (&g, &n) in s.world.buildings[goods].stock.iter().flatten() {
         full.insert(g, n);
@@ -470,8 +479,8 @@ fn reports_a_punishment_that_doesnt_hold_together() {
 // the Trade Organization's punishment trip
 
 #[test]
-#[ignore = "10.4 s alone; see #1132"]
-fn walks_to_a_city_farther_than_its_time_there_robs_it_and_comes_home_alive() {
+#[ignore = "11.1 s alone; see #1132"]
+fn walks_to_the_farthest_city_robs_it_and_comes_home_alive() {
     use csp_shared::balance::{MAP_SIZE, WALK_TICKS_PER_TILE};
     // As large as the real map, all Plains.
     let big = plains(MAP_SIZE);
@@ -511,7 +520,7 @@ fn walks_to_a_city_farther_than_its_time_there_robs_it_and_comes_home_alive() {
         r.born_at = -20.0 * 24.0 * 3600.0;
         r.lifespan = 60.0;
     }
-    let mut walking = Walking::new(Arc::new(big.clone()));
+    let mut walking = Walking::without_budget(Arc::new(big.clone()));
     let mut scratch = Scratch::default();
     let mut run_big = |world: &mut WorldState, until: &dyn Fn(&WorldState) -> bool, most: usize| {
         for _ in 0..most {
@@ -521,10 +530,10 @@ fn walks_to_a_city_farther_than_its_time_there_robs_it_and_comes_home_alive() {
             step_world(world, &big, &mut scratch, Some(&mut walking), None);
         }
     };
-    assert!(
-        f64::from(far) * std::f64::consts::SQRT_2 * WALK_TICKS_PER_TILE
-            > TRADE_ORG_PUNISH.give_up_days * TICKS_PER_GAME_DAY
-    );
+    // The longest way there is takes longer, at the most the army tries for, than its time at a city.
+    let way = f64::from(far) * std::f64::consts::SQRT_2 * WALK_TICKS_PER_TILE;
+    let give_up = TRADE_ORG_PUNISH.give_up_days * TICKS_PER_GAME_DAY;
+    assert!(TRADE_ORG_PUNISH.road_times * way > give_up);
     theft(&mut world, &hq, stock(&[(Good::Iron, 10.0)]));
     let worth = TRADE_ORG_PUNISH.times * worth_of(&stock(&[(Good::Iron, 10.0)]));
     run_big(&mut world, &|w| !w.punishments.is_empty(), 2);
@@ -544,8 +553,12 @@ fn walks_to_a_city_farther_than_its_time_there_robs_it_and_comes_home_alive() {
         2000,
     );
     run_big(&mut world, &never, 2);
-    let flat_walk = (2.0 * f64::from(far) * std::f64::consts::SQRT_2 * WALK_TICKS_PER_TILE)
-        / TICKS_PER_GAME_DAY;
+    // Its time at the city counts from when it arrives: on the road that long, it walks on.
+    let mut late = world.clone();
+    late.tick = (late.punishments[0].started_at + give_up) as u64;
+    step_punishments(&mut late, MAP_SIZE);
+    assert_eq!(punishment(&late, &pid).heading, PunishmentHeading::Out);
+    let flat_walk = 2.0 * way / TICKS_PER_GAME_DAY;
     for id in &ids {
         assert!(held(&at(&world, id).carried, Good::Food) >= flat_walk * FOOD_PER_DAY);
     }
@@ -579,7 +592,7 @@ fn walks_to_a_city_farther_than_its_time_there_robs_it_and_comes_home_alive() {
 }
 
 #[test]
-#[ignore = "40.5 s alone; see #1132"]
+#[ignore = "33.1 s alone; see #1132"]
 fn sets_out_however_empty_the_storages_are_as_it_leaves_and_looks_when_it_arrives() {
     let mut s = setup(Stock::new());
     let hq = s.hq.clone();
@@ -697,7 +710,7 @@ fn packs_food_for_the_way_there_and_back_at_the_hq_leaving_room_to_carry_goods_h
     });
     run(&mut s, 2, &never);
     let wanted =
-        csp_shared::balance::trip_food(2.0 * 240.0) + TRADE_ORG_PUNISH.give_up_days * FOOD_PER_DAY;
+        csp_shared::balance::trip_food(2.0 * 240.0) + TRADE_ORG_PUNISH.pack_days * FOOD_PER_DAY;
     for m in &punishment(&s.world, &pid).members {
         let r = at(&s.world, &m.resident_id);
         assert!(held(&r.carried, Good::Food) >= wanted - 1.0, "{} carries {:?}", r.id, r.carried);
@@ -773,7 +786,7 @@ fn sets_out_with_what_it_has_when_the_hq_has_no_food_at_all() {
             }
         }
     }
-    s.world.residents.retain(|r| r.owner.is_some() || is_armed(&r.carried));
+    s.world.residents.retain(|r| r.owner.is_some() || is_armed(r));
     run(&mut s, 1, &never);
     let pid = s.world.punishments[0].id.clone();
     // They fetch their Coins (`pack_purse`), find no Food and go.

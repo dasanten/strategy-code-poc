@@ -1,5 +1,5 @@
-//! The WebSocket side (`realtime.test.ts`), against a real server on a free port: the router,
-//! the hub and the game thread, as `index.ts` wires them, and a `tokio-tungstenite` client.
+//! The WebSocket side, against a real server on a free port: the router, the hub and the game
+//! thread, wired as the server wires them, and a `tokio-tungstenite` client.
 //!
 //! Most cases set Daniel's realm up by hand; those about founding, Last seen and the Region map
 //! found it as a Player does. Not ported here: the Leader's death and the script watch cases that
@@ -12,15 +12,17 @@ use csp_server::app::{build_app, AppOptions};
 use csp_server::auth::{create_admin, create_session, delete_session, hash_token, now_ms};
 use csp_server::config::{Origins, RealtimeLimits};
 use csp_server::db::open_db;
+use csp_server::first_hour::{read_first_hour, FirstHourStep};
 use csp_server::monitoring::LogSink;
 use csp_server::realtime::{
     Realtime, RealtimeOptions, TickView, COUNTS_FROM_VERSION, MIN_PROTOCOL_VERSION,
-    PROTOCOL_VERSION, WS_CLOSE_LOGGED_OUT, WS_CLOSE_TOO_MANY_REQUESTS, WS_CLOSE_UPDATED,
+    PROTOCOL_VERSION, WS_CLOSE_LOGGED_OUT, WS_CLOSE_RELOAD, WS_CLOSE_TOO_MANY_REQUESTS,
+    WS_CLOSE_UPDATED,
 };
 use csp_server::server::{Game, GameThread, TickSettings};
 use csp_shared::terrain::{Terrain, TerrainMap};
 use csp_shared::world::protocol::OrderRequest;
-use csp_shared::world::{Realm, WorldState};
+use csp_shared::world::{Pair, Realm, RunningScript, WorldState};
 use csp_sim::explored::ExploredTerrain;
 use csp_sim::order_sender::OrderSender;
 use csp_sim::orders::{OrderKind, OrderKinds, OrderQueue};
@@ -33,6 +35,9 @@ use serde_json::{json, Value};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 use tokio_tungstenite::tungstenite::Message;
+
+#[path = "realtime/watching.rs"]
+mod watching;
 
 struct NoLog;
 
@@ -188,6 +193,8 @@ fn world_for(user_id: i64, realm: bool) -> (WorldState, TerrainMap) {
             leader_id: "a1".into(),
             name: Some("Ironvale".into()),
             demands_sent_at: None,
+            heir_id: None,
+            founded_at: None,
         });
     }
     (world, terrain)
@@ -281,7 +288,7 @@ fn json_of(frames: &mut Vec<(String, bool)>, msg: &Message) -> Option<(Value, St
                 .expect("a binary frame is gzipped JSON");
             (text, true)
         }
-        _ => return None,
+        Message::Ping(_) | Message::Pong(_) | Message::Close(_) | Message::Frame(_) => return None,
     };
     let v: Value = serde_json::from_str(&text).unwrap();
     frames.push((v["type"].as_str().unwrap_or_default().to_owned(), binary));
@@ -552,16 +559,29 @@ async fn closes_a_client_older_than_the_server_serves_with_the_updated_code() {
     connect_speaking(&s, Some(MIN_PROTOCOL_VERSION)).await.next("welcome").await;
 }
 
+/// The client takes its protocol version and close codes from the generated constants
+/// (`client_constants`), which the staleness test keeps equal to the server's.
 #[test]
 fn the_client_speaks_the_servers_protocol_version_and_knows_its_close_code() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/web/src/shared/protocol.ts");
-    let protocol = std::fs::read_to_string(path).unwrap();
-    let has = |line: String| protocol.lines().any(|l| l.trim() == line);
-    assert!(
-        has(format!("export const PROTOCOL_VERSION = {PROTOCOL_VERSION}")),
-        "apps/web/src/shared/protocol.ts names another PROTOCOL_VERSION than the server's"
-    );
-    assert!(has(format!("export const WS_CLOSE_UPDATED = {WS_CLOSE_UPDATED}")));
+    // Where the client uses them, it imports them from the generated constants.
+    let web = concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/web/src/");
+    let uses = [
+        ("world/useWorld.ts", "PROTOCOL_VERSION"),
+        ("world/socket-frames.ts", "WS_CLOSE_UPDATED"),
+        ("world/socket-frames.ts", "WS_CLOSE_RELOAD"),
+    ];
+    for (file, name) in uses {
+        let text = std::fs::read_to_string(format!("{web}{file}")).unwrap().replace("\r\n", "\n");
+        let from_generated = text
+            .split("import ")
+            .filter(|i| i.contains("} from '@csp/shared-types'"))
+            .any(|i| i.split("} from").next().is_some_and(|names| names.contains(name)));
+        assert!(from_generated, "{file} does not take {name} from the generated constants");
+    }
+    let constants = csp_server::client_constants::constants_text();
+    assert!(constants.contains(&format!("export const PROTOCOL_VERSION = {PROTOCOL_VERSION};")));
+    assert!(constants.contains(&format!("export const WS_CLOSE_UPDATED = {WS_CLOSE_UPDATED};")));
+    assert!(constants.contains(&format!("export const WS_CLOSE_RELOAD = {WS_CLOSE_RELOAD};")));
 }
 
 // --------------------------------------------------------------------------------- the world
@@ -577,7 +597,7 @@ async fn welcomes_a_logged_in_player_then_sends_only_changes() {
     // The view starts with the Leader, as the realm has no city.
     assert_eq!(
         welcome["home"],
-        json!({ "realmId": "r1", "leaderId": "a1", "realmName": "Ironvale", "cityId": null, "x": 10.0, "y": 10.0 })
+        json!({ "realmId": "r1", "leaderId": "a1", "heirId": null, "realmName": "Ironvale", "cityId": null, "x": 10.0, "y": 10.0 })
     );
     let ids: Vec<&str> =
         welcome["entities"].as_array().unwrap().iter().map(|e| e["id"].as_str().unwrap()).collect();
@@ -1023,6 +1043,70 @@ async fn ticks_the_first_day_card_as_the_player_claims_their_horses_and_gives_an
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn ticks_a_first_hour_step_once_the_world_shows_it_done_in_every_tab_and_keeps_it() {
+    let s = start(StartOptions::default()).await;
+    let mut a = connect(&s).await;
+    let welcome = a.next("welcome").await;
+    assert_eq!(welcome["firstHour"], json!({ "done": [], "hidden": false }));
+    let mut b = connect(&s).await;
+    b.next("welcome").await;
+    // Two of the realm pair (`CONTEXT.md`: Pairing): the next look in the world sees it.
+    s.world(|w| {
+        w.tick = 0;
+        for (id, partner) in [("a1", "a2"), ("a2", "a1")] {
+            let r = w.residents.iter_mut().find(|r| r.id == id).unwrap();
+            r.pair = Some(Pair { partner_id: partner.into(), since: 0.0 });
+        }
+    })
+    .await;
+    s.broadcast().await;
+    let card = json!({ "type": "firstHour", "firstHour": { "done": ["pair"], "hidden": false } });
+    assert_eq!(a.next("firstHour").await, card);
+    assert_eq!(b.next("firstHour").await, card);
+    // Kept on the account: it stays ticked once the pair is gone, and a new tab is welcomed with it.
+    s.world(|w| w.residents.iter_mut().for_each(|r| r.pair = None)).await;
+    s.broadcast().await;
+    let mut c = connect(&s).await;
+    assert_eq!(c.next("welcome").await["firstHour"]["done"], json!(["pair"]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ticks_the_script_step_for_a_script_the_player_wrote_not_their_version_of_a_default() {
+    let s = start(StartOptions::default()).await;
+    let (default_work, own): (i64, i64) = {
+        let conn = s.conn();
+        let row = |sql: &str| conn.query_row(sql, [s.user_id], |r| r.get(0)).unwrap();
+        (
+            row("INSERT INTO scripts (user_id, name, task, follows_default) \
+                 VALUES (?1, 'Work', 'work', 1) RETURNING id"),
+            row("INSERT INTO scripts (user_id, name) VALUES (?1, 'Scout') RETURNING id"),
+        )
+    };
+    let mut c = connect(&s).await;
+    c.next("welcome").await;
+    fn run(id: i64) -> RunningScript {
+        serde_json::from_value(json!({ "scriptId": id, "memory": {} })).unwrap()
+    }
+    // Every resident runs the Player's version of a default: nothing they wrote.
+    s.world(move |w| {
+        w.tick = 0;
+        w.residents.iter_mut().for_each(|r| r.script = Some(run(default_work)));
+    })
+    .await;
+    s.broadcast().await;
+    let ticked = read_first_hour(&s.conn(), s.user_id).unwrap().done;
+    assert!(!ticked.contains(&FirstHourStep::Script), "not for a default: {ticked:?}");
+    s.world(move |w| {
+        w.tick = 10;
+        w.residents.iter_mut().find(|r| r.id == "a1").unwrap().script = Some(run(own));
+    })
+    .await;
+    s.broadcast().await;
+    let msg = c.next("firstHour").await;
+    assert_eq!(msg["firstHour"]["done"], json!(["script"]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn sends_nothing_of_a_watched_resident_running_no_script_beyond_once() {
     let s = start(StartOptions::default()).await;
     let mut c = connect(&s).await;
@@ -1045,6 +1129,8 @@ async fn sends_nothing_of_a_watched_resident_running_no_script_beyond_once() {
     c.next("tick").await;
     assert!(c.quiet().await, "unchanged, so not sent again");
 }
+
+// ----------------------------------------------------------------------------- watching a city
 
 // ---------------------------------------------------------------------------------- sessions
 
@@ -1205,4 +1291,100 @@ async fn tells_a_client_of_the_counts_version_how_much_of_each_chunk_is_explored
     let welcome = old.next("welcome").await;
     assert!(welcome.get("exploredCounts").is_none());
     assert!(welcome["exploredChunks"].as_array().is_some_and(|l| !l.is_empty()));
+}
+
+// ------------------------------------------------------------------------------- checkpoints
+
+/// Restoring a checkpoint swaps the world whole (`CONTEXT.md`: Creative mode): every open tab is
+/// told to reload, and one that connects again is welcomed into the restored world.
+#[tokio::test(flavor = "multi_thread")]
+async fn tells_every_socket_to_reload_when_a_checkpoint_is_restored() {
+    let s = start(StartOptions::default()).await;
+    let mut a = connect(&s).await;
+    a.next("welcome").await;
+    let mut b = connect(&s).await;
+    b.next("welcome").await;
+    let saved = s.game.run(|g, _| g.world.clone()).await.unwrap();
+    let saved_tick = saved.tick;
+    s.tick().await;
+    s.tick().await;
+    let restored = s.game.run(move |g, conn| g.restore(conn, saved)).await.unwrap();
+    restored.unwrap();
+    assert_eq!(a.close_code().await, WS_CLOSE_RELOAD);
+    assert_eq!(b.close_code().await, WS_CLOSE_RELOAD);
+    assert_eq!(s.realtime.socket_count(), 0);
+    let mut again = connect(&s).await;
+    let welcome = again.next("welcome").await;
+    assert_eq!(welcome["tick"], json!(saved_tick), "the restored world's tick");
+}
+
+// ----------------------------------------------------------------------------------- reveal
+
+/// How many tiles the Player has explored.
+async fn explored_tiles(s: &Server, user: u64) -> usize {
+    s.game.run(move |g, _| g.explored.lock().unwrap().explored_tiles(user)).await.unwrap()
+}
+
+/// The ids of a message's entities.
+fn entity_ids(v: &Value) -> Vec<String> {
+    v.as_array().unwrap().iter().map(|e| e["id"].as_str().unwrap().to_owned()).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_revealing_session_is_sent_the_whole_world_and_the_players_own_sight_stays_theirs() {
+    let s = start(StartOptions::default()).await;
+    // A stranger across the (wrapping) map, out of the Player's sight.
+    s.world(|w| {
+        let mut far = w.residents[1].clone();
+        far.id = "far".into();
+        far.owner = Some("r2".into());
+        (far.x, far.y) = (74.0, 74.0);
+        w.residents.push(far);
+    })
+    .await;
+    let user = s.user_id as u64;
+    let mut a = connect(&s).await;
+    let welcome = a.next("welcome").await;
+    assert_eq!(entity_ids(&welcome["entities"]), ["a1", "a2"]);
+    let explored = explored_tiles(&s, user).await;
+
+    // Switched on: the session's sockets load again, and are welcomed with everything.
+    let session = hash_token(&s.token);
+    s.realtime.set_reveal(&session, true);
+    assert!(s.realtime.reveals(&session));
+    assert_eq!(a.close_code().await, WS_CLOSE_RELOAD);
+    let mut b = connect(&s).await;
+    let welcome = b.next("welcome").await;
+    assert_eq!(entity_ids(&welcome["entities"]), ["a1", "a2", "far"]);
+    let chunks = (128 / csp_shared::chunks::CHUNK_SIZE).pow(2) as usize;
+    assert_eq!(counts_of(&welcome["exploredCounts"]).len(), chunks, "every tile");
+    assert_eq!(welcome["lastSeen"], json!([]));
+    s.world(|w| w.residents[2].x = 75.0).await;
+    s.broadcast().await;
+    assert_eq!(entity_ids(&b.next("tick").await["changed"]), ["far"]);
+
+    // The Player's own sight, which their scripts see, and their explored terrain are as they
+    // were; the whole map is no Player's and is never saved.
+    let (sight, dirty) = s
+        .game
+        .run(|g, _| {
+            let size = g.terrain.size;
+            let index = csp_sim::world_index::world_index(&mut g.scratch.index, &g.world, size);
+            let seen = csp_sim::sight::entities_in_sight(&g.world, index, Some("r1"), None);
+            (
+                entity_ids(&serde_json::to_value(&*seen).unwrap()),
+                g.explored.lock().unwrap().take_dirty(),
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(sight, ["a1", "a2"]);
+    assert!(!dirty.contains(&csp_sim::explored::REVEAL_USER), "{dirty:?}");
+    assert_eq!(explored_tiles(&s, user).await, explored);
+
+    // Switched off: their own sight again.
+    s.realtime.set_reveal(&session, false);
+    assert_eq!(b.close_code().await, WS_CLOSE_RELOAD);
+    let mut c = connect(&s).await;
+    assert_eq!(entity_ids(&c.next("welcome").await["entities"]), ["a1", "a2"]);
 }

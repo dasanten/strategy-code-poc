@@ -1,6 +1,6 @@
-//! `apps/server/src/trade-org-army.test.ts`, ported one to one. Orders go through their kinds:
-//! the contract orders (T86.11) by `realm_test_world::send`, `walkTo` (T86.4) by
-//! `movement_test_world::order_from`. The world steps with the ported `Walking`.
+//! Tests of the Trade Org army. Orders go through their kinds: the contract orders (T86.11) by
+//! `realm_test_world::send`, `walkTo` (T86.4) by `movement_test_world::order_from`. The world steps
+//! with `Walking`.
 
 use std::sync::Arc;
 
@@ -15,7 +15,7 @@ use csp_shared::world::{
 use serde_json::{json, Value};
 
 use super::*;
-use crate::contracts::{contract_orders, Pay};
+use crate::contracts::Pay;
 use crate::invariants::check_all;
 use crate::queries::alliance::commander_of;
 use crate::queries::names::placed;
@@ -61,7 +61,7 @@ fn setup() -> Setup {
     ));
     resident(&mut world, "a1", 20.0, 141.0, Some("c1"));
     resident(&mut world, "b1", 23.0, 141.0, Some("c1"));
-    let walking = Walking::new(Arc::new(terrain.clone()));
+    let walking = Walking::without_budget(Arc::new(terrain.clone()));
     Setup { world, terrain, hq, walking, scratch: Scratch::default() }
 }
 
@@ -115,8 +115,8 @@ fn order(s: &mut Setup, o: Value) -> String {
         "pay" => send(&mut s.world, &s.terrain, &Pay, PLAYER, o),
         "walkTo" => crate::movement_test_world::order_from(&mut s.world, &s.terrain, PLAYER, o),
         k => {
-            let kinds = contract_orders();
-            let (_, kind) = kinds.iter().find(|(n, _)| *n == k).expect("a contract order");
+            let kinds = crate::orders::order_kinds();
+            let kind = kinds.get(k).expect("an order kind");
             send(&mut s.world, &s.terrain, kind, PLAYER, o)
         }
     };
@@ -167,12 +167,50 @@ fn is_built_by_the_hq_from_its_own_adults_and_its_goods_warehouse() {
     // It keeps enough at work: none of its soldiers works, and the rest still do.
     let unarmed = hq_people(&s.world, &s.hq)
         .into_iter()
-        .filter(|&i| !is_armed(&s.world.residents[i].carried))
+        .filter(|&i| !is_armed(&s.world.residents[i]))
         .count();
     assert!(unarmed as f64 >= TRADE_ORG_ARMY.workers);
     for i in hq_soldiers(&s.world) {
         assert!(!matches!(s.world.residents[i].order, Some(ResidentOrder::WorkAt(_))));
     }
+}
+
+#[test]
+fn arms_its_soldiers_with_steel_once_its_goods_warehouse_holds_it_and_iron_before() {
+    let mut s = setup();
+    let hq = s.hq.clone();
+    let g = goods_warehouse(&s);
+    fn stock(s: &mut Setup, g: usize) -> &mut csp_shared::world::Stock {
+        s.world.buildings[g].stock.get_or_insert_with(Default::default)
+    }
+    for kit in [Good::SteelSword, Good::SteelArmour, Good::SteelShield] {
+        stock(&mut s, g).shift_remove(&kit);
+    }
+    arm(&mut s.world, &hq, 4);
+    // With no steel there, they keep their spears.
+    run(&mut s, 50, &never);
+    let held = |w: &WorldState, i: usize, g: Good| w.residents[i].carried.get(&g).copied();
+    for i in hq_soldiers(&s.world) {
+        assert_eq!(held(&s.world, i, Good::SteelSword), None);
+    }
+    // Once it holds steel, every soldier fetches the sword, armour and shield and puts the spear
+    // back.
+    let n = TRADE_ORG_ARMY.size + 10.0;
+    for kit in [Good::SteelSword, Good::SteelArmour, Good::SteelShield] {
+        stock(&mut s, g).insert(kit, n);
+    }
+    let steel = |w: &WorldState| {
+        let soldiers = hq_soldiers(w);
+        !soldiers.is_empty()
+            && soldiers.iter().all(|&i| {
+                [Good::SteelSword, Good::SteelArmour, Good::SteelShield]
+                    .iter()
+                    .all(|&k| held(w, i, k).unwrap_or(0.0) > 0.0)
+                    && held(w, i, Good::Spear).unwrap_or(0.0) <= 0.0
+            })
+    };
+    run(&mut s, 3 * TICKS_PER_GAME_DAY as usize, &steel);
+    assert!(steel(&s.world));
 }
 
 #[test]
@@ -245,9 +283,12 @@ fn hires_out_its_spare_soldiers_at_its_price_paid_at_a_warehouse() {
         .world
         .events
         .iter()
-        .filter_map(|e| match &e.what {
-            RealmEventWhat::Contract { what, .. } => Some(*what),
-            _ => None,
+        .filter_map(|e| {
+            if let RealmEventWhat::Contract { what, .. } = &e.what {
+                Some(*what)
+            } else {
+                None
+            }
         })
         .collect();
     assert_eq!(log, vec![ContractWhat::Started, ContractWhat::Paid]);
@@ -259,7 +300,7 @@ fn declines_a_price_below_its_own() {
     assert_eq!(order(&mut s, ask(2.0, 2.0 * TRADE_ORG_ARMY.price_per_soldier_week - 1.0)), "ack");
     run(&mut s, 1, &never);
     assert!(s.world.contracts.is_empty());
-    assert!(matches!(&s.world.events.last().unwrap().what,
+    assert!(matches!(&crate::events::last_but_cities_seen(&s.world).unwrap().what,
         RealmEventWhat::Contract { what: ContractWhat::Declined, residents, .. } if *residents == 2.0));
 }
 
@@ -370,7 +411,7 @@ fn hires_mercenaries_itself_after_heavy_losses() {
         (TRADE_ORG_ARMY.hire_days, 3.0 * TRADE_ORG_ARMY.hire_price_per_soldier_week, "s1")
     );
     assert!(matches!(
-        &s.world.events.last().unwrap().what,
+        &crate::events::last_but_cities_seen(&s.world).unwrap().what,
         RealmEventWhat::Contract { what: ContractWhat::Offered, lender: true, .. }
     ));
     // Asked once: the next day it waits for the answer.

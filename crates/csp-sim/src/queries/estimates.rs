@@ -1,18 +1,17 @@
-//! The movement estimates of `packages/shared/src/estimates.ts` (`CONTEXT.md`: Doing, Estimates):
-//! how long a way takes and how much Food is eaten on it. The text helpers there (`aboutTime`,
-//! `timeLeft`, `workLeft`, ...) only word these for the client and stay with it.
+//! The movement estimates (`CONTEXT.md`: Doing, Estimates): how long a way takes and how much Food
+//! is eaten on it. The text helpers (`aboutTime`, `timeLeft`, `workLeft`, ...) only word these for
+//! the client and stay with it.
 
 use csp_shared::balance::{FOOD_PER_DAY, HORSE_FOOD_PER_DAY};
 use csp_shared::terrain::{step_length, Terrain};
 use csp_shared::time::TICKS_PER_GAME_DAY;
-use csp_shared::world::{
-    FetchPhase, HaulPhase, HorseStats, Resident, ResidentOrder, StorePhase, TilePath, WorldState,
-};
+use csp_shared::world::{HorseStats, Resident, WorldState};
 
 use super::carriages::horse_for;
 use super::pace::{drive_speed, horse_food_factor, ride_speed, walk_speed};
 use super::residents::food_use;
 use super::riding::horse_ridden;
+use crate::running::{moving, By};
 
 /// Ticks a way of `path` from `from` takes (`wayTicks`): each step its length at the pace onto
 /// the tile it goes to, less the `progress` already made into the first. A step at no pace counts
@@ -51,21 +50,13 @@ pub fn arrival_ticks(
     ground: &dyn Fn(f64, f64) -> u8,
     r: &Resident,
 ) -> Option<f64> {
-    let (path, progress): (&TilePath, f64) = match r.order.as_ref()? {
-        ResidentOrder::WalkTo(o) => (o.path.as_ref()?, o.progress),
-        ResidentOrder::Relocate(o) => (o.path.as_ref()?, o.progress),
-        ResidentOrder::Drive(o) => (o.path.as_ref()?, o.progress),
-        ResidentOrder::Haul(o) if o.phase == HaulPhase::Driving => (o.path.as_ref()?, o.progress),
-        ResidentOrder::Store(o) if o.phase == StorePhase::Walking => (o.path.as_ref()?, o.progress),
-        ResidentOrder::Fetch(o) if o.phase == FetchPhase::Walking => (o.path.as_ref()?, o.progress),
-        _ => return None,
-    };
+    let going = moving(r.order.as_ref()).filter(|g| g.estimated)?;
+    let (path, progress) = (going.path.as_ref()?, going.progress);
     let tick = world.tick as f64;
     let slowest = walk_speed(r, Terrain::Mountain as u8, tick);
-    let carriage_id = match r.order.as_ref()? {
-        ResidentOrder::Drive(o) => Some(&o.carriage_id),
-        ResidentOrder::Haul(o) => Some(&o.carriage_id),
-        _ => None,
+    let carriage_id = match going.by {
+        By::Carriage { id, .. } => Some(id),
+        By::Foot | By::Oars(_) | By::Sails(_) | By::Machine(_) => None,
     };
     let pace: Box<dyn Fn(u8) -> f64> = match carriage_id {
         None => match horse_ridden(world, r) {
@@ -73,7 +64,7 @@ pub fn arrival_ticks(
             None => Box::new(move |g| walk_speed(r, g, tick)),
         },
         Some(id) => {
-            let carriage = world.carriages.iter().find(|k| k.id == *id);
+            let carriage = world.carriages.iter().find(|k| k.id == id);
             match carriage.and_then(|k| horse_for(world, k)) {
                 Some(h) => Box::new(move |g| drive_speed(r, &h.stats, g)),
                 // Without a horse each step goes at once, a tile a tick.
@@ -103,7 +94,9 @@ mod tests {
     };
     use csp_shared::terrain::DIAGONAL_STEP;
     use csp_shared::world::{
-        DriveOrder, FetchOrder, GoodsPlace, ResidentOrder, SkillName, StoreOrder, Tile, WalkOrder,
+        AttackOrder, CrewOrder, DriveOrder, FetchOrder, GoodsPlace, HaulPhase, HaulStop, LineOrder,
+        LinePhase, PushOrder, ResidentOrder, RowOrder, SkillName, StoreOrder, StorePhase, Tile,
+        TilePath, WalkOrder, WaterHaulOrder,
     };
 
     use super::*;
@@ -265,5 +258,72 @@ mod tests {
             way_ticks(64, (r.x, r.y), &[(1.0, 0.0)], 0.0, &|_, _| 0.0, slowest),
             1.0 / slowest
         ));
+    }
+
+    #[test]
+    fn times_the_walk_of_a_crew_line_or_attack_order_and_nothing_over_water_or_pushed() {
+        // Daniel, 2026-11-25 (#1621): the orders that walk are estimated as a walk; row, sail,
+        // push and a haul route by water wait for a pace of their own.
+        let world = world_with_realm(&plains(64));
+        let walked = arrival(&world, &walker(Some(walk()))).expect("an estimate");
+        let line = || LineOrder {
+            tiles: vec![(4.0, 0.0), (5.0, 0.0)],
+            phase: LinePhase::Walking,
+            path: Some(path()),
+            progress: 0.0,
+            site_id: None,
+            material: None,
+        };
+        let walking = [
+            ResidentOrder::Crew(CrewOrder {
+                machine_id: "m1".into(),
+                path: Some(path()),
+                progress: 0.0,
+            }),
+            ResidentOrder::RoadLine(line()),
+            ResidentOrder::WallLine(line()),
+            ResidentOrder::Attack(AttackOrder {
+                target_id: "foe".into(),
+                path: Some(path()),
+                progress: 0.0,
+                strike: 0.0,
+                started: false,
+                defending: None,
+                army: None,
+            }),
+        ];
+        for order in walking {
+            let t = arrival(&world, &walker(Some(order.clone())));
+            assert!(t.is_some_and(|t| close(t, walked)), "{order:?} is timed as a walk");
+        }
+        let target = Tile { x: 4.0, y: 0.0 };
+        let row = RowOrder { vessel_id: "v1".into(), target, path: Some(path()), progress: 0.0 };
+        let not_yet = [
+            ResidentOrder::Row(row.clone()),
+            ResidentOrder::Sail(row),
+            ResidentOrder::Push(PushOrder {
+                machine_id: "m1".into(),
+                target,
+                path: Some(path()),
+                progress: 0.0,
+            }),
+            ResidentOrder::HaulByWater(WaterHaulOrder {
+                vessel_id: "v1".into(),
+                from: Tile { x: 0.0, y: 0.0 },
+                to: target,
+                goods: vec![],
+                return_goods: vec![],
+                keep_food: 0.0,
+                stop: HaulStop::To,
+                phase: HaulPhase::Driving,
+                water: Some(target),
+                path: Some(path()),
+                progress: 0.0,
+                moving: None,
+            }),
+        ];
+        for order in not_yet {
+            assert_eq!(arrival(&world, &walker(Some(order.clone()))), None, "{order:?}");
+        }
     }
 }

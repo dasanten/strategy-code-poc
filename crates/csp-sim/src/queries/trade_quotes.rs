@@ -1,8 +1,9 @@
-//! The order-side quotes and checks of trading with an NPC city (`npc-trade.ts`), swapping
-//! (`swap.ts`), a wandering trader (`trader-trade.ts`), the horse market (`horse-market.ts`) and
-//! buying a city (`city.ts`). Pure: nothing moves; `trading.rs` and `buying.rs` move what they
+//! The order-side quotes and checks of trading with an NPC city, swapping, a wandering trader, the
+//! horse market and buying a city. Pure: nothing moves; `trading.rs` and `buying.rs` move what they
 //! quote.
 
+use crate::mending::{share_of, worn_price};
+use crate::world_index::{city_by_id, horse_by_id};
 use csp_shared::balance::MAP_SIZE;
 use csp_shared::footprint::{covers, is_at};
 use csp_shared::world::{
@@ -21,9 +22,9 @@ use super::horses::{owns_horse, HorseOwner};
 use super::names::{held, held_in, placed, PRICED_GOODS};
 use super::npc_trade::{npc_city_stock, npc_price_for, npc_reserve, standing_swing, NpcCityPrice};
 use super::residents::{can_work, good_weight, stock_weight};
-use super::trade_org::trade_org_refuses;
+use super::trade_org::{trade_org_refuses, NO_TRADE_IN_THE_INNER_RING};
 use super::trader_trade::{trader_standing, trader_stock};
-use super::warehouse::{price_for, stock_floor, trade_coin_warehouse};
+use super::warehouse::{in_hqs_inner_ring, price_for, stock_floor, trade_coin_warehouse};
 use super::warehouse_trade::{
     carriage_named, good_in, hands_of, is_given, is_integer, js_number, quote_at_prices,
     trading_warehouse_at, TradeHolder, TradeLimit, TradeQuote,
@@ -59,6 +60,7 @@ pub fn quote_npc_trade(
     good: Good,
     wanted: f64,
     trader_id: Option<&str>,
+    shares: &[f64],
 ) -> TradeQuote {
     if !for_sale(city) || storage.city_id.as_deref() != Some(city.id.as_str()) {
         return TradeQuote::NONE;
@@ -80,7 +82,10 @@ pub fn quote_npc_trade(
             if n > held_units || total + n > keep {
                 break;
             }
-            let p = npc_price_for(good, total + n, &reserve, swing).buy;
+            let p = worn_price(
+                npc_price_for(good, total + n, &reserve, swing).buy,
+                share_of(shares, units as usize),
+            );
             let room = holder.room + n * gw - (coins + p) * cw;
             if coins + p > coin_stock || room < -1e-9 {
                 break;
@@ -90,7 +95,10 @@ pub fn quote_npc_trade(
             if n > here || total - n < keep {
                 break;
             }
-            let p = npc_price_for(good, total - units, &reserve, swing).sell;
+            let p = worn_price(
+                npc_price_for(good, total - units, &reserve, swing).sell,
+                share_of(shares, units as usize),
+            );
             let room = holder.room + (coins + p) * cw - n * gw;
             if coins + p > held_coins || room < -1e-9 {
                 break;
@@ -386,6 +394,9 @@ pub fn swap_problem(
     let Some(place) = npc.map(|(_, s)| s).or(warehouse) else {
         return Some("not at a Trade Org warehouse or an NPC city’s storage".into());
     };
+    if warehouse.is_some_and(|w| in_hqs_inner_ring(world, w, MAP_SIZE)) {
+        return Some(NO_TRADE_IN_THE_INNER_RING.into());
+    }
     if let Some((city, _)) = npc {
         if npc_city_refuses(world, city, realm_id) {
             return Some(format!("{} won’t trade with you", city.name));
@@ -455,6 +466,7 @@ pub fn quote_trader_trade(
     side: TradeSide,
     good: Good,
     wanted: f64,
+    shares: &[f64],
 ) -> TradeQuote {
     let stock = held(&trader_stock(escorts, load), good);
     let room = 0f64.max(capacity - stock_weight(load));
@@ -469,10 +481,12 @@ pub fn quote_trader_trade(
         wanted,
         0.0,
         room,
+        shares,
     )
 }
 
 /// `quote_trader_trade` on the world as it is (`quoteWithTrader`).
+#[allow(clippy::too_many_arguments)]
 pub fn quote_with_trader(
     world: &WorldState,
     t: &Trader,
@@ -481,9 +495,19 @@ pub fn quote_with_trader(
     side: TradeSide,
     good: Good,
     wanted: f64,
+    shares: &[f64],
 ) -> TradeQuote {
     let capacity = carriage_capacity(world, carriage);
-    quote_trader_trade(t.escort_ids.len(), &carriage.load, capacity, holder, side, good, wanted)
+    quote_trader_trade(
+        t.escort_ids.len(),
+        &carriage.load,
+        capacity,
+        holder,
+        side,
+        good,
+        wanted,
+        shares,
+    )
 }
 
 /// Why a resident can't trade with a wandering trader now (`traderTradeProblem`), or `None`.
@@ -599,7 +623,7 @@ pub fn npc_horse_buyer_at<'w>(
 
 fn horse_named<'w>(world: &'w WorldState, id: Option<&Value>) -> Option<&'w Horse> {
     let id = id?.as_str()?;
-    world.horses.iter().find(|h| h.id == id)
+    horse_by_id(world, id)
 }
 
 /// Why a resident can't buy a horse for the realm now (`buyHorseProblem`), or `None`.
@@ -672,8 +696,7 @@ pub fn buy_problem(
     r: &Resident,
     city_id: Option<&Value>,
 ) -> Option<String> {
-    let city =
-        city_id.and_then(Value::as_str).and_then(|id| world.cities.iter().find(|c| c.id == id));
+    let city = city_id.and_then(Value::as_str).and_then(|id| city_by_id(world, id));
     let Some(city) = city else {
         return Some("no such city".into());
     };

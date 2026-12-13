@@ -1,9 +1,9 @@
-//! `queues.test.ts`. Its tests run the real game: walking (T86.4), the task order and default
-//! scripts (T86.12), work, storing and building. Until those are ported, these run the queue
-//! logic itself with stand-in order kinds: `walkTo` moves a resident one tile a tick towards its
-//! target, `pickUp` can never start, `rename` keeps scripts running. The TypeScript cases that
-//! need the real kinds (the timed `task` step, a script step ending itself, Planning ahead's
-//! work/store/road/teach/mount steps, sight) are left to T86.14, which runs the whole file.
+//! Queue tests. They run the real game: walking (T86.4), the task order and default scripts
+//! (T86.12), work, storing and building. Until those are ported, these run the queue logic itself
+//! with stand-in order kinds: `walkTo` moves a resident one tile a tick towards its target,
+//! `pickUp` can never start, `rename` keeps scripts running. The cases that need the real kinds
+//! (the timed `task` step, a script step ending itself, Planning ahead's
+//! work/store/road/teach/mount steps, sight) are left to T86.14.
 
 use super::*;
 use crate::order_sender::OrderSender;
@@ -188,6 +188,8 @@ impl Setup {
         assert_eq!(queues_sound(&self.world, &terrain), vec![]);
     }
 
+    // Picks one kind of event: every other kind, also one to come, is no skipped step.
+    #[allow(clippy::wildcard_enum_match_arm)]
     fn skips(&self) -> Vec<(f64, String, String, Option<bool>)> {
         self.world
             .events
@@ -238,21 +240,22 @@ fn does_its_steps_in_order_then_ends() {
 #[test]
 fn hands_a_timed_step_over_to_the_next_once_its_minutes_are_up() {
     let mut s = setup();
-    // A walk too far to finish in one game minute.
-    let first = json!({ "order": { "kind": "walkTo", "x": 30, "y": 6 }, "minutes": 1 });
+    // A walk too far to finish in two ticks, of four game minutes each.
+    let minutes = 2.0 / TICKS_PER_GAME_MINUTE;
+    let first = json!({ "order": { "kind": "walkTo", "x": 30, "y": 6 }, "minutes": minutes });
     s.give(json!({ "kind": "queue", "steps": [first, walk(6, 9)] }));
     s.tick();
     let started = s.r().queue.as_ref().unwrap().started_at.unwrap();
-    while (s.world.tick as f64) < started + TICKS_PER_GAME_MINUTE {
+    while (s.world.tick as f64) < started + 2.0 {
         s.tick();
     }
     assert_eq!(s.r().queue.as_ref().unwrap().current_index(), Some(0));
     s.tick();
-    // A game minute in, the first walk ends and the second starts.
+    // Its minutes up, the first walk ends and the second starts.
     let Some(ResidentOrder::WalkTo(w)) = &s.r().order else { panic!("walking") };
     assert_eq!(w.target, Tile { x: 6.0, y: 9.0 });
     let q = s.r().queue.as_ref().unwrap();
-    assert_eq!((q.current_index(), q.started_at), (Some(1), Some(started + TICKS_PER_GAME_MINUTE)));
+    assert_eq!((q.current_index(), q.started_at), (Some(1), Some(started + 2.0)));
 }
 
 #[test]
@@ -837,6 +840,8 @@ fn a_wait_until_already_true_ends_the_tick_after_it_started() {
 }
 
 #[test]
+// Picks one kind of event: every other kind, also one to come, is no note of a place gone.
+#[allow(clippy::wildcard_enum_match_arm)]
 fn a_wait_on_a_place_gone_waits_on_and_notes_it_once() {
     let mut s = setup();
     storages(&mut s, 5.0);

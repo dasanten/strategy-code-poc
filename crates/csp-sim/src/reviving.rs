@@ -1,6 +1,7 @@
-//! Reviving and Feeding a horse (`apps/server/src/reviving.ts` and shared `reviving.ts`,
-//! `CONTEXT.md`: Reviving, Feeding a horse): the feed order, and feeding as the world steps.
+//! Reviving and Feeding a horse (`CONTEXT.md`: Reviving, Feeding a horse): the feed order, and
+//! feeding as the world steps.
 
+use crate::world_index::{horse_by_id, horse_index, resident_by_id, resident_index, resident_mut};
 use csp_shared::balance::MAP_SIZE;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
@@ -8,12 +9,17 @@ use csp_shared::world::{
 };
 use serde_json::Value;
 
+use crate::awake;
 use crate::horses::{horse_eats, horse_full};
+use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, OrderSender};
 use crate::orders::OrderKind;
 use crate::queries::combat::in_contact;
 use crate::queries::goods::units_that_fit;
 use crate::queries::residents::{can_work, is_down};
+use crate::running::{in_place, no_ties, RunningOrder};
+use crate::script_actions::{arg, ActionGroup, Request, ScriptAction};
+use crate::script_views::ScriptType;
 use crate::survival::wake;
 use crate::tick::Scratch;
 
@@ -119,10 +125,10 @@ impl OrderKind for Feed {
         let r = &world.residents[i];
         let target_id = f.get("targetId").and_then(Value::as_str);
         let tick = world.tick as f64;
-        if let Some(horse) = world.horses.iter().find(|h| Some(h.id.as_str()) == target_id) {
+        if let Some(horse) = target_id.and_then(|id| horse_by_id(world, id)) {
             return feed_horse_problem(r, horse, tick, size);
         }
-        let target = world.residents.iter().find(|x| Some(x.id.as_str()) == target_id);
+        let target = target_id.and_then(|id| resident_by_id(world, id));
         feed_problem(r, target, tick, size)
     }
 
@@ -135,7 +141,7 @@ impl OrderKind for Feed {
     ) {
         let f = &order.fields;
         let id = f.get("residentId").and_then(Value::as_str);
-        let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) else {
+        let Some(r) = id.and_then(|id| resident_mut(world, id)) else {
             return;
         };
         r.order = Some(ResidentOrder::Feed(FeedOrder {
@@ -143,6 +149,27 @@ impl OrderKind for Feed {
             units: f.get("units").and_then(Value::as_f64).unwrap_or(0.0),
         }));
     }
+}
+
+pub(crate) static FEED_META: OrderMeta = OrderMeta::request("feed", &Feed)
+    .queue_step(StepGroup::Goods)
+    .gets_off_first()
+    .adults_only()
+    .npc_city()
+    .script(&[FEED_ACTION]);
+
+const FEED_ACTION: ScriptAction = ScriptAction {
+    name: "feed",
+    group: ActionGroup::Fighting,
+    request: Request::Fields(&[arg("targetId"), arg("units")]),
+    cost: 10.0,
+    description: "Feed a resident who is Down or a horse that isn’t full, of any realm, on or next to my tile, with up to that many units of the Food in my hands. A resident gets it in their hands, eats at once and wakes at low health. A horse eats until it is full, and wakes if it was Down; the rest stays with me.",
+    returns: ScriptType::String,
+};
+
+impl RunningOrder for FeedOrder {
+    in_place!();
+    no_ties!();
 }
 
 /// Takes `units` of Food from the feeder's hands (`takeFood`).
@@ -161,10 +188,10 @@ fn take_food(from: &mut Resident, units: f64) {
 /// feed that no longer holds does nothing. Either way the order is done.
 pub fn step_feeding(world: &mut WorldState, size: i32, _scratch: &mut Scratch) {
     let tick = world.tick as f64;
-    for i in 0..world.residents.len() {
+    for i in awake::resident_indices(world) {
         let Some(ResidentOrder::Feed(o)) = world.residents[i].order.clone() else { continue };
         world.residents[i].order = None;
-        if let Some(h) = world.horses.iter().position(|h| h.id == o.target_id) {
+        if let Some(h) = horse_index(world, &o.target_id[..]) {
             if feed_horse_problem(&world.residents[i], &world.horses[h], tick, size).is_some() {
                 continue;
             }
@@ -173,7 +200,7 @@ pub fn step_feeding(world: &mut WorldState, size: i32, _scratch: &mut Scratch) {
             take_food(&mut world.residents[i], eaten);
             continue;
         }
-        let Some(t) = world.residents.iter().position(|x| x.id == o.target_id) else { continue };
+        let Some(t) = resident_index(world, &o.target_id) else { continue };
         if feed_problem(&world.residents[i], Some(&world.residents[t]), tick, size).is_some() {
             continue;
         }

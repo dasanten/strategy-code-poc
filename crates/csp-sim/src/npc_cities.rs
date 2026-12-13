@@ -1,13 +1,13 @@
-//! The world's NPC cities come to be (`apps/server/src/npc-cities.ts`, `npc-horses.ts`,
-//! `CONTEXT.md`: NPC city, NPC horses): `NPC_TOWNS` towns and `NPC_VILLAGES` villages, each laid out
-//! as a starting city is, on a site out of every Player's sight, with its first horses.
+//! The world's NPC cities come to be (`CONTEXT.md`: NPC city, NPC horses): towns and villages by
+//! region (`land_sites`), each laid out as a starting city is, on a site out of every Player's
+//! sight, with its first horses.
 
+use crate::world_index::{building_mut, city_buildings, city_by_id};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
-    NpcCitySize, HORSE_FOOD_PER_DAY, MAP_SIZE, NPC_CITY_MIN_DISTANCE, NPC_START_HORSES,
-    NPC_START_HORSE_FOOD_DAYS, NPC_TOWN, NPC_TOWNS, NPC_VILLAGE, NPC_VILLAGES, SIGHT_RANGE,
-    START_CARRIED_FOOD,
+    NpcCitySize, HORSE_FOOD_PER_DAY, NPC_CITY_MIN_DISTANCE, NPC_START_HORSES,
+    NPC_START_HORSE_FOOD_DAYS, SIGHT_RANGE, START_CARRIED_FOOD,
 };
 use csp_shared::footprint::FOOTPRINT;
 use csp_shared::terrain::{terrain_at, wrap, Terrain, TerrainMap};
@@ -35,15 +35,6 @@ use crate::starting_city::{house_tile as row_house_tile, ring_tiles, spots_outsi
 
 // ---- The NPC cities. ----
 
-/// How many cities of a kind a map of `size` gets (`npcCityCount`): `per_full_map` on a full-size
-/// map, by area.
-pub fn npc_city_count(per_full_map: f64, size: i32) -> usize {
-    crate::queries::js_round(
-        per_full_map * f64::from(size) * f64::from(size)
-            / (f64::from(MAP_SIZE) * f64::from(MAP_SIZE)),
-    ) as usize
-}
-
 /// How far a city's tiles reach from its middle at most (`footprintRadius`).
 fn footprint_radius(kind: &NpcCitySize) -> f64 {
     (kind.size / 2.0 + f64::from(FARM_RING)) * std::f64::consts::SQRT_2
@@ -70,6 +61,9 @@ pub fn npc_site_fits(
 pub struct SiteWorld {
     halls: Vec<(f64, f64)>,
     players: Vec<(f64, f64)>,
+    /// How far from every hall a site stands: `NPC_CITY_MIN_DISTANCE`, nearer on a small test world
+    /// (`npc_city_spacing`).
+    min_distance: f64,
 }
 
 impl SiteWorld {
@@ -87,7 +81,19 @@ impl SiteWorld {
                 .filter(|r| r.owner.is_some())
                 .map(|r| (r.x, r.y))
                 .collect(),
+            min_distance: NPC_CITY_MIN_DISTANCE,
         }
+    }
+
+    /// As it is, keeping `min_distance` from every hall instead.
+    pub fn keeping(self, min_distance: f64) -> Self {
+        SiteWorld { min_distance, ..self }
+    }
+
+    /// As `new`, but with no city to keep `NPC_CITY_MIN_DISTANCE` from: a heartland's trading post
+    /// stands near its middle however near the next city is.
+    pub fn players_only(world: &WorldState) -> Self {
+        SiteWorld { halls: Vec::new(), ..SiteWorld::new(world) }
     }
 }
 
@@ -116,7 +122,7 @@ pub fn npc_site_fits_among(
         };
         js_hypot(d(a.0, b.0), d(a.1, b.1))
     };
-    if among.halls.iter().any(|&hall| dist(hall, centre) < NPC_CITY_MIN_DISTANCE) {
+    if among.halls.iter().any(|&hall| dist(hall, centre) < among.min_distance) {
         return false;
     }
     let unseen = SIGHT_RANGE + footprint_radius(kind);
@@ -189,6 +195,10 @@ fn building(id: String, kind: BuildingKind, city_id: &str, x: i32, y: i32) -> Bu
         closed: None,
         damage: None,
         breedings: None,
+        decay: None,
+        ruined_at: None,
+        repair: None,
+        material: None,
     }
 }
 
@@ -226,7 +236,14 @@ pub fn found_npc_city(
         outsiders: None,
         alarmed_attackers: None,
         outweighed: None,
+        threats: None,
+        danger_places: None,
         layout: trade_org.is_none().then(|| pick_layout(world.seed, &id)),
+        stance: None,
+        retaliating: None,
+        temperament: trade_org
+            .is_none()
+            .then(|| crate::temperament::pick_temperament(world.seed, &id)),
     };
     let b = |world: &mut WorldState, k, bx, by| {
         building(new_id("b", &mut world.next_id), k, &id, bx, by)
@@ -289,6 +306,7 @@ pub fn found_npc_city(
             at: Tile { x: farm.x, y: farm.y },
             progress: 0.0,
             makes: None,
+            mends: false,
         }));
         r.script = Some(default_script(Task::Work, json!({ "workplaceId": farm.id })));
         world.residents.push(r);
@@ -334,37 +352,27 @@ fn starting_house_spot(
     best.map(|b| b.0)
 }
 
-/// Places the world's NPC cities (`placeNpcCities`): `NPC_TOWNS` towns, then `NPC_VILLAGES`
-/// villages, scaled to the map's area, each on a site `find_npc_city_site` picks and with its first
-/// horses. Fewer when the map has no room left. Returns their ids.
+/// Places the world's NPC cities (`placeNpcCities`): towns and villages in the frontier regions and
+/// villages in the heartlands, by the counts per region (`land_sites::place_npc_cities_on`), each
+/// with its first horses. Fewer where a region has no room left. Returns their ids.
 pub fn place_npc_cities(world: &mut WorldState, terrain: &TerrainMap) -> Vec<String> {
-    let mut m = Mulberry32::new((world.seed * 104_729 + 31) as f64);
-    let mut rand = || m.next();
-    let mut kinds: Vec<NpcCitySize> = vec![NPC_TOWN; npc_city_count(NPC_TOWNS, terrain.size)];
-    kinds.extend(vec![NPC_VILLAGE; npc_city_count(NPC_VILLAGES, terrain.size)]);
-    let mut placed = Vec::new();
-    for kind in &kinds {
-        if let Some((x, y)) = find_npc_city_site(world, terrain, kind, &mut rand) {
-            placed.push(found_npc_city(world, terrain, kind, x, y, &mut rand, None));
-        }
-    }
-    for id in &placed {
-        give_npc_horses(world, terrain, id);
-    }
-    placed
+    let land = crate::land_sites::LandSites::of(world, terrain);
+    crate::land_sites::place_npc_cities_on(world, terrain, &land)
 }
 
 /// An NPC city's first horses (`giveNpcHorses`, `CONTEXT.md`: NPC horses): `NPC_START_HORSES` new
-/// ones of the city and their Food on the ground by them, in its stable if it has one, else where
-/// one fits far from its home. A city's horses are drawn from its own seed.
+/// ones of the city, in its stable if it has one, else where one fits far from its home. Their Food
+/// goes into the stable's storage; while the stable is still being built, on its own pile tile (its
+/// north-west one); with no stable, on the ground by them. A city's horses are drawn from its own
+/// seed.
 pub fn give_npc_horses(world: &mut WorldState, terrain: &TerrainMap, city_id: &str) {
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id).cloned() else { return };
-    let stable = world
-        .buildings
-        .iter()
-        .find(|b| b.kind == BuildingKind::Stable && b.city_id.as_deref() == Some(city_id));
-    let spot = match stable {
-        Some(s) => Some((s.x as i32, s.y as i32)),
+    let Some(city) = city_by_id(world, city_id).cloned() else {
+        return;
+    };
+    let stable = city_buildings(world, city_id).find(|b| b.kind == BuildingKind::Stable);
+    let stable = stable.map(|s| (s.id.clone(), s.site.is_none(), (s.x, s.y)));
+    let spot = match &stable {
+        Some((_, _, (x, y))) => Some((*x as i32, *y as i32)),
         None => npc_home(world, city_id)
             .cloned()
             .and_then(|home| far_stable_spot(world, &city, &home, terrain)),
@@ -386,7 +394,15 @@ pub fn give_npc_horses(world: &mut WorldState, terrain: &TerrainMap, city_id: &s
         world.horses.push(new_horse(&mut || m.next(), fields));
     }
     let food = (NPC_START_HORSES * NPC_START_HORSE_FOOD_DAYS * HORSE_FOOD_PER_DAY).ceil();
-    let (fx, fy) = (f64::from(x), f64::from(y));
+    let (fx, fy) = match stable {
+        Some((id, true, _)) => {
+            let b = building_mut(world, &id).expect("the stable");
+            *b.stock.get_or_insert_with(Stock::new).entry(Good::Food).or_insert(0.0) += food;
+            return;
+        }
+        Some((_, false, at)) => at,
+        None => (f64::from(x), f64::from(y)),
+    };
     if let Some(p) = world.piles.iter_mut().find(|p| p.x == fx && p.y == fy) {
         *p.goods.entry(Good::Food).or_insert(0.0) += food;
     } else {

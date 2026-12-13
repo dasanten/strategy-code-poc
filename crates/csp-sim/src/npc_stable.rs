@@ -1,8 +1,8 @@
-//! An NPC city feeds its stable (`apps/server/src/npc-stable.ts`, `CONTEXT.md`: NPC horses,
-//! Feeding the stable): one of its residents runs the game's Feed the stable default, as a
-//! Player's would. The city only says who, and how much Food they may take (`memory.spareFood`):
-//! its people come first.
+//! An NPC city feeds its stable (`CONTEXT.md`: NPC horses, Feeding the stable): one of its
+//! residents runs the game's Feed the stable default, as a Player's would. The city only says who,
+//! and how much Food they may take (`memory.spareFood`): its people come first.
 
+use crate::world_index::{building_by_id, city_by_id};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -85,7 +85,7 @@ pub fn feed_job_kept(world: &WorldState, city: &City, r: &Resident) -> Option<Ci
     }
     let memory = &r.script.as_ref()?.memory;
     let stable_id = memory.get("stableId")?.as_str()?;
-    let stable = world.buildings.iter().find(|b| b.id == stable_id)?;
+    let stable = building_by_id(world, stable_id)?;
     let under = r.order.is_some() || memory.get("fetched").is_some_and(|v| !v.is_null());
     let food = stable_need(world, city, stable).map_or(0.0, |n| n.food);
     (under || food >= 1.0).then(|| feed_job(stable_id))
@@ -97,11 +97,8 @@ pub fn feed_job_kept(world: &WorldState, city: &City, r: &Resident) -> Option<Ci
 /// child or a breeder. Whether one was sent; their job becomes `feed`.
 pub fn plan_feeder(world: &WorldState, city: &City, adults: &[usize], jobs: &mut Jobs) -> bool {
     let mut needs: Vec<(&Building, StableNeed)> = Vec::new();
-    for b in &world.buildings {
-        if b.kind != BuildingKind::Stable
-            || b.site.is_some()
-            || b.city_id.as_ref() != Some(&city.id)
-        {
+    for b in crate::world_index::city_buildings(world, &city.id) {
+        if b.kind != BuildingKind::Stable || b.site.is_some() {
             continue;
         }
         if let Some(need) = stable_need(world, city, b).filter(|n| n.due) {
@@ -112,7 +109,7 @@ pub fn plan_feeder(world: &WorldState, city: &City, adults: &[usize], jobs: &mut
         return false;
     };
     let rank = |r: &Resident| -> Option<u8> {
-        if is_armed(&r.carried) || r.carrying.is_some() || task_of(r) == Some(Task::Breed) {
+        if is_armed(r) || r.carrying.is_some() || task_of(r) == Some(Task::Breed) {
             return None;
         }
         match jobs.get(&r.id).map(|j| j.kind) {
@@ -151,10 +148,11 @@ pub fn steer_feeder(
     let Some(job) = job.filter(|j| j.kind == CityJobKind::Feed) else {
         return planned.then_some(Steer::Stop);
     };
-    let stable = world.buildings.iter().find(|b| Some(&b.id) == job.stable_id.as_ref());
+    let stable = job.stable_id.as_deref().and_then(|id| building_by_id(world, id));
     let food = stable.and_then(|s| stable_need(world, city, s)).map_or(0.0, |n| n.food);
     if let Some(script) = &mut world.residents[i].script {
-        script.memory.insert("spareFood".into(), json!(food));
+        // As a script keeps it: a whole number reads back as one (`running-scripts-sound`, #1402).
+        script.memory.insert("spareFood".into(), csp_lang::plain::number_json(food));
     }
     None
 }
@@ -162,15 +160,15 @@ pub fn steer_feeder(
 /// Puts a resident with a `feed` job to feeding (`startFeeding`): they run the game's Feed the
 /// stable default. Whether they were given it: not once the stable is gone.
 pub fn start_feeding(world: &mut WorldState, city: &City, i: usize, job: &CityJob) -> bool {
-    let Some(stable) = world.buildings.iter().find(|b| Some(&b.id) == job.stable_id.as_ref())
-    else {
+    let Some(stable) = job.stable_id.as_deref().and_then(|id| building_by_id(world, id)) else {
         return false;
     };
     if stable.site.is_some() {
         return false;
     }
     let spare_food = stable_need(world, city, stable).map_or(0.0, |n| n.food);
-    let memory = json!({ "stableId": stable.id, "spareFood": spare_food });
+    let memory =
+        json!({ "stableId": stable.id, "spareFood": csp_lang::plain::number_json(spare_food) });
     world.residents[i].script = Some(default_script(Task::FeedStable, memory));
     true
 }
@@ -210,7 +208,7 @@ pub fn npc_one_feeder(world: &WorldState) -> Vec<InvariantViolation> {
     }
     let mut out = Vec::new();
     for (city_id, ids) in by_city {
-        let trade_org = world.cities.iter().find(|c| &c.id == city_id).and_then(|c| c.trade_org);
+        let trade_org = city_by_id(world, city_id).and_then(|c| c.trade_org);
         if ids.len() > 1 || trade_org.is_some() {
             let of = if trade_org.is_some() { ", of the Trade Organization," } else { "" };
             let names: Vec<&str> = ids.iter().map(|s| s.as_str()).collect();

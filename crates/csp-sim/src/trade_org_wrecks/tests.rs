@@ -1,8 +1,8 @@
-//! `apps/server/src/trade-org-wrecks.test.ts`, ported one to one.
+//! Tests of the Trade Organization tearing down workplaces for a debt.
 
 use std::sync::Arc;
 
-use csp_shared::balance::{TRADE_ORG_ARMY, WORKPLACE_MAX_WORKERS};
+use csp_shared::balance::{TRADE_ORG_ARMY, WORKPLACE_MAX_WORKERS, WORKPLACE_WRECK_WORTH};
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
     CrimeKind, Debt, DebtStep, Good, PunishedWhat, PunishedWhere, PunishmentEnd, PunishmentHeading,
@@ -133,7 +133,7 @@ fn setup(owed: f64) -> Setup {
         terrain,
         hq,
         queue: OrderQueue::new(order_kinds(), Some(shared.clone())),
-        walking: Walking::new(shared),
+        walking: Walking::without_budget(shared),
         scratch: Scratch::default(),
     }
 }

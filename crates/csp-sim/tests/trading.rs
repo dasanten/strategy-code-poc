@@ -1,7 +1,7 @@
-//! `apps/server/src/trading.test.ts`, one test per `it`. The post is laid out by hand as
-//! `foundTradingPost` (T86.9) leaves its warehouse: a Trade Org post city with a warehouse holding
-//! `TRADING_POST`'s coins and goods; the HQ is the one the TypeScript founded in the `hq-0`
-//! fixture. Each step checks `goodsOnlyFromNothingAtTheFloor`; `checkInvariants` comes with T86.13.
+//! Trading, one test per case. The post is laid out by hand as `foundTradingPost` (T86.9) leaves
+//! its warehouse: a Trade Org post city with a warehouse holding `TRADING_POST`'s coins and goods;
+//! the HQ is the one in the `hq-0` fixture. Each step checks `goodsOnlyFromNothingAtTheFloor`;
+//! `checkInvariants` comes with T86.13.
 
 mod common;
 #[macro_use]
@@ -10,14 +10,18 @@ mod goods_support;
 use csp_shared::balance::{CARRIAGE_CAPACITY, STANDING_TRADE_COINS_PER_POINT, TRADING_POST};
 use csp_shared::footprint::FOOTPRINT;
 use csp_shared::terrain::TerrainMap;
-use csp_shared::world::{Building, Good, RealmEventWhat, Resident, Stock, TradeSide, WorldState};
+use csp_shared::world::{
+    Building, Good, RealmEventWhat, Resident, ResidentOrder, Stock, TradeOrder, TradeSide,
+    WorldState,
+};
 use csp_sim::goods_made::tally_goods;
 use csp_sim::queries::city::town_hall_of;
 use csp_sim::queries::js_round;
 use csp_sim::queries::residents::carry_capacity;
 use csp_sim::queries::residents::{good_weight, stock_weight};
 use csp_sim::queries::standing::{standing_of, TRADE_ORG};
-use csp_sim::queries::warehouse::{price_for, stock_floor, HQ_COIN_WAREHOUSE};
+use csp_sim::queries::trade_org::NO_TRADE_IN_THE_INNER_RING;
+use csp_sim::queries::warehouse::{in_hqs_inner_ring, price_for, stock_floor, HQ_COIN_WAREHOUSE};
 use csp_sim::tick::{goods_only_from_nothing_at_the_floor, Scratch};
 use csp_sim::trading::trades_keep_goods;
 use goods_support::{building, new_resident, open, player, realm, step, stock, Queue};
@@ -111,8 +115,10 @@ impl Setup {
         let made = self.scratch.made.take();
         assert_eq!(goods_only_from_nothing_at_the_floor(&before, &self.world, &made), vec![]);
     }
+    /// The last line of the realm log, but for the cities they first saw on the way.
     fn last_event(&self) -> &RealmEventWhat {
-        &self.world.events.last().unwrap().what
+        let mut lines = self.world.events.iter().rev();
+        &lines.find(|e| !matches!(e.what, RealmEventWhat::CitySeen(_))).unwrap().what
     }
 }
 
@@ -144,7 +150,7 @@ fn sells_the_goods_go_into_the_warehouse_and_its_buy_price_per_unit_into_the_han
     // Named by any of its cities, the Trade Organization is one.
     assert!(close(standing_of(&s.world, "post", "r1"), raised));
     // Its number is not an NPC city's, and the log says how far the trade moved it.
-    assert_eq!(STANDING_TRADE_COINS_PER_POINT, 50.0);
+    assert_eq!(STANDING_TRADE_COINS_PER_POINT, 200.0);
     let RealmEventWhat::Traded { standing: Some(m), .. } = s.last_event() else {
         panic!("traded with standing")
     };
@@ -164,6 +170,32 @@ fn buys_the_coins_go_into_the_warehouse_and_the_goods_into_the_hands_at_its_sell
     assert_stock!(s.p1().carried, { "coins": 500.0 - cost, "wood": 3 });
     assert_eq!(s.wh(Good::Wood), stock_before - 3.0);
     assert_eq!(s.wh(Good::Coins), coins + cost);
+}
+
+/// A trading post buys and sells Coal and Steel (`CONTEXT.md`: Coal) like any other good, from the
+/// stock it is placed with.
+#[test]
+fn buys_and_sells_coal_and_steel() {
+    for (good, name) in [(Good::Coal, "coal"), (Good::Steel, "steel")] {
+        let mut s = post();
+        let start = s.wh(good);
+        assert!(start > 0.0, "{name}");
+        let floor = stock_floor(&s.world, s.warehouse())[&good];
+        assert!(floor > 0.0, "{name}");
+        s.carry(json!({ name: 10, "coins": 500 }));
+        assert_eq!(s.order(json!({ "kind": "sell", "good": name, "units": 4 })), "ack");
+        s.run();
+        let paid = sum(4, |n| price_for(good, start + n, floor).buy);
+        assert!(paid > 0.0, "{name}");
+        assert_eq!(s.held(good), Some(6.0));
+        assert_eq!(s.wh(good), start + 4.0);
+        assert_eq!(s.order(json!({ "kind": "buy", "good": name, "units": 3 })), "ack");
+        s.run();
+        let cost = sum(3, |n| price_for(good, start + 4.0 - n + 1.0, floor).sell);
+        assert!(cost > paid * 3.0 / 4.0, "{name}");
+        assert_eq!(s.held(good), Some(9.0));
+        assert_eq!(s.wh(good), start + 1.0);
+    }
 }
 
 #[test]
@@ -212,7 +244,13 @@ fn logs_each_trade_in_the_realm_log() {
     s.carry(json!({ "iron": 10 }));
     s.order(json!({ "kind": "sell", "good": "iron", "units": 2 }));
     s.run();
-    let e = s.world.events.last().unwrap();
+    let e = s
+        .world
+        .events
+        .iter()
+        .rev()
+        .find(|e| !matches!(e.what, RealmEventWhat::CitySeen(_)))
+        .unwrap();
     assert_eq!(e.user_id, 7);
     let RealmEventWhat::Traded { resident_id, side, good, units, wanted, coins, x, y, .. } =
         &e.what
@@ -252,8 +290,11 @@ fn trades_from_and_into_a_carriage_of_theirs_on_the_tile() {
     assert!(stock_weight(&k.load) <= CARRIAGE_CAPACITY);
 }
 
+/// Not ported: the TypeScript's "at the HQ takes and pays coins from its coin warehouse". The HQ's
+/// warehouses stand in its inner ring, which keeps everyone out, so nobody trades there (Daniel,
+/// 2026-12-11, #1856, #1871).
 #[test]
-fn at_the_hq_takes_and_pays_coins_from_its_coin_warehouse() {
+fn refuses_to_trade_at_the_hqs_warehouses_inside_its_inner_ring() {
     let (mut world, size, _) = common::load_world("worlds/hq-0.json");
     let terrain = open(size);
     let hq = world.cities.iter().find(|c| c.trade_org.is_some()).unwrap().clone();
@@ -270,28 +311,41 @@ fn at_the_hq_takes_and_pays_coins_from_its_coin_warehouse() {
         .iter()
         .position(|b| b.kind == csp_shared::world::BuildingKind::Warehouse && !is_coins(b))
         .unwrap();
+    assert!(in_hqs_inner_ring(&world, &world.buildings[goods_at], size));
     world.realms.push(realm("r1", 7, "a1"));
     let first = world.residents.len() as f64 + 1.0;
     add(&mut world, "a1", 10.0, 10.0, first);
     let (gx, gy) = (world.buildings[goods_at].x, world.buildings[goods_at].y);
     add(&mut world, "p1", gx, gy, first + 1.0);
     let mut s = Setup { world, terrain, scratch: Scratch::default(), w: goods_at };
-    s.carry(json!({ "iron": 5 }));
-    let coins = |s: &Setup, i: usize| {
-        s.world.buildings[i].stock.as_ref().and_then(|x| x.get(&Good::Coins).copied())
+    s.carry(json!({ "iron": 5, "coins": 50 }));
+    for o in [
+        json!({ "kind": "sell", "good": "iron", "units": 5 }),
+        json!({ "kind": "buy", "good": "wood", "units": 1 }),
+        json!({ "kind": "swap", "give": "iron", "want": "wood", "units": 1 }),
+    ] {
+        assert_eq!(s.order(o), NO_TRADE_IN_THE_INNER_RING);
+    }
+    // An order there all the same (a script's from before) moves nothing.
+    let stocks = |s: &Setup| {
+        [coins_at, goods_at].map(|i| s.world.buildings[i].stock.clone().unwrap_or_default())
     };
-    let before = coins(&s, coins_at).unwrap();
-    assert_eq!(s.order(json!({ "kind": "sell", "good": "iron", "units": 5 })), "ack");
+    let before = stocks(&s);
+    s.p1_mut().order = Some(ResidentOrder::Trade(TradeOrder {
+        side: TradeSide::Sell,
+        good: Good::Iron,
+        units: 5.0,
+        carriage_id: None,
+        city_id: None,
+    }));
     s.run();
-    assert_eq!(s.held(Good::Iron), None);
-    assert_eq!(coins(&s, coins_at), Some(before - s.held(Good::Coins).unwrap()));
-    assert_eq!(coins(&s, goods_at), None);
+    assert_eq!((s.held(Good::Iron), stocks(&s)), (Some(5.0), before));
+    assert!(s.p1().order.is_none());
 
-    // Its coin warehouse prices nothing: nobody trades on it.
+    // Its coin warehouse prices nothing: nobody trades on it either way.
     let (cx, cy) = (s.world.buildings[coins_at].x, s.world.buildings[coins_at].y);
     s.p1_mut().x = cx;
     s.p1_mut().y = cy;
-    s.carry(json!({ "iron": 5 }));
     assert_eq!(
         s.order(json!({ "kind": "sell", "good": "iron", "units": 5 })),
         "not at a Trade Org warehouse"

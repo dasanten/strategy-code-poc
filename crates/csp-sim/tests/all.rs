@@ -10,10 +10,16 @@
 
 #[path = "army_scripts.rs"]
 mod army_scripts;
+#[path = "awake.rs"]
+mod awake;
 #[path = "boat_building.rs"]
 mod boat_building;
+#[path = "build_alarm.rs"]
+mod build_alarm;
 #[path = "build_haul_started_directly.rs"]
 mod build_haul_started_directly;
+#[path = "builder_walks_home.rs"]
+mod builder_walks_home;
 #[path = "building.rs"]
 mod building;
 #[path = "buying.rs"]
@@ -30,8 +36,12 @@ mod carrying;
 mod carrying_output;
 #[path = "city_layout.rs"]
 mod city_layout;
+#[path = "client_twins.rs"]
+mod client_twins;
 #[path = "coin_sums.rs"]
 mod coin_sums;
+#[path = "creative.rs"]
+mod creative;
 #[path = "crew_tile.rs"]
 mod crew_tile;
 #[path = "default_scripts.rs"]
@@ -44,10 +54,12 @@ mod deliveries;
 mod deliveries_robbed;
 #[path = "demand_goods.rs"]
 mod demand_goods;
-#[path = "differential.rs"]
-mod differential;
 #[path = "down.rs"]
 mod down;
+#[path = "equipment.rs"]
+mod equipment;
+#[path = "errands.rs"]
+mod errands;
 #[path = "exploring.rs"]
 mod exploring;
 #[path = "feeding_horse.rs"]
@@ -58,6 +70,14 @@ mod feeding_stable;
 mod fetching_inputs;
 #[path = "fetching_materials.rs"]
 mod fetching_materials;
+#[path = "fixture_weeks.rs"]
+mod fixture_weeks;
+#[path = "game_clock.rs"]
+mod game_clock;
+#[path = "gather_task.rs"]
+mod gather_task;
+#[path = "gathering.rs"]
+mod gathering;
 #[path = "getting_food.rs"]
 mod getting_food;
 #[path = "hauling.rs"]
@@ -86,8 +106,16 @@ mod known_workplace;
 mod last_seen;
 #[path = "lost_post.rs"]
 mod lost_post;
+#[path = "mending.rs"]
+mod mending;
+#[path = "mirror_parity.rs"]
+mod mirror_parity;
+#[path = "new_veins.rs"]
+mod new_veins;
 #[path = "npc_chain.rs"]
 mod npc_chain;
+#[path = "npc_demand_paid.rs"]
+mod npc_demand_paid;
 #[path = "npc_founded.rs"]
 mod npc_founded;
 #[path = "npc_patrols.rs"]
@@ -96,8 +124,6 @@ mod npc_patrols;
 mod npc_posts;
 #[path = "npc_standing_idle.rs"]
 mod npc_standing_idle;
-#[path = "npc_stepped.rs"]
-mod npc_stepped;
 #[path = "offers_pick_up.rs"]
 mod offers_pick_up;
 #[path = "outpost_storage.rs"]
@@ -112,12 +138,14 @@ mod processing;
 mod queries;
 #[path = "relocate_steps.rs"]
 mod relocate_steps;
-#[path = "residents_stepped.rs"]
-mod residents_stepped;
+#[path = "repairing.rs"]
+mod repairing;
 #[path = "road_line.rs"]
 mod road_line;
 #[path = "roads.rs"]
 mod roads;
+#[path = "ruins.rs"]
+mod ruins;
 #[path = "script_waiting.rs"]
 mod script_waiting;
 #[path = "ship_building.rs"]
@@ -130,14 +158,20 @@ mod ship_sailing;
 mod sight;
 #[path = "sight_fixtures.rs"]
 mod sight_fixtures;
+#[path = "sim_map.rs"]
+mod sim_map;
 #[path = "smithy.rs"]
 mod smithy;
 #[path = "smoke.rs"]
 mod smoke;
+#[path = "stable_hand.rs"]
+mod stable_hand;
 #[path = "stealing.rs"]
 mod stealing;
 #[path = "stealing_horse.rs"]
 mod stealing_horse;
+#[path = "stone_walls.rs"]
+mod stone_walls;
 #[path = "storing.rs"]
 mod storing;
 #[path = "supply_lines.rs"]
@@ -148,6 +182,8 @@ mod tasks_started_directly;
 mod teaching;
 #[path = "teardown.rs"]
 mod teardown;
+#[path = "tools.rs"]
+mod tools;
 #[path = "trade_org_debt_demand.rs"]
 mod trade_org_debt_demand;
 #[path = "trade_org_layout.rs"]
@@ -162,6 +198,10 @@ mod training_ground;
 mod transfers;
 #[path = "transfers_caravans.rs"]
 mod transfers_caravans;
+#[path = "vein_stands.rs"]
+mod vein_stands;
+#[path = "veins.rs"]
+mod veins;
 #[path = "wall_map.rs"]
 mod wall_map;
 #[path = "work.rs"]

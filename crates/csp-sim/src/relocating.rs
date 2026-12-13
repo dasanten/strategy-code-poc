@@ -1,19 +1,26 @@
-//! Relocating (`CONTEXT.md`: Relocate, Group), ported from `apps/server/src/relocating.ts`: a
-//! resident of the Player's realm walks to another of its cities and moves in on stepping into its
-//! area. The order is a plain `validate`/`apply` pair for the order queue (T86.2) to wire.
+//! Relocating (`CONTEXT.md`: Relocate, Group): a resident of the Player's realm walks to another of
+//! its cities and moves in on stepping into its area. The order is a plain `validate`/`apply` pair
+//! for the order queue (T86.2) to wire.
 
+use crate::world_index::{city_index, resident_index, resident_mut};
 use csp_shared::balance::MAP_SIZE;
 use csp_shared::terrain::{is_passable_terrain, terrain_at, wrap_distance, TerrainMap};
 use csp_shared::world::{
-    BuildingKind, OrderEnded, OrderEndedKind, RealmEventWhat, RelocateOrder, Resident,
-    ResidentOrder, Tile, WorldState,
+    BuildingKind, OrderEnded, OrderEndedKind, OrderRequest, RealmEventWhat, RelocateOrder,
+    Resident, ResidentOrder, Tile, WorldState,
 };
 
+use crate::awake;
 use crate::events::record_event;
+use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, OrderSender};
+use crate::orders::{ids_field, text_field};
 use crate::queries::city::town_hall_of;
 use crate::queries::city_area::{city_area_tiles, free_housing, in_city_area};
 use crate::queries::people::relocate_problem;
+use crate::running::{no_ties, same_when_equal, Arrival, By, Going, GoingMut, RunningOrder, To};
+use crate::script_actions::{arg, ActionGroup, Request, ScriptAction};
+use crate::script_views::ScriptType;
 
 /// The input of a relocate order (`RelocateRequest`): which resident, the realm's city they move
 /// to, and the group they relocate with, their own id among them, when given to a group.
@@ -66,11 +73,10 @@ pub fn validate_relocate(
 /// `relocate.apply`: only sets the resident's order, heading for the nearest tile of the city's
 /// area. A resident carrying a child gets none.
 pub fn apply_relocate(world: &mut WorldState, o: &RelocateRequest, terrain: Option<&TerrainMap>) {
-    let Some(ri) = world.residents.iter().position(|x| Some(&x.id) == o.resident_id.as_ref())
-    else {
+    let Some(ri) = o.resident_id.as_deref().and_then(|id| resident_index(world, id)) else {
         return;
     };
-    let Some(city) = world.cities.iter().position(|c| Some(&c.id) == o.city_id.as_ref()) else {
+    let Some(city) = o.city_id.as_deref().and_then(|id| city_index(world, id)) else {
         return;
     };
     if world.residents[ri].carrying.is_some() {
@@ -90,8 +96,68 @@ pub fn apply_relocate(world: &mut WorldState, o: &RelocateRequest, terrain: Opti
     }));
 }
 
+fn relocate_request(o: &OrderRequest) -> RelocateRequest {
+    let group = o
+        .fields
+        .get("group")
+        .map(|g| g.as_array().map(|_| ids_field(o, "group").unwrap_or_default()));
+    RelocateRequest {
+        resident_id: text_field(o, "residentId"),
+        city_id: text_field(o, "cityId"),
+        group,
+    }
+}
+
+pub(crate) static RELOCATE_META: OrderMeta = OrderMeta::fns(
+    "relocate",
+    |w, s, o, _| validate_relocate(w, s, &relocate_request(o)),
+    |w, _, o, t| apply_relocate(w, &relocate_request(o), t),
+)
+.queue_step(StepGroup::Move)
+.gets_off_first()
+.blocked_carrying_child()
+.script(&[RELOCATE_ACTION]);
+
+const RELOCATE_ACTION: ScriptAction = ScriptAction {
+    name: "relocate",
+    group: ActionGroup::Ruling,
+    request: Request::Fields(&[arg("cityId")]),
+    cost: 10.0,
+    description: "Walk to `cityId`, another city of my realm, and become its resident on stepping into its area, at once if I stand in it already: refused unless it has free housing for me, counting residents already relocating there, or while I carry a child. My order is \"relocate\" until done; then `me.orderEnded` says how it ended: reason null once I moved in, else why not (\"no free housing\", \"it is no longer your realm’s\" or \"the city is gone\"), and I keep my old city.",
+    returns: ScriptType::String,
+};
+
+impl RunningOrder for RelocateOrder {
+    fn going(&self) -> Option<Going<'_>> {
+        Some(Going {
+            path: &self.path,
+            progress: self.progress,
+            now: true,
+            by: By::Foot,
+            to: To::tile(&self.target),
+            near: false,
+            after: None,
+            estimated: true,
+        })
+    }
+    fn going_mut(&mut self) -> Option<GoingMut<'_>> {
+        Some(GoingMut::new(&mut self.path, &mut self.progress))
+    }
+    fn arrive(&mut self) -> Arrival {
+        GoingMut::new(&mut self.path, &mut self.progress).reset();
+        Arrival::GoesOn
+    }
+    fn resume(&mut self, _: &WorldState, _: &Resident) -> bool {
+        GoingMut::new(&mut self.path, &mut self.progress).reset_found();
+        true
+    }
+    same_when_equal!();
+    no_ties!();
+}
+
 /// The tile of a city's area nearest to `from` that a resident can stand on (`nearestAreaTile`):
 /// passable land, as far as `terrain` tells, with no wall or gate. None when its area has none.
+// all: the walls of the city they go to.
 pub fn nearest_area_tile(
     world: &WorldState,
     city: usize,
@@ -128,10 +194,10 @@ pub fn nearest_area_tile(
 /// free housing; if not, their order ends and the realm log says why. One whose city is gone stops
 /// too. One heading for a tile its city's area no longer holds heads for the nearest one it does.
 pub fn step_relocating(world: &mut WorldState, terrain: &TerrainMap) {
-    for ri in 0..world.residents.len() {
+    for ri in awake::resident_indices(world) {
         let Some(ResidentOrder::Relocate(o)) = &world.residents[ri].order else { continue };
         let (city_id, target) = (o.city_id.clone(), o.target);
-        let Some(ci) = world.cities.iter().position(|c| c.id == city_id) else {
+        let Some(ci) = city_index(world, &city_id) else {
             fail_relocating(world, ri, &city_id, None, "the city is gone");
             continue;
         };
@@ -173,7 +239,7 @@ fn move_in(world: &mut WorldState, ri: usize, ci: usize) {
     }
     let me = world.residents[ri].id.clone();
     if let Some(partner_id) = world.residents[ri].pair.as_ref().map(|p| p.partner_id.clone()) {
-        if let Some(partner) = world.residents.iter_mut().find(|x| x.id == partner_id) {
+        if let Some(partner) = resident_mut(world, &partner_id) {
             if partner.pair.as_ref().is_some_and(|p| p.partner_id == me) {
                 partner.pair = None;
             }
@@ -182,6 +248,7 @@ fn move_in(world: &mut WorldState, ri: usize, ci: usize) {
     let r = &mut world.residents[ri];
     r.pair = None;
     r.city_id = Some(city_id);
+    crate::world_index::residents_moved();
     end_relocating(world, ri, None);
 }
 

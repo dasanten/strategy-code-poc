@@ -1,6 +1,6 @@
-//! `apps/server/src/walking.test.ts`. The order queue (T86.2) is not ported yet, so the walk-to
-//! order's tests call its `validate` and `apply` as `OrderQueue.receive` and `applyAll` would. The
-//! two invariant cases (`pathsAreSteps`, `checkInvariants`) come with T86.13.
+//! Tests of walking. The order queue (T86.2) is not ported yet, so the walk-to order's tests call
+//! its `validate` and `apply` as `OrderQueue.receive` and `applyAll` would. The two invariant cases
+//! (`pathsAreSteps`, `checkInvariants`) come with T86.13.
 
 use std::sync::Arc;
 
@@ -47,7 +47,7 @@ fn step(world: &mut WorldState, map: &TerrainMap, walking: &mut Walking, scratch
 
 /// Ticks until the resident stands on (x, y) or `max` runs out.
 fn ticks_until(world: &mut WorldState, map: &TerrainMap, x: f64, y: f64) -> f64 {
-    let mut walking = Walking::new(Arc::new(map.clone()));
+    let mut walking = Walking::without_budget(Arc::new(map.clone()));
     let mut scratch = Scratch::default();
     for t in 1..=2000 {
         step(world, map, &mut walking, &mut scratch);
@@ -58,19 +58,22 @@ fn ticks_until(world: &mut WorldState, map: &TerrainMap, x: f64, y: f64) -> f64 
     f64::INFINITY
 }
 
-/// A walker of `agility` at (2, 2) on `map`, walking to (3, 2).
+/// Tiles a timed walk goes: enough to tell speeds a few ticks apart.
+const WALK: f64 = 8.0;
+
+/// A walker of `agility` at (2, 2) on `map`, walking `WALK` tiles east.
 fn walker(map: &TerrainMap, agility: f64) -> WorldState {
     let mut world = one_walker(map, 2.0, 2.0, agility);
-    walk_to(&mut world.residents[0], 3.0, 2.0);
+    walk_to(&mut world.residents[0], 2.0 + WALK, 2.0);
     world
 }
 
 #[test]
-fn takes_about_30_s_to_walk_a_plains_tile_unloaded_at_average_agility() {
+fn takes_about_2_s_to_walk_a_plains_tile_unloaded_at_average_agility() {
     let open = open();
     let mut world = walker(&open, 10.0);
-    let t = ticks_until(&mut world, &open, 3.0, 2.0);
-    assert!((t - WALK_TICKS_PER_TILE).abs() <= 2.0);
+    let t = ticks_until(&mut world, &open, 2.0 + WALK, 2.0);
+    assert!((t - WALK * WALK_TICKS_PER_TILE).abs() <= 2.0);
     assert!(w1(&world).order.is_none());
 }
 
@@ -90,7 +93,7 @@ fn walks_the_whole_path_to_the_target_on_passable_tiles_only_then_stops() {
     ]);
     let mut world = one_walker(&map, 2.0, 2.0, 10.0);
     walk_to(&mut world.residents[0], 6.0, 2.0);
-    let mut walking = Walking::new(Arc::new(map.clone()));
+    let mut walking = Walking::without_budget(Arc::new(map.clone()));
     let mut scratch = Scratch::default();
     let mut visited = std::collections::HashSet::new();
     let mut t = 0;
@@ -110,9 +113,9 @@ fn walks_the_whole_path_to_the_target_on_passable_tiles_only_then_stops() {
 fn is_slower_in_forest_and_faster_with_high_agility() {
     let open = open();
     let forest = draw(&[&"f".repeat(16); 16].map(|s| s.as_str()));
-    let plains = ticks_until(&mut walker(&open, 10.0), &open, 3.0, 2.0);
-    let woods = ticks_until(&mut walker(&forest, 10.0), &forest, 3.0, 2.0);
-    let nimble = ticks_until(&mut walker(&open, 20.0), &open, 3.0, 2.0);
+    let plains = ticks_until(&mut walker(&open, 10.0), &open, 2.0 + WALK, 2.0);
+    let woods = ticks_until(&mut walker(&forest, 10.0), &forest, 2.0 + WALK, 2.0);
+    let nimble = ticks_until(&mut walker(&open, 20.0), &open, 2.0 + WALK, 2.0);
     assert!(woods > plains * 1.3);
     assert!(nimble < plains);
     // Agility softens the terrain's slowdown too.
@@ -129,10 +132,10 @@ fn is_slower_in_forest_and_faster_with_high_agility() {
 #[test]
 fn takes_root_2_times_as_long_for_a_diagonal_step_as_for_a_straight_one() {
     let open = open();
-    let straight = ticks_until(&mut walker(&open, 10.0), &open, 3.0, 2.0);
+    let straight = ticks_until(&mut walker(&open, 10.0), &open, 2.0 + WALK, 2.0);
     let mut world = one_walker(&open, 2.0, 2.0, 10.0);
-    walk_to(&mut world.residents[0], 3.0, 3.0);
-    let diagonal = ticks_until(&mut world, &open, 3.0, 3.0);
+    walk_to(&mut world.residents[0], 2.0 + WALK, 2.0 + WALK);
+    let diagonal = ticks_until(&mut world, &open, 2.0 + WALK, 2.0 + WALK);
     assert!((diagonal - straight * DIAGONAL_STEP).abs() <= 2.0);
     assert!(w1(&world).order.is_none());
 }
@@ -141,7 +144,7 @@ fn takes_root_2_times_as_long_for_a_diagonal_step_as_for_a_straight_one() {
 fn takes_a_diagonal_step_only_between_two_steppable_tiles_using_up_root_2_of_progress() {
     let map = draw(&["......", "......", "...~..", "......", "......", "......"]);
     let mut world = one_walker(&map, 2.0, 2.0, 10.0);
-    let mut walking = Walking::new(Arc::new(map.clone()));
+    let mut walking = Walking::without_budget(Arc::new(map.clone()));
     let mut scratch = Scratch::default();
     let mut step = |world: &mut WorldState, x: f64, y: f64, path: Vec<(f64, f64)>| {
         world.residents[0].order = Some(ResidentOrder::WalkTo(WalkOrder {
@@ -156,6 +159,7 @@ fn takes_a_diagonal_step_only_between_two_steppable_tiles_using_up_root_2_of_pro
             carriage_id: None,
             horse_id: None,
             vessel_id: None,
+            machine_id: None,
         };
         walking.resolve(world, &mut scratch, &[action])
     };
@@ -189,7 +193,7 @@ fn drops_an_order_whose_target_cannot_be_reached() {
     let map = draw(&["....", ".~~.", ".~~.", "...."]);
     let mut world = one_walker(&map, 0.0, 0.0, 10.0);
     walk_to(&mut world.residents[0], 1.0, 1.0);
-    let mut walking = Walking::new(Arc::new(map.clone()));
+    let mut walking = Walking::without_budget(Arc::new(map.clone()));
     step(&mut world, &map, &mut walking, &mut Scratch::default());
     assert!(w1(&world).order.is_none());
 }
@@ -199,7 +203,7 @@ fn keeps_a_found_path_in_the_order_so_walking_goes_on_after_a_restart() {
     let open = open();
     let mut world = one_walker(&open, 2.0, 2.0, 10.0);
     walk_to(&mut world.residents[0], 8.0, 2.0);
-    let mut walking = Walking::new(Arc::new(open.clone()));
+    let mut walking = Walking::without_budget(Arc::new(open.clone()));
     step(&mut world, &open, &mut walking, &mut Scratch::default());
     match &w1(&world).order {
         Some(ResidentOrder::WalkTo(o)) => assert_eq!(o.path.as_ref().map(Vec::len), Some(6)),
@@ -252,4 +256,37 @@ fn rejects_someone_elses_resident_and_targets_that_arent_tiles() {
         Some("the target must be a tile")
     );
     assert!(WalkTo.validate(&world, &me, &o(2.0, "nobody"), None).is_some());
+}
+
+/// Bug #1609: on a clock that runs ahead for a while, as a busy machine's wall clock does, the
+/// tick's path budget is gone before the search is done, so the walker sets off ticks later;
+/// without a budget they set off in the tick they are sent, however busy the machine.
+#[test]
+fn a_busy_machine_delays_the_walk_on_the_wall_clock_but_not_without_a_budget() {
+    let open = open();
+    let first_step = |walking: &mut Walking| {
+        let mut world = one_walker(&open, 2.0, 2.0, 10.0);
+        walk_to(&mut world.residents[0], 12.0, 12.0);
+        let mut scratch = Scratch::default();
+        for t in 1..=50 {
+            step(&mut world, &open, walking, &mut scratch);
+            if (w1(&world).x, w1(&world).y) != (2.0, 2.0) {
+                return t;
+            }
+        }
+        panic!("never set off");
+    };
+    // Busy for its first calls: each one finds the tick's budget gone; then idle.
+    let (mut ms, mut calls) = (0.0, 0);
+    let busy = move || {
+        calls += 1;
+        if calls <= 20 {
+            ms += 2.0 * PATH_BUDGET_MS;
+        }
+        ms
+    };
+    let mut on_a_busy_clock = Walking::with_clock(Arc::new(open.clone()), Box::new(busy));
+    let mut without_budget = Walking::without_budget(Arc::new(open.clone()));
+    let unhurried = first_step(&mut without_budget);
+    assert!(first_step(&mut on_a_busy_clock) > unhurried);
 }

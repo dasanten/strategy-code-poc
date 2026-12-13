@@ -1,9 +1,12 @@
-//! Transfers between realms (`apps/server/src/transfers.ts`, `CONTEXT.md`: Transfer, Trade Org
+//! Transfers between realms (`CONTEXT.md`: Transfer, Trade Org debt, Guaranteed carriage): the
 //! debt, Guaranteed carriage): the Trade Organization carries goods or coins from one realm to a
 //! city of another. A caravan standing at a transfer's warehouse takes it on, after the
 //! deliveries ordered there, and carries it out instead of going on along its route
 //! (`TransferJob`), then goes back to its route.
 
+use crate::world_index::{
+    building_by_id, building_index, city_by_id, horse_by_id, resident_by_id, resident_mut,
+};
 use csp_shared::balance::{DELIVERY_DRIVE_TRIES, DELIVERY_LOAD, MAP_SIZE};
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::wrap_distance;
@@ -17,12 +20,15 @@ use serde_json::Value;
 use crate::events::record_event;
 use crate::goods_deps::{end_offer, new_id, realm_name, OrderSender};
 use crate::holders::{move_between, Holder};
+use crate::order_meta::OrderMeta;
 use crate::order_sender::commands;
+use crate::orders::map_size;
+use crate::queries::city::for_sale;
 use crate::queries::goods::{free_stock, units_that_fit, units_that_fit_carriage};
 use crate::queries::names::{good_of, held, placed};
 use crate::queries::offers::offer_storage;
 use crate::queries::residents::{good_weight, is_down};
-use crate::queries::standing::TRADE_ORG;
+use crate::queries::standing::{organization_label, TRADE_ORG};
 use crate::queries::trade_org::trade_org_hq;
 use crate::queries::transfer::{
     fee_at_pick_up, hand_in_problem, nearest_warehouse, pick_up_transfer_problem, quote_transfer,
@@ -30,6 +36,9 @@ use crate::queries::transfer::{
 };
 use crate::queries::warehouse::trade_coin_warehouse;
 use crate::queries::warehouse_trade::{debt_of, delivery_storage};
+use crate::running::{in_place, no_ties, RunningOrder};
+use crate::script_actions::{arg, arg_as, ActionGroup, Request, ScriptAction};
+use crate::script_views::ScriptType;
 use crate::sight::InvariantViolation;
 
 fn realm_of(world: &WorldState, user_id: u64) -> Option<&csp_shared::world::Realm> {
@@ -52,11 +61,11 @@ pub fn order_pick_up(
     good: Good,
     units: f64,
 ) {
-    let from = world.cities.iter().find(|c| c.id == from_city_id).cloned();
-    let to = world.cities.iter().find(|c| c.id == to_city_id).cloned();
+    let from = city_by_id(world, from_city_id).cloned();
+    let to = city_by_id(world, to_city_id).cloned();
     let storage = delivery_storage(world, from_city_id).map(xy);
     let (Some(from), Some(to), Some(storage)) = (from, to, storage) else { return };
-    let Some(to_realm) = to.realm_id.clone() else { return };
+    let Some(to_realm) = receiving_org(&to) else { return };
     let Some(warehouse) = nearest_warehouse(world, storage, size).map(|w| w.id.clone()) else {
         return;
     };
@@ -83,7 +92,7 @@ pub fn order_pick_up(
         fee: 0.0,
         from_city: Some(from.name.clone()),
         name: None,
-        to_realm: realm_name(world, &to_realm),
+        to_realm: organization_label(world, &to_realm),
         to_realm_id: to_realm,
         city_id: to.id.clone(),
         city: to.name.clone(),
@@ -103,7 +112,7 @@ pub fn order_debt_collection(
     coins: f64,
     offer_id: Option<&str>,
 ) {
-    let Some(storage) = world.buildings.iter().find(|b| b.id == storage_id).cloned() else {
+    let Some(storage) = building_by_id(world, storage_id).cloned() else {
         return;
     };
     let warehouse = nearest_warehouse(world, xy(&storage), size).cloned();
@@ -174,6 +183,13 @@ pub fn apply_transfer(
     order_pick_up(world, size, &realm, &s("fromCityId"), &s("toCityId"), good, units);
 }
 
+pub(crate) static TRANSFER_META: OrderMeta = OrderMeta::fns(
+    "transfer",
+    |w, s, o, _| validate_transfer(w, s, o),
+    |w, s, o, t| apply_transfer(w, s, o, map_size(t)),
+)
+.gets_off_first();
+
 /// Checks a hand-in order (`handInOrder.validate`).
 pub fn validate_hand_in(
     world: &WorldState,
@@ -183,7 +199,7 @@ pub fn validate_hand_in(
     let o = &order.fields;
     let realm = realm_of(world, sender.user_id);
     let id = o.get("residentId").and_then(Value::as_str);
-    let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id);
+    let r = id.and_then(|id| resident_by_id(world, id));
     let Some(realm) = realm.filter(|realm| commands(world, &realm.id, r)) else {
         return Some("not one of your residents".into());
     };
@@ -204,7 +220,7 @@ pub fn apply_hand_in(world: &mut WorldState, _sender: &OrderSender, order: &Orde
     let o = &order.fields;
     let id = o.get("residentId").and_then(Value::as_str);
     let Some(good) = o.get("good").and_then(Value::as_str).and_then(good_of) else { return };
-    if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+    if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
         r.order = Some(ResidentOrder::HandIn(HandInOrder {
             good,
             units: o.get("units").and_then(Value::as_f64).unwrap_or(0.0),
@@ -212,6 +228,28 @@ pub fn apply_hand_in(world: &mut WorldState, _sender: &OrderSender, order: &Orde
             to_city_id: o.get("toCityId").and_then(Value::as_str).unwrap_or_default().to_string(),
         }));
     }
+}
+
+pub(crate) static HAND_IN_META: OrderMeta = OrderMeta::fns(
+    "handIn",
+    |w, s, o, _| validate_hand_in(w, s, o),
+    |w, s, o, _| apply_hand_in(w, s, o),
+)
+.gets_off_first()
+.script(&[HAND_IN_ACTION]);
+
+const HAND_IN_ACTION: ScriptAction = ScriptAction {
+    name: "handIn",
+    group: ActionGroup::Trade,
+    request: Request::Fields(&[arg("good"), arg("units"), arg("toCityId"), arg_as("carriageId?", "carriageId")]),
+    cost: 10.0,
+    description: "On a Trade Org warehouse, hand in up to `units` of a good (coins too) from my hands, or from my carriage there, with the fee, for a caravan to bring to the storage of `toCityId`, a city of another realm.",
+    returns: ScriptType::String,
+};
+
+impl RunningOrder for HandInOrder {
+    in_place!();
+    no_ties!();
 }
 
 fn holder_stock(world: &WorldState, h: Holder) -> Stock {
@@ -230,7 +268,7 @@ pub fn hand_in(
     w: usize,
     payer: Holder,
 ) -> bool {
-    let to = world.cities.iter().find(|c| c.id == o.to_city_id).cloned();
+    let to = city_by_id(world, &o.to_city_id[..]).cloned();
     let storage = delivery_storage(world, &o.to_city_id).map(xy);
     let coin_warehouse = trade_coin_warehouse(world, &world.buildings[w]).map(|b| b.id.clone());
     let (Some(to), Some(storage), Some(cw)) = (to, storage, coin_warehouse) else { return false };
@@ -244,7 +282,7 @@ pub fn hand_in(
     }
     let tiles = transfer_tiles(size, xy(&world.buildings[w]), None, storage);
     let (units, fee) = quote_transfer(&holder_stock(world, payer), o.good, o.units, tiles, 0.0);
-    let cwi = world.buildings.iter().position(|b| b.id == cw).expect("a coin warehouse");
+    let cwi = building_index(world, &cw).expect("a coin warehouse");
     world.buildings[cwi].stock.get_or_insert_with(Stock::new);
     let into = if o.good == Good::Coins {
         Holder::Storage(cwi)
@@ -285,7 +323,7 @@ pub fn hand_in(
         fee: if units > 0.0 { fee } else { 0.0 },
         from_city: None,
         name: Some(world.residents[ri].name.clone()),
-        to_realm: realm_name(world, &to_realm),
+        to_realm: organization_label(world, &to_realm),
         to_realm_id: to_realm,
         city_id: to.id.clone(),
         city: to.name.clone(),
@@ -356,11 +394,7 @@ fn drop_transfer(world: &mut WorldState, id: &str) {
 
 /// The city's name, for the realm log (`cityName`).
 fn city_name(world: &WorldState, city_id: &str) -> String {
-    world
-        .cities
-        .iter()
-        .find(|c| c.id == city_id)
-        .map_or_else(|| "a lost city".into(), |c| c.name.clone())
+    city_by_id(world, city_id).map_or_else(|| "a lost city".into(), |c| c.name.clone())
 }
 
 /// The realm a transfer goes to: the recipient's, or the sender's once it goes back (`receiver`).
@@ -377,10 +411,10 @@ fn drop_off(world: &WorldState, t: &Transfer) -> Option<usize> {
     let id = if t.debt.is_none() || t.back {
         delivery_storage(world, &t.to_city_id).map(|b| b.id.clone())
     } else {
-        let w = world.buildings.iter().find(|b| b.id == t.warehouse_id)?;
+        let w = building_by_id(world, &t.warehouse_id)?;
         trade_coin_warehouse(world, w).map(|b| b.id.clone())
     }?;
-    world.buildings.iter().position(|b| b.id == id)
+    building_index(world, &id)
 }
 
 /// The building a pick-up collects at (`pickUpAt`), by index.
@@ -390,17 +424,24 @@ fn pick_up_at(
     t: Option<&Transfer>,
 ) -> Option<usize> {
     if let Some(debt) = t.and_then(|t| t.debt.as_ref()) {
-        return world.buildings.iter().position(|b| b.id == debt.storage_id);
+        return building_index(world, &debt.storage_id);
     }
     let id = delivery_storage(world, from_city_id?)?.id.clone();
-    world.buildings.iter().position(|b| b.id == id)
+    building_index(world, &id)
 }
 
-/// Whether the city is still the realm's, with a storage (`holds`).
+/// Whether the city is still the realm's, with a storage (`holds`). An NPC city paid a demand by
+/// Transfer is its own Organization (`CONTEXT.md`: NPC demand).
 fn holds(world: &WorldState, realm_id: &str, city_id: Option<&str>) -> bool {
-    world.cities.iter().find(|c| Some(c.id.as_str()) == city_id).is_some_and(|c| {
-        c.realm_id.as_deref() == Some(realm_id) && delivery_storage(world, &c.id).is_some()
+    city_id.and_then(|id| city_by_id(world, id)).is_some_and(|c| {
+        receiving_org(c).as_deref() == Some(realm_id) && delivery_storage(world, &c.id).is_some()
     })
+}
+
+/// Whom goods sent to a city go to: its realm, or an NPC city itself, which is paid its demands by
+/// Transfer (`CONTEXT.md`: NPC demand). None for a Trade Org city.
+fn receiving_org(city: &csp_shared::world::City) -> Option<String> {
+    city.realm_id.clone().or_else(|| for_sale(city).then(|| city.id.clone()))
 }
 
 /// Whether the sender still holds where its transfer is picked up (`senderHolds`).
@@ -434,9 +475,9 @@ fn count_on_board(job: &mut TransferJob, load: &Stock) {
 
 /// The building a job's step happens at (`stepBuilding`), by index.
 fn step_building(world: &WorldState, job: &TransferJob, t: Option<&Transfer>) -> Option<usize> {
-    let w = world.buildings.iter().position(|b| b.id == job.warehouse_id)?;
-    let coin = trade_coin_warehouse(world, &world.buildings[w])
-        .and_then(|c| world.buildings.iter().position(|b| b.id == c.id));
+    let w = building_index(world, &job.warehouse_id)?;
+    let coin =
+        trade_coin_warehouse(world, &world.buildings[w]).and_then(|c| building_index(world, &c.id));
     match job.step {
         TransferJobStep::Collect | TransferJobStep::Fee => {
             pick_up_at(world, job.from_city_id.as_deref(), t)
@@ -533,7 +574,7 @@ fn home_for(world: &WorldState, job: &TransferJob, t: &Transfer, size: i32) -> O
     if let Some(from) = &job.from_city_id {
         return holds(world, &t.realm_id, Some(from)).then(|| from.clone());
     }
-    let warehouse = world.buildings.iter().find(|b| b.id == job.warehouse_id);
+    let warehouse = building_by_id(world, &job.warehouse_id);
     let mut best = None;
     let mut best_tiles = f64::INFINITY;
     for c in &world.cities {
@@ -623,7 +664,7 @@ fn step_transfer(
     if !is_at((driver.x as i32, driver.y as i32), placed(&world.buildings[bi]), MAP_SIZE) {
         // Its horse Down, the carriage stands until it wakes or dies (`CONTEXT.md`: Down).
         let k = &world.carriages[ki];
-        let horse = k.horse_id.as_deref().and_then(|h| world.horses.iter().find(|x| x.id == h));
+        let horse = k.horse_id.as_deref().and_then(|h| horse_by_id(world, h));
         if horse.is_some_and(|h| is_down(h.down_until)) {
             return Next::Goes;
         }
@@ -729,12 +770,7 @@ fn step_transfer(
     let t = t.expect("a transfer for every step but return");
     match job.step {
         TransferJobStep::Collect => {
-            let w = world
-                .buildings
-                .iter()
-                .find(|x| x.id == job.warehouse_id)
-                .map(xy)
-                .expect("a warehouse");
+            let w = building_by_id(world, &job.warehouse_id).map(xy).expect("a warehouse");
             let to = drop_off(world, &t).map(|i| xy(&world.buildings[i]));
             let tiles = to.map_or(0.0, |to| transfer_tiles(size, w, Some(bxy), to));
             // What is set aside for a debt goes for no fee: none of it is taken at the pick-up,
@@ -905,7 +941,7 @@ fn log_arrived(world: &mut WorldState, t: &Transfer, units: f64, at: (f64, f64))
         from_realm_id: t.realm_id.clone(),
         from_realm: realm_name(world, &t.realm_id),
         to_realm_id: t.to_realm_id.clone(),
-        to_realm: realm_name(world, &t.to_realm_id),
+        to_realm: organization_label(world, &t.to_realm_id),
         back: t.back,
         city_id: t.to_city_id.clone(),
         city: city_name(world, &t.to_city_id),

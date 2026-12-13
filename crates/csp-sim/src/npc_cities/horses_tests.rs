@@ -1,6 +1,6 @@
-//! `apps/server/src/npc-horses.test.ts`, ported (T86.17): NPC cities have horses and breed them
-//! (`CONTEXT.md`: NPC horses, Breeding, Horse stats): two to start with and Food by them, a stable
-//! over them, and foals up to the number wanted for their size.
+//! NPC cities have horses and breed them (T86.17; `CONTEXT.md`: NPC horses, Breeding, Horse
+//! stats): two to start with and Food by them, a stable over them, and foals up to the number
+//! wanted for their size.
 
 use csp_shared::balance::{
     NpcCitySize, HORSE_FOOD_PER_DAY, MAX_HUNGER, NPC_HORSES_BASE, NPC_RESIDENTS_PER_HORSE,
@@ -10,8 +10,8 @@ use csp_shared::balance::{
 use csp_shared::footprint::is_at;
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{
-    Building, BuildingKind, City, CityProject, Good, Horse, Realm, Resident, Stock, Task,
-    TradeOrgCity, WorldState,
+    Building, BuildingKind, City, CityProject, ConstructionSite, Good, Horse, Realm, Resident,
+    Stock, Task, TradeOrgCity, WorldState,
 };
 use csp_shared::{footprint::Placed, terrain::TerrainMap};
 use serde_json::json;
@@ -101,6 +101,10 @@ fn stabled() -> (Village, String) {
         closed: None,
         damage: None,
         breedings: None,
+        decay: None,
+        ruined_at: None,
+        repair: None,
+        material: None,
     };
     stable.stock = Some(stock(&[(Good::Food, 500.0)]));
     v.world.buildings.push(stable);
@@ -183,6 +187,44 @@ mod with_horses {
         assert_eq!(in_stable.len() as f64, NPC_START_HORSES);
         assert_eq!(own.len() as f64, NPC_START_HORSES);
     }
+
+    /// Bug #1755: their Food went on a pile in the middle of the stable, which broke
+    /// goods-in-place. A finished stable keeps it in its storage.
+    #[test]
+    fn puts_their_food_in_the_stables_storage_not_on_its_footprint() {
+        let (mut v, stable) = stabled();
+        let city = v.city.clone();
+        v.world.horses.retain(|h| !owns_horse(HorseOwner::City(&city), h));
+        v.world.piles.clear();
+        building_mut(&mut v.world, &stable).stock = Some(stock(&[(Good::Food, 7.0)]));
+        give_npc_horses(&mut v.world, &v.terrain, &city);
+        let food = (NPC_START_HORSES * NPC_START_HORSE_FOOD_DAYS * HORSE_FOOD_PER_DAY).ceil();
+        let held = building(&v.world, &stable).stock.as_ref().and_then(|s| s.get(&Good::Food));
+        assert_eq!(held.copied(), Some(7.0 + food));
+        assert!(v.world.piles.is_empty());
+        assert_eq!(check_all(&v.world, &v.terrain), []);
+    }
+
+    /// A stable still being built holds no goods: the Food lies on its own pile tile.
+    #[test]
+    fn puts_their_food_on_a_stable_sites_north_west_tile() {
+        let (mut v, stable) = stabled();
+        let city = v.city.clone();
+        v.world.horses.retain(|h| !owns_horse(HorseOwner::City(&city), h));
+        v.world.piles.clear();
+        let b = building_mut(&mut v.world, &stable);
+        b.stock = None;
+        b.site = Some(ConstructionSite { delivered: Stock::new(), work: 0.0 });
+        let (x, y) = (b.x, b.y);
+        give_npc_horses(&mut v.world, &v.terrain, &city);
+        assert_eq!(v.world.piles.len(), 1);
+        assert_eq!((v.world.piles[0].x, v.world.piles[0].y), (x, y));
+        let misplaced: Vec<_> = check_all(&v.world, &v.terrain)
+            .into_iter()
+            .filter(|f| f.invariant == "goods-in-place")
+            .collect();
+        assert_eq!(misplaced, []);
+    }
 }
 
 /// The stable the city would lay out next, with wood enough that nothing comes before it.
@@ -190,7 +232,9 @@ fn next_project_stable(v: &mut Village) -> (i32, i32) {
     let i = storage_of(&v.world, &v.city);
     v.world.buildings[i].stock.get_or_insert_with(Stock::new).insert(Good::Wood, 500.0);
     match next_project(&v.world, v.city(), &v.home, &v.terrain) {
-        Some(CityProject::Build { building: BuildingKind::Stable, x, y }) => (x as i32, y as i32),
+        Some(CityProject::Build { building: BuildingKind::Stable, x, y, .. }) => {
+            (x as i32, y as i32)
+        }
         other => panic!("wanted a stable, got {other:?}"),
     }
 }
@@ -275,7 +319,7 @@ mod the_stable_of_an_npc_city_with_horses {
     }
 
     #[test]
-    #[ignore = "7.0 s alone; see #1132"]
+    #[ignore = "9.3 s alone; see #1132"]
     fn takes_its_time_from_a_village_with_no_wood_at_all_and_the_food_by_them_lasts() {
         let mut v = village(None);
         let city = v.city.clone();
@@ -351,7 +395,7 @@ mod an_npc_city_breeding_its_horses {
     }
 
     #[test]
-    #[ignore = "6.8 s alone; see #1132"]
+    #[ignore = "10.7 s alone; see #1132"]
     fn stops_at_the_number_it_wants() {
         let (mut v, stable) = stabled();
         let city = v.city.clone();
@@ -479,6 +523,7 @@ mod an_npc_city_breeding_its_horses {
             let c = v.city_mut();
             c.trade_org = Some(TradeOrgCity::Post);
             c.layout = None;
+            c.temperament = None;
         }
         run(&mut v.world, &v.terrain, days(0.25), |world| assert!(breeders(world).is_empty()));
         let city = v.city.clone();
@@ -545,6 +590,10 @@ mod a_daughter_with_no_horse {
             closed: None,
             damage: None,
             breedings: None,
+            decay: None,
+            ruined_at: None,
+            repair: None,
+            material: None,
         };
         b.stock = None;
         v.world.buildings.push(b);

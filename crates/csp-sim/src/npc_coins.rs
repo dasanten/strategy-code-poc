@@ -1,26 +1,24 @@
-//! Whether an NPC city has a way to earn Coins (`apps/server/src/npc-coins.ts`, `CONTEXT.md`: NPC
-//! reserve). A city with none doesn't count Coins as short (`shortages`), so its war chest can't
-//! keep it from being full (`CONTEXT.md`: Full city). Its war chest stays in its reserve for
-//! everything else.
+//! Whether an NPC city has a way to earn Coins (`CONTEXT.md`: NPC reserve). A city with none
+//! doesn't count Coins as short (`shortages`), so its war chest can't keep it from being full
+//! (`CONTEXT.md`: Full city). Its war chest stays in its reserve for everything else.
 
-use csp_shared::balance::NPC_TRADER_REACH;
-use csp_shared::terrain::wrap_distance;
 use csp_shared::world::{BuildingKind, City, Good, WorldState};
 
 use crate::npc_behaviour::npc_home;
 use crate::npc_chain::{makes, short_goods};
-use crate::npc_scouts::knows_node;
-use crate::queries::building::node_good;
+use crate::npc_scouts::knows_node_of;
+use crate::world_index::buildings_of_kinds;
+
 use crate::queries::names::held;
 use crate::queries::npc_trade::{npc_city_stock, npc_reserve};
-use crate::queries::warehouse::trade_coin_warehouse;
+use crate::queries::warehouse::{in_traders_reach, trade_coin_warehouse};
 use crate::sight::InvariantViolation;
 
 /// Whether an NPC city can earn Coins (`earnsCoins`, `CONTEXT.md`: NPC reserve): it has gold or a
 /// mint of its own, or trade in reach. Of its own: a mint or a gold mine, finished or begun
 /// (`makes`), Gold ore in its storages, or a gold node it knows of (`knows_node`). In reach: a
-/// finished Trade Org warehouse that trades (`trade_coin_warehouse`) within `NPC_TRADER_REACH` of
-/// its home; or a wandering trader whose loop passes within `TRADER_STOP_REACH` of its town hall
+/// Trade Org warehouse that trades (`trade_coin_warehouse`) in its trader's reach of its home
+/// (`in_traders_reach`); or a wandering trader whose loop passes within `TRADER_STOP_REACH` of its town hall
 /// (`on_a_traders_loop`). `size` is the map's.
 pub fn earns_coins(world: &WorldState, city: &City, size: i32) -> bool {
     if makes(world, city, Good::Coins) || makes(world, city, Good::GoldOre) {
@@ -31,18 +29,12 @@ pub fn earns_coins(world: &WorldState, city: &City, size: i32) -> bool {
     }
     let Some(home) = npc_home(world, &city.id) else { return false };
     let home_at = (home.x as i32, home.y as i32);
-    for node in &world.nodes {
-        if node_good(node.kind) == Good::GoldOre
-            && knows_node(city, home_at, (node.x as i32, node.y as i32), size)
-        {
-            return true;
-        }
+    if knows_node_of(world, city, home_at, Good::GoldOre, size) {
+        return true;
     }
-    let warehouse = world.buildings.iter().any(|b| {
-        b.kind == BuildingKind::Warehouse
-            && b.site.is_none()
+    let warehouse = buildings_of_kinds(world, &[BuildingKind::Warehouse]).any(|(_, b)| {
+        in_traders_reach(world, home_at, b, size).is_some()
             && trade_coin_warehouse(world, b).is_some()
-            && wrap_distance(size, home_at, (b.x as i32, b.y as i32)) <= NPC_TRADER_REACH
     });
     warehouse || on_a_traders_loop(world, city, size)
 }

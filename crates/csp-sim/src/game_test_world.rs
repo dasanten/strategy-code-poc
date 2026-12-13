@@ -1,6 +1,6 @@
-//! A running game for the tests that step the whole world as the TypeScript tests' `stepWorld`
-//! did, with the order queue, walking and the default scripts (`test-default-scripts.ts`): the
-//! tests ported late (T89.1) from cases first stubbed while those were missing. Test-only.
+//! A running game for the tests that step the whole world, with the order queue, walking and the
+//! default scripts: the tests ported late (T89.1) from cases first stubbed while those were
+//! missing. Test-only.
 
 use std::sync::Arc;
 
@@ -9,7 +9,9 @@ use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{Resident, WorldState};
 use serde_json::Value;
 
-use crate::invariants::{check_invariants, world_invariants, Invariant};
+use crate::invariants::{
+    all_at_rest, check_invariants, rests_untouched, world_invariants, Invariant,
+};
 use crate::order_sender::OrderSender;
 use crate::orders::{OrderQueue, OrderReply};
 use crate::script_runner::default_host::DefaultScripts;
@@ -58,7 +60,7 @@ impl Game {
         let scripts = DefaultScripts::new(terrain.clone(), &senders);
         let orders = OrderQueue::new(scripts.kinds.clone(), Some(terrain.clone()));
         // A clock that never runs out, so how far a way is found doesn't hang on the machine.
-        let walking = Walking::with_clock(terrain.clone(), Box::new(|| 0.0));
+        let walking = Walking::without_budget(terrain.clone());
         Game {
             world,
             terrain,
@@ -84,7 +86,7 @@ impl Game {
     /// the reason it was rejected.
     pub fn order(&mut self, user_id: u64, order: Value) -> String {
         let answer = self.receive(user_id, order);
-        self.orders.apply_all(&mut self.world);
+        self.orders.apply_waiting(&mut self.world, &mut self.scratch);
         answer
     }
 
@@ -103,7 +105,8 @@ impl Game {
                 r.hunger = MAX_HUNGER;
             }
         }
-        self.orders.apply_all(&mut self.world);
+        let resting = all_at_rest(&self.world);
+        self.orders.apply_waiting(&mut self.world, &mut self.scratch);
         if self.scripts_run {
             assert_eq!(self.scripts.run_all(&mut self.world, &mut self.scratch), vec![]);
         }
@@ -111,6 +114,7 @@ impl Game {
             if self.walks { Some(&mut self.walking) } else { None };
         step_world(&mut self.world, &self.terrain, &mut self.scratch, walking, None);
         assert_eq!(check_invariants(&self.world, &self.terrain, &self.invariants), vec![]);
+        assert_eq!(rests_untouched(&resting, &self.world), vec![]);
     }
 
     /// `ticks` ticks.
@@ -183,6 +187,7 @@ pub fn run_script(
         explored: &explored,
         kinds: &kinds,
         edge: None,
+        land: None,
         params: None,
     };
     let mut bound = crate::script_bindings::bind_script(ctx).expect("a script bound");

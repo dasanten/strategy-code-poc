@@ -1,11 +1,13 @@
-//! How an NPC city grows (`apps/server/src/npc-growth.ts`, `CONTEXT.md`: NPC city): it pairs its
-//! adults, builds a house when it has a food surplus and no free housing, a farm when the farmers
-//! it wants don't fit, and the workplace for a material it needs but has no workplace for. With no
-//! room left inside its wall it builds on its edge, puts up a new wall `NPC_WALL_STEP` tiles
-//! further out and then tears down the old one. All through the orders a Player's residents take
-//! (ADR 0002). The city decides all this in its planning pass and keeps the project in its plan;
-//! each tick it only gives its builders their part in it (`take_part`).
+//! How an NPC city grows (`CONTEXT.md`: NPC city): it pairs its adults, builds a house when it has
+//! a food surplus and no free housing, a farm when the farmers it wants don't fit, and the
+//! workplace for a material it needs but has no workplace for. With no room left inside its wall
+//! it builds on its edge, puts up a new wall `NPC_WALL_STEP` tiles further out and then tears down
+//! the old one. All through the orders a Player's residents take (ADR 0002). The city decides all
+//! this in its planning pass and keeps the project in its plan; each tick it only gives its
+//! builders their part in it (`take_part`).
 
+use crate::world_index::{building_by_id, city_buildings, resident_by_id, sites};
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::f64::consts::PI;
 
@@ -17,7 +19,7 @@ use csp_shared::footprint::{covers, footprint_tiles, is_at, Placed, FOOTPRINT};
 use csp_shared::terrain::{wrap, wrap_delta, wrap_distance, TerrainMap};
 use csp_shared::world::{
     Building, BuildingKind, City, CityJobKind, CityProject, Good, GoodsSpot, PickUpOrder,
-    ResidentOrder, Stock, Task, TearDownOrder, Tile, TradeOrgCity, WorldState,
+    ResidentOrder, Stock, Task, TearDownOrder, Tile, TradeOrgCity, WallMaterial, WorldState,
 };
 use serde_json::json;
 
@@ -28,16 +30,18 @@ use crate::npc_chain::{
     short_goods, SurplusWork,
 };
 use crate::npc_inner_wall::{inner_wall_project, outer_walls, Rings as InnerRings};
-use crate::npc_plan::{farmers_wanted, food_short};
-use crate::npc_scouts::knows_node;
+use crate::npc_plan::farmers_to_feed;
+use crate::npc_scouts::{gave_up_site, nearest_node};
+use crate::npc_stone_walls::{outer_ring_of_stone, stone_upgrade_project, wants_stone_for_walls};
+use crate::npc_supply::{materials_at_hand, may_begin, site_stuck};
 use crate::npc_training::wants_training_ground;
 use crate::placing::Ground;
 use crate::queries::building::{
-    build_materials, build_problem, building_at, materials_needed, max_workers, node_corner,
-    node_good, node_workplace, work_needed,
+    build_materials_of, build_problem, building_at, construction_at, is_stone, materials_needed,
+    max_workers, node_workplace, work_needed, workplace_node,
 };
-use crate::queries::city::{has_food_surplus, in_city_area, is_city_building};
-use crate::queries::city_area::{city_area_tiles, city_membership, free_housing};
+use crate::queries::city::{has_food_surplus, in_city_area};
+use crate::queries::city_area::{city_area_tiles, cuts_city, free_housing};
 use crate::queries::horses::{owns_horse, HorseOwner};
 use crate::queries::names::{held, held_in, kind_name, placed};
 use crate::queries::npc_trade::{is_big_npc_city, npc_city_stock, npc_needs_scale, npc_reserve};
@@ -77,7 +81,17 @@ impl Rings {
 
 /// A building project (`BuildProject`).
 fn build(building: BuildingKind, at: (i32, i32)) -> CityProject {
-    CityProject::Build { building, x: f64::from(at.0), y: f64::from(at.1) }
+    CityProject::Build { building, x: f64::from(at.0), y: f64::from(at.1), material: None }
+}
+
+/// A wall or gate project of `material`: stone for a stone one; any other project as it is.
+fn with_material(p: CityProject, material: Option<WallMaterial>) -> CityProject {
+    match p {
+        CityProject::Build { building, x, y, .. } if is_stone(building, material) => {
+            CityProject::Build { building, x, y, material }
+        }
+        p @ (CityProject::Build { .. } | CityProject::TearDown { .. }) => p,
+    }
 }
 
 /// Whether a city grows at all (`cityGrows`): an NPC city always, the Trade Organization's cities
@@ -104,6 +118,27 @@ pub fn city_project(
         .then(|| hq::hq_project(world, city, terrain))
         .flatten()
         .or_else(|| trade_org_chain_project(world, city, home, terrain))
+        .or_else(|| tear_down_dead_workplace(world, city))
+}
+
+/// A finished workplace of the city's that stands where its node ran dry (`CONTEXT.md`: Running
+/// dry): it makes nothing any more.
+pub fn dead_workplace<'w>(world: &'w WorldState, city: &City) -> Option<&'w Building> {
+    own_workplaces(world, city).into_iter().find(|b| b.site.is_none() && on_dry_node(world, b))
+}
+
+/// Whether a workplace stands on a node that ran dry and has not come back (`CONTEXT.md`: Running
+/// dry).
+pub fn on_dry_node(world: &WorldState, b: &Building) -> bool {
+    on_node(b.kind)
+        && workplace_node(world, b).is_none()
+        && world.dry_nodes.iter().any(|d| covers(placed(b), d.x as i32, d.y as i32, MAP_SIZE))
+}
+
+/// Its builders tear down a workplace whose node ran dry, for its materials, once they have
+/// nothing better to do (`CONTEXT.md`: Running dry, NPC city).
+fn tear_down_dead_workplace(world: &WorldState, city: &City) -> Option<CityProject> {
+    dead_workplace(world, city).map(|b| CityProject::TearDown { building_id: b.id.clone() })
 }
 
 /// The chain a Trade Org city builds (`tradeOrgChainProject`): a workplace of its own it has begun,
@@ -115,7 +150,8 @@ fn trade_org_chain_project(
     terrain: &TerrainMap,
 ) -> Option<CityProject> {
     let own: HashSet<&String> = city.workplace_ids.iter().flatten().collect();
-    if let Some(begun) = world.buildings.iter().find(|b| b.site.is_some() && own.contains(&b.id)) {
+    if let Some(begun) = sites(world).find(|b| own.contains(&b.id) && !gave_up_site(world, city, b))
+    {
         return Some(build(begun.kind, (begun.x as i32, begun.y as i32)));
     }
     let rings = if city.trade_org == Some(TradeOrgCity::Hq) {
@@ -147,9 +183,8 @@ pub fn stop_builders_who_cant_go_on(
 ) {
     for &i in adults {
         let Some(ResidentOrder::Build(o)) = &world.residents[i].order else { continue };
-        let Some(site) = world.buildings.iter().find(|b| Some(&b.id) == o.site_id.as_ref()) else {
-            continue;
-        };
+        let site = o.site_id.as_ref().and_then(|id| building_by_id(world, id));
+        let Some(site) = site else { continue };
         let store = storage.map(|s| &world.buildings[s]);
         if site.site.is_some() && !can_do_more(world, i, site, store) {
             world.residents[i].order = None;
@@ -175,6 +210,8 @@ pub fn can_do_more(
     let need = materials_needed(site);
     pick(Some(&r.carried), &need).is_some()
         || pick(storage.and_then(|s| s.stock.as_ref()), &need).is_some()
+        // A daughter's builders fetch from its supplying mother (`CONTEXT.md`: Founding; #1379).
+        || crate::npc_founding::mother_holds(world, r.city_id.as_deref(), &need)
 }
 
 /// Whether a resident is building (by the Build default or not), tearing down or delivering
@@ -184,7 +221,9 @@ pub fn is_builder(r: &csp_shared::world::Resident) -> bool {
         r.script.as_ref().is_some_and(|s| s.script_id == 0 && s.task == Some(Task::Build));
     building
         || match &r.order {
-            Some(ResidentOrder::Build(_)) | Some(ResidentOrder::TearDown(_)) => true,
+            Some(ResidentOrder::Build(_))
+            | Some(ResidentOrder::TearDown(_))
+            | Some(ResidentOrder::Repair(_)) => true,
             Some(ResidentOrder::Drop(o)) => matches!(o.to, GoodsSpot::Site { .. }),
             Some(ResidentOrder::PickUp(o)) => {
                 matches!(o.from, GoodsSpot::Storage { .. }) && !o.goods.contains_key(&Good::Food)
@@ -198,10 +237,7 @@ pub fn is_builder(r: &csp_shared::world::Resident) -> bool {
 fn partner_carrying(world: &WorldState, i: usize) -> bool {
     let r = &world.residents[i];
     let Some(pair) = &r.pair else { return false };
-    world
-        .residents
-        .iter()
-        .find(|x| x.id == pair.partner_id)
+    resident_by_id(world, &pair.partner_id)
         .is_some_and(|p| p.carrying.as_ref().is_some_and(|c| c.partner_id == r.id))
 }
 
@@ -237,32 +273,36 @@ pub fn pair_adults(world: &mut WorldState, city: &City, adults: &[usize]) {
 /// Gives a resident their part in a project, if there is one for them (`takePart`): walking to the
 /// tile and tearing down there; or building it by the game's Build default. For a tile of wall they
 /// first take enough for a few tiles from the storage. False when they can't help, or the building
-/// to tear down is gone. With `deliver`, only bringing materials they carry.
+/// to tear down is gone. With `deliver`, only bringing materials they carry. A site further from
+/// the storage than `NPC_NODE_REACH` they set out for with the Food for the walk there and back,
+/// and fetch more before they lack what the walk home eats (`far_site_food`, #1379).
 pub fn take_part(
     world: &mut WorldState,
     i: usize,
     project: &CityProject,
     storage: Option<usize>,
     deliver: bool,
+    terrain: Option<&TerrainMap>,
 ) -> bool {
     let r = &world.residents[i];
     if deliver {
         let carries = match project {
-            CityProject::Build { x, y, .. } => building_at(world, *x as i32, *y as i32, MAP_SIZE)
-                .filter(|s| s.site.is_some())
-                .and_then(|s| pick(Some(&r.carried), &materials_needed(s)))
-                .is_some(),
+            CityProject::Build { building, x, y, material } => {
+                project_site(world, *building, *material, *x, *y)
+                    .and_then(|s| pick(Some(&r.carried), &materials_needed(s)))
+                    .is_some()
+            }
             CityProject::TearDown { .. } => false,
         };
         // Carrying the materials of a few tiles of wall, they help with this one.
-        let wall = matches!(project, CityProject::Build { building, .. } if for_wall(*building, &r.carried));
+        let wall = matches!(project, CityProject::Build { building, material, .. } if for_wall(*building, *material, &r.carried));
         if !carries && !wall {
             return false;
         }
     }
-    let (building, x, y) = match project {
+    let (building, x, y, material) = match project {
         CityProject::TearDown { building_id } => {
-            let Some(b) = world.buildings.iter().find(|x| &x.id == building_id) else {
+            let Some(b) = building_by_id(world, building_id) else {
                 return false;
             };
             let (bid, at) = (b.id.clone(), (b.x, b.y));
@@ -276,16 +316,53 @@ pub fn take_part(
             }
             return true;
         }
-        CityProject::Build { building, x, y } => (*building, *x, *y),
+        CityProject::Build { building, x, y, material } => (*building, *x, *y, *material),
     };
+    let far_food =
+        storage.and_then(|s| far_site_food(world, i, &world.buildings[s], (x, y), terrain));
+    // For a far site they take their Food from the storage as they start: the Build default walks
+    // to the site before it looks at what they carry, and a pass that came between would put it
+    // away again (as a worker's set-out Food, `take_set_out_food`).
+    let mut set_out: Option<ResidentOrder> = None;
+    if let (Some((_, take)), Some(s)) = (far_food, storage) {
+        let store = &world.buildings[s];
+        let has = held_in(store.stock.as_ref(), Good::Food).floor();
+        let short = (take - held(&world.residents[i].carried, Good::Food)).floor();
+        let fits = crate::queries::goods::units_that_fit(r, Good::Food, world.tick as f64).floor();
+        let units = short.min(has).min(fits);
+        if units >= 1.0 {
+            let (sid, at) = (store.id.clone(), (store.x, store.y));
+            if is_at((r.x as i32, r.y as i32), placed(store), MAP_SIZE) {
+                let from = GoodsSpot::Storage { storage_id: sid };
+                let goods = Stock::from([(Good::Food, units)]);
+                set_out = Some(ResidentOrder::PickUp(PickUpOrder { from, goods }));
+            } else {
+                walk_to(&mut world.residents[i], at);
+                return true;
+            }
+        }
+    }
     let start_build = |world: &mut WorldState| {
-        world.residents[i].order = None;
-        let memory = json!({ "building": kind_name(building), "at": { "x": x, "y": y } });
+        world.residents[i].order = set_out.clone();
+        // Numbers as a script keeps them: a whole one reads back as one (`running-scripts-sound`).
+        let num = csp_lang::plain::number_json;
+        let mut memory =
+            json!({ "building": kind_name(building), "at": { "x": num(x), "y": num(y) } });
+        if is_stone(building, material) {
+            memory["material"] = json!("stone");
+        }
+        if let Some((at, take)) = far_food {
+            memory["foodAt"] = num(at);
+            memory["foodTake"] = num(take);
+        }
+        // Until the Build default walks out, nobody takes them for stuck (`site_ahead`).
+        if set_out.is_some() {
+            memory["setOut"] = json!(true);
+        }
         world.residents[i].script = Some(default_script(Task::Build, memory));
         true
     };
-    let Some(site) = building_at(world, x as i32, y as i32, MAP_SIZE).filter(|s| s.site.is_some())
-    else {
+    let Some(site) = project_site(world, building, material, x, y) else {
         return start_build(world);
     };
     let need = materials_needed(site);
@@ -295,7 +372,7 @@ pub fn take_part(
     // For a tile of wall, enough for a few tiles at once: the rest goes to the next ones.
     let wall = building == BuildingKind::Wall || building == BuildingKind::Gate;
     let store = storage.map(|s| &world.buildings[s]);
-    let stocked = if wall && !for_wall(building, &r.carried) {
+    let stocked = if wall && !for_wall(building, material, &r.carried) {
         pick(store.and_then(|s| s.stock.as_ref()), &times(&need, NPC_WALL_TILES_PER_TRIP))
     } else {
         None
@@ -313,13 +390,62 @@ pub fn take_part(
     can_do_more(world, i, site, store) && start_build(world)
 }
 
-/// Whether a resident carries materials for walls or gates, for a project of `building`
-/// (`forWall`).
-fn for_wall(building: BuildingKind, carried: &Stock) -> bool {
+/// For a builder of a site at `at` further from the storage than `NPC_NODE_REACH`, the Build
+/// default's `foodAt` and `foodTake` (#1379: Larkspur's builders set out for a quarry 360 tiles
+/// away with a few units and went Down on the way back): Food below what the walk home eats, over
+/// what it fetches below anyway (`road_crew_food`), and enough for the walk there and back and a
+/// few days of work on top (`set_out_food`). `None` for a site nearer.
+pub fn far_site_food(
+    world: &WorldState,
+    i: usize,
+    storage: &Building,
+    at: (f64, f64),
+    terrain: Option<&TerrainMap>,
+) -> Option<(f64, f64)> {
+    use csp_shared::balance::{road_crew_food, set_out_food, NPC_NODE_REACH, WALK_TICKS_PER_TILE};
+    let from = (storage.x as i32, storage.y as i32);
+    let to = (at.0 as i32, at.1 as i32);
+    let size = terrain.map_or(MAP_SIZE, |t| t.size);
+    if wrap_distance(size, from, to) <= NPC_NODE_REACH {
+        return None;
+    }
+    let walk = match terrain {
+        Some(t) => {
+            crate::walk_time::walk_time(world, t, &|_, _| true, &world.residents[i], from, to)
+        }
+        None => wrap_distance(size, from, to) * WALK_TICKS_PER_TILE,
+    };
+    let food_at = road_crew_food(walk);
+    Some((food_at, set_out_food(walk) + food_at))
+}
+
+/// Whether a resident carries materials for walls or gates, for a project of `building` of
+/// `material` (`forWall`).
+fn for_wall(building: BuildingKind, material: Option<WallMaterial>, carried: &Stock) -> bool {
     if building != BuildingKind::Wall && building != BuildingKind::Gate {
         return false;
     }
-    pick(Some(carried), &build_materials(building)).is_some()
+    pick(Some(carried), &build_materials_of(building, material)).is_some()
+}
+
+/// The construction site a build project of `building` of `material` at (x, y) works on, if one
+/// is laid out: a stone one over a wooden wall too (`CONTEXT.md`: Wood or stone).
+pub fn project_site(
+    world: &WorldState,
+    building: BuildingKind,
+    material: Option<WallMaterial>,
+    x: f64,
+    y: f64,
+) -> Option<&Building> {
+    construction_at(world, x as i32, y as i32, building).filter(|s| {
+        s.site.is_some()
+            && (!is_wall_kind(s.kind)
+                || is_stone(s.kind, s.material) == is_stone(building, material))
+    })
+}
+
+fn is_wall_kind(kind: BuildingKind) -> bool {
+    matches!(kind, BuildingKind::Wall | BuildingKind::Gate)
 }
 
 /// `n` times the goods (`times`).
@@ -352,22 +478,44 @@ pub fn next_project(
     let rings = wall_rings(world, city, home, terrain.size);
     if let Some(r) = &rings {
         if let Some(old) = old_wall_to_tear_down(world, city, home, terrain, r) {
+            // Its old towers go with it, first (`CONTEXT.md`: Tower).
+            let size = terrain.size;
+            let old = crate::npc_towers::old_tower(world, city, home, r.inner, r.outer, size)
+                .unwrap_or(old);
             return Some(CityProject::TearDown { building_id: old });
         }
     }
-    let want = wanted(world, city, home, terrain, rings.as_ref())?;
-    Some(materials_first(world, city, home, terrain, rings.as_ref(), want, &mut HashSet::new()))
-}
-
-/// What the residents of a city carry, all together (`carriedBy`).
-fn carried_by(world: &WorldState, city: &City) -> Stock {
-    let mut out = Stock::new();
-    for r in world.residents.iter().filter(|r| r.city_id.as_ref() == Some(&city.id)) {
-        for (good, n) in &r.carried {
-            *out.entry(*good).or_insert(0.0) += n;
-        }
+    // What it wants most of what doesn't wait for its founding party's Wood and Stone (`CONTEXT.md`:
+    // Full city; #1379: a mine waiting on the party's Stone kept a big city from its wooden inner
+    // ring, which it had the Wood for).
+    let first = |want: CityProject| {
+        materials_first(world, city, home, terrain, rings.as_ref(), want, &mut HashSet::new())
+    };
+    // What those that wait lack, the most wanted's first.
+    let waiting: RefCell<Vec<Good>> = RefCell::default();
+    let ok = |p: &CityProject| {
+        let lacks = crate::npc_founding::lacks_past_party(world, city, &first(p.clone()));
+        let goes = lacks.is_empty();
+        waiting.borrow_mut().extend(lacks);
+        goes
+    };
+    if let Some(want) = wanted(world, city, home, terrain, rings.as_ref(), &ok) {
+        return Some(first(want));
     }
-    out
+    // While it keeps Wood or Stone for its founding party's load (saving for it, or its daughter
+    // lacking the rest), a building that would spend them
+    // waits (`CONTEXT.md`: Full city; Daniel, 2026-11-19, #1379): the workplace for a material the
+    // party lacks instead, if it has none, then for one those that wait lack (#1559: a village
+    // holding its party's Wood but not a trip's of its new wall's on top had no lumber camp, and
+    // waited for that Wood for ever), else nothing, so its hands gather them.
+    crate::npc_founding::founding_lacks(world, city, Some(home), terrain.size)
+        .into_iter()
+        .map(|short| short.good)
+        .chain(waiting.into_inner())
+        .filter_map(|good| {
+            chain_project(world, city, home, terrain, rings.as_ref(), good, &mut HashSet::new())
+        })
+        .find(|p| !crate::npc_founding::waits_for_party(world, city, p))
 }
 
 /// How many of a city's adults build at once (`npcBuilders`): `NPC_BUILDERS` for each step of an
@@ -387,27 +535,15 @@ pub fn npc_builders(world: &WorldState, city: &City) -> f64 {
 /// Whether an NPC city has no finished storage yet (`noStorageYet`).
 pub fn no_storage_yet(world: &WorldState, city: &City) -> bool {
     city.trade_org.is_none()
-        && !world.buildings.iter().any(|b| {
-            b.city_id.as_ref() == Some(&city.id)
-                && b.kind == BuildingKind::Storage
-                && b.site.is_none()
-        })
+        && !city_buildings(world, &city.id)
+            .any(|b| b.kind == BuildingKind::Storage && b.site.is_none())
 }
 
 /// Whether an NPC city has no finished farm yet (`noFarm`).
 pub fn no_farm(world: &WorldState, city: &City) -> bool {
     city.trade_org.is_none()
-        && !world.buildings.iter().any(|b| {
-            b.kind == BuildingKind::Farm && b.city_id.as_ref() == Some(&city.id) && b.site.is_none()
-        })
-}
-
-/// Where a project builds, and what (`want.x`, `want.y`, `want.building`).
-fn build_of(p: &CityProject) -> (BuildingKind, i32, i32) {
-    match p {
-        CityProject::Build { building, x, y } => (*building, *x as i32, *y as i32),
-        CityProject::TearDown { .. } => unreachable!("a build project"),
-    }
+        && !city_buildings(world, &city.id)
+            .any(|b| b.kind == BuildingKind::Farm && b.site.is_none())
 }
 
 /// The project to take on before `want` (`materialsFirst`): when it needs a material the storage
@@ -421,29 +557,69 @@ fn materials_first(
     want: CityProject,
     seen: &mut HashSet<Good>,
 ) -> CityProject {
-    let (building, x, y) = build_of(&want);
-    let need = match building_at(world, x, y, MAP_SIZE).filter(|s| s.site.is_some()) {
+    if matches!(want, CityProject::TearDown { .. }) {
+        return want;
+    }
+    let CityProject::Build { building, x, y, material } = &want else { return want };
+    // Its site's needs (a stone one over a wooden wall too), else all the building's.
+    let need = match project_site(world, *building, *material, *x, *y) {
         Some(site) => materials_needed(site),
-        None => build_materials(building),
+        None => build_materials_of(*building, *material),
     };
-    let storage = world.buildings.iter().find(|b| {
-        b.city_id.as_ref() == Some(&city.id) && b.kind == BuildingKind::Storage && b.site.is_none()
-    });
     // Without a storage yet (a daughter), what its people carry.
-    let have = if storage.is_some() || city.trade_org.is_some() {
-        storage.and_then(|s| s.stock.clone()).unwrap_or_default()
-    } else {
-        carried_by(world, city)
-    };
+    let have = materials_at_hand(world, city);
     for (good, units) in &need {
-        if held(&have, *good) >= *units || makes(world, city, *good) {
+        if held(&have, *good) >= *units {
             continue;
         }
-        if let Some(first) = chain_project(world, city, home, terrain, rings, *good, seen) {
+        let Some(first) = built_first(world, city, home, terrain, rings, &have, *good, seen) else {
+            continue;
+        };
+        let same = matches!(&first, CityProject::Build { building: b, x: fx, y: fy, .. }
+            if b == building && *fx as i32 == *x as i32 && *fy as i32 == *y as i32);
+        if !same {
             return materials_first(world, city, home, terrain, rings, first, seen);
         }
     }
     want
+}
+
+/// What an NPC city builds first so a material it lacks can come, if anything (T100.8): nothing
+/// while a finished workplace of its makes it and what that is made from can come too; a site of
+/// its own begun for it, which no other site may wait on for ever; else the workplace for it
+/// (`chain_project`). Before this, a begun mine waited for Stone from a quarry that was only a
+/// site, and a begun smithy for Iron whose ore came from a mine that was only a site.
+#[allow(clippy::too_many_arguments)]
+fn built_first(
+    world: &WorldState,
+    city: &City,
+    home: &Building,
+    terrain: &TerrainMap,
+    rings: Option<&Rings>,
+    have: &Stock,
+    good: Good,
+    seen: &mut HashSet<Good>,
+) -> Option<CityProject> {
+    if seen.contains(&good) {
+        return None;
+    }
+    let own: Vec<&Building> = own_workplaces(world, city)
+        .into_iter()
+        .filter(|b| chain_good(world, b) == Some(good))
+        .collect();
+    if own.iter().any(|b| b.site.is_none()) {
+        seen.insert(good);
+        let input = chain_input(world, city, good).unwrap_or_default();
+        return input
+            .iter()
+            .filter(|(g, n)| held(have, **g) < **n)
+            .find_map(|(g, _)| built_first(world, city, home, terrain, rings, have, *g, seen));
+    }
+    if let Some(site) = own.first() {
+        seen.insert(good);
+        return Some(build(site.kind, (site.x as i32, site.y as i32)));
+    }
+    chain_project(world, city, home, terrain, rings, good, seen)
 }
 
 /// The workplace an NPC city builds next for a good it is short of (`chainProject`), if it can make
@@ -464,7 +640,7 @@ pub fn chain_project(
         return None;
     }
     let storage = chain_store(world, city);
-    if let Some(input) = chain_input(good) {
+    if let Some(input) = chain_input(world, city, good) {
         for (g, n) in &input {
             if held_in(storage.and_then(|s| s.stock.as_ref()), *g) >= *n || makes(world, city, *g) {
                 continue;
@@ -475,7 +651,7 @@ pub fn chain_project(
     if makes(world, city, good) {
         return None;
     }
-    if let Some(kind) = processed_by(good) {
+    if let Some(kind) = processed_by(world, city, good) {
         let hall = if city.trade_org == Some(TradeOrgCity::Hq) {
             crate::queries::city::town_hall_of(world, city)
         } else {
@@ -488,37 +664,59 @@ pub fn chain_project(
             }
             None => house_tile(world, city, home, terrain, rings, kind),
         };
-        return t.map(|t| build(kind, t));
+        return t
+            .map(|t| build(kind, t))
+            .filter(|p| may_begin_project(world, city, home, terrain, p));
     }
     let (kind, at) = nearest_node(world, city, home, terrain, good)?;
     Some(build(node_workplace(kind), at))
+        .filter(|p| may_begin_project(world, city, home, terrain, p))
 }
 
-/// The nearest free resource node yielding `good` that the city knows of, with where its workplace
-/// goes (`nearestNode`, `nodeCorner`).
-fn nearest_node(
+/// Whether an NPC town may begin a project's building (`CONTEXT.md`: NPC city, #1487): it has a
+/// way to get each of its materials (`npc_supply`). One begun already, or a tear-down, always.
+fn may_begin_project(
     world: &WorldState,
     city: &City,
     home: &Building,
     terrain: &TerrainMap,
-    good: Good,
-) -> Option<(csp_shared::world::ResourceKind, (i32, i32))> {
-    let home_at = (home.x as i32, home.y as i32);
-    let mut best: Option<(csp_shared::world::ResourceKind, (i32, i32), f64)> = None;
-    for node in &world.nodes {
-        if node_good(node.kind) != good {
-            continue;
-        }
-        let at = (node.x as i32, node.y as i32);
-        let d = wrap_distance(terrain.size, home_at, at);
-        if best.as_ref().is_some_and(|b| d >= b.2) || !knows_node(city, home_at, at, terrain.size) {
-            continue;
-        }
-        if let Some(corner) = node_corner(world, terrain, node) {
-            best = Some((node.kind, corner, d));
-        }
+    p: &CityProject,
+) -> bool {
+    let CityProject::Build { building, x, y, material } = p else { return true };
+    project_site(world, *building, *material, *x, *y).is_some()
+        || may_begin(
+            world,
+            city,
+            (home.x as i32, home.y as i32),
+            *building,
+            *material,
+            terrain.size,
+        )
+}
+
+/// Whether an NPC city's storages hold less Food than its reserve (`CONTEXT.md`: NPC reserve, NPC
+/// city): with every farm full it then builds another. One with no storage yet never is.
+pub fn food_below_reserve(world: &WorldState, city: &City) -> bool {
+    if city.trade_org.is_some() || no_storage_yet(world, city) {
+        return false;
     }
-    best.map(|(k, at, _)| (k, at))
+    held(&npc_city_stock(world, city), Good::Food) < held(&npc_reserve(world, city), Good::Food)
+}
+
+/// Whether an NPC city wants more Food than it holds (`CONTEXT.md`: NPC city, Full city): it is
+/// short of its reserve, or nothing else keeps it from being full and it doesn't yet hold the Food
+/// surplus that comes before its founding party's materials (`holds_food_first`). With every farm
+/// full it then builds another.
+pub fn wants_food(world: &WorldState, city: &City, home: &Building, size: i32) -> bool {
+    use crate::npc_founding::{founding_party, holds_food_first, short_for_founding};
+    if food_below_reserve(world, city) {
+        return true;
+    }
+    city.trade_org.is_none()
+        && !no_storage_yet(world, city)
+        && founding_party(world.city_plans.get(&city.id)).is_empty()
+        && !holds_food_first(world, city)
+        && short_for_founding(world, city, Some(home), size).is_empty()
 }
 
 /// What the city wants built most, where (`wanted`).
@@ -528,6 +726,7 @@ fn wanted(
     home: &Building,
     terrain: &TerrainMap,
     rings: Option<&Rings>,
+    ok: &dyn Fn(&CityProject) -> bool,
 ) -> Option<CityProject> {
     let size = terrain.size;
     let own: HashSet<&String> = city.workplace_ids.iter().flatten().collect();
@@ -536,7 +735,7 @@ fn wanted(
         _ => first_wall(world, city, home, terrain, rings),
     };
     let in_area = |b: &Building| in_city_area(world, &city.id, b.x as i32, b.y as i32, size);
-    let begun = world.buildings.iter().find(|b| {
+    let is_begun = |b: &Building| {
         b.site.is_some()
             && (((b.kind == BuildingKind::Farm || b.kind == BuildingKind::Stable)
                 && b.city_id.as_ref() == Some(&city.id))
@@ -547,37 +746,80 @@ fn wanted(
                     && city.trade_org.is_none()
                     && is_big_npc_city(world, city)
                     && in_area(b)))
-    });
+    };
+    // A farm already begun is finished before anything else (`CONTEXT.md`: NPC city). One waiting
+    // on a material the town has no way to get no longer comes first (#1487): it waits, begun,
+    // until the material can come.
+    let home_at = (home.x as i32, home.y as i32);
+    let begun = sites(world)
+        .filter(|b| is_begun(b) && !site_stuck(world, city, home_at, b, size))
+        .min_by_key(|b| b.kind != BuildingKind::Farm);
     let wall_site = ring.iter().find(|t| t.site.is_some());
+    let at = |building: BuildingKind, t: Option<(i32, i32)>| t.map(|t| build(building, t));
+    let first = first_ring();
+    let plan = rings.unwrap_or(&first);
+    if let Some(b) = begun.filter(|b| b.kind == BuildingKind::Farm) {
+        if ok(&build(b.kind, (b.x as i32, b.y as i32))) {
+            return Some(build(b.kind, (b.x as i32, b.y as i32)));
+        }
+    }
+    // Its Food short of its reserve, or of the surplus that comes before its founding party's
+    // materials, with every farm full: another farm, whether or not anyone is idle, and before any
+    // other building it has begun (#1379: a begun mine waiting on far Stone kept Larkspur from the
+    // farm it needed as it grew, and Ashford sat at its reserve on two farms).
+    if farms_full(world, city) && wants_food(world, city, home, size) {
+        if let Some(p) = at(BuildingKind::Farm, farm_tile(world, home, terrain, Some(plan))) {
+            if ok(&p) {
+                return Some(p);
+            }
+        }
+    }
     if let Some(b) = begun {
-        return Some(build(b.kind, (b.x as i32, b.y as i32)));
+        if ok(&build(b.kind, (b.x as i32, b.y as i32))) {
+            return Some(build(b.kind, (b.x as i32, b.y as i32)));
+        }
     }
     if let Some(t) = wall_site {
-        let site = world.buildings.iter().find(|b| Some(&b.id) == t.site.as_ref()).expect("a site");
-        return Some(build(site.kind, (site.x as i32, site.y as i32)));
+        let site = t.site.as_deref().and_then(|id| building_by_id(world, id)).expect("a site");
+        let p = with_material(build(site.kind, (site.x as i32, site.y as i32)), site.material);
+        if ok(&p) {
+            return Some(p);
+        }
     }
-    let at = |building: BuildingKind, t: Option<(i32, i32)>| t.map(|t| build(building, t));
+    // A stone site begun over a wooden wall goes on first, as any begun wall (`CONTEXT.md`: Wood
+    // or stone).
+    if let Some(p) = stone_upgrade_project(world, city, home, size, true) {
+        if ok(&p) {
+            return Some(p);
+        }
+    }
+    // So does a tower begun (`CONTEXT.md`: Tower).
+    if let Some(p) = crate::npc_towers::tower_project(world, city, home, Some(terrain), size, true)
+    {
+        if ok(&p) {
+            return Some(p);
+        }
+    }
     if city.trade_org.is_none() {
         // A daughter starts with its town hall alone.
-        let first = first_ring();
-        let plan = rings.unwrap_or(&first);
         let has = |kind: BuildingKind| {
-            world
-                .buildings
-                .iter()
-                .any(|b| b.kind == kind && b.site.is_none() && b.city_id.as_ref() == Some(&city.id))
+            city_buildings(world, &city.id).any(|b| b.kind == kind && b.site.is_none())
         };
         if !has(BuildingKind::Storage) {
             if let Some(p) = at(
                 BuildingKind::Storage,
                 house_tile(world, city, home, terrain, Some(plan), BuildingKind::Storage),
             ) {
-                return Some(p);
+                if ok(&p) {
+                    return Some(p);
+                }
             }
         }
         if !has(BuildingKind::Farm) {
             if let Some(p) = at(BuildingKind::Farm, farm_tile(world, home, terrain, Some(plan))) {
-                return Some(p);
+                if ok(&p) {
+                    return Some(p);
+                }
             }
         }
         if !has(BuildingKind::House) {
@@ -585,19 +827,17 @@ fn wanted(
                 BuildingKind::House,
                 house_tile(world, city, home, terrain, Some(plan), BuildingKind::House),
             ) {
-                return Some(p);
-            }
-        }
-        // Its Food runs short with every farm full: another farm, whether or not anyone is idle.
-        if food_short(world, city) && farms_full(world, city) {
-            if let Some(p) = at(BuildingKind::Farm, farm_tile(world, home, terrain, Some(plan))) {
-                return Some(p);
+                if ok(&p) {
+                    return Some(p);
+                }
             }
         }
     }
     if farmers_dont_fit(world, city) {
         if let Some(p) = at(BuildingKind::Farm, farm_tile(world, home, terrain, rings)) {
-            return Some(p);
+            if ok(&p) {
+                return Some(p);
+            }
         }
     }
     if has_food_surplus(world, city) && free_housing(world, &city.id) <= 0.0 {
@@ -605,7 +845,9 @@ fn wanted(
             BuildingKind::House,
             house_tile(world, city, home, terrain, rings, BuildingKind::House),
         ) {
-            return Some(p);
+            if ok(&p) {
+                return Some(p);
+            }
         }
     }
     if city.trade_org.is_none() {
@@ -613,63 +855,141 @@ fn wanted(
             if let Some(p) =
                 at(BuildingKind::Stable, stable_tile(world, city, home, terrain, rings))
             {
-                return Some(p);
+                if ok(&p) {
+                    return Some(p);
+                }
             }
         }
         for good in short_goods(world, city, size, None) {
             if let Some(chain) =
                 chain_project(world, city, home, terrain, rings, good, &mut HashSet::new())
             {
-                return Some(chain);
+                if ok(&chain) {
+                    return Some(chain);
+                }
             }
         }
-        if let Some(another) = another_workplace(world, city, home, terrain, rings) {
-            return Some(another);
+        if let Some(another) = another_workplace(world, city, home, terrain, rings)
+            .filter(|p| may_begin_project(world, city, home, terrain, p))
+        {
+            if ok(&another) {
+                return Some(another);
+            }
         }
     }
     if let Some(next) = ring.iter().find(|t| !t.done) {
-        return Some(build(next.kind, (next.x, next.y)));
+        // A new outer wall is of the material its old one was (`CONTEXT.md`: Wood or stone).
+        let stone =
+            rings.is_some_and(|r| r.expanding) && outer_ring_of_stone(world, city, home, size);
+        // Of stone, it waits while the city saves for its founding party and holds no trip's
+        // Stone beyond the party's (#1379).
+        let waits = stone
+            && crate::npc_founding::saving_to_found(world, city)
+            && !crate::npc_founding::holds_for_walls(world, city, &crate::npc_stone_walls::trip());
+        if !waits {
+            let p = with_material(
+                build(next.kind, (next.x, next.y)),
+                stone.then_some(WallMaterial::Stone),
+            );
+            if ok(&p) {
+                return Some(p);
+            }
+        }
     }
-    if let Some(second) = second_workplace(world, city, home, terrain) {
-        return Some(second);
+    // Lacking nothing else, its wall up, the workplace for a founding material it has none for
+    // (`CONTEXT.md`: Full city).
+    for short in crate::npc_founding::founding_lacks(world, city, Some(home), size) {
+        if let Some(chain) =
+            chain_project(world, city, home, terrain, rings, short.good, &mut HashSet::new())
+        {
+            if ok(&chain) {
+                return Some(chain);
+            }
+        }
+    }
+    if let Some(second) = second_workplace(world, city, home, terrain)
+        .filter(|p| may_begin_project(world, city, home, terrain, p))
+    {
+        if ok(&second) {
+            return Some(second);
+        }
     }
     if wants_training_ground(world, city, size) {
         let t = house_tile(world, city, home, terrain, rings, BuildingKind::TrainingGround);
         if let Some(p) = at(BuildingKind::TrainingGround, t) {
+            if ok(&p) {
+                return Some(p);
+            }
+        }
+    }
+    if let Some(dead) = tear_down_dead_workplace(world, city) {
+        if ok(&dead) {
+            return Some(dead);
+        }
+    }
+    if let Some(r) = rings {
+        let inner = InnerRings {
+            expanding: r.expanding,
+            gate: r.gate.as_ref().map(|g| g.1),
+            new_gate: r.gate_at(),
+        };
+        if let Some(p) =
+            inner_wall_project(world, city, home, terrain, &inner, npc_builders(world, city))
+        {
+            if ok(&p) {
+                return Some(p);
+            }
+        }
+    }
+    // Last, a town upgrades its wall to stone (`CONTEXT.md`: Wood or stone): the outer ring, then
+    // the inner one, from Stone beyond its reserve; with no quarry, one first, its spare hands
+    // working it for the Stone.
+    let expanding = rings.is_none_or(|r| r.expanding);
+    if let Some(p) = stone_upgrade_project(world, city, home, size, expanding) {
+        if ok(&p) {
             return Some(p);
         }
     }
-    let rings = rings?;
-    let inner = InnerRings {
-        expanding: rings.expanding,
-        gate: rings.gate.as_ref().map(|g| g.1),
-        new_gate: rings.gate_at(),
-    };
-    inner_wall_project(world, city, home, terrain, &inner, npc_builders(world, city))
+    // With its outer wall all of stone, a tower by each gate, then at its corners, as it can
+    // spare the Stone (`CONTEXT.md`: Tower).
+    let towers =
+        crate::npc_towers::tower_project(world, city, home, Some(terrain), size, expanding);
+    if let Some(p) = towers {
+        if ok(&p) {
+            return Some(p);
+        }
+    }
+    let wants_tower_stone = || crate::npc_towers::wants_stone_for_towers(world, city, home, size);
+    if (wants_stone_for_walls(world, city) || wants_tower_stone())
+        && !makes(world, city, Good::Stone)
+    {
+        return chain_project(world, city, home, terrain, rings, Good::Stone, &mut HashSet::new());
+    }
+    None
 }
 
-/// Whether a city's last pass left someone idle who is free to work (`handsIdle`).
+/// Whether a city's last pass left someone idle who is free to work (`handsIdle`); not those it
+/// called home to set out with its founding party (`called_home`, #1379).
 fn hands_idle(world: &WorldState, city: &City) -> bool {
     let jobs = world.city_plans.get(&city.id).map(|p| &p.jobs);
-    world.residents.iter().any(|r| {
+    crate::queries::city::city_residents(world, &city.id).into_iter().any(|r| {
         r.city_id.as_ref() == Some(&city.id)
             && r.carrying.is_none()
-            && jobs.and_then(|j| j.get(&r.id)).is_some_and(|j| j.kind == CityJobKind::Idle)
+            && jobs.and_then(|j| j.get(&r.id)).is_some_and(|j| {
+                j.kind == CityJobKind::Idle && !crate::npc_founding::called_home(j)
+            })
     })
 }
 
 /// Whether a workplace's crew is full, by who is there or by the last pass (`crewHeld`).
 fn crew_held(world: &WorldState, city: &City, place: &Building) -> bool {
-    if crew_full(world, place) {
-        return true;
-    }
     let jobs = world.city_plans.get(&city.id).map(|p| &p.jobs);
     let n = jobs
         .into_iter()
         .flatten()
         .filter(|(_, j)| j.building_id.as_ref() == Some(&place.id))
         .count();
-    n as f64 >= max_workers(place.kind).unwrap_or(0.0)
+    n as f64 >= max_workers(place.kind).unwrap_or(0.0) || crew_full(world, city, place)
 }
 
 /// Whether an NPC city has finished farms and every one of them has its crew full (`farmsFull`).
@@ -677,12 +997,8 @@ pub fn farms_full(world: &WorldState, city: &City) -> bool {
     if city.trade_org.is_some() {
         return false;
     }
-    let farms: Vec<&Building> = world
-        .buildings
-        .iter()
-        .filter(|b| {
-            b.kind == BuildingKind::Farm && b.city_id.as_ref() == Some(&city.id) && b.site.is_none()
-        })
+    let farms: Vec<&Building> = city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::Farm && b.site.is_none())
         .collect();
     !farms.is_empty() && farms.iter().all(|b| crew_held(world, city, b))
 }
@@ -711,7 +1027,7 @@ fn another_workplace(
         if !seen.insert(good) {
             return None;
         }
-        if let Some(input) = chain_input(good).filter(|i| !holds_batch(stock, i)) {
+        if let Some(input) = chain_input(world, city, good).filter(|i| !holds_batch(stock, i)) {
             let lacking: Vec<Good> =
                 input.iter().filter(|(g, n)| held_in(stock, **g) < **n).map(|(g, _)| *g).collect();
             return lacking.into_iter().find_map(|g| full_good(world, city, own, stock, g, seen));
@@ -733,7 +1049,7 @@ fn another_workplace(
             }
             continue;
         }
-        if let Some(kind) = processed_by(good) {
+        if let Some(kind) = processed_by(world, city, good) {
             if let Some(t) = house_tile(world, city, home, terrain, rings, kind) {
                 return Some(build(kind, t));
             }
@@ -776,7 +1092,7 @@ fn second_workplace(
         .filter_map(|(good, of)| {
             let place = of.first()?;
             let full = if of.len() == 1 { surplus.full(world, place) } else { None }?;
-            crew_full(world, place).then_some((*good, full))
+            crew_full(world, city, place).then_some((*good, full))
         })
         .collect();
     wants.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -787,14 +1103,13 @@ fn second_workplace(
 
 /// Whether a kind of workplace stands on a resource node (`onNode`).
 pub fn on_node(kind: BuildingKind) -> bool {
-    matches!(kind, BuildingKind::LumberCamp | BuildingKind::Quarry | BuildingKind::Mine)
+    crate::queries::building::ON_NODE.contains(&kind)
 }
 
-/// Whether a workplace has no room for another worker, coming or there (`crewFull`).
-fn crew_full(world: &WorldState, place: &Building) -> bool {
-    let there = world
-        .residents
-        .iter()
+/// Whether a workplace has no room for another worker of the city, coming or there (`crewFull`).
+fn crew_full(world: &WorldState, city: &City, place: &Building) -> bool {
+    let there = crate::queries::city::city_residents(world, &city.id)
+        .into_iter()
         .filter(|r| {
             let by_script = r
                 .script
@@ -851,11 +1166,7 @@ fn first_wall(
 
 /// Whether an NPC city wants a stable (`wantsStable`).
 fn wants_stable(world: &WorldState, city: &City, size: i32) -> bool {
-    if world
-        .buildings
-        .iter()
-        .any(|b| b.kind == BuildingKind::Stable && b.city_id.as_ref() == Some(&city.id))
-    {
+    if city_buildings(world, &city.id).any(|b| b.kind == BuildingKind::Stable) {
         return false;
     }
     if world.horses.iter().any(|h| h.city_id.as_ref() == Some(&city.id) && h.health > 0.0) {
@@ -947,19 +1258,16 @@ pub fn far_stable_spot(
     free.first().map(|t| (t.0, t.1))
 }
 
-/// Whether the farmers an NPC city wants don't fit on the farms it has (`farmersDontFit`).
+/// Whether the farmers who feed an NPC city don't fit on the farms it has (`farmersDontFit`;
+/// `farmers_to_feed`, not those who only win its reserve back).
 fn farmers_dont_fit(world: &WorldState, city: &City) -> bool {
-    let farms = world
-        .buildings
-        .iter()
-        .filter(|b| {
-            b.kind == BuildingKind::Farm && b.city_id.as_ref() == Some(&city.id) && b.site.is_none()
-        })
+    let farms = city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::Farm && b.site.is_none())
         .count();
     if farms == 0 {
         return false;
     }
-    farmers_wanted(world, city) > farms as f64 * max_workers(BuildingKind::Farm).unwrap_or(0.0)
+    farmers_to_feed(world, city) > farms as f64 * max_workers(BuildingKind::Farm).unwrap_or(0.0)
 }
 
 /// The city's walls as rings round its home (`wallRings`). A city expands once it has a house,
@@ -971,13 +1279,9 @@ pub fn wall_rings(world: &WorldState, city: &City, home: &Building, size: i32) -
         dx: wrap_delta(hx, b.x as i32, size),
         dy: wrap_delta(hy, b.y as i32, size),
     };
-    let candidates: Vec<&Building> = world
-        .buildings
-        .iter()
+    let candidates: Vec<&Building> = city_buildings(world, &city.id)
         .filter(|b| {
-            b.city_id.as_ref() == Some(&city.id)
-                && (b.kind == BuildingKind::Wall || b.kind == BuildingKind::Gate)
-                && b.site.is_none()
+            (b.kind == BuildingKind::Wall || b.kind == BuildingKind::Gate) && b.site.is_none()
         })
         .collect();
     let walls = outer_walls(&candidates, |b| (b.x as i32, b.y as i32), (hx, hy), size);
@@ -991,16 +1295,14 @@ pub fn wall_rings(world: &WorldState, city: &City, home: &Building, size: i32) -
     if outer != inner && outer != target {
         return None;
     }
-    let is_wall = |b: &Building| b.kind == BuildingKind::Wall || b.kind == BuildingKind::Gate;
-    let begun =
-        world.buildings.iter().any(|b| is_wall(b) && b.site.is_some() && ring_of(off(b)) == target);
-    let outside = world.buildings.iter().any(|b| {
-        b.kind == BuildingKind::House
-            && ring_of(off(b)) > inner
-            && (b.city_id.as_ref() == Some(&city.id)
-                || (b.site.is_some()
-                    && in_city_area(world, &city.id, b.x as i32, b.y as i32, size)))
-    });
+    let begun = sites(world)
+        .filter(|b| matches!(b.kind, BuildingKind::Wall | BuildingKind::Gate))
+        .any(|b| ring_of(off(b)) == target);
+    let house_outside = |b: &Building| b.kind == BuildingKind::House && ring_of(off(b)) > inner;
+    let outside = city_buildings(world, &city.id).any(house_outside)
+        || sites(world)
+            .filter(|b| house_outside(b))
+            .any(|b| in_city_area(world, &city.id, b.x as i32, b.y as i32, size));
     let gate = walls.iter().find(|b| b.kind == BuildingKind::Gate && ring_of(off(b)) == inner);
     let new_gate = match gate.map(|g| off(g)) {
         Some(g) if g.dy.abs() == inner => Offset { dx: g.dx, dy: g.dy.signum() * target },
@@ -1100,12 +1402,9 @@ fn old_wall_to_tear_down(
     }
     let size = terrain.size;
     let (hx, hy) = (home.x as i32, home.y as i32);
-    let old: Vec<&Building> = world
-        .buildings
-        .iter()
+    let old: Vec<&Building> = city_buildings(world, &city.id)
         .filter(|b| {
-            b.city_id.as_ref() == Some(&city.id)
-                && (b.kind == BuildingKind::Wall || b.kind == BuildingKind::Gate)
+            (b.kind == BuildingKind::Wall || b.kind == BuildingKind::Gate)
                 && b.site.is_none()
                 && wrap_delta(hx, b.x as i32, size)
                     .abs()
@@ -1114,17 +1413,7 @@ fn old_wall_to_tear_down(
         })
         .collect();
     let gone: HashSet<&String> = old.iter().map(|b| &b.id).collect();
-    // `cityMembership` reads the cities and buildings only.
-    let mut without = WorldState { buildings: Vec::new(), residents: Vec::new(), ..world.clone() };
-    without.buildings = world.buildings.iter().filter(|b| !gone.contains(&b.id)).cloned().collect();
-    let members = city_membership(&without, size);
-    let cut = world.buildings.iter().any(|b| {
-        b.city_id.as_ref() == Some(&city.id)
-            && is_city_building(b)
-            && !gone.contains(&b.id)
-            && members.get(&b.id) != Some(&city.id)
-    });
-    if cut {
+    if cuts_city(world, &city.id, &gone, size) {
         return None;
     }
     // Distances along the old wall from its gate, four ways as residents walk.
@@ -1276,6 +1565,8 @@ pub fn farm_tile(
     None
 }
 
+#[cfg(test)]
+mod dry_tests;
 #[cfg(test)]
 mod needs_grow_tests;
 #[cfg(test)]

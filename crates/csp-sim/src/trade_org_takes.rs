@@ -1,8 +1,9 @@
-//! The Trade Organization's last step on a debt (`trade-org-takes.ts`, `CONTEXT.md`: Trade Org
+//! The Trade Organization's last step on a debt (`CONTEXT.md`: Trade Org
 //! debt; ADR 0025): its army holds the town hall of the culprit's city as anyone occupies one
 //! (`occupier_of`), and the city joins it as a new trading post (`take_city`). This is what its
 //! soldiers fight there and what holds true after.
 
+use crate::world_index::{city_buildings, city_by_id};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
@@ -33,7 +34,7 @@ pub fn hall_blockers(
             let r = &world.residents[i];
             r.health > 0.0
                 && !ids.contains(&r.id)
-                && is_armed(&r.carried)
+                && is_armed(r)
                 && is_at((r.x as i32, r.y as i32), placed(hall), size)
                 && contract_of(world, &r.id).is_none_or(|c| c.hirer_id != TRADE_ORG)
                 && (r.owner.is_some() || defends_city(world, city, r, size))
@@ -110,7 +111,9 @@ pub fn cities_taken_sound(world: &WorldState) -> Vec<InvariantViolation> {
         if world.debts.iter().any(|d| d.org == t.org) {
             fail(format!("{} still owes after it was taken", t.org));
         }
-        let Some(city) = world.cities.iter().find(|c| c.id == t.city_id) else { continue };
+        let Some(city) = city_by_id(world, &t.city_id[..]) else {
+            continue;
+        };
         if city.trade_org != Some(TradeOrgCity::Post) {
             fail("taken, but no trading post".into());
         }
@@ -120,10 +123,7 @@ pub fn cities_taken_sound(world: &WorldState) -> Vec<InvariantViolation> {
         if city.occupation.is_some() {
             fail("taken, but still occupied".into());
         }
-        let own = world
-            .buildings
-            .iter()
-            .filter(|b| b.city_id.as_deref() == Some(city.id.as_str()) && b.site.is_none());
+        let own = city_buildings(world, &city.id).filter(|b| b.site.is_none());
         let kinds: Vec<BuildingKind> = own.map(|b| b.kind).collect();
         if !kinds.contains(&BuildingKind::Storage) {
             fail("taken, with no storage to eat from".into());

@@ -1,6 +1,9 @@
-//! The Horse grant and the Horse offer (`apps/server/src/horse-grant.ts`, `CONTEXT.md`: Horse
-//! grant, Horse offer): new horses for a Player realm, in its stable or by its storage or Leader.
+//! The Horse grant and the Horse offer (`CONTEXT.md`: Horse grant, Horse offer): new horses for a
+//! Player realm, in its stable or by its storage or Leader.
 
+use crate::world_index::{
+    building_by_id, city_buildings, city_by_id, resident_by_id, resident_index,
+};
 use std::collections::HashSet;
 
 use csp_shared::balance::{HORSE_GRANT_FOOD, HORSE_GRANT_HORSES};
@@ -12,11 +15,14 @@ use csp_shared::world::{
 
 use crate::events::record_event;
 use crate::horses::{new_horse, NewHorse};
+use crate::order_meta::OrderMeta;
 use crate::order_sender::{realm_of, OrderSender};
 use crate::orders::OrderKind;
 use crate::placing::Ground;
 use crate::queries::names::placed;
 use crate::random::{new_id, Mulberry32};
+use crate::script_actions::{ActionGroup, Request, ScriptAction};
+use crate::script_views::ScriptType;
 use crate::sight::InvariantViolation;
 use crate::starting_city::resident_tiles;
 use crate::world::is_walkable;
@@ -69,7 +75,7 @@ fn place_new_horses(
     seed: f64,
 ) -> Option<Granted> {
     let size = terrain.size;
-    let leader = world.residents.iter().find(|r| r.id == realm.leader_id)?;
+    let leader = resident_by_id(world, &realm.leader_id)?;
     let (leader_at, leader_city) = ((leader.x, leader.y), leader.city_id.clone());
     // `world.cities` keeps the order cities were founded or taken in: the first is the oldest.
     let cities: Vec<_> =
@@ -79,7 +85,7 @@ fn place_new_horses(
         .find(|c| Some(&c.id) == leader_city.as_ref())
         .or(cities.first())
         .map(|c| (*c).clone());
-    let hall = city.as_ref().and_then(|c| world.buildings.iter().find(|b| b.id == c.town_hall_id));
+    let hall = city.as_ref().and_then(|c| building_by_id(world, &c.town_hall_id));
     let from =
         hall.map_or((leader_at.0 as i32, leader_at.1 as i32), |h| middle_of(placed(h), size));
     let ids: HashSet<&str> = cities.iter().map(|c| c.id.as_str()).collect();
@@ -114,11 +120,8 @@ fn place_new_horses(
     if let Some(stable) = stable {
         let horse_ids =
             (0..HORSE_GRANT_HORSES as usize).map(|_| add(world, stable.x, stable.y)).collect();
-        let name = world
-            .cities
-            .iter()
-            .find(|c| Some(&c.id) == stable.city_id.as_ref())
-            .map(|c| c.name.clone());
+        let name =
+            stable.city_id.as_deref().and_then(|id| city_by_id(world, id)).map(|c| c.name.clone());
         return Some(Granted {
             horse_ids,
             r#where: HorsesWhere::Stable,
@@ -128,9 +131,7 @@ fn place_new_horses(
         });
     }
     let storage = city.as_ref().and_then(|c| {
-        world.buildings.iter().find(|b| {
-            b.kind == BuildingKind::Storage && b.site.is_none() && b.city_id.as_ref() == Some(&c.id)
-        })
+        city_buildings(world, &c.id).find(|b| b.kind == BuildingKind::Storage && b.site.is_none())
     });
     let at = match storage {
         Some(s) => (s.x as i32, s.y as i32, FOOTPRINT.get("storage").expect("a footprint")),
@@ -162,7 +163,7 @@ pub fn horse_offer_problem(world: &WorldState, user_id: u64) -> Option<String> {
         return Some("you have claimed your horses already".into());
     }
     let alive = realm_of(world, user_id)
-        .is_some_and(|realm| world.residents.iter().any(|r| r.id == realm.leader_id));
+        .is_some_and(|realm| resident_index(world, &realm.leader_id[..]).is_some());
     (!alive).then(|| "you have no living Leader".into())
 }
 
@@ -212,6 +213,18 @@ impl OrderKind for ClaimHorses {
         record_event(world, Some(&realm.id), what);
     }
 }
+
+pub(crate) static CLAIM_HORSES_META: OrderMeta =
+    OrderMeta::request("claimHorses", &ClaimHorses).keeps_script().script(&[CLAIM_HORSES_ACTION]);
+
+const CLAIM_HORSES_ACTION: ScriptAction = ScriptAction {
+    name: "claimHorses",
+    group: ActionGroup::Ruling,
+    request: Request::Fields(&[]),
+    cost: 10.0,
+    description: "Claim my Player’s Horse offer: two new horses for my realm, in its stable nearest the Leader’s city, or else by a storage or the Leader with Food by them. Free and at once; refused once claimed, unless an admin has offered horses again, or while my realm has no living Leader.",
+    returns: ScriptType::String,
+};
 
 /// The invariant `horse-offers-once` (`horseOffersOnce`): no account id is in
 /// `horseOffersClaimed` twice.
@@ -263,6 +276,18 @@ fn free_tiles_around(
         }
     }
     out
+}
+
+/// Offering horses again (`CONTEXT.md`: Horse offer; `reopenHorseOffers`): the one Player who
+/// claimed, or with none every Player who did, may claim once more. Answers how many offers were
+/// re-opened.
+pub fn reopen_horse_offers(world: &mut WorldState, user_id: Option<u64>) -> usize {
+    let before = world.horse_offers_claimed.len();
+    match user_id {
+        None => world.horse_offers_claimed.clear(),
+        Some(id) => world.horse_offers_claimed.retain(|&claimed| claimed != id),
+    }
+    before - world.horse_offers_claimed.len()
 }
 
 #[cfg(test)]

@@ -1,8 +1,7 @@
-//! The game's side of the script checker (`packages/shared/src/script-check.ts`; `check_names` in
-//! `csp-lang`; `CONTEXT.md`: Script view): the API names a script gets and the shapes of the
-//! script views, in the checker's terms. A script isn't typed as a resident's or an army's, so
-//! both APIs are in, and `me` holds either; a default script (it has a task) runs only as a
-//! resident's and gets that API alone.
+//! The game's side of the script checker (`check_names` in `csp-lang`; `CONTEXT.md`: Script
+//! view): the API names a script gets and the shapes of the script views, in the checker's terms.
+//! A script isn't typed as a resident's or an army's, so both APIs are in, and `me` holds either;
+//! a default script (it has a task) runs only as a resident's and gets that API alone.
 
 use std::collections::{HashMap, HashSet};
 
@@ -20,7 +19,9 @@ fn checked(t: ScriptType) -> CheckedType {
     match t {
         ScriptType::View(v) => CheckedType::shape(v),
         ScriptType::List(of) => CheckedType::list(checked(*of)),
-        _ => CheckedType::Unknown,
+        ScriptType::Number | ScriptType::String | ScriptType::Boolean | ScriptType::Any => {
+            CheckedType::Unknown
+        }
     }
 }
 
@@ -106,7 +107,7 @@ pub fn script_check_env(default_script: bool) -> CheckEnv {
     };
     let army_api: &[ScriptBinding] = if default_script { &[] } else { ARMY_SCRIPT_API };
     let mut globals = HashMap::new();
-    for b in SCRIPT_API {
+    for b in SCRIPT_API.iter() {
         let g = match army_api.iter().find(|a| a.name == b.name) {
             Some(a) => merged(b, a),
             None => entry(b),

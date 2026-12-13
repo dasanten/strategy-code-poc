@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { DIAGONAL_STEP, TICK_MS } from '@csp/balance'
+import { DIAGONAL_STEP, FINE_STEPS, TICK_MS } from '@csp/balance'
 import type { ResidentOrder } from '@csp/shared-types'
 import {
-  AHEAD_TICKS,
-  EASE_MS,
   GLIDE_MS,
   Motion,
   motionTokens,
@@ -12,6 +10,7 @@ import {
   workSway,
   type Token,
 } from './motion.js'
+import { AHEAD_TICKS, EASE_MS } from './track.js'
 
 const token = (id: string, x: number, y: number): Token => ({ id, x, y })
 
@@ -51,9 +50,17 @@ describe('Motion (CONTEXT.md: Motion on the map)', () => {
     expect(m.moving(1000)).toBe(false)
   })
 
-  it('draws a token that jumped more than one tile in place', () => {
-    const m = stepped([7, 5])
-    expect(m.at('a', 7, 5, 1000 + GLIDE_MS / 2)).toEqual([7, 5])
+  it('glides a token that moved several tiles in a tick over all of them', () => {
+    const m = stepped([8, 5])
+    expect(m.at('a', 8, 5, 1000)).toEqual([5, 5])
+    expect(m.at('a', 8, 5, 1000 + GLIDE_MS / 2)).toEqual([6.5, 5])
+    expect(m.at('a', 8, 5, 1000 + GLIDE_MS)).toEqual([8, 5])
+  })
+
+  it('draws a token that moved further than anybody can in a tick in place', () => {
+    const x = 5 + FINE_STEPS + 1
+    const m = stepped([x, 5])
+    expect(m.at('a', x, 5, 1000 + GLIDE_MS / 2)).toEqual([x, 5])
     expect(m.moving(1000)).toBe(false)
   })
 
@@ -274,6 +281,114 @@ describe('Motion along the way (CONTEXT.md: Motion on the map)', () => {
     expect(m.at('a', 63, 5, TICK_MS / 2)).toEqual([63, 5])
     m.update([going('a', 0, 5, [[1, 5]], 0.5)], TICK_MS)
     expect(m.at('a', 0, 5, TICK_MS)).toEqual([0.5, 5])
+  })
+})
+
+/** A way with corners: five east, four south, then diagonally on, as a rider's round a wall. */
+const CORNERS: [number, number][] = [
+  [5, 5],
+  ...[6, 7, 8, 9, 10].map((x): [number, number] => [x, 5]),
+  ...[6, 7, 8, 9].map((y): [number, number] => [10, y]),
+  ...[1, 2, 3, 4, 5, 6].map((i): [number, number] => [10 + i, 9 + i]),
+]
+
+/** The state of a token `d` tiles along `way`. */
+function along(way: [number, number][], d: number): Token {
+  let i = 0
+  for (; i < way.length - 1; i++) {
+    const [a, b] = [way[i]!, way[i + 1]!]
+    const len = a[0] !== b[0] && a[1] !== b[1] ? DIAGONAL_STEP : 1
+    if (d < len) break
+    d -= len
+  }
+  const [x, y] = way[i]!
+  return i === way.length - 1 ? token('a', x, y) : going('a', x, y, way.slice(i + 1), d)
+}
+
+/** How far (x, y) is from the nearest point of the line over `way`. */
+function offWay(way: [number, number][], [x, y]: readonly [number, number]): number {
+  let least = Infinity
+  for (let i = 1; i < way.length; i++) {
+    const [[ax, ay], [bx, by]] = [way[i - 1]!, way[i]!]
+    const f = ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)
+    const u = Math.min(1, Math.max(0, f))
+    least = Math.min(least, Math.hypot(x - ax - u * (bx - ax), y - ay - u * (by - ay)))
+  }
+  return least
+}
+
+/** The drawn places of a token whose states are `shown`, one a tick, frame by frame. */
+function frames(shown: Token[], each = 20): (readonly [number, number])[] {
+  const m = new Motion()
+  return shown.flatMap((t, i) => {
+    m.update([t], i * TICK_MS)
+    return Array.from({ length: each }, (_, f) => m.at('a', t.x, t.y, (i + f / each) * TICK_MS))
+  })
+}
+
+/** The longest way drawn between two frames, in tiles. */
+const longestHop = (drawn: (readonly [number, number])[]) =>
+  Math.max(...drawn.slice(1).map(([x, y], i) => Math.hypot(x - drawn[i]![0], y - drawn[i]![1])))
+
+describe('Motion of a token faster than a tile a tick (CONTEXT.md: Motion on the map)', () => {
+  it.each([0.53, 1.39, 2.4, 3.12])('keeps to its way round corners at %s tiles a tick', (pace) => {
+    const states = Array.from({ length: 14 }, (_, i) => along(CORNERS, i * pace))
+    const drawn = frames([token('a', 5, 5), ...states])
+    for (const at of drawn) expect(offWay(CORNERS, at)).toBeLessThan(1e-6)
+    // Never a jump: no frame of a twentieth of a tick goes further than setting off in a hurry.
+    expect(longestHop(drawn)).toBeLessThan((4 * pace) / 20 + 0.01)
+  })
+
+  it('moves at an even pace once on its way', () => {
+    const states = Array.from({ length: 6 }, (_, i) => along(CORNERS, i * 2.4))
+    const drawn = frames(states).slice(40, 80)
+    const hops = drawn.slice(1).map(([x, y], i) => Math.hypot(x - drawn[i]![0], y - drawn[i]![1]))
+    // Straight stretches, so a frame across a corner is a little shorter as the crow flies.
+    for (const hop of hops) expect(hop).toBeLessThanOrEqual(2.4 / 20 + 1e-6)
+    expect(hops.filter((h) => Math.abs(h - 2.4 / 20) < 1e-6).length).toBeGreaterThan(30)
+  })
+
+  it('keeps to its way when the ground slows it down or it stops at a corner', () => {
+    const at = [0, 2.4, 4.8, 5.2, 5.6, 6]
+    const drawn = frames(at.map((d) => along(CORNERS, d)))
+    for (const p of drawn) expect(offWay(CORNERS, p)).toBeLessThan(1e-6)
+    const stopped = frames([along(CORNERS, 1.9), along(CORNERS, 4.3), token('a', 10, 5)])
+    for (const p of stopped) expect(offWay(CORNERS, p)).toBeLessThan(1e-6)
+    expect(stopped.at(-1)![0]).toBeCloseTo(10, 1)
+  })
+
+  it('goes back to where it turned rather than across, when it was drawn too far', () => {
+    // East at 2.4 a tick, drawn on to (9.8, 5); the next state has it turned south at (8, 5).
+    const south: [number, number][] = [
+      [8, 5],
+      [8, 6],
+      [8, 7],
+      [8, 8],
+      [8, 9],
+    ]
+    const drawn = frames([
+      along(CORNERS, 0),
+      along(CORNERS, 2.4),
+      going('a', 8, 6, south.slice(2), 0),
+    ])
+    for (const p of drawn) {
+      expect(Math.min(offWay(CORNERS, p), offWay(south, p))).toBeLessThan(1e-6)
+    }
+  })
+
+  it('arrives and sets off again on a new way in one tick without a jump', () => {
+    const next: [number, number][] = [
+      [10, 9],
+      [10, 10],
+      [10, 11],
+      [10, 12],
+      [10, 13],
+      [10, 14],
+    ]
+    const first = CORNERS.slice(0, 10)
+    const drawn = frames([along(first, 6), along(first, 8.4), along(next, 1.8), along(next, 4.2)])
+    for (const p of drawn) expect(Math.min(offWay(first, p), offWay(next, p))).toBeLessThan(1e-6)
+    expect(longestHop(drawn)).toBeLessThan(0.5)
   })
 })
 

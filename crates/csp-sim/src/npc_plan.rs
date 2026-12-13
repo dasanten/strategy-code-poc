@@ -1,14 +1,15 @@
-//! How a city the game runs thinks (`apps/server/src/npc-plan.ts`, `CONTEXT.md`: NPC city;
-//! ADR 0016): once a game hour (`NPC_PLAN_TICKS`), staggered by its id, a planning pass decides
-//! everything that takes thought and keeps the result in the city's plan
-//! (`WorldState.city_plans`): pairs, the next project, and a job for every adult. Between passes the
-//! city only hands idle residents their planned job, and a worker stays where the plan put them
-//! until the next pass moves them.
+//! How a city the game runs thinks (`CONTEXT.md`: NPC city; ADR 0016): once a game hour
+//! (`NPC_PLAN_TICKS`), staggered by its id, a planning pass decides everything that takes thought
+//! and keeps the result in the city's plan (`WorldState.city_plans`): pairs, the next project, and
+//! a job for every adult. Between passes the city only hands idle residents their planned job, and
+//! a worker stays where the plan put them until the next pass moves them.
 
+use crate::world_index::{building_by_id, building_index, city_by_id};
 use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
-    FOOD_PER_DAY, MAP_SIZE, NPC_FOOD_SHORT_DAYS, NPC_PLAN_TICKS, WORK_OUTPUT_PER_DAY,
+    FOOD_PER_DAY, MAP_SIZE, NPC_FOOD_REFILL_DAYS, NPC_FOOD_SHORT_DAYS, NPC_PLAN_TICKS,
+    WORK_OUTPUT_PER_DAY,
 };
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
@@ -18,22 +19,22 @@ use csp_shared::world::{
 use indexmap::IndexMap;
 
 use crate::npc_behaviour::{npc_home, workplace_of, Jobs};
-use crate::npc_chain::{
-    chain_good, chain_input, chain_store_index, holds_batch, shortages, SurplusWork,
-};
-use crate::npc_founding::{founding_party, plan_founding, FoundingPeople};
+use crate::npc_chain::{chain_good, chain_store_index, shortages, SurplusWork};
+use crate::npc_founding::{founding_lacks, founding_party, plan_founding, FoundingPeople};
 use crate::npc_growth::{
     city_grows, city_project, end_pairs, farms_full, is_builder, no_farm, npc_builders, pair_adults,
 };
 use crate::npc_revive::{down_to_revive, goes_on_reviving, send_revivers};
 use crate::npc_roads::{road_crew, WayFinder};
-use crate::npc_scores::{beats, job_score, rank_jobs, ScoredJob};
+use crate::npc_scores::{beats, blended_score, job_score, Considerations, ScoredJob};
 use crate::npc_scouts::pick_scouts;
 use crate::npc_stable::{feed_job_kept, plan_feeder};
 use crate::npc_trader::{send_traders, traders_out};
 use crate::npc_training::plan_training;
 use crate::queries::alliance::contract_of;
-use crate::queries::building::{building_at, materials_needed, max_workers, workplace_good};
+use crate::queries::building::{
+    building_at, construction_at, is_stone, materials_needed, max_workers, workplace_good,
+};
 use crate::queries::city::{city_food_use, city_residents, has_food_surplus, stored_food};
 use crate::queries::names::{held, held_in};
 use crate::queries::npc_trade::npc_storages;
@@ -90,7 +91,7 @@ pub fn runners(world: &WorldState) -> (IndexMap<String, Vec<usize>>, Vec<usize>)
     away.extend(world.supply_wagons.iter().filter_map(|w| w.driver_id.clone()));
     let mut out: IndexMap<String, Vec<usize>> = IndexMap::new();
     let mut gone = Vec::new();
-    for (i, r) in world.residents.iter().enumerate() {
+    for (i, r) in crate::awake::residents_at(world) {
         let Some(city) = r.city_id.clone() else { continue };
         if r.owner.is_some() {
             continue;
@@ -118,21 +119,17 @@ pub fn food_short(world: &WorldState, city: &City) -> bool {
 /// surplus, else last.
 pub fn workplaces(world: &WorldState, city: &City) -> Vec<usize> {
     let farms_first = !has_food_surplus(world, city);
-    let own: HashSet<&String> = city.workplace_ids.iter().flatten().collect();
-    let mut places: Vec<usize> = world
-        .buildings
-        .iter()
-        .enumerate()
-        .filter(|(_, b)| {
-            (b.city_id.as_ref() == Some(&city.id) || own.contains(&b.id))
-                && b.site.is_none()
+    let mut places: Vec<usize> = crate::world_index::buildings_and_workplaces(world, city)
+        .into_iter()
+        .filter(|&i| {
+            let b = &world.buildings[i];
+            b.site.is_none()
                 && max_workers(b.kind).is_some()
                 && csp_shared::balance::RECIPES
                     .get(crate::queries::names::kind_name(b.kind))
                     .is_none()
                 && workplace_good(world, b, None).is_some()
         })
-        .map(|(i, _)| i)
         .collect();
     let farm = |i: &usize| if world.buildings[*i].kind == BuildingKind::Farm { 0 } else { 1 };
     places.sort_by(|a, b| if farms_first { farm(a).cmp(&farm(b)) } else { farm(b).cmp(&farm(a)) });
@@ -215,9 +212,16 @@ pub fn plan_city(
         scouts: None,
         patrols: None,
         patrolled_last: None,
+        hunts: None,
+        demanded: None,
+        taking: None,
+        site_escort: None,
+        march: None,
     });
     plan.planned_at = tick;
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id).cloned() else { return };
+    let Some(city) = city_by_id(world, city_id).cloned() else {
+        return;
+    };
     // A founding party out is the founding's business, not shared out.
     let party: HashSet<String> =
         founding_party(world.city_plans.get(city_id)).into_iter().collect();
@@ -273,11 +277,14 @@ pub fn plan_city(
     for &i in &adults {
         let r = &world.residents[i];
         let id = r.id.clone();
-        let at = workplace_of(r);
+        // Whoever works where the vein ran dry is a spare hand again (`CONTEXT.md`: Running dry).
+        let at = workplace_of(r).filter(|at| {
+            !building_by_id(world, at).is_some_and(|b| crate::npc_growth::on_dry_node(world, b))
+        });
         let feed = feed_job_kept(world, &city, r);
         if traders.contains(&id) {
             jobs.insert(id, job_at(CityJobKind::Trade, None));
-        } else if is_armed(&r.carried) {
+        } else if is_armed(r) {
             jobs.insert(id, job_at(CityJobKind::Soldier, None));
         } else if r.carrying.is_some() {
             jobs.insert(id, job_at(CityJobKind::Idle, None));
@@ -313,6 +320,26 @@ pub fn plan_city(
         size,
         &old_jobs,
     );
+    // Those gathering its founding party's materials are still spare hands to its founding
+    // (`CONTEXT.md`: Full city), though they hold their places.
+    let mut unneeded = unneeded;
+    let gathered: HashSet<Good> =
+        founding_lacks(world, &city, home.as_ref(), size).into_iter().map(|s| s.good).collect();
+    if !gathered.is_empty() {
+        for &i in &adults {
+            let gathers = jobs.get(&world.residents[i].id).is_some_and(|j| {
+                j.kind == CityJobKind::Work
+                    && j.building_id.as_ref().is_some_and(|id| {
+                        building_by_id(world, id).is_some_and(|b| {
+                            chain_good(world, b).is_some_and(|g| gathered.contains(&g))
+                        })
+                    })
+            });
+            if gathers && !unneeded.contains(&i) {
+                unneeded.push(i);
+            }
+        }
+    }
     // Trading posts and the HQ don't feed their stables this way.
     if city.trade_org.is_none() && !feeding {
         plan_feeder(world, &city, &adults, &mut jobs);
@@ -329,8 +356,7 @@ pub fn plan_city(
                     .is_some_and(|j| j.kind == CityJobKind::Trade || j.kind == CityJobKind::Feed)
             })
             .collect();
-        let city_now =
-            world.cities.iter().find(|c| c.id == city_id).cloned().unwrap_or(city.clone());
+        let city_now = city_by_id(world, city_id).cloned().unwrap_or(city.clone());
         plan_founding(
             world,
             &city_now,
@@ -345,10 +371,46 @@ pub fn plan_city(
 }
 
 /// How many farmers an NPC city keeps (`farmersWanted`): as many as feed all its residents, and
-/// one more while it has no food surplus.
+/// one more while it has no food surplus (`farmers_to_feed`); below its reserve, as many more as
+/// win back what its Food lacks of it in `NPC_FOOD_REFILL_DAYS` until it runs short, if that is
+/// more (#1379: on those who feed everyone alone, its Food sank to where it runs short and stayed
+/// there).
 pub fn farmers_wanted(world: &WorldState, city: &City) -> f64 {
-    feeders(city_residents(world, &city.id).len())
-        + if has_food_surplus(world, city) { 0.0 } else { 1.0 }
+    let more: f64 = if has_food_surplus(world, city) { 0.0 } else { 1.0 };
+    feeders(city_residents(world, &city.id).len()) + more.max(refill_farmers(world, city))
+}
+
+/// The farmers who feed all an NPC city's residents, and one more while it has no food surplus
+/// (`farmers_wanted` but for those who win back its reserve): it builds a farm when they don't fit
+/// on its farms (`farmers_dont_fit`), not for those who only refill it.
+pub fn farmers_to_feed(world: &WorldState, city: &City) -> f64 {
+    let more = if has_food_surplus(world, city) { 0.0 } else { 1.0 };
+    feeders(city_residents(world, &city.id).len()) + more
+}
+
+/// The farmers more an NPC city keeps to win back what its Food lacks of its reserve
+/// (`farmers_wanted`), rounded up. None once its Food runs short: then its workers go to the farms
+/// with room and its spare hands still buy Food and revive those who are Down (`share_out`).
+fn refill_farmers(world: &WorldState, city: &City) -> f64 {
+    if city.trade_org.is_some() || food_short(world, city) {
+        return 0.0;
+    }
+    use crate::queries::npc_trade::{npc_city_stock, npc_needs_scale, npc_reserve};
+    use csp_shared::balance::{NPC_FOUND_FOOD_SURPLUS_SHARE, NPC_SURPLUS_CAP};
+    // A full city's farmers win back the Food its founding waits on too (`CONTEXT.md`: Full city,
+    // #1379: on the reserve alone its Food never held that, so it gathered nothing for its party).
+    let full = world.city_plans.get(&city.id).is_some_and(|p| p.full_since.is_some());
+    let first = if full {
+        NPC_FOUND_FOOD_SURPLUS_SHARE
+            * NPC_SURPLUS_CAP.get("food").unwrap_or(0.0)
+            * npc_needs_scale(world, city)
+    } else {
+        0.0
+    };
+    let lacks = held(&npc_reserve(world, city), Good::Food) + first
+        - held(&npc_city_stock(world, city), Good::Food);
+    let per = WORK_OUTPUT_PER_DAY.get("food").unwrap_or(1.0) * NPC_FOOD_REFILL_DAYS;
+    (lacks / per - 1e-9).ceil().max(0.0)
 }
 
 /// Farmers who feed `residents`, rounded up (`feeders`).
@@ -397,7 +459,11 @@ fn share_out(
     let project = world.city_plans[&city.id].project.clone();
     let own: Vec<usize> = crate::npc_chain::own_workplace_indices(world, city)
         .into_iter()
-        .filter(|&b| world.buildings[b].site.is_none())
+        // A workplace whose node ran dry is no one's place any more (`CONTEXT.md`: Running dry).
+        .filter(|&b| {
+            world.buildings[b].site.is_none()
+                && !crate::npc_growth::on_dry_node(world, &world.buildings[b])
+        })
         .collect();
     let by_id: HashMap<String, usize> =
         own.iter().map(|&b| (world.buildings[b].id.clone(), b)).collect();
@@ -408,17 +474,19 @@ fn share_out(
     let farms: Vec<usize> =
         own.iter().copied().filter(|&b| world.buildings[b].kind == BuildingKind::Farm).collect();
     let short = shortages(world, city, size, project.as_ref());
-    let share_of: HashMap<Good, f64> = short.iter().map(|s| (s.good, s.share)).collect();
-    // What a resident's job at a workplace is worth to them: what its good lacks, or only going back.
-    let held_score = |world: &WorldState, jobs: &Jobs, i: usize| -> f64 {
-        let good = place_of(world, jobs, i)
-            .filter(|&b| world.buildings[b].kind != BuildingKind::Farm)
-            .and_then(|b| chain_good(world, &world.buildings[b]));
-        let Some(good) = good else { return job_score(ScoredJob::Short { share: 0.0 }) };
-        match share_of.get(&good) {
-            None => job_score(ScoredJob::Back),
-            Some(&share) => job_score(ScoredJob::Short { share }),
-        }
+    // Lacking nothing else, its founding party's materials (`CONTEXT.md`: Full city). Those who
+    // gather them keep their places by going back to them, as with surplus work.
+    let founding_short = founding_lacks(world, city, roads.0, size);
+    let weighs = Weighs::of(world, city, &short, size);
+    let weights = weighs.weights;
+    let at = |world: &WorldState, held: &Places, b: usize, mine: bool| -> Considerations {
+        weighs.at(world, held, b, mine)
+    };
+    let cost = |world: &WorldState, held: &Places, b: usize| -> f64 { weighs.cost(world, held, b) };
+    // What a resident's job at a workplace is worth to them: what its good lacks, less what the
+    // place costs, or only going back.
+    let held_score = |world: &WorldState, jobs: &Jobs, held: &Places, i: usize| -> f64 {
+        weighs.held(world, held, place_of(world, jobs, i))
     };
     let give = |world: &WorldState,
                 jobs: &mut Jobs,
@@ -448,9 +516,9 @@ fn share_out(
                 job.is_some_and(|j| {
                     j.kind == CityJobKind::Work
                         && place_ids.contains(j.building_id.as_deref().unwrap_or(""))
-                }) && beats(score, held_score(world, jobs, i))
+                }) && beats(score, held_score(world, jobs, held, i))
             })
-            .map(|i| (i, held_score(world, jobs, i)))
+            .map(|i| (i, held_score(world, jobs, held, i)))
             .collect();
         off.extend(
             spare
@@ -489,7 +557,10 @@ fn share_out(
     };
     // Workers of a workplace whose good the city isn't short of become spare hands, the farms aside.
     for &i in adults {
-        if held_score(world, jobs, i) <= only_back && jobs.contains_key(&world.residents[i].id) {
+        if held_score(world, jobs, held, i) <= only_back
+            && jobs.contains_key(&world.residents[i].id)
+            && !crate::npc_mending::mends(&world.residents[i])
+        {
             release(world, jobs, held, &mut kept, &mut spare, i);
         }
     }
@@ -526,9 +597,11 @@ fn share_out(
         .iter()
         .copied()
         .filter(|&i| jobs.get(&world.residents[i].id).is_some_and(|j| j.kind == CityJobKind::Work))
-        .map(|i| (i, held_score(world, jobs, i)))
+        .map(|i| (i, held_score(world, jobs, held, i)))
         .collect();
     let storage = chain_store_index(world, city);
+    // With nothing to build, its builders repair its buildings (`CONTEXT.md`: Repairing).
+    let repairs = crate::npc_repair::repair_due(world, city, storage, false);
     let (home, mut ways, terrain) = roads;
     let mut state = Share { builders, farming };
     let mut unneeded: Vec<usize> = Vec::new();
@@ -539,12 +612,13 @@ fn share_out(
                     kept: &IndexMap<String, CityJob>,
                     state: &mut Share,
                     ways: &mut Option<&mut dyn WayFinder>,
-                    offers: Vec<(ScoredJob, Offer)>,
+                    mut offers: Vec<(f64, Offer)>,
                     free: Vec<usize>|
      -> Vec<usize> {
         let mut free = free;
-        for (job, offer) in rank_jobs(offers, |o| o.0) {
-            let score = job_score(job);
+        // The highest-scoring first; equal ones in the order given (`rankJobs`, a stable sort).
+        offers.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (score, offer) in offers {
             let beaten: Vec<usize> = workers
                 .iter()
                 .filter(|(i, holds)| {
@@ -596,13 +670,13 @@ fn share_out(
                         .collect()
                 }
                 Offer::Project => {
-                    let project = project.clone().expect("a project");
+                    let project = project.clone();
                     takers
                         .into_iter()
                         .filter(|&i| {
-                            if state.builders >= npc_builders(world, city)
-                                || !can_take_part(world, city, i, &project)
-                            {
+                            let part =
+                                project.as_ref().is_some_and(|p| can_take_part(world, city, i, p));
+                            if state.builders >= npc_builders(world, city) || !(part || repairs) {
                                 return false;
                             }
                             give(world, jobs, held, i, job_at(CityJobKind::Build, None), None);
@@ -614,7 +688,9 @@ fn share_out(
                 Offer::Short(good) => {
                     let mut took = Vec::new();
                     for i in takers {
-                        let Some(place) = short_place(world, good, &own, held, storage) else {
+                        let Some(place) =
+                            short_place(world, city, good, &own, held, storage, &cost)
+                        else {
                             break;
                         };
                         give(world, jobs, held, i, work_job(&world.buildings[place]), Some(place));
@@ -645,7 +721,7 @@ fn share_out(
                             .and_then(|k| k.building_id.as_ref())
                             .is_some_and(|b| by_id.contains_key(b))
                     };
-                    let scouts = pick_scouts(world, city, &takers, &has_place, food_short);
+                    let scouts = pick_scouts(world, city, &takers, &has_place, food_short, size);
                     for &i in &scouts {
                         give(world, jobs, held, i, job_at(CityJobKind::Scout, None), None);
                     }
@@ -670,7 +746,10 @@ fn share_out(
                             let worth = surplus.as_ref().is_none_or(|s| {
                                 chain_good(world, b).is_none() || s.full(world, b).is_some()
                             });
-                            if held.room(b) <= 0.0 || !worth {
+                            // Never back where the vein ran dry (`CONTEXT.md`: Running dry): it makes
+                            // nothing, so no surplus says so.
+                            let dry = crate::npc_growth::on_dry_node(world, b);
+                            if held.room(b) <= 0.0 || !worth || dry {
                                 return false;
                             }
                             give(world, jobs, held, i, back, Some(place));
@@ -698,34 +777,80 @@ fn share_out(
         free
     };
 
-    let mut first: Vec<(ScoredJob, Offer)> = vec![
-        (ScoredJob::Farm { food_short: false }, Offer::Farm),
-        (ScoredJob::Revive, Offer::Revive),
+    let mut first: Vec<(f64, Offer)> = vec![
+        (job_score(ScoredJob::Farm { food_short: false }), Offer::Farm),
+        (job_score(ScoredJob::Revive), Offer::Revive),
     ];
-    if project.is_some() {
-        first.push((ScoredJob::Project, Offer::Project));
+    if project.is_some() || repairs {
+        first.push((job_score(ScoredJob::Project), Offer::Project));
     }
-    first.extend(short.iter().map(|s| (ScoredJob::Short { share: s.share }, Offer::Short(s.good))));
+    // Work on a good that is short is worth what the workplace it would go to costs.
+    for s in &short {
+        let job = ScoredJob::Short { share: s.share };
+        let place = short_place(world, city, s.good, &own, held, storage, &cost);
+        let at = place.map_or_else(Considerations::default, |b| at(world, held, b, false));
+        first.push((blended_score(job, at, &weights), Offer::Short(s.good)));
+    }
     let left = fill(world, jobs, held, &kept, &mut state, &mut ways, first, spare);
     unneeded.extend(left);
     if unneeded.is_empty() {
         return unneeded;
     }
-    // Nothing short has a use for them (`CONTEXT.md`: Spare hands' work).
-    let mut second: Vec<(ScoredJob, Offer)> = vec![
-        (ScoredJob::Road, Offer::Road),
-        (ScoredJob::Scout, Offer::Scout),
-        (ScoredJob::Back, Offer::Back),
-    ];
+    // Nothing short has a use for them (`CONTEXT.md`: Spare hands' work): work at its workplaces,
+    // going back to their own first, and for surplus, each less what its place costs.
+    let mut workplaces: Vec<(f64, Offer)> = vec![(job_score(ScoredJob::Back), Offer::Back)];
     if city.trade_org.is_none() {
         let surplus = SurplusWork::of(world, city, storage.map(|s| &world.buildings[s]));
         for &place in &own {
             if let Some(full) = surplus.full(world, &world.buildings[place]) {
-                second.push((ScoredJob::Surplus { full }, Offer::Surplus(place)));
+                let at = at(world, held, place, false);
+                let score = blended_score(ScoredJob::Surplus { full }, at, &weights);
+                workplaces.push((score, Offer::Surplus(place)));
             }
         }
     }
-    let idle = fill(world, jobs, held, &kept, &mut state, &mut ways, second, unneeded.clone());
+    let mut second = vec![
+        (job_score(ScoredJob::Road), Offer::Road),
+        (job_score(ScoredJob::Scout), Offer::Scout),
+    ];
+    second.extend(workplaces);
+    let left = fill(world, jobs, held, &kept, &mut state, &mut ways, second, unneeded.clone());
+    // Lacking nothing else, its founding party's materials count as short (`CONTEXT.md`: Full
+    // city), but its spare hands' work comes first (Daniel, 2026-11-16, T100.8): only the hands
+    // left over gather for the party. All are still spare hands to its founding.
+    let founding: Vec<(f64, Offer)> = founding_short
+        .iter()
+        .map(|s| {
+            let job = ScoredJob::Short { share: s.share };
+            let place = short_place(world, city, s.good, &own, held, storage, &cost);
+            let at = place.map_or_else(Considerations::default, |b| at(world, held, b, false));
+            (blended_score(job, at, &weights), Offer::Short(s.good))
+        })
+        .collect();
+    let mut idle = if founding.is_empty() || left.is_empty() {
+        left
+    } else {
+        fill(world, jobs, held, &kept, &mut state, &mut ways, founding, left)
+    };
+    // With every good they could work for at its cap and nothing left to gather for a founding
+    // party, they work on past the cap, the good least far past first (`NPC_SURPLUS_PAST_CAP`).
+    if city.trade_org.is_none() && !idle.is_empty() {
+        let surplus = SurplusWork::of(world, city, storage.map(|s| &world.buildings[s]));
+        let past: Vec<(f64, Offer)> = own
+            .iter()
+            .filter_map(|&place| {
+                let full = surplus.past(world, &world.buildings[place])?;
+                let at = at(world, held, place, false);
+                Some((
+                    blended_score(ScoredJob::Surplus { full }, at, &weights),
+                    Offer::Surplus(place),
+                ))
+            })
+            .collect();
+        if !past.is_empty() {
+            idle = fill(world, jobs, held, &kept, &mut state, &mut ways, past, idle);
+        }
+    }
     for i in idle {
         jobs.insert(world.residents[i].id.clone(), job_at(CityJobKind::Idle, None));
     }
@@ -738,57 +863,16 @@ struct Share {
     farming: f64,
 }
 
-/// The workplace a spare hand goes to for a good short (`shortPlace`): of the city's finished
-/// workplaces, one with room that makes it; for a good a workplace processes, only while the
-/// storage holds a batch of its input, else the workplace of an input it lacks.
-fn short_place(
-    world: &WorldState,
-    good: Good,
-    own: &[usize],
-    held: &Places,
-    storage: Option<usize>,
-) -> Option<usize> {
-    let stock = storage.and_then(|s| world.buildings[s].stock.as_ref());
-    fn work_for(
-        world: &WorldState,
-        g: Good,
-        own: &[usize],
-        held: &Places,
-        stock: Option<&csp_shared::world::Stock>,
-        seen: &mut HashSet<Good>,
-    ) -> Option<usize> {
-        if !seen.insert(g) {
-            return None;
-        }
-        if let Some(input) = chain_input(g).filter(|i| !holds_batch(stock, i)) {
-            for (from, n) in &input {
-                if held_in(stock, *from) >= *n {
-                    continue;
-                }
-                if let Some(place) = work_for(world, *from, own, held, stock, seen) {
-                    return Some(place);
-                }
-            }
-            return None;
-        }
-        own.iter().copied().find(|&b| {
-            chain_good(world, &world.buildings[b]) == Some(g)
-                && held.room(&world.buildings[b]) > 0.0
-        })
-    }
-    work_for(world, good, own, held, stock, &mut HashSet::new())
-}
-
 /// Whether a resident could help with a project now (`canTakePart`): anything but a site that needs
 /// materials neither they carry nor the storage holds.
 fn can_take_part(world: &WorldState, city: &City, i: usize, project: &CityProject) -> bool {
-    let (x, y) = match project {
+    let x = match project {
         CityProject::TearDown { building_id } => {
-            return world.buildings.iter().any(|b| &b.id == building_id)
+            return building_index(world, building_id).is_some()
         }
-        CityProject::Build { x, y, .. } => (*x as i32, *y as i32),
+        CityProject::Build { building, x, y, material } => (*building, *x, *y, *material),
     };
-    let Some(site) = building_at(world, x, y, MAP_SIZE).filter(|s| s.site.is_some()) else {
+    let Some(site) = crate::npc_growth::project_site(world, x.0, x.3, x.1, x.2) else {
         return true;
     };
     let need = materials_needed(site);
@@ -799,17 +883,24 @@ fn can_take_part(world: &WorldState, city: &City, i: usize, project: &CityProjec
     need.keys().any(|g| {
         held(&world.residents[i].carried, *g) > 0.0
             || held_in(storage.and_then(|s| s.stock.as_ref()), *g) > 0.0
-    })
+    }) || crate::npc_founding::mother_holds(world, Some(&city.id), &need)
 }
 
 /// Whether a city's project is finished, or can't go on (`projectDone`).
 pub fn project_done(world: &WorldState, project: &CityProject) -> bool {
     match project {
-        CityProject::TearDown { building_id } => {
-            !world.buildings.iter().any(|b| &b.id == building_id)
+        CityProject::TearDown { building_id } => !building_index(world, building_id).is_some(),
+        CityProject::Build { building, x, y, material } if is_stone(*building, *material) => {
+            // Done once a finished stone one of its kind stands there, or something else does
+            // (`CONTEXT.md`: Wood or stone); the wooden one it upgrades and its site go on.
+            construction_at(world, *x as i32, *y as i32, *building).is_some_and(|b| {
+                b.kind != *building || (b.site.is_none() == is_stone(b.kind, b.material))
+            })
         }
-        CityProject::Build { building, x, y } => building_at(world, *x as i32, *y as i32, MAP_SIZE)
-            .is_some_and(|b| b.kind != *building || b.site.is_none()),
+        CityProject::Build { building, x, y, .. } => {
+            building_at(world, *x as i32, *y as i32, MAP_SIZE)
+                .is_some_and(|b| b.kind != *building || b.site.is_none())
+        }
     }
 }
 
@@ -835,11 +926,16 @@ pub fn trade_org_sends_no_one(world: &WorldState) -> Vec<InvariantViolation> {
 }
 
 mod invariants;
+mod places_weighed;
+
 pub(crate) use invariants::violation;
 pub use invariants::{
-    city_plans_sound, npc_farmers_kept, npc_spare_hands_work, npc_surplus_capped,
-    npc_workplaces_bounded,
+    city_plans_sound, npc_called_home_sound, npc_farmers_kept, npc_founding_materials_kept,
+    npc_founding_stone_kept, npc_leaves_dry_workplaces, npc_spare_hands_work, npc_surplus_capped,
+    npc_wall_stone_set_aside, npc_workplaces_bounded,
 };
+pub use places_weighed::next_for;
+use places_weighed::{short_place, Weighs};
 
 #[cfg(test)]
 mod tests;

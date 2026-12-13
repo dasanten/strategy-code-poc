@@ -57,6 +57,7 @@ pub fn new_resident(id: &str, owner: Option<&str>, x: f64, y: f64) -> Resident {
         born_at: -ticks_for_age(30.0).round(),
         lifespan: 60.0,
         carried: Stock::new(),
+        equipped: Default::default(),
         order: None,
         order_ended: None,
         struck: None,
@@ -73,6 +74,9 @@ pub fn new_resident(id: &str, owner: Option<&str>, x: f64, y: f64) -> Resident {
         riding: None,
         aboard: None,
         down_until: None,
+        up: None,
+        explore_food: None,
+        errand: None,
     }
 }
 
@@ -102,6 +106,10 @@ pub fn building(id: &str, kind: BuildingKind, x: f64, y: f64) -> Building {
         closed: None,
         damage: None,
         breedings: None,
+        decay: None,
+        ruined_at: None,
+        repair: None,
+        material: None,
     }
 }
 
@@ -191,7 +199,7 @@ pub fn run_walking(
     max: usize,
     mut done: impl FnMut(&WorldState) -> bool,
 ) {
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
     for _ in 0..max {
         if done(world) {

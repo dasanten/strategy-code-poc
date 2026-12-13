@@ -222,11 +222,13 @@ macro_rules! assert_stock {
 
 /// A stand-in for `Walking` (T86.4) in the goods tests: on an open map with nothing in the way,
 /// a store or fetch order walking to its place, and a haul route driving to its next stop, take
-/// one step a tick straight toward it (diagonals too, the short way round) and arrive as
+/// one step a tick (its first fine step) straight toward it (diagonals too, the short way round) and arrive as
 /// `walking.ts`'s `arrive` has them: store putting, fetch taking, a haul route loading. A driver
 /// takes their carriage and its horse along. Nothing else walks.
 pub struct StraightWalk {
     pub size: i32,
+    /// They took this tick's step.
+    pub walked: bool,
 }
 
 fn toward(from: f64, to: f64, size: i32) -> f64 {
@@ -238,6 +240,9 @@ impl csp_sim::tick::Walk for StraightWalk {
     fn walk(&mut self, world: &mut WorldState, _scratch: &mut Scratch) -> usize {
         use csp_shared::world::{FetchPhase, HaulPhase, HaulStop, ResidentOrder, StorePhase};
         let mut steps = 0;
+        if std::mem::replace(&mut self.walked, true) {
+            return 0;
+        }
         for ri in 0..world.residents.len() {
             let (x, y) = (world.residents[ri].x, world.residents[ri].y);
             let target = match &world.residents[ri].order {
@@ -311,7 +316,7 @@ impl csp_sim::tick::Walk for StraightWalk {
 
 /// One step of the world (`stepWorld`) with the stand-in walking.
 pub fn step_walking(world: &mut WorldState, terrain: &TerrainMap, scratch: &mut Scratch) {
-    let mut walk = StraightWalk { size: terrain.size };
+    let mut walk = StraightWalk { size: terrain.size, walked: false };
     step_world(world, terrain, scratch, Some(&mut walk), None);
 }
 

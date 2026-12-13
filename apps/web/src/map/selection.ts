@@ -1,6 +1,6 @@
-import { SHARES_A_TILE } from '../shared/building.js'
-import { covers } from '../shared/footprint.js'
-import { wrap } from '../shared/terrain.js'
+import { SHARES_A_TILE } from '../building/building.js'
+import { covers } from '../building/footprint.js'
+import { wrap } from '../world/terrain.js'
 import type { Building, SeenCarriage, SeenHorse, SeenResident } from '@csp/shared-types'
 import type { Spot } from './unit-tokens.js'
 
@@ -37,6 +37,8 @@ export function pickables(
   place: (x: number, y: number) => readonly [number, number],
   scale: number,
   close: boolean,
+  /** Residents inside something, as a siege machine's crew: boxed only, like passengers. */
+  inside: ReadonlySet<string> = new Set(),
 ): Pickable[] {
   const list: Pickable[] = []
   for (const r of residents) {
@@ -45,7 +47,8 @@ export function pickables(
     if (close && !spot) continue
     const [x, y] = spot ? [spot.x, spot.y] : place(r.x + 0.5, r.y + 0.5)
     const reach = spot ? Math.max(8, spot.r * 1.4) : Math.max(10, scale * 0.6)
-    const p: Pickable = { id: r.id, x, y, reach: r.aboard === undefined ? reach : 0 }
+    const boxedOnly = r.aboard !== undefined || inside.has(r.id)
+    const p: Pickable = { id: r.id, x, y, reach: boxedOnly ? 0 : reach }
     if (spot?.stack) p.stack = spot.stack
     list.push(p)
   }
@@ -67,16 +70,18 @@ export function pickableAt(
 }
 
 /** A building as the picking rule needs it. */
-export type PickBuilding = Pick<Building, 'id' | 'kind' | 'x' | 'y' | 'cityId'>
+type PickBuilding = Pick<Building, 'id' | 'kind' | 'x' | 'y' | 'cityId'>
 
 /**
  * What a click on the map picks (`CONTEXT.md`: Picking on the map): one of the Player's
- * residents, a stack of them as a group, or a tile for its tile card, with what on it the click
- * stands for: a building, or a carriage or loose horse of the Player's.
+ * residents, a stack of them as a group, a city in whose reach the click falls, or a tile for its
+ * tile card, with what on it the click stands for: a building, or a carriage or loose horse of the
+ * Player's.
  */
 export type MapPick =
   | { kind: 'resident'; id: string }
   | { kind: 'group'; ids: string[] }
+  | { kind: 'city'; id: string }
   | {
       kind: 'tile'
       x: number
@@ -92,6 +97,8 @@ export interface PickWorld {
   buildings: readonly PickBuilding[]
   carriages: readonly Pick<SeenCarriage, 'id' | 'realmId' | 'x' | 'y' | 'horseId'>[]
   horses: readonly Pick<SeenHorse, 'id' | 'realmId' | 'x' | 'y'>[]
+  /** Siege machines (`CONTEXT.md`: Siege machine): a click on one's tile opens its card. */
+  machines?: readonly { x: number; y: number }[]
 }
 
 /**
@@ -134,7 +141,8 @@ export function mapPickAt(
   const theirs =
     world.carriages.some((k) => k.realmId !== realmId && onThisTile(k)) ||
     world.horses.some((h) => h.realmId !== realmId && !busyHorses(world).has(h.id) && onThisTile(h))
-  if (theirs) return tilePick(x, y, world)
+  // The crew stand on their siege machine, as passengers in a cart: the tile card lists them.
+  if (theirs || world.machines?.some(onThisTile)) return tilePick(x, y, world)
   if (ours.length === 1 && here.length === 1) return { kind: 'resident', id: ours[0]!.id }
   if (ours.length > 1 && ours.length === here.length)
     return { kind: 'group', ids: ours.map((r) => r.id) }
@@ -149,8 +157,11 @@ function busyHorses(world: PickWorld): Set<string | null | undefined> {
   ])
 }
 
-/** A tile's card, with what on it the click stands for. */
-function tilePick(tx: number, ty: number, world: PickWorld): MapPick {
+/**
+ * A tile's card, with what on it the click stands for: a building, else a carriage or loose
+ * horse of the Player's, else the bare tile. Realm control mode picks only this (`control-mode.ts`).
+ */
+export function tilePick(tx: number, ty: number, world: PickWorld): MapPick {
   const { size, realmId } = world
   const [x, y] = [wrap(tx, size), wrap(ty, size)]
   const at = (e: { x: number; y: number }) => wrap(e.x, size) === x && wrap(e.y, size) === y
@@ -170,6 +181,7 @@ function tilePick(tx: number, ty: number, world: PickWorld): MapPick {
 export function pickKey(pick: MapPick | undefined): string {
   if (!pick) return ''
   if (pick.kind === 'resident') return `r:${pick.id}`
+  if (pick.kind === 'city') return `c:${pick.id}`
   if (pick.kind === 'group') return `g:${pick.ids.join(',')}`
   return `t:${pick.x},${pick.y}`
 }

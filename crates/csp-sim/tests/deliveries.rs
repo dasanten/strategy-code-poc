@@ -1,6 +1,5 @@
-//! `apps/server/src/deliveries.test.ts`, one test per `it`. Each starts from `setup()` of
-//! `deliveries.fixture.ts` as the TypeScript wrote it (`fixtures/trade/deliveries.json`): the
-//! trading post is an NPC village (`foundTradingPost`, T86.10) and Mara's city a starting city
+//! Deliveries, one test per case. Each starts from the fixture `fixtures/trade/deliveries.json`:
+//! the trading post is an NPC village (`foundTradingPost`, T86.10) and Mara's city a starting city
 //! (`foundStartingCity`, T86.8), neither of which Rust lays out yet. The caravans walk with the
 //! ported `Walking` (T86.4); `checkInvariants` comes with T86.13, so the runs check
 //! `deliveries-sound`.
@@ -128,7 +127,7 @@ mod delivery_fees_and_quotes {
         let coins = Stock::from([(Good::Coins, 100_000.0)]);
         let hands = TradeHolder { stock: &coins, room: 1_000.0 };
         assert_eq!(
-            quote_trade(&s.world, s.w(), hands, TradeSide::Buy, Good::Iron, 100.0, 25.0).units,
+            quote_trade(&s.world, s.w(), hands, TradeSide::Buy, Good::Iron, 100.0, 25.0, &[]).units,
             5.0
         );
         assert_eq!(
@@ -187,6 +186,8 @@ mod ordering_a_delivery {
             (DeliveryKind::Delivery, Good::Iron, 4.0, q.fee)
         );
         assert_eq!(owed_by(&s.world, &s.w().id, Good::Iron), 4.0);
+        // Picks one kind out of all: every other kind, also a later one, is not it.
+        #[allow(clippy::wildcard_enum_match_arm)]
         let ordered: Vec<_> = s
             .world
             .events
@@ -264,7 +265,7 @@ mod caravans_carrying_out_deliveries {
 
     /// Steps the world at least once and then until `done`, at most `ticks` times (`runUntil`).
     fn run_until(s: &mut Setup, done: impl Fn(&WorldState) -> bool, ticks: usize) {
-        let mut walking = Walking::new(Arc::new(s.terrain.clone()));
+        let mut walking = Walking::without_budget(Arc::new(s.terrain.clone()));
         for t in 0..ticks {
             if t > 0 && done(&s.world) {
                 break;
@@ -293,6 +294,8 @@ mod caravans_carrying_out_deliveries {
         let before = held_in(s.storage().stock.as_ref(), Good::Iron);
         run_until(&mut s, |w| w.deliveries.is_empty(), 20_000);
         assert_eq!(held_in(s.storage().stock.as_ref(), Good::Iron), before + 6.0);
+        // Picks one kind out of all: every other kind, also a later one, is not it.
+        #[allow(clippy::wildcard_enum_match_arm)]
         let delivered: Vec<_> = s
             .world
             .events
@@ -322,7 +325,7 @@ mod caravans_carrying_out_deliveries {
     }
 
     #[test]
-    #[ignore = "6.1 s alone; see #1132"]
+    #[ignore = "6.8 s alone; see #1132"]
     fn pick_up_goods_sold_from_the_citys_storage_pay_there_and_bring_them_to_the_warehouse() {
         let mut s = setup();
         let si = s.world.buildings.iter().position(|b| b.id == s.storage().id).unwrap();

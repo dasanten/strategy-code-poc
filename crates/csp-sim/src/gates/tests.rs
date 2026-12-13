@@ -1,7 +1,6 @@
-//! The gate order's and walking's cases of `apps/server/src/walls.test.ts` ("the gate order", "a
-//! walker finds a new way when a gate closes before them", the gate cases of "allies at walls and
-//! gates"). The wall map's own cases and wall defence are T86.6's and T86.7's; `gatesSound` is
-//! T86.13's.
+//! The gate order's and walking's cases ("the gate order", "a walker finds a new way when a gate
+//! closes before them", the gate cases of "allies at walls and gates"). The wall map's own cases
+//! and wall defence are T86.6's and T86.7's; `gatesSound` is T86.13's.
 
 use std::sync::Arc;
 
@@ -67,7 +66,7 @@ fn path(
     };
     match finder.find_path(from, to, &WALKING_COSTS, options) {
         PathResult::Found { path, .. } => Some(path),
-        _ => None,
+        PathResult::Searching | PathResult::Unreachable => None,
     }
 }
 
@@ -100,7 +99,7 @@ fn a_walker_finds_a_new_way_when_a_gate_closes_before_them() {
     let terrain = terrain();
     let mut world = setup(&terrain);
     world.residents.push(resident("b1", Some("r2"), 8.0, 14.0));
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
     let walk = |world: &WorldState| match &world.residents[0].order {
         Some(ResidentOrder::WalkTo(o)) => Some(o.clone()),
@@ -128,6 +127,7 @@ fn a_walker_finds_a_new_way_when_a_gate_closes_before_them() {
         carriage_id: None,
         horse_id: None,
         vessel_id: None,
+        machine_id: None,
     };
     walking.resolve(&mut world, &mut scratch, &[step]);
     assert_eq!((world.residents[0].x, world.residents[0].y), (8.0, 12.0));

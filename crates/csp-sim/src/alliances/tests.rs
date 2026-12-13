@@ -1,4 +1,4 @@
-//! `apps/server/src/alliances.test.ts`, on hand-made realms instead of starting cities (T86.8).
+//! The alliance orders and tick, on hand-made realms instead of starting cities (T86.8).
 //! Left out: `checkInvariants`/`alliancesSound` (T86.13) and the `diplomacyFor` view (T87.6, with
 //! the sync); a Leader's death goes through `leave_on_leader_death` and ends the realm by hand, as
 //! `dieAll` (T86.3) does.
@@ -31,8 +31,8 @@ fn setup() -> WorldState {
 /// Sends an order and applies it as the next tick would; "ok" or the reason.
 fn order(world: &mut WorldState, from: u64, o: Value) -> String {
     let kind = o["kind"].as_str().expect("a kind").to_string();
-    let orders = alliance_orders();
-    let (_, k) = orders.iter().find(|(n, _)| *n == kind).expect("an alliance order");
+    let kinds = crate::orders::order_kinds();
+    let k = kinds.get(&kind).expect("an order kind");
     match send(world, &plains(64), k, from, o) {
         Ok(()) => "ok".into(),
         Err(e) => e,
@@ -308,9 +308,12 @@ fn takes_a_realm_whose_leader_dies_out_at_once_the_role_passing_on() {
         .events
         .iter()
         .filter(|e| e.user_id == WREN)
-        .filter_map(|e| match &e.what {
-            RealmEventWhat::AllianceLeft { realm_id, why, .. } => Some((realm_id.clone(), *why)),
-            _ => None,
+        .filter_map(|e| {
+            if let RealmEventWhat::AllianceLeft { realm_id, why, .. } = &e.what {
+                Some((realm_id.clone(), *why))
+            } else {
+                None
+            }
         })
         .collect();
     assert_eq!(
@@ -393,4 +396,29 @@ fn hands_soldiers_over_to_the_alliance_army_and_takes_them_back_on_a_recall() {
     );
     pass(&mut world, ALLIANCE_RECALL_DELAY);
     assert!(world.alliances.iter().find(|a| a.id == id).expect("North").army.is_empty());
+}
+
+/// Bug #1758: a soldier struck (or alarmed) has their work kept aside in `interrupted` while their
+/// defence or Alarm script runs. Handed over, they stop: the defence script ends and what it
+/// interrupted with it, as for any order the Player gives meanwhile (`CONTEXT.md`: Defence
+/// script), so nothing stays kept aside without a defence script to come back from.
+#[test]
+fn a_soldier_handed_over_while_defending_drops_what_the_defence_interrupted() {
+    use csp_shared::world::Good;
+    let (mut world, _) = allied_world();
+    let mut soldier = crate::realm_test_world::resident("s1", Some(&realm(TOBIN)), 3.0, 3.0);
+    soldier.carried.insert(Good::Sword, 1.0);
+    soldier.script = Some(
+        serde_json::from_value(json!({"scriptId": 0, "task": "defend", "memory": {}}))
+            .expect("a defence script"),
+    );
+    soldier.interrupted = Some(serde_json::from_value(json!({"order": null})).expect("kept"));
+    world.residents.push(soldier);
+    assert!(crate::defence::interrupted_sound(&world).is_empty());
+    let o = json!({"kind": "handOverToAlliance", "residentIds": ["s1"], "carriageIds": []});
+    assert_eq!(order(&mut world, TOBIN, o), "ok");
+    let s1 = world.residents.iter().find(|r| r.id == "s1").expect("s1");
+    assert!(s1.script.is_none());
+    assert!(s1.interrupted.is_none());
+    assert!(crate::defence::interrupted_sound(&world).is_empty());
 }

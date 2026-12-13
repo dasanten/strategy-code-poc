@@ -1,5 +1,4 @@
-//! `apps/server/src/npc-standing-idle.test.ts`: Standing idle (`CONTEXT.md`): an NPC city's idle
-//! adults wait at its houses, not on its storage.
+//! Standing idle (`CONTEXT.md`): an NPC city's idle adults wait at its houses, not on its storage.
 
 mod ts_match;
 
@@ -195,7 +194,7 @@ fn doesnt_walk_back_to_the_storage_for_food_once_it_has_eaten() {
 fn stands_at_a_house_for_days_eating_and_leaves_when_given_a_job() {
     let Village { mut world, terrain, city, storage } = village();
     let map = Arc::new(terrain.clone());
-    let mut walking = Walking::new(map);
+    let mut walking = Walking::without_budget(map);
     world
         .buildings
         .iter_mut()
@@ -210,6 +209,8 @@ fn stands_at_a_house_for_days_eating_and_leaves_when_given_a_job() {
     let before = world.residents[0].carried.get(&Good::Food).copied().unwrap_or(0.0);
     assert!(before > 0.0);
     let mut scratch = Scratch::default();
+    // Every tick of their days is looked at, so the city plays awake.
+    scratch.rest.all_awake = true;
     for _ in 0..2 * TICKS_PER_GAME_DAY as usize {
         // Keeping them idle by hand, as the planner would find them work in a village this
         // small.

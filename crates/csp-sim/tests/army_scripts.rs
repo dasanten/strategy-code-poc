@@ -1,6 +1,5 @@
-//! `army-scripts.test.ts`, one test per `it`: scripts for armies (`CONTEXT.md`: Running a script,
-//! Army). The script library is the test host's (`tasks_support`), where the TypeScript keeps it
-//! in a database; a script saved with a syntax error has no version that can run, as there.
+//! Scripts for armies (`CONTEXT.md`: Running a script, Army). The script library is the test
+//! host's (`tasks_support`); a script saved with a syntax error has no version that can run.
 
 mod goods_support;
 mod tasks_support;
@@ -8,7 +7,7 @@ mod tasks_support;
 use csp_lang::interpreter::Host as _;
 use csp_shared::time::TICKS_PER_GAME_YEAR;
 use csp_shared::world::{Army, ArmyOrder, OrderRequest};
-use csp_sim::armies::ArmyOrderKind;
+use csp_sim::order_meta::meta_of;
 use csp_sim::order_sender::OrderSender;
 use csp_sim::orders::OrderReply;
 use csp_sim::script_api::ARMY_SCRIPT_API;
@@ -311,6 +310,7 @@ fn bind_every_name_in_the_army_script_api_every_army_order_but_forming_and_disba
         explored: &explored,
         kinds: &kinds,
         edge: None,
+        land: None,
         params: None,
     };
     let mut bound = bind_script(ctx).unwrap();
@@ -318,14 +318,14 @@ fn bind_every_name_in_the_army_script_api_every_army_order_but_forming_and_disba
     for b in ARMY_SCRIPT_API {
         assert!(bound.global(b.name).is_some(), "{}", b.name);
     }
-    for b in csp_sim::script_api::SCRIPT_API {
+    for b in csp_sim::script_api::SCRIPT_API.iter() {
         if !ARMY_SCRIPT_API.iter().any(|a| a.name == b.name) {
             assert!(bound.global(b.name).is_none(), "{}", b.name);
         }
     }
     // `armyOrders` but forming and disbanding.
     let commands = ["armyWalkTo", "armyGuard", "armyAttack", "armyFollow", "armyStop"];
-    assert!(commands.iter().all(|k| ArmyOrderKind::of(k).is_some()));
+    assert!(commands.iter().all(|k| meta_of(k).is_some_and(|m| m.to_army)));
     let mut want: Vec<&str> = commands.to_vec();
     want.extend(["addWaypoint", "removeWaypoint"]);
     want.sort();

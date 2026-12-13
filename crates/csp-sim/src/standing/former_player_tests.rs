@@ -1,6 +1,6 @@
-//! `apps/server/src/former-player.test.ts`, ported one to one. A Leader's death is `endRealm`'s
-//! (T86.3); `after_death` does the part of it these rules see: the realm is gone, its city is a
-//! city of no realm, and it remembers its Player (`rememberFormerPlayer`).
+//! Tests of a city remembering its former Player. A Leader's death is `endRealm`'s (T86.3);
+//! `after_death` does the part of it these rules see: the realm is gone, its city is a city of no
+//! realm, and it remembers its Player (`rememberFormerPlayer`).
 
 use csp_shared::balance::{
     CITY_PRICE_STANDING_SWING, FORMER_PLAYER_STANDING, PERSUADE_STANDING, STANDING_DRIFT_PER_DAY,
@@ -123,6 +123,8 @@ fn is_forgotten_by_a_city_that_joins_a_realm() {
         leader_id: "nobody".into(),
         name: None,
         demands_sent_at: None,
+        heir_id: None,
+        founded_at: None,
     });
     world.cities[ci].realm_id = Some("other".into());
     step_standing(&mut world);
@@ -159,6 +161,8 @@ fn is_checked_by_an_invariant() {
         leader_id: "nobody".into(),
         name: None,
         demands_sent_at: None,
+        heir_id: None,
+        founded_at: None,
     });
     assert!(matches!(check(&world).as_slice(), [m] if m.contains("has a realm again")));
     world.realms.pop();

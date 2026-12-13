@@ -1,7 +1,8 @@
-//! Haul routes and the stop order (`apps/server/src/hauling.ts`, `CONTEXT.md`: Haul route, Supply
-//! line): a resident drives a carriage between two stops, unloading and loading through the take
-//! and put actions of `carrying.rs`.
+//! Haul routes and the stop order (`CONTEXT.md`: Haul route, Supply line): a resident drives a
+//! carriage between two stops, unloading and loading through the take and put actions of
+//! `carrying.rs`.
 
+use crate::world_index::{resident_by_id, resident_index, resident_mut};
 use csp_shared::balance::{CARRIAGE_CAPACITY, GOOD_WEIGHT};
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
@@ -10,9 +11,11 @@ use csp_shared::world::{
 };
 use serde_json::Value;
 
+use crate::awake;
 use crate::carrying::{CarryAction, CarryKind};
 use crate::driving::{army_start, army_to_supply};
 use crate::goods_deps::{ordered_resident, realm_of, OrderSender};
+use crate::order_meta::{OrderMeta, StepGroup};
 use crate::queries::army::army_spot;
 use crate::queries::combat::in_contact;
 use crate::queries::command::{commands, commands_carriage};
@@ -22,7 +25,13 @@ use crate::queries::goods::{
 };
 use crate::queries::names::{good_name, good_of, held};
 use crate::queries::warehouse_trade::is_integer;
+use crate::running::{
+    driver_goes_on, no_ties_mut, Arrival, By, Going, GoingMut, RunningOrder, Ties, To,
+};
+use crate::script_actions::{ActionGroup, Request, ScriptAction};
+use crate::script_views::ScriptType;
 use crate::water_hauling::{apply_water_haul, validate_water_haul, vessel_of_haul};
+use csp_shared::world::Resident;
 
 /// Why a resident carrying a child can't take an order that needs their hands
 /// (`CARRYING_A_CHILD`).
@@ -59,7 +68,7 @@ pub fn validate_haul(
     let o = &order.fields;
     let realm = realm_of(world, sender.user_id);
     let id = o.get("residentId").and_then(Value::as_str);
-    let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id);
+    let r = id.and_then(|id| resident_by_id(world, id));
     let Some(realm) = realm.filter(|realm| commands(world, &realm.id, r)) else {
         return Some("not one of your residents".into());
     };
@@ -127,7 +136,7 @@ pub fn apply_haul(
     let o = &order.fields;
     let id = o.get("residentId").and_then(Value::as_str);
     let cid = o.get("carriageId").and_then(Value::as_str);
-    let Some(ri) = world.residents.iter().position(|x| Some(x.id.as_str()) == id) else { return };
+    let Some(ri) = id.and_then(|id| resident_index(world, id)) else { return };
     let Some(carriage) = world.carriages.iter().find(|k| Some(k.id.as_str()) == cid) else {
         return;
     };
@@ -175,6 +184,67 @@ pub fn apply_haul(
     }));
 }
 
+pub(crate) static HAUL_META: OrderMeta = OrderMeta::fns("haul", validate_haul, apply_haul)
+    .queue_step(StepGroup::Move)
+    .adults_only()
+    .never_ends()
+    .gets_off_first()
+    .blocked_carrying_child()
+    .goes_on_until_stopped()
+    .script(&[HAUL_ACTION]);
+
+const HAUL_ACTION: ScriptAction = ScriptAction {
+    name: "haul",
+    group: ActionGroup::Movement,
+    request: Request::ByHand(&["carriageId", "x", "y", "goods", "returnGoods?", "keepFood?"]),
+    cost: 10.0,
+    description: "Drive a haul route between my tile and (x, y): `goods` there, `returnGoods` back. Given a boat beside me (its id as `carriageId`), row it instead between my tile and the shore or haven (x, y), loading by hand at each. Given a ship docked at the haven I stand on, I am its captain: I sail it between this haven and the haven at (x, y) with its crew aboard, moving the goods straight between each haven's storage and the ship.",
+    returns: ScriptType::String,
+};
+
+impl RunningOrder for HaulOrder {
+    fn going(&self) -> Option<Going<'_>> {
+        Some(Going {
+            path: &self.path,
+            progress: self.progress,
+            now: self.phase == HaulPhase::Driving,
+            by: By::Carriage { id: &self.carriage_id, keeps_food: self.keep_food },
+            to: To::tile(if self.stop == HaulStop::From { &self.from } else { &self.to }),
+            near: false,
+            after: self.to_army.as_deref().filter(|_| self.stop == HaulStop::To),
+            estimated: true,
+        })
+    }
+    fn going_mut(&mut self) -> Option<GoingMut<'_>> {
+        Some(GoingMut {
+            after: Some(&mut self.to),
+            ..GoingMut::new(&mut self.path, &mut self.progress)
+        })
+    }
+    fn arrive(&mut self) -> Arrival {
+        self.phase = HaulPhase::Loading;
+        GoingMut::new(&mut self.path, &mut self.progress).reset();
+        Arrival::GoesOn
+    }
+    fn resume(&mut self, world: &WorldState, r: &Resident) -> bool {
+        GoingMut::new(&mut self.path, &mut self.progress).reset_found();
+        driver_goes_on(world, r, &self.carriage_id)
+    }
+    fn same(&self, kept: &Self) -> bool {
+        self.carriage_id == kept.carriage_id
+            && self.from == kept.from
+            && self.to == kept.to
+            && self.to_army == kept.to_army
+            && self.goods == kept.goods
+            && self.return_goods == kept.return_goods
+            && self.keep_food == kept.keep_food
+    }
+    fn ties(&self) -> Ties<'_> {
+        Ties { supplies: self.to_army.as_deref(), ..Ties::NONE }
+    }
+    no_ties_mut!();
+}
+
 /// Checks a stop order (`stop.validate`): one of the Player's residents stops what they were
 /// ordered to do and stands idle.
 pub fn validate_stop(
@@ -191,10 +261,23 @@ pub fn validate_stop(
 /// Gives a stop order (`stop.apply`).
 pub fn apply_stop(world: &mut WorldState, _sender: &OrderSender, order: &OrderRequest) {
     let id = order.fields.get("residentId").and_then(Value::as_str);
-    if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+    if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
         r.order = None;
     }
 }
+
+pub(crate) static STOP_META: OrderMeta =
+    OrderMeta::fns("stop", |w, s, o, _| validate_stop(w, s, o), |w, s, o, _| apply_stop(w, s, o))
+        .script(&[STOP_ACTION]);
+
+const STOP_ACTION: ScriptAction = ScriptAction {
+    name: "stop",
+    group: ActionGroup::Control,
+    request: Request::Fields(&[]),
+    cost: 10.0,
+    description: "Stop what I was ordered to do and stand idle.",
+    returns: ScriptType::String,
+};
 
 /// What a haul route moves, by land or by water (`HaulOrder`, `WaterHaulOrder`): the goods to
 /// the second stop, those back, the Food kept on board, and the stop it stands at.
@@ -298,7 +381,11 @@ fn next_transfer(
     // A haul route leaves what is set aside for an offer alone (`CONTEXT.md`: Offer).
     let there: Stock = match spot {
         GoodsSpot::Storage { storage_id } => free_stock(world, storage_id, Some(&held_there)),
-        _ => held_there,
+        GoodsSpot::Ground
+        | GoodsSpot::Site { .. }
+        | GoodsSpot::Carriage { .. }
+        | GoodsSpot::Resident { .. }
+        | GoodsSpot::Vessel { .. } => held_there,
     };
     let tick = world.tick as f64;
     let hands = |g: Good| units_that_fit(r, g, tick);
@@ -369,7 +456,7 @@ pub(crate) fn stop_action(
 /// (`requestHauling`), and starts them driving on when they are done there. `size` is the map's.
 pub fn request_hauling(world: &mut WorldState, size: i32) -> Vec<CarryAction> {
     let mut actions = Vec::new();
-    for ri in 0..world.residents.len() {
+    for ri in awake::resident_indices(world) {
         let Some(ResidentOrder::Haul(o)) = world.residents[ri].order.clone() else { continue };
         if o.phase != HaulPhase::Loading {
             continue;

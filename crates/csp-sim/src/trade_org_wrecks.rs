@@ -1,13 +1,14 @@
-//! The Trade Organization's second step on a debt (`trade-org-wrecks.ts`, `CONTEXT.md`: Trade Org
+//! The Trade Organization's second step on a debt (`CONTEXT.md`: Trade Org
 //! debt; ADR 0025): past the deadline its army goes to that city and tears down workplaces of it,
 //! each counting for its worth against the debt, until the debt is covered or none are left. Its
 //! soldiers only hold tear-down orders like any Player's (ADR 0002); the crime and what falls to the
 //! ground go as anyone's.
 
+use crate::world_index::{building_index, city_by_id, resident_by_id};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use csp_shared::balance::{WORKPLACE_MAX_WORKERS, WORKPLACE_WRECK_WORTH};
+use csp_shared::balance::WORKPLACE_MAX_WORKERS;
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::wrap_distance;
 use csp_shared::world::{
@@ -45,7 +46,7 @@ fn is_workplace(b: &Building) -> bool {
 
 /// The worth of tearing down a workplace of `kind` (`WORKPLACE_WRECK_WORTH[kind] ?? 0`).
 fn wreck_worth(kind: BuildingKind) -> f64 {
-    WORKPLACE_WRECK_WORTH.get(kind_name(kind)).unwrap_or(0.0)
+    kind.spec().workplace.map_or(0.0, |w| w.wreck_worth)
 }
 
 fn tile(x: f64, y: f64) -> (i32, i32) {
@@ -131,7 +132,7 @@ pub fn workplaces_to_wreck(world: &WorldState, p: &Punishment, owed: f64) -> Vec
         if worth >= owed {
             break;
         }
-        let Some(i) = world.buildings.iter().position(|x| &x.id == id) else { continue };
+        let Some(i) = building_index(world, id) else { continue };
         out.push(i);
         worth += wreck_worth(world.buildings[i].kind);
     }
@@ -248,11 +249,8 @@ pub fn count_wrecked(world: &mut WorldState, felled: &[Felled]) {
                 world.debts.remove(d);
             }
         }
-        let city = world
-            .cities
-            .iter()
-            .find(|c| c.id == city_id)
-            .map_or_else(|| "a city".to_string(), |c| c.name.clone());
+        let city =
+            city_by_id(world, &city_id).map_or_else(|| "a city".to_string(), |c| c.name.clone());
         let what = RealmEventWhat::Wrecked {
             building: b.kind,
             x: b.x,
@@ -299,11 +297,7 @@ pub fn wrecks_sound(world: &WorldState) -> Vec<InvariantViolation> {
             }
         }
         for m in &p.members {
-            let order = world
-                .residents
-                .iter()
-                .find(|r| r.id == m.resident_id)
-                .and_then(|r| r.order.as_ref());
+            let order = resident_by_id(world, &m.resident_id).and_then(|r| r.order.as_ref());
             let Some(ResidentOrder::TearDown(o)) = order else { continue };
             let listed = p.wrecks.as_ref().is_some_and(|w| w.contains(&o.building_id));
             if p.heading != PunishmentHeading::Out || !listed {

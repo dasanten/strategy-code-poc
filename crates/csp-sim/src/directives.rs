@@ -1,8 +1,9 @@
-//! Admin directives (`apps/server/src/directives.ts`, `CONTEXT.md`: Admin directive): an admin
-//! orders the Trade Organization to weaken an Organization. The game forbids nothing: the Trade
-//! Organization refuses it trade and sends its army through its normal rules until the goals are
-//! met, an admin lifts it, or the target buys it off where the admin allows it.
+//! Admin directives (`CONTEXT.md`: Admin directive): an admin orders the Trade Organization to
+//! weaken an Organization. The game forbids nothing: the Trade Organization refuses it trade and
+//! sends its army through its normal rules until the goals are met, an admin lifts it, or the
+//! target buys it off where the admin allows it.
 
+use crate::world_index::{building_index, city_by_id, resident_by_id, resident_mut};
 use std::collections::HashSet;
 use ts_rs::TS;
 
@@ -14,8 +15,10 @@ use csp_shared::world::{
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::awake;
 use crate::directive::{directive_soldiers, directive_targets, goals_met};
 use crate::events::record_event;
+use crate::order_meta::OrderMeta;
 use crate::order_sender::{realm_of, OrderSender};
 use crate::orders::{str_field, OrderKind};
 use crate::queries::alliance::{allied_realms, commander_of};
@@ -27,6 +30,9 @@ use crate::queries::standing::organization_label;
 use crate::queries::standing::{standing_organization, TRADE_ORG};
 use crate::queries::warehouse_trade::{buy_off_coin_warehouse_at, buy_off_problem, js_number};
 use crate::random::new_id;
+use crate::running::{in_place, no_ties, RunningOrder};
+use crate::script_actions::{arg, arg_as, ActionGroup, Request, ScriptAction};
+use crate::script_views::ScriptType;
 use crate::sight::InvariantViolation;
 
 /// The longest reason an admin can give, in characters (`MAX_DIRECTIVE_REASON`).
@@ -193,10 +199,8 @@ fn read_goals(
         let kind = g.get("kind").and_then(Value::as_str);
         match kind {
             Some("city") if g.is_object() => {
-                let city = world
-                    .cities
-                    .iter()
-                    .find(|c| Some(c.id.as_str()) == g.get("cityId").and_then(Value::as_str));
+                let city =
+                    g.get("cityId").and_then(Value::as_str).and_then(|id| city_by_id(world, id));
                 let Some(city) = city.filter(|c| orgs.iter().any(|o| o == city_org(c))) else {
                     return Err(
                         "A city goal names a city of the target (or of its alliance).".into()
@@ -322,8 +326,7 @@ impl OrderKind for BuyOff {
         _terrain: Option<&TerrainMap>,
     ) -> Option<String> {
         let realm = realm_of(world, sender.user_id);
-        let r =
-            world.residents.iter().find(|x| Some(x.id.as_str()) == str_field(order, "residentId"));
+        let r = str_field(order, "residentId").and_then(|id| resident_by_id(world, id));
         let (Some(realm), Some(r)) = (realm, r) else {
             return Some("not one of your residents".into());
         };
@@ -349,10 +352,27 @@ impl OrderKind for BuyOff {
         let id = str_field(order, "residentId");
         let directive_id = str_field(order, "directiveId").unwrap_or_default().to_string();
         let carriage_id = str_field(order, "carriageId").map(str::to_string);
-        if let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) {
+        if let Some(r) = id.and_then(|id| resident_mut(world, id)) {
             r.order = Some(ResidentOrder::BuyOff(BuyOffOrder { directive_id, carriage_id }));
         }
     }
+}
+
+pub(crate) static BUY_OFF_META: OrderMeta =
+    OrderMeta::request("buyOff", &BuyOff).gets_off_first().script(&[BUY_OFF_ACTION]);
+
+const BUY_OFF_ACTION: ScriptAction = ScriptAction {
+    name: "buyOff",
+    group: ActionGroup::Trade,
+    request: Request::Fields(&[arg("directiveId"), arg_as("carriageId?", "carriageId")]),
+    cost: 10.0,
+    description: "On a Trade Org warehouse, pay the price of an admin directive against my realm with the coins in my hands, or on my carriage there, to end it.",
+    returns: ScriptType::String,
+};
+
+impl RunningOrder for BuyOffOrder {
+    in_place!();
+    no_ties!();
 }
 
 /// One buy-off of a tick (`BuyOffRecord`): the coins of payer and coin warehouse before and
@@ -372,7 +392,7 @@ pub struct BuyOffRecord {
 pub fn resolve_buy_offs(world: &mut WorldState) -> (usize, Vec<BuyOffRecord>) {
     let mut records = Vec::new();
     let mut bought = 0;
-    for ri in 0..world.residents.len() {
+    for ri in awake::resident_indices(world) {
         let Some(ResidentOrder::BuyOff(o)) = world.residents[ri].order.clone() else { continue };
         world.residents[ri].order = None;
         let r = &world.residents[ri];
@@ -385,7 +405,7 @@ pub fn resolve_buy_offs(world: &mut WorldState) -> (usize, Vec<BuyOffRecord>) {
         let (rid, name, rx, ry) = (r.id.clone(), r.name.clone(), r.x, r.y);
         let d = world.directives.iter().find(|x| x.id == o.directive_id).expect("checked").clone();
         let w = buy_off_coin_warehouse_at(world, rx, ry).expect("checked").id.clone();
-        let wi = world.buildings.iter().position(|b| b.id == w).expect("checked");
+        let wi = building_index(world, &w).expect("checked");
         let price = d.price.expect("checked");
         let k =
             o.carriage_id.as_ref().and_then(|id| world.carriages.iter().position(|k| k.id == *id));
@@ -487,7 +507,7 @@ pub fn count_soldiers_killed(world: &mut WorldState, killed: &[Resident]) {
                 .iter()
                 .filter(|r| {
                     let org = r.owner.as_deref().or(r.city_id.as_deref()).unwrap_or("");
-                    is_armed(&r.carried) && orgs.iter().any(|o| o == org)
+                    is_armed(r) && orgs.iter().any(|o| o == org)
                 })
                 .count() as f64
         })
@@ -508,12 +528,9 @@ pub fn step_directives(world: &mut WorldState) {
             .goals
             .iter()
             .map(|g| match g {
-                DirectiveGoal::City { city_id, met: false, .. } => world
-                    .cities
-                    .iter()
-                    .find(|c| c.id == *city_id)
+                DirectiveGoal::City { city_id, met: false, .. } => city_by_id(world, city_id)
                     .is_none_or(|c| !orgs.iter().any(|o| o == city_org(c))),
-                _ => false,
+                DirectiveGoal::City { met: true, .. } | DirectiveGoal::Soldiers { .. } => false,
             })
             .collect();
         for (g, gone) in world.directives[i].goals.iter_mut().zip(gone) {

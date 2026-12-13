@@ -1,6 +1,5 @@
-//! New residents and children (`apps/server/src/residents.ts`, `CONTEXT.md`: Resident, Child,
-//! Aging, Game-given names). The seeded generator and the string hash of that file are in
-//! [`crate::random`] (`Mulberry32`, `hash_str`).
+//! New residents and children (`CONTEXT.md`: Resident, Child, Aging, Game-given names). The
+//! seeded generator and the string hash are in [`crate::random`] (`Mulberry32`, `hash_str`).
 
 use std::collections::HashSet;
 
@@ -84,6 +83,7 @@ fn blank(fields: &NewResident, name: (String, Option<bool>), stats: StatRecord<S
         born_at: fields.tick,
         lifespan: 0.0,
         carried: Stock::new(),
+        equipped: Default::default(),
         order: None,
         order_ended: None,
         struck: None,
@@ -100,6 +100,9 @@ fn blank(fields: &NewResident, name: (String, Option<bool>), stats: StatRecord<S
         riding: None,
         aboard: None,
         down_until: None,
+        up: None,
+        explore_food: None,
+        errand: None,
     }
 }
 
@@ -277,7 +280,16 @@ mod tests {
                 tick: 5000.0,
             };
             let child = new_child(&mut rand, parents, &fields, Some(&mut taken));
-            assert!(crate::test_support::same_json(&made, &case["made"]), "seed {}", case["seed"]);
+            // Made at tick 1000 × i, aged by today's childhood (Epic 113).
+            let mut want = case["made"].clone();
+            for (i, r) in want.as_array_mut().unwrap().iter_mut().enumerate() {
+                crate::fixture_ages::json_aged_as_today(r, 1000.0 * i as f64);
+            }
+            crate::fixture_ages::json_same_born_at(
+                &mut want,
+                &serde_json::to_value(&made).unwrap(),
+            );
+            assert!(crate::test_support::same_json(&made, &want), "seed {}", case["seed"]);
             assert!(
                 crate::test_support::same_json(&child, &case["child"]),
                 "seed {}",

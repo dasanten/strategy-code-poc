@@ -1,5 +1,5 @@
-//! `apps/server/src/trading-post-chain.test.ts`, ported one to one: trading posts and the HQ run
-//! the chain (`CONTEXT.md`: Trading post, Trade Org HQ): their warehouses' stock floor is their
+//! Trading posts and the HQ run the chain (`CONTEXT.md`: Trading post, Trade Org HQ): their
+//! warehouses' stock floor is their
 //! reserve, their spare hands work and build for what is short of it, and the output goes into the
 //! warehouse.
 
@@ -23,6 +23,7 @@ use crate::queries::city_area::free_housing;
 use crate::queries::names::held;
 use crate::queries::residents::can_work;
 use crate::queries::warehouse::warehouse_keeps;
+use crate::random::Mulberry32;
 use crate::realm_test_world::plains;
 use crate::tick::Scratch;
 use crate::trade_org::found_trade_org_hq;
@@ -111,7 +112,7 @@ fn with_no_node_in_reach_builds_nothing_and_its_warehouse_is_left_to_what_is_bro
 fn with_an_iron_node_in_reach_builds_a_mine_and_its_ore_goes_into_the_warehouse() {
     let (mut world, terrain, c) = post(true);
     let store = warehouse(&world, &c);
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
     let storage = npc_home(&world, &c).unwrap().id.clone();
     plan_city(&mut world, &c, Some(&terrain), None, None);
@@ -187,7 +188,7 @@ fn res<'w>(world: &'w WorldState, id: &str) -> &'w Resident {
 
 /// Runs the world until `done`, checking the invariants as it goes.
 fn run_until(world: &mut WorldState, terrain: &TerrainMap, done: &dyn Fn(&WorldState) -> bool) {
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
     for t in 0..400 {
         if done(world) {
@@ -222,6 +223,10 @@ fn hq() -> (WorldState, TerrainMap, String, usize, usize) {
 fn a_posts_soldier_takes_iron_to_the_warehouse_and_keeps_their_weapon_and_food() {
     let (mut world, terrain, c) = post(false);
     let store = warehouse(&world, &c);
+    // No steel gear there, which its soldiers would fetch in place of their spear and shield.
+    for g in [Good::SteelSword, Good::SteelShield, Good::SteelArmour] {
+        world.buildings[store].stock.as_mut().unwrap().shift_remove(&g);
+    }
     let iron = held_in(world.buildings[store].stock.as_ref(), Good::Iron);
     let r = idle(
         &mut world,
@@ -341,7 +346,14 @@ fn a_resident_with_a_site_to_bring_iron_to_brings_it_there_first() {
 }
 
 #[test]
-fn an_npc_city_goes_on_as_before_wood_to_its_storage_iron_left_in_hand() {
+fn an_npc_city_leaves_iron_in_hand_unless_it_is_short_of_it() {
+    // Short of it, it takes it in with the Wood (bug #1814).
+    for short in [false, true] {
+        iron_in_hand(short);
+    }
+}
+
+fn iron_in_hand(short: bool) {
     let terrain = plains(64);
     let mut world = create_world(&terrain, 1);
     let mut m = Mulberry32::new(7.0);
@@ -352,11 +364,16 @@ fn an_npc_city_goes_on_as_before_wood_to_its_storage_iron_left_in_hand() {
         &c,
         stock(&[(Good::Wood, 6.0), (Good::Iron, 10.0), (Good::Food, OWN_FOOD)]),
     );
+    if !short {
+        let store = world.buildings.iter_mut().find(|b| b.id == storage).unwrap();
+        store.stock.get_or_insert_default().insert(Good::Iron, 100.0);
+    }
     step_npc_cities(&mut world, terrain.size, None, None);
+    let goods = if short { json!({ "wood": 6, "iron": 10 }) } else { json!({ "wood": 6 }) };
     let want = order_of(json!({
-        "kind": "drop", "to": { "kind": "storage", "storageId": storage }, "goods": { "wood": 6 },
+        "kind": "drop", "to": { "kind": "storage", "storageId": storage }, "goods": goods,
     }));
-    assert_eq!(res(&world, &r).order, Some(want));
+    assert_eq!(res(&world, &r).order, Some(want), "short of it: {short}");
 }
 
 #[test]

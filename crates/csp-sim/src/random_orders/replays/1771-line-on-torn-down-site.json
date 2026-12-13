@@ -1,0 +1,482 @@
+{
+  "note": "Bug #1771: r1226 tears down b1416, the road site r1230 is building on their road line; the line order kept naming the gone site until the next tick (line-orders-sound). Seed 1796575349481 of the long run.",
+  "world": "generated",
+  "size": 640,
+  "seed": 1796575349481,
+  "ticks": 30,
+  "broke": {
+    "invariant": {
+      "name": "line-orders-sound",
+      "message": "resident r1230 builds b1416, which is not the road site on their tile and the order’s next"
+    }
+  },
+  "orders": [
+    {
+      "tick": 0,
+      "userId": 1,
+      "order": {
+        "kind": "queue",
+        "residentId": "r1226",
+        "steps": [
+          {
+            "order": {
+              "kind": "walkTo",
+              "x": 345,
+              "y": 313
+            },
+            "minutes": 2
+          },
+          {
+            "order": {
+              "kind": "walkTo",
+              "x": 346,
+              "y": 310
+            },
+            "minutes": 2
+          }
+        ],
+        "loop": true
+      }
+    },
+    {
+      "tick": 0,
+      "userId": 1,
+      "order": {
+        "kind": "formArmy",
+        "name": "Army of realm1103",
+        "residentIds": [
+          "r1229",
+          "r1230"
+        ]
+      }
+    },
+    {
+      "tick": 0,
+      "userId": 2,
+      "order": {
+        "kind": "formArmy",
+        "name": "Army of realm1236",
+        "residentIds": [
+          "r1362",
+          "r1363"
+        ]
+      }
+    },
+    {
+      "tick": 1,
+      "userId": 2,
+      "order": {
+        "kind": "sendDemand",
+        "realmId": "realm1103",
+        "terms": {
+          "kind": "goods",
+          "goods": {
+            "coins": 3
+          }
+        },
+        "note": "pay up",
+        "days": 6
+      }
+    },
+    {
+      "tick": 2,
+      "userId": 1,
+      "order": {
+        "kind": "runScript",
+        "scriptId": 108,
+        "residentId": "r1224"
+      }
+    },
+    {
+      "tick": 3,
+      "userId": 2,
+      "order": {
+        "kind": "offerContract",
+        "residentIds": [
+          "r1360"
+        ],
+        "realmId": "realm1103",
+        "days": 15,
+        "pricePerWeek": 5,
+        "storageId": "b1239"
+      }
+    },
+    {
+      "tick": 4,
+      "userId": 2,
+      "order": {
+        "kind": "postOffer",
+        "gives": "stone",
+        "givesUnits": 3,
+        "wants": "coins",
+        "wantsUnits": 3,
+        "times": 1,
+        "storageId": "b1239"
+      }
+    },
+    {
+      "tick": 4,
+      "userId": 1,
+      "order": {
+        "kind": "acceptDemand",
+        "demandId": "demand1371",
+        "handOver": {
+          "way": "setAside",
+          "storageId": "b1106"
+        }
+      }
+    },
+    {
+      "tick": 5,
+      "userId": 1,
+      "order": {
+        "kind": "roadLine",
+        "from": {
+          "x": 342,
+          "y": 329
+        },
+        "to": {
+          "x": 345,
+          "y": 329
+        },
+        "residentId": "r1230"
+      }
+    },
+    {
+      "tick": 6,
+      "userId": 2,
+      "order": {
+        "kind": "roadLine",
+        "from": {
+          "x": 302,
+          "y": 317
+        },
+        "to": {
+          "x": 302,
+          "y": 314
+        },
+        "residentId": "r1357"
+      }
+    },
+    {
+      "tick": 7,
+      "userId": 2,
+      "order": {
+        "kind": "transfer",
+        "fromCityId": "city1237",
+        "good": "wood",
+        "units": 1,
+        "toCityId": "city1104"
+      }
+    },
+    {
+      "tick": 8,
+      "userId": 1,
+      "order": {
+        "kind": "foundAlliance",
+        "name": "Dale"
+      }
+    },
+    {
+      "tick": 9,
+      "userId": 1,
+      "order": {
+        "kind": "drop",
+        "spot": {
+          "kind": "ground"
+        },
+        "goods": {
+          "spear": 1
+        },
+        "residentId": "r1230"
+      }
+    },
+    {
+      "tick": 10,
+      "userId": 2,
+      "order": {
+        "kind": "addWaypoint",
+        "x": 309,
+        "y": 318,
+        "name": "Elm"
+      }
+    },
+    {
+      "tick": 11,
+      "userId": 1,
+      "order": {
+        "kind": "formArmy",
+        "name": "Brook",
+        "residentIds": [
+          "r1226",
+          "r1225"
+        ]
+      }
+    },
+    {
+      "tick": 11,
+      "userId": 1,
+      "order": {
+        "kind": "sendCarriedOffer",
+        "gives": "wood",
+        "givesUnits": 3,
+        "wants": "coins",
+        "wantsUnits": 2,
+        "times": 1,
+        "toId": "realm1236",
+        "fromCityId": "city1104",
+        "toCityId": "city1237",
+        "feeBy": "sender"
+      }
+    },
+    {
+      "tick": 12,
+      "userId": 2,
+      "order": {
+        "kind": "transfer",
+        "fromCityId": "city1237",
+        "good": "stone",
+        "units": 1,
+        "toCityId": "city1104"
+      }
+    },
+    {
+      "tick": 12,
+      "userId": 2,
+      "order": {
+        "kind": "acceptCarriedOffer",
+        "offerId": "offer1389"
+      }
+    },
+    {
+      "tick": 13,
+      "userId": 1,
+      "order": {
+        "kind": "sendDirectOffer",
+        "gives": "stone",
+        "givesUnits": 1,
+        "wants": "coins",
+        "wantsUnits": 2,
+        "times": 2,
+        "storageId": "b1106",
+        "toId": "realm1236"
+      }
+    },
+    {
+      "tick": 14,
+      "userId": 1,
+      "order": {
+        "kind": "walkTo",
+        "x": 344,
+        "y": 308,
+        "residentId": "r1230"
+      }
+    },
+    {
+      "tick": 15,
+      "userId": 1,
+      "order": {
+        "kind": "inviteToAlliance",
+        "realmId": "city834"
+      }
+    },
+    {
+      "tick": 16,
+      "userId": 2,
+      "order": {
+        "kind": "sendDirectOffer",
+        "gives": "stone",
+        "givesUnits": 2,
+        "wants": "coins",
+        "wantsUnits": 1,
+        "times": 1,
+        "storageId": "b1239",
+        "toId": "realm1103"
+      }
+    },
+    {
+      "tick": 17,
+      "userId": 2,
+      "order": {
+        "kind": "acceptInvite",
+        "allianceId": "alliance1385"
+      }
+    },
+    {
+      "tick": 18,
+      "userId": 2,
+      "order": {
+        "kind": "formArmy",
+        "name": "Ash",
+        "residentIds": [
+          "r1358",
+          "r1364"
+        ]
+      }
+    },
+    {
+      "tick": 18,
+      "userId": 1,
+      "order": {
+        "kind": "postOffer",
+        "gives": "wood",
+        "givesUnits": 2,
+        "wants": "coins",
+        "wantsUnits": 1,
+        "times": 2,
+        "storageId": "b1106"
+      }
+    },
+    {
+      "tick": 19,
+      "userId": 2,
+      "order": {
+        "kind": "nameHeir",
+        "heirId": "r1364",
+        "residentId": "r1364"
+      }
+    },
+    {
+      "tick": 21,
+      "userId": 2,
+      "order": {
+        "kind": "handOverToAlliance",
+        "residentIds": [
+          "r1364"
+        ],
+        "carriageIds": [
+          "carriage1367"
+        ]
+      }
+    },
+    {
+      "tick": 22,
+      "userId": 1,
+      "order": {
+        "kind": "walkTo",
+        "x": 345,
+        "y": 326,
+        "residentId": "r1226"
+      }
+    },
+    {
+      "tick": 23,
+      "userId": 2,
+      "order": {
+        "kind": "transfer",
+        "fromCityId": "city1237",
+        "good": "wood",
+        "units": 1,
+        "toCityId": "city1104"
+      }
+    },
+    {
+      "tick": 24,
+      "userId": 1,
+      "order": {
+        "kind": "addWaypoint",
+        "x": 303,
+        "y": 318,
+        "name": "Brook"
+      }
+    },
+    {
+      "tick": 25,
+      "userId": 1,
+      "order": {
+        "kind": "walkTo",
+        "x": 306,
+        "y": 319,
+        "residentId": "r1230"
+      }
+    },
+    {
+      "tick": 26,
+      "userId": 1,
+      "order": {
+        "kind": "sendDemand",
+        "realmId": "realm1236",
+        "terms": {
+          "kind": "goods",
+          "goods": {
+            "coins": 4
+          }
+        },
+        "note": "pay up",
+        "days": 9
+      }
+    },
+    {
+      "tick": 27,
+      "userId": 1,
+      "order": {
+        "kind": "addWaypoint",
+        "x": 339,
+        "y": 332,
+        "name": "Brook"
+      }
+    },
+    {
+      "tick": 28,
+      "userId": 2,
+      "order": {
+        "kind": "transfer",
+        "fromCityId": "city1237",
+        "good": "stone",
+        "units": 2,
+        "toCityId": "city1104"
+      }
+    },
+    {
+      "tick": 28,
+      "userId": 1,
+      "order": {
+        "kind": "roadLine",
+        "from": {
+          "x": 343,
+          "y": 328
+        },
+        "to": {
+          "x": 341,
+          "y": 328
+        },
+        "residentId": "r1230"
+      }
+    },
+    {
+      "tick": 28,
+      "userId": 1,
+      "order": {
+        "kind": "walkTo",
+        "x": 151,
+        "y": 142,
+        "residentId": "r1226"
+      }
+    },
+    {
+      "tick": 29,
+      "userId": 1,
+      "order": {
+        "kind": "queue",
+        "steps": [
+          {
+            "order": {
+              "buildingId": "b1416",
+              "kind": "tearDown"
+            }
+          },
+          {
+            "order": {
+              "targetId": null,
+              "units": 2,
+              "kind": "feed"
+            },
+            "minutes": 3
+          }
+        ],
+        "loop": false,
+        "residentId": "r1226"
+      }
+    }
+  ]
+}

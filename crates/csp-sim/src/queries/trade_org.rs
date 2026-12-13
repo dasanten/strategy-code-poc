@@ -1,6 +1,7 @@
-//! Trade Organization queries of `packages/shared/src/trade-org.ts` and `tradeOrgRefuses` of
-//! `standing.ts` (`CONTEXT.md`: Trade Organization, Trade Org HQ, Trade Org reaction).
+//! Trade Organization queries, and `tradeOrgRefuses` (`CONTEXT.md`: Trade Organization, Trade Org
+//! HQ, Trade Org reaction).
 
+use crate::world_index::city_index;
 use csp_shared::balance::TRADE_ORG_REFUSES_TRADE_BELOW;
 use std::collections::{HashMap, HashSet};
 
@@ -18,6 +19,11 @@ use crate::directive::directive_against;
 
 /// Why nothing goes by caravan once the HQ is gone (`NO_CARAVANS`).
 pub const NO_CARAVANS: &str = "no caravans run since the Trade Org HQ fell";
+
+/// Why nobody trades at the HQ's warehouses (`CONTEXT.md`: Warehouse, Trading with the Trade
+/// Organization; #1871).
+pub const NO_TRADE_IN_THE_INNER_RING: &str =
+    "the HQ’s warehouses stand inside its inner ring, which keeps everyone out: no place to trade";
 
 /// The Trade Org HQ, if the world has one (`tradeOrgHq`).
 pub fn trade_org_hq(world: &WorldState) -> Option<&City> {
@@ -45,7 +51,7 @@ pub fn contract_side(world: &WorldState, r: &Resident) -> Option<String> {
     if r.owner.is_some() {
         return r.owner.clone();
     }
-    let city = world.cities.iter().find(|c| r.city_id.as_deref() == Some(c.id.as_str()))?;
+    let city = &world.cities[city_index(world, r.city_id.as_deref()?)?];
     if city.trade_org.is_some() {
         return Some(TRADE_ORG.to_string());
     }
@@ -85,7 +91,7 @@ pub fn strongest_armed(world: &WorldState) -> f64 {
     let mut armed: HashMap<&str, f64> = HashMap::new();
     for r in &world.residents {
         let Some(owner) = r.owner.as_deref() else { continue };
-        if r.health <= 0.0 || !is_armed(&r.carried) || hired.contains(r.id.as_str()) {
+        if r.health <= 0.0 || !is_armed(r) || hired.contains(r.id.as_str()) {
             continue;
         }
         *armed.entry(side_of.get(owner).copied().unwrap_or(owner)).or_insert(0.0) += 1.0;

@@ -1,15 +1,41 @@
-//! The world's health checks (`apps/server/src/invariants.ts`, ADR 0004): rules the simulation
-//! must always keep. A broken invariant crashes nothing; it is reported as an error instead.
+//! The world's health checks (ADR 0004): rules the simulation must always keep. A broken
+//! invariant crashes nothing; it is reported as an error instead.
 //!
-//! The list is the TypeScript's `worldInvariants`, in its order, so a sampled tick checks the
-//! same slice (`invariants_for_tick`). A few checks read what the TypeScript keeps beside the world
-//! (the trades, offers, debt payments and buy-offs of the latest tick): they are named here with
-//! `ledgered` and run with [`Ledgers`] (`check_with`); without them they find nothing, as the
-//! TypeScript does before the first tick.
+//! **Where a new invariant goes:** into the `INVARIANTS` list of its domain's file here, with its
+//! check beside it (or in the module of the rule it checks). Nothing else needs an edit. A new
+//! domain is a new file, its `mod` line and its line in [`DOMAINS`]; a test fails when one is
+//! missing there. A helper that two domains need goes into `shared.rs`.
+//!
+//! A check that reads what a tick keeps beside the world (the trades, offers, debt payments and
+//! buy-offs of the latest tick) is listed with `ledgered` and run with [`Ledgers`]
+//! (`check_with`); without them it finds nothing.
 
-pub(crate) mod checks;
+pub(crate) mod buildings;
+pub(crate) mod carriages;
+pub(crate) mod cities;
+pub(crate) mod construction;
+pub(crate) mod fighting;
+pub(crate) mod goods;
+pub(crate) mod horses;
+pub(crate) mod map;
+pub(crate) mod npc_cities;
+pub(crate) mod npc_fighting;
+pub(crate) mod npc_founding;
+pub(crate) mod realms;
+pub(crate) mod residents;
+pub(crate) mod resting;
+pub(crate) mod scripts;
+mod shared;
+pub(crate) mod survival;
+pub(crate) mod trade;
+pub(crate) mod trade_org;
+pub(crate) mod vessels;
+pub(crate) mod walls;
 
-use csp_shared::terrain::TerrainMap;
+use std::collections::HashMap;
+
+use csp_shared::balance::FINE_STEPS;
+use csp_shared::terrain::{wrap_delta, TerrainMap};
 use csp_shared::world::{Stock, WorldState};
 use serde_json::Value;
 
@@ -20,6 +46,7 @@ use crate::queries::names::good_name;
 pub use crate::sight::InvariantViolation;
 use crate::trade_org_debt::DebtLedger;
 use crate::trading::TradeLedger;
+pub use resting::{all_at_rest, rests_untouched, AtRest};
 
 /// A rule the simulation must always keep (`Invariant`): its name, and the check that lists how
 /// the world breaks it.
@@ -27,7 +54,11 @@ use crate::trading::TradeLedger;
 pub struct Invariant {
     pub name: &'static str,
     pub check: fn(&WorldState, &TerrainMap) -> Vec<InvariantViolation>,
+    /// The check over the latest tick's ledgers, of an invariant listed with `ledgered`.
+    with_ledgers: Option<LedgerCheck>,
 }
+
+type LedgerCheck = fn(&WorldState, &Ledgers) -> Vec<InvariantViolation>;
 
 impl std::fmt::Debug for Invariant {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -45,6 +76,10 @@ pub struct Ledgers<'a> {
     pub debt_payments: Option<&'a DebtLedger>,
     pub buy_offs: &'a [BuyOffRecord],
     pub lent_gear: &'a [crate::npc_hire::LentGear],
+    /// The cities whose measured day ended with the tick, with what it changed.
+    pub measured: &'a [crate::resting::MeasuredNow],
+    /// What the tick's defence did about each NPC city's soldiers.
+    pub soldiers_kept: Option<&'a crate::npc_defence::SoldiersKept>,
 }
 
 impl Invariant {
@@ -60,410 +95,65 @@ impl Invariant {
         terrain: &TerrainMap,
         ledgers: &Ledgers,
     ) -> Vec<InvariantViolation> {
-        match ledgered_check(self.name) {
+        match self.with_ledgers {
             Some(check) => check(world, ledgers),
             None => (self.check)(world, terrain),
         }
     }
 }
 
-/// The checks over a tick's ledgers, by the name `ledgered` gave them.
-fn ledgered_check(name: &str) -> Option<fn(&WorldState, &Ledgers) -> Vec<InvariantViolation>> {
-    fn empty<T>(
-        ledger: Option<&T>,
-        check: fn(&T) -> Vec<InvariantViolation>,
-    ) -> Vec<InvariantViolation> {
-        ledger.map(check).unwrap_or_default()
+/// An invariant over the world alone.
+const fn invariant(
+    name: &'static str,
+    check: fn(&WorldState, &TerrainMap) -> Vec<InvariantViolation>,
+) -> Invariant {
+    Invariant { name, check, with_ledgers: None }
+}
+
+/// An invariant over a tick's ledgers: without them it finds nothing.
+const fn ledgered(name: &'static str, check: LedgerCheck) -> Invariant {
+    fn nothing(_: &WorldState, _: &TerrainMap) -> Vec<InvariantViolation> {
+        Vec::new()
     }
-    Some(match name {
-        "trades-keep-goods" => |_, l| empty(l.trades, crate::trading::trades_keep_goods),
-        "refused-trade-nothing" => |_, l| empty(l.trades, crate::trading::refused_trade_nothing),
-        "npc-horse-sales-keep-pair" => {
-            |_, l| empty(l.trades, crate::trading::npc_horse_sales_keep_pair)
-        }
-        "npc-horse-purchases-wanted" => {
-            |_, l| empty(l.trades, crate::trading::npc_horse_purchases_wanted)
-        }
-        "npc-lending-keeps-reserve" => {
-            |_, l| crate::npc_hire::npc_lending_keeps_reserve(l.lent_gear)
-        }
-        "npc-trades-keep-reserve" => {
-            |_, l| empty(l.trades, crate::trading::npc_trades_keep_reserve)
-        }
-        "trader-trades-keep-food" => {
-            |_, l| empty(l.trades, crate::trading::trader_trades_keep_food)
-        }
-        "offers-keep-goods" => |_, l| empty(l.offers, crate::offers::offers_keep_goods),
-        "trade-org-only-buys-food" => |w, l| {
-            l.offers.map(|o| crate::offers::trade_org_only_buys_food(w, o)).unwrap_or_default()
-        },
-        "debt-payments-sound" => {
-            |_, l| empty(l.debt_payments, crate::trade_org_debt::debt_payments_sound)
-        }
-        "buy-offs-sound" => |w, l| crate::directives::buy_offs_sound(w, l.buy_offs),
-        _ => return None,
-    })
+    Invariant { name, check: nothing, with_ledgers: Some(check) }
 }
 
-fn nothing(_: &WorldState, _: &TerrainMap) -> Vec<InvariantViolation> {
-    Vec::new()
+/// An invariant over the world that knows more of it with a tick's ledgers.
+const fn with_or_without_ledgers(
+    name: &'static str,
+    check: fn(&WorldState, &TerrainMap) -> Vec<InvariantViolation>,
+    with_ledgers: LedgerCheck,
+) -> Invariant {
+    Invariant { name, check, with_ledgers: Some(with_ledgers) }
 }
 
-/// An invariant over a tick's ledgers (`ledgered_check`): named here so the list keeps its order.
-const fn ledgered(name: &'static str) -> Invariant {
-    Invariant { name, check: nothing }
-}
+/// Every domain's invariants, by the name of its file.
+pub const DOMAINS: &[(&str, &[Invariant])] = &[
+    ("map", map::INVARIANTS),
+    ("residents", residents::INVARIANTS),
+    ("survival", survival::INVARIANTS),
+    ("realms", realms::INVARIANTS),
+    ("cities", cities::INVARIANTS),
+    ("buildings", buildings::INVARIANTS),
+    ("construction", construction::INVARIANTS),
+    ("goods", goods::INVARIANTS),
+    ("horses", horses::INVARIANTS),
+    ("carriages", carriages::INVARIANTS),
+    ("vessels", vessels::INVARIANTS),
+    ("fighting", fighting::INVARIANTS),
+    ("walls", walls::INVARIANTS),
+    ("trade", trade::INVARIANTS),
+    ("trade_org", trade_org::INVARIANTS),
+    ("npc_cities", npc_cities::INVARIANTS),
+    ("npc_founding", npc_founding::INVARIANTS),
+    ("npc_fighting", npc_fighting::INVARIANTS),
+    ("scripts", scripts::INVARIANTS),
+    ("resting", resting::INVARIANTS),
+];
 
-/// Every world invariant, in the TypeScript's order (`worldInvariants`).
+/// Every world invariant, domain by domain.
 pub fn world_invariants() -> Vec<Invariant> {
-    vec![
-        Invariant {
-            name: "nothing-on-impassable-terrain",
-            check: checks::nothing_on_impassable_terrain,
-        },
-        Invariant { name: "positions-on-map", check: checks::positions_on_map },
-        Invariant { name: "trained-within-cap", check: checks::trained_within_cap },
-        Invariant { name: "skills-within-cap", check: checks::skills_within_cap },
-        Invariant { name: "health-and-hunger-in-range", check: checks::health_and_hunger_in_range },
-        Invariant { name: "horse-stats-sound", check: checks::horse_stats_sound },
-        Invariant { name: "ages-in-range", check: checks::ages_in_range },
-        Invariant { name: "realms-have-leaders", check: checks::realms_have_leaders },
-        Invariant {
-            name: "leaders-serve-no-one",
-            check: |w, _| crate::leader::leaders_serve_no_one(w),
-        },
-        Invariant {
-            name: "resident-names-well-formed",
-            check: |w, _| crate::renaming::resident_names_well_formed(w),
-        },
-        Invariant {
-            name: "city-names-well-formed",
-            check: |w, _| crate::renaming::city_names_well_formed(w),
-        },
-        Invariant {
-            name: "horse-names-well-formed",
-            check: |w, _| crate::renaming::horse_names_well_formed(w),
-        },
-        Invariant { name: "game-names-unique", check: |w, _| crate::names::game_names_unique(w) },
-        Invariant {
-            name: "city-game-names-unique",
-            check: |w, _| crate::names::city_game_names_unique(w),
-        },
-        Invariant {
-            name: "horse-offers-once",
-            check: |w, _| crate::horse_grant::horse_offers_once(w),
-        },
-        Invariant {
-            name: "workplace-settings-sound",
-            check: |w, _| crate::workplace_settings::workplace_settings_sound(w),
-        },
-        Invariant { name: "waypoints-sound", check: crate::waypoints::waypoints_sound },
-        Invariant { name: "buildings-in-place", check: checks::buildings_in_place },
-        Invariant { name: "cities-from-buildings", check: checks::cities_from_buildings },
-        Invariant { name: "outpost-storage-realms", check: checks::outpost_storage_realms },
-        Invariant { name: "carried-within-capacity", check: checks::carried_within_capacity },
-        Invariant { name: "goods-in-place", check: checks::goods_in_place },
-        Invariant { name: "breed-orders-sound", check: checks::breed_orders_sound },
-        Invariant { name: "kept-breedings-sound", check: checks::kept_breedings_sound },
-        Invariant { name: "goods-in-whole-units", check: checks::goods_in_whole_units },
-        Invariant { name: "carry-orders-done", check: checks::carry_orders_done },
-        Invariant { name: "store-fetch-orders-sound", check: checks::store_fetch_orders_sound },
-        Invariant { name: "sites-within-needs", check: checks::sites_within_needs },
-        Invariant { name: "build-orders-on-sites", check: checks::build_orders_on_sites },
-        Invariant { name: "work-orders-on-workplaces", check: checks::work_orders_on_workplaces },
-        Invariant { name: "refilled-when-low", check: checks::refilled_when_low },
-        Invariant { name: "teardowns-within-needs", check: checks::teardowns_within_needs },
-        Invariant {
-            name: "tear-down-orders-on-buildings",
-            check: checks::tear_down_orders_on_buildings,
-        },
-        Invariant { name: "nodes-on-fitting-terrain", check: checks::nodes_on_fitting_terrain },
-        Invariant { name: "realm-logs-in-order", check: checks::realm_logs_in_order },
-        Invariant { name: "residents-in-cities", check: checks::residents_in_cities },
-        Invariant { name: "npc-city-residents-unowned", check: checks::npc_city_residents_unowned },
-        Invariant { name: "owners-exist", check: checks::owners_exist },
-        Invariant {
-            name: "city-residents-in-its-realm",
-            check: checks::city_residents_in_its_realm,
-        },
-        Invariant { name: "relocate-orders-sound", check: checks::relocate_orders_sound },
-        Invariant { name: "occupations-sound", check: checks::occupations_sound },
-        Invariant { name: "npc-orders-allowed", check: checks::npc_orders_allowed },
-        Invariant { name: "npc-fights-outsiders", check: checks::npc_fights_outsiders },
-        Invariant { name: "city-workplaces-sound", check: checks::city_workplaces_sound },
-        Invariant { name: "pairs-hold-together", check: checks::pairs_hold_together },
-        Invariant { name: "carrying-doesnt-work", check: checks::carrying_doesnt_work },
-        Invariant { name: "children-dont-work", check: checks::children_dont_work },
-        Invariant { name: "children-carry-only-food", check: checks::children_carry_only_food },
-        Invariant { name: "carriages-in-place", check: checks::carriages_in_place },
-        Invariant { name: "vessels-in-place", check: checks::vessels_in_place },
-        Invariant { name: "riders-on-horses", check: checks::riders_on_horses },
-        Invariant { name: "passengers-aboard", check: checks::passengers_aboard },
-        Invariant { name: "vessel-passengers", check: checks::vessel_passengers },
-        Invariant { name: "ship-crew", check: checks::ship_crew },
-        Invariant { name: "drivers-on-carriages", check: checks::drivers_on_carriages },
-        Invariant { name: "haul-routes-sound", check: checks::haul_routes_sound },
-        Invariant { name: "water-haul-routes-sound", check: checks::water_haul_routes_sound },
-        Invariant { name: "alliances-sound", check: checks::alliances_sound },
-        Invariant { name: "territory-sound", check: checks::territory_sound },
-        Invariant { name: "dead-leave-loot", check: checks::dead_leave_loot },
-        Invariant { name: "down-do-nothing", check: |w, _| crate::survival::down_do_nothing(w) },
-        Invariant { name: "awake-alive", check: |w, _| crate::survival::awake_alive(w) },
-        Invariant {
-            name: "horses-down-lie-still",
-            check: |w, _| crate::horses::horses_down_lie_still(w),
-        },
-        Invariant { name: "attack-orders-sound", check: checks::attack_orders_sound },
-        Invariant { name: "armies-sound", check: |w, _| crate::armies::armies_sound(w) },
-        Invariant { name: "contracts-sound", check: |w, _| crate::contracts::contracts_sound(w) },
-        Invariant { name: "demands-sound", check: |w, _| crate::demands::demands_sound(w) },
-        Invariant { name: "buy-orders-done", check: |w, _| crate::buying::buy_orders_done(w) },
-        Invariant { name: "city-prices-sound", check: |w, _| crate::buying::city_prices_sound(w) },
-        Invariant { name: "trade-orders-done", check: |w, _| crate::trading::trade_orders_done(w) },
-        ledgered("trades-keep-goods"),
-        ledgered("refused-trade-nothing"),
-        ledgered("npc-horse-sales-keep-pair"),
-        ledgered("npc-horse-purchases-wanted"),
-        ledgered("npc-trades-keep-reserve"),
-        ledgered("npc-lending-keeps-reserve"),
-        Invariant { name: "offers-sound", check: |w, _| crate::offers::offers_sound(w) },
-        // `offersKeepGoods` checks the scratch's offer ledger: `offers::offers_keep_goods`.
-        ledgered("offers-keep-goods"),
-        // `tradeOrgOnlyBuysFood` checks the scratch's offer ledger:
-        // `offers::trade_org_only_buys_food`.
-        ledgered("trade-org-only-buys-food"),
-        Invariant {
-            name: "accept-orders-done",
-            check: |w, _| crate::offers::accept_orders_done(w),
-        },
-        Invariant {
-            name: "deliveries-sound",
-            check: |w, _| crate::deliveries::deliveries_sound(w),
-        },
-        Invariant { name: "transfers-sound", check: |w, _| crate::transfers::transfers_sound(w) },
-        Invariant {
-            name: "supply-lines-sound",
-            check: |w, _| crate::armies::supply_lines_sound(w),
-        },
-        Invariant { name: "crimes-sound", check: checks::crimes_sound },
-        Invariant { name: "standings-sound", check: |w, _| crate::standing::standings_sound(w) },
-        Invariant {
-            name: "join-requests-sound",
-            check: |w, _| crate::persuasion::join_requests_sound(w),
-        },
-        Invariant {
-            name: "respect-sound",
-            check: |w, t| crate::persuasion::respect_sound(w, t.size),
-        },
-        Invariant {
-            name: "outweighed-sound",
-            check: |w, t| crate::persuasion::outweighed_sound(w, t.size),
-        },
-        Invariant {
-            name: "former-players-sound",
-            check: |w, _| crate::standing::former_players_sound(w),
-        },
-        Invariant { name: "gates-sound", check: checks::gates_sound },
-        Invariant { name: "wall-damage-sound", check: checks::wall_damage_sound },
-        Invariant { name: "climb-orders-sound", check: checks::climb_orders_sound },
-        Invariant { name: "teachers-sound", check: checks::teachers_sound },
-        Invariant { name: "trainees-sound", check: checks::trainees_sound },
-        Invariant { name: "trade-org-sound", check: checks::trade_org_sound },
-        Invariant {
-            name: "nothing-left-of-the-hq",
-            check: |w, _| crate::hq_fall::nothing_left_of_the_hq(w),
-        },
-        Invariant {
-            name: "caravans-sound",
-            check: |w, t| crate::caravans::caravans_sound(w, t.size),
-        },
-        Invariant { name: "traders-sound", check: |w, t| crate::traders::traders_sound(w, t) },
-        Invariant {
-            name: "trader-stops-sound",
-            check: |w, _| crate::trader_stops::trader_stops_sound(w),
-        },
-        ledgered("trader-trades-keep-food"),
-        Invariant {
-            name: "route-robberies-sound",
-            check: |w, _| crate::caravans::route_robberies_sound(w),
-        },
-        Invariant {
-            name: "trade-org-army-sound",
-            check: |w, t| crate::trade_org_army::trade_org_army_sound(w, t.size),
-        },
-        Invariant { name: "npc-hire-sound", check: |w, _| crate::npc_hire::npc_hire_sound(w) },
-        Invariant { name: "lent-never-turn", check: |w, _| crate::lent::lent_never_turn(w) },
-        Invariant {
-            name: "punishments-sound",
-            check: |w, _| crate::trade_org_punishment::punishments_sound(w),
-        },
-        Invariant {
-            name: "npc-gate-shut-to-its-punishers",
-            check: |w, t| crate::npc_defence::npc_gate_shut_to_its_punishers(w, t.size),
-        },
-        Invariant {
-            name: "supply-wagons-sound",
-            check: |w, _| crate::supply_wagons::supply_wagons_sound(w),
-        },
-        Invariant {
-            name: "directives-sound",
-            check: |w, _| crate::directives::directives_sound(w),
-        },
-        ledgered("buy-offs-sound"),
-        Invariant {
-            name: "buy-off-orders-done",
-            check: |w, _| crate::directives::buy_off_orders_done(w),
-        },
-        Invariant { name: "debts-sound", check: |w, _| crate::trade_org_debt::debts_sound(w) },
-        Invariant { name: "wrecks-sound", check: |w, _| crate::trade_org_wrecks::wrecks_sound(w) },
-        Invariant {
-            name: "cities-taken-sound",
-            check: |w, _| crate::trade_org_takes::cities_taken_sound(w),
-        },
-        Invariant {
-            name: "debt-demands-sound",
-            check: |w, _| crate::trade_org_debt::debt_demands_sound(w),
-        },
-        // `debtPaymentsSound` checks the scratch's ledger: `trade_org_debt::debt_payments_sound`.
-        ledgered("debt-payments-sound"),
-        Invariant {
-            name: "debt-orders-done",
-            check: |w, _| crate::trade_org_debt::debt_orders_done(w),
-        },
-        Invariant { name: "hq-rings-sound", check: crate::hq_growth::hq_rings_sound },
-        Invariant { name: "city-plans-sound", check: |w, _t| crate::npc_plan::city_plans_sound(w) },
-        Invariant {
-            name: "founding-parties-sound",
-            check: |w, _t| crate::npc_founding::founding_parties_sound(w),
-        },
-        Invariant {
-            name: "full-wait-sound",
-            check: |w, _t| crate::npc_founding::full_wait_sound(w),
-        },
-        Invariant {
-            name: "coins-short-only-with-income",
-            check: |w, t| crate::npc_coins::coins_short_only_with_income(w, t.size),
-        },
-        Invariant {
-            name: "npc-cities-have-halls",
-            check: |w, _t| crate::npc_founding::npc_cities_have_halls(w),
-        },
-        Invariant {
-            name: "city-layouts-sound",
-            check: |w, _t| crate::city_layout::city_layouts_sound(w),
-        },
-        Invariant {
-            name: "city-streets-sound",
-            check: |w, _t| crate::city_layout::city_streets_sound(w),
-        },
-        Invariant {
-            name: "inner-wall-leaves-a-way",
-            check: |w, t| crate::npc_inner_wall::inner_wall_leaves_a_way(w, t),
-        },
-        Invariant { name: "npc-farmers-kept", check: |w, _t| crate::npc_plan::npc_farmers_kept(w) },
-        Invariant {
-            name: "npc-surplus-capped",
-            check: |w, _t| crate::npc_plan::npc_surplus_capped(w),
-        },
-        Invariant {
-            name: "npc-spare-hands-work",
-            check: |w, _t| crate::npc_plan::npc_spare_hands_work(w),
-        },
-        Invariant {
-            name: "npc-workplaces-bounded",
-            check: |w, _t| crate::npc_plan::npc_workplaces_bounded(w),
-        },
-        Invariant {
-            name: "npc-road-crew-sized",
-            check: |w, _t| crate::npc_behaviour::npc_road_crew_sized(w),
-        },
-        Invariant { name: "npc-roads-once", check: |w, _t| crate::npc_roads::npc_roads_once(w) },
-        Invariant {
-            name: "npc-revivers",
-            check: |w, t| crate::npc_revive::npc_revivers(w, t.size),
-        },
-        Invariant {
-            name: "npc-scouts-sound",
-            check: |w, t| crate::npc_scouts::npc_scouts_sound(w, t),
-        },
-        Invariant { name: "npc-one-feeder", check: |w, _t| crate::npc_stable::npc_one_feeder(w) },
-        Invariant {
-            name: "trade-org-breeds-no-horses",
-            check: |w, _t| crate::npc_stable::trade_org_breeds_no_horses(w),
-        },
-        Invariant {
-            name: "npc-residents-kept-going",
-            check: |w, _t| crate::npc_behaviour::npc_residents_kept_going(w),
-        },
-        Invariant {
-            name: "npc-idle-off-the-storage",
-            check: |w, t| crate::npc_behaviour::npc_idle_off_the_storage(w, t),
-        },
-        Invariant {
-            name: "npc-soldiers-on-posts",
-            check: |w, t| crate::npc_behaviour::npc_soldiers_on_posts(w, t),
-        },
-        Invariant {
-            name: "npc-patrols-sound",
-            check: |w, _t| crate::npc_patrols::npc_patrols_sound(w),
-        },
-        Invariant {
-            name: "npc-training-grounds-bounded",
-            check: |w, t| crate::npc_training::npc_training_grounds_bounded(w, t.size),
-        },
-        Invariant {
-            name: "npc-trains-its-soldiers",
-            check: |w, _t| crate::npc_training::npc_trains_its_soldiers(w),
-        },
-        Invariant {
-            name: "trade-org-sends-no-one",
-            check: |w, _t| crate::npc_plan::trade_org_sends_no_one(w),
-        },
-        Invariant {
-            name: "npc-traders-sound",
-            check: |w, _t| crate::npc_trader::npc_traders_sound(w),
-        },
-        Invariant { name: "line-orders-sound", check: checks::line_orders_sound },
-        Invariant { name: "paths-are-steps", check: checks::paths_are_steps },
-        Invariant { name: "one-carrier-at-a-time", check: checks::game_default_carriers },
-        Invariant { name: "one-fetcher-at-a-time", check: checks::game_default_fetchers },
-        Invariant {
-            name: "one-input-fetcher-at-a-time",
-            check: checks::game_default_input_fetchers,
-        },
-        Invariant { name: "defaults-have-a-target", check: checks::game_default_targets },
-        Invariant { name: "queues-sound", check: crate::queues::queues_sound },
-        Invariant {
-            name: "interrupted-runs-defence",
-            check: |w, _| crate::defence::interrupted_sound(w),
-        },
-        Invariant {
-            name: "given-under-attack-sound",
-            check: |w, _| crate::defence::given_under_attack_sound(w),
-        },
-        Invariant {
-            name: "struck-driver-drives-on",
-            check: |w, _| crate::defence::struck_driver_drives_on(w),
-        },
-        Invariant {
-            name: "defence-script-sound",
-            check: |w, _| crate::defence::defence_script_sound(w),
-        },
-        Invariant { name: "alarms-sound", check: |w, _| crate::alarms::alarms_sound(w) },
-        Invariant {
-            name: "alarm-script-sound",
-            check: |w, _| crate::alarms::alarm_script_sound(w),
-        },
-        Invariant { name: "outsiders-sound", check: checks::outsiders_sound },
-        Invariant {
-            name: "alarmed-attackers-sound",
-            check: |w, _| crate::alarms::alarmed_attackers_sound(w),
-        },
-        Invariant {
-            name: "script-logs-sound",
-            check: |w, _| crate::script_log::script_logs_sound(w),
-        },
-    ]
+    DOMAINS.iter().flat_map(|(_, list)| list.iter().copied()).collect()
 }
 
 /// Runs the invariants and lists every violation (`checkInvariants`).
@@ -522,9 +212,53 @@ pub fn should_check_invariants(sample_rate: f64, rand: &mut dyn FnMut() -> f64) 
     sample_rate >= 1.0 || rand() < sample_rate
 }
 
+/// Where somebody stands, and whether that is up on a wall walk.
+pub type Stood = (f64, f64, bool);
+
+/// Where everybody who goes by themselves stands, by id, for [`nobody_skips_a_tile`].
+pub fn where_all_stand(world: &WorldState) -> HashMap<String, Stood> {
+    let afoot = world.residents.iter().filter(|r| r.aboard.is_none());
+    afoot.map(|r| (r.id.clone(), (r.x, r.y, r.up.is_some()))).collect()
+}
+
+/// Everything on the way is met at every tile of it (ADR 0049): across one tick, which is
+/// `FINE_STEPS` fine steps, nobody is further on than a tile for each. Boarding and getting off are
+/// no walking, so whoever was `aboard` at either end is left out; whoever came down from a wall walk
+/// may have fallen when it broke, which is one tile more (`wall_walk::fall_from_broken`). A climber
+/// lands two tiles on after standing still.
+pub fn nobody_skips_a_tile(
+    before: &HashMap<String, Stood>,
+    world: &WorldState,
+    size: i32,
+) -> Vec<InvariantViolation> {
+    let mut out = Vec::new();
+    for r in world.residents.iter().filter(|r| r.aboard.is_none()) {
+        let Some(&(x, y, up)) = before.get(&r.id) else { continue };
+        let along = |from: f64, to: f64| wrap_delta(from as i32, to as i32, size).abs();
+        let tiles = along(x, r.x).max(along(y, r.y));
+        let fell = i32::from(up && r.up.is_none());
+        if tiles > FINE_STEPS as i32 + fell {
+            out.push(InvariantViolation {
+                invariant: "nobody-skips-a-tile".into(),
+                message: format!(
+                    "{} went {tiles} tiles from ({}, {}) to ({}, {}) at tick {}",
+                    r.name,
+                    js_number(x),
+                    js_number(y),
+                    js_number(r.x),
+                    js_number(r.y),
+                    world.tick
+                ),
+                entity_ids: vec![r.id.clone()],
+            });
+        }
+    }
+    out
+}
+
 /// Goods appear from nothing only at the stock floor (`goodsOnlyFromNothingAtTheFloor`,
 /// `CONTEXT.md`: Stock floor, ADR 0003): across one tick, no good grows in the world by more than
-/// work, buildings torn down or broken and the Trade Org's floor brought in (`made`).
+/// work, buildings torn down or broken, drifters and the Trade Org's floor brought in (`made`).
 pub fn goods_only_from_nothing_at_the_floor(
     before: &Stock,
     world: &WorldState,
@@ -579,7 +313,7 @@ pub fn js_json(v: &impl serde::Serialize) -> String {
             },
             Value::Array(a) => Value::Array(a.into_iter().map(whole).collect()),
             Value::Object(o) => Value::Object(o.into_iter().map(|(k, v)| (k, whole(v))).collect()),
-            other => other,
+            other @ (Value::Null | Value::Bool(_) | Value::String(_)) => other,
         }
     }
     serde_json::to_value(v).map(whole).map(|v| v.to_string()).unwrap_or_default()

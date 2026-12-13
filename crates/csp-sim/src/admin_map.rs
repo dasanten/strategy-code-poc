@@ -1,15 +1,17 @@
-//! The admin map's world (`apps/server/src/admin-map.ts` with the shapes of shared
-//! `admin-map.ts`, `CONTEXT.md`: Admin, admin map): everything in the world for admins, read
+//! The admin map's world (`CONTEXT.md`: Admin, admin map): everything in the world for admins, read
 //! between ticks and never changing it. Script sources are never in it.
 //!
-//! The TypeScript builds these views by spreading entities into objects (`{ is, ...entity, org }`);
-//! here they are JSON values built the same way, key for key, so the wire shape is the same.
+//! The views are JSON values built by spreading entities into objects (`{ is, ...entity, org }`),
+//! key for key, so the wire shape is stable.
 
+use crate::world_index::{building_by_id, city_index, horse_by_id, pile_by_id, resident_by_id};
 use std::collections::{HashMap, HashSet};
 use ts_rs::TS;
 
 use csp_shared::terrain::wrap;
-use csp_shared::world::{BuildingKind, Caravan, City, RunningScript, Stock, Trader, WorldState};
+use csp_shared::world::{
+    BuildingKind, Caravan, City, RunningScript, StartingSite, Stock, Trader, WorldState,
+};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
@@ -19,10 +21,13 @@ use crate::queries::carriages::crew_ids_of;
 use crate::queries::city::town_hall_of;
 use crate::queries::names::{held, kind_name, ALL_GOODS};
 use crate::queries::npc_trade::locale_compare;
-use crate::queries::region_map::{region_map_for, RegionMap};
+use crate::queries::region_map::{
+    region_map_for, RegionAlliance, RegionChunk, RegionHolder, RegionMap,
+};
 use crate::queries::residents::is_armed;
 use crate::queries::standing::TRADE_ORG_NAME;
 use crate::queries::territory::{city_organization, Territory, TRADE_ORGANIZATION};
+use crate::regions::{Region, RegionKind, Regions, Way};
 
 /// Where an admin loads the map they draw (`ADMIN_MAP_INFO_PATH`).
 pub const ADMIN_MAP_INFO_PATH: &str = "/api/admin/map";
@@ -32,6 +37,8 @@ pub const ADMIN_WORLD_PATH: &str = "/api/admin/world";
 pub const ADMIN_PLACES_PATH: &str = "/api/admin/places";
 /// Where an admin loads the territory of the whole map (`ADMIN_TERRITORY_PATH`).
 pub const ADMIN_TERRITORY_PATH: &str = "/api/admin/territory";
+/// Where an admin loads the land: its regions, passes and land bridges (`ADMIN_LAND_PATH`).
+pub const ADMIN_LAND_PATH: &str = "/api/admin/land";
 /// Where an admin loads one thing for the inspector (`ADMIN_INSPECT_PATH`).
 pub const ADMIN_INSPECT_PATH: &str = "/api/admin/inspect";
 /// The widest and tallest rectangle `ADMIN_WORLD_PATH` gives every entity in
@@ -125,7 +132,11 @@ fn admin_script(script: &RunningScript, lookups: &dyn AdminLookups) -> Value {
 fn object(entity: &impl Serialize) -> Map<String, Value> {
     match serde_json::to_value(entity).expect("world data serialises") {
         Value::Object(m) => m,
-        other => panic!("not an object: {other}"),
+        other @ (Value::Null
+        | Value::Bool(_)
+        | Value::Number(_)
+        | Value::String(_)
+        | Value::Array(_)) => panic!("not an object: {other}"),
     }
 }
 
@@ -177,10 +188,8 @@ fn admin_organization(world: &WorldState, id: &str, lookups: &dyn AdminLookups) 
         m.insert("alliance".into(), in_alliance);
         return Value::Object(m);
     }
-    let name = world
-        .cities
-        .iter()
-        .find(|c| c.id == id)
+    let name = city_index(world, id)
+        .map(|i| &world.cities[i])
         .map_or("a lost city".to_string(), |c| c.name.clone());
     json!({ "id": id, "is": "city", "name": name, "alliance": in_alliance })
 }
@@ -188,7 +197,7 @@ fn admin_organization(world: &WorldState, id: &str, lookups: &dyn AdminLookups) 
 /// The Organization of the city `city_id` names, if it stands.
 fn city_org_of(world: &WorldState, city_id: Option<&String>) -> Option<String> {
     let id = city_id?;
-    world.cities.iter().find(|c| c.id == *id).map(|c| city_organization(c).to_string())
+    city_index(world, id).map(|i| &world.cities[i]).map(|c| city_organization(c).to_string())
 }
 
 fn org_value(org: Option<String>) -> Value {
@@ -293,10 +302,8 @@ pub fn admin_world_view(
 
 /// What the admin map calls a wandering trader: by the stop it goes to next (`traderName`).
 fn trader_name(world: &WorldState, t: &Trader) -> String {
-    world
-        .cities
-        .iter()
-        .find(|c| c.id == t.post_id)
+    city_index(world, &t.post_id[..])
+        .map(|i| &world.cities[i])
         .map_or("a lost post".to_string(), |c| c.name.clone())
 }
 
@@ -372,7 +379,7 @@ pub fn admin_places(world: &WorldState, lookups: &dyn AdminLookups) -> Value {
         .iter()
         .filter_map(|c| {
             let (x, y) = at(&c.carriage_id, c.driver_id.as_ref())?;
-            let name = world.cities.iter().find(|p| p.id == c.post_id).map_or("a lost post".to_string(), |p| p.name.clone());
+            let name = city_index(world, &c.post_id[..]).map(|i| &world.cities[i]).map_or("a lost post".to_string(), |p| p.name.clone());
             Some(json!({ "id": c.id, "name": name, "x": x, "y": y, "postId": c.post_id, "heading": c.heading }))
         })
         .collect();
@@ -410,6 +417,68 @@ pub fn admin_territory(world: &WorldState, territory: &Territory, size: i32) -> 
     region_map_for(world, territory, size, &|_, _| true)
 }
 
+/// The land as the admin map shows it (`AdminLand`, `CONTEXT.md`: Region): every region and every
+/// pass and land bridge, the starting sites (`CONTEXT.md`: Starting site), and the regions as a
+/// Region map overlay, coloured by kind (each region a holder in the "alliance" of its kind).
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+pub struct AdminLand {
+    pub regions: Vec<Region>,
+    pub ways: Vec<Way>,
+    /// Every heartland's starting sites, free or taken.
+    pub sites: Vec<StartingSite>,
+    pub overlay: RegionMap,
+}
+
+/// What a kind of region is called on the admin map.
+pub fn region_kind_name(kind: RegionKind) -> &'static str {
+    match kind {
+        RegionKind::Heartland => "Heartland",
+        RegionKind::Frontier => "Frontier",
+        RegionKind::Island => "Island",
+    }
+}
+
+/// The land for the admin map (`adminLand`), with the world's starting sites.
+pub fn admin_land(regions: &Regions, sites: &[StartingSite]) -> AdminLand {
+    let size = regions.size;
+    let holders = regions
+        .regions
+        .iter()
+        .map(|r| RegionHolder {
+            id: format!("region:{}", r.id),
+            name: r.name.clone(),
+            alliance: Some(RegionAlliance {
+                id: format!("region-kind:{}", region_kind_name(r.kind)),
+                name: region_kind_name(r.kind).to_string(),
+            }),
+        })
+        .collect();
+    let across = csp_shared::chunks::chunks_across(size);
+    let mut chunks = Vec::new();
+    for chunk in 0..across * across {
+        let (x0, y0, w, h) = crate::queries::region_map::chunk_box(chunk, size);
+        let mut runs: Vec<i32> = Vec::new();
+        let mut any = false;
+        for i in 0..w * h {
+            let holder = regions.id_at(x0 + i % w, y0 + i / w).map_or(-1, |id| id as i32);
+            any |= holder != -1;
+            match runs.as_mut_slice() {
+                [.., len, last] if *last == holder => *len += 1,
+                _ => runs.extend([1, holder]),
+            }
+        }
+        if any {
+            chunks.push(RegionChunk { chunk, runs });
+        }
+    }
+    AdminLand {
+        regions: regions.regions.clone(),
+        ways: regions.ways.clone(),
+        sites: sites.to_vec(),
+        overlay: RegionMap { tick: 0, whole: true, holders, chunks, gone: Vec::new() },
+    }
+}
+
 /// One thing in the world as the admin map's inspector shows it (`adminInspection`), or None when
 /// there is no such thing (any more). `kind` is one of `ADMIN_INSPECT_KINDS`.
 pub fn admin_inspection(
@@ -420,18 +489,15 @@ pub fn admin_inspection(
 ) -> Option<Value> {
     let org = |o: Option<String>| o.map_or(Value::Null, |o| admin_organization(world, &o, lookups));
     let city_by_id =
-        |cid: Option<&String>| cid.and_then(|cid| world.cities.iter().find(|c| c.id == *cid));
+        |cid: Option<&String>| cid.and_then(|cid| city_index(world, cid).map(|i| &world.cities[i]));
     let named = |x: Option<(&String, &String)>| {
         x.map_or(Value::Null, |(id, name)| json!({ "id": id, "name": name }))
     };
-    let resident_named = |rid: &str| {
-        world.residents.iter().find(|r| r.id == rid).map(|r| json!({ "id": r.id, "name": r.name }))
-    };
+    let resident_named =
+        |rid: &str| resident_by_id(world, rid).map(|r| json!({ "id": r.id, "name": r.name }));
     let post_name = |c: &Caravan| {
-        world
-            .cities
-            .iter()
-            .find(|p| p.id == c.post_id)
+        city_index(world, &c.post_id[..])
+            .map(|i| &world.cities[i])
             .map_or("a lost post".to_string(), |p| p.name.clone())
     };
     let caravan_named = |c: Option<&Caravan>| {
@@ -447,7 +513,7 @@ pub fn admin_inspection(
     };
     let m = match kind {
         "resident" => {
-            let r = world.residents.iter().find(|x| x.id == id)?;
+            let r = resident_by_id(world, id)?;
             let army = world.armies.iter().find(|a| a.member_ids.iter().any(|m| m == id));
             let caravan = world.caravans.iter().find(|c| {
                 c.driver_id.as_deref() == Some(id) || c.escort_ids.iter().any(|e| e == id)
@@ -479,7 +545,7 @@ pub fn admin_inspection(
             m
         }
         "city" => {
-            let c = world.cities.iter().find(|c| c.id == id)?;
+            let c = city_index(world, id).map(|i| &world.cities[i])?;
             let hall = town_hall_of(world, c)?;
             let residents: Vec<_> =
                 world.residents.iter().filter(|r| r.city_id.as_deref() == Some(id)).collect();
@@ -527,14 +593,22 @@ pub fn admin_inspection(
             );
             m.insert("storage".into(), json!(storage));
             m.insert("gates".into(), json!({ "open": gates.len() - shut, "shut": shut }));
+            m.insert("soldiers".into(), json!(residents.iter().filter(|r| is_armed(r)).count()));
+            // How dangerous it thinks each Organization is, most first (`CONTEXT.md`: Threat).
+            let mut threats: Vec<(&String, f64)> =
+                c.threats.iter().flatten().map(|(org, v)| (org, *v)).collect();
+            threats.sort_by(|a, b| b.1.total_cmp(&a.1));
             m.insert(
-                "soldiers".into(),
-                json!(residents.iter().filter(|r| is_armed(&r.carried)).count()),
+                "threats".into(),
+                json!(threats
+                    .into_iter()
+                    .map(|(org, v)| json!({ "org": admin_organization(world, org, lookups), "threat": v }))
+                    .collect::<Vec<_>>()),
             );
             m
         }
         "building" => {
-            let b = world.buildings.iter().find(|x| x.id == id)?;
+            let b = building_by_id(world, id)?;
             let mut m = base(org(city_org_of(world, b.city_id.as_ref())), "building");
             m.insert("building".into(), json!(b));
             m.insert(
@@ -544,7 +618,7 @@ pub fn admin_inspection(
             m
         }
         "horse" => {
-            let h = world.horses.iter().find(|x| x.id == id)?;
+            let h = horse_by_id(world, id)?;
             let mut m = base(
                 org(h.realm_id.clone().or_else(|| city_org_of(world, h.city_id.as_ref()))),
                 "horse",
@@ -580,7 +654,7 @@ pub fn admin_inspection(
             m
         }
         "pile" => {
-            let p = world.piles.iter().find(|x| x.id == id)?;
+            let p = pile_by_id(world, id)?;
             let mut m = base(Value::Null, "pile");
             m.insert("pile".into(), json!(p));
             m
@@ -590,7 +664,7 @@ pub fn admin_inspection(
             let members: Vec<Value> = a
                 .member_ids
                 .iter()
-                .filter_map(|mid| world.residents.iter().find(|r| r.id == *mid))
+                .filter_map(|mid| resident_by_id(world, mid))
                 .map(|r| json!({ "id": r.id, "name": r.name, "x": r.x, "y": r.y }))
                 .collect();
             let mut m = base(org(Some(a.realm_id.clone())), "army");

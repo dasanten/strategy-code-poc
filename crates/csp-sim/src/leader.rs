@@ -1,15 +1,19 @@
-//! The Leader handover (`CONTEXT.md`: Leader, Leader handover), ported from
-//! `apps/server/src/leader.ts`: the Player's choice of who leads their realm, plain data. Checked
-//! when it arrives and again when it applies. The order is a plain `validate`/`apply` pair for
-//! the order queue (T86.2) to wire.
+//! The Leader handover (`CONTEXT.md`: Leader, Leader handover): the Player's choice of who leads
+//! their realm, plain data. Checked when it arrives and again when it applies. The order is a
+//! plain `validate`/`apply` pair for the order queue (T86.2) to wire.
 
+use crate::world_index::resident_by_id;
 use csp_shared::balance::MAP_SIZE;
-use csp_shared::world::{RealmEventWhat, WorldState};
+use csp_shared::world::{OrderRequest, RealmEventWhat, WorldState};
 
 use crate::events::record_event;
+use crate::order_meta::OrderMeta;
+use crate::orders::str_field;
 use crate::queries::city_area::in_city_area;
 use crate::queries::leader::{hand_over_problem, serves_others, ServesOthers as Serves};
 use crate::queries::residents::can_work;
+use crate::script_actions::{arg, ActionGroup, Request, ScriptAction};
+use crate::script_views::ScriptType;
 use crate::sight::InvariantViolation;
 
 /// The input of a handover order (`HandOverRequest`): the Leader names the new one.
@@ -23,8 +27,8 @@ fn problem(world: &WorldState, user_id: u64, o: &HandOverRequest, size: i32) -> 
     let Some(realm) = world.realms.iter().find(|r| r.user_id == user_id) else {
         return Some("you have no realm".into());
     };
-    let leader = world.residents.iter().find(|r| Some(r.id.as_str()) == o.resident_id);
-    let target = world.residents.iter().find(|r| Some(r.id.as_str()) == o.new_leader_id);
+    let leader = o.resident_id.and_then(|id| resident_by_id(world, id));
+    let target = o.new_leader_id.and_then(|id| resident_by_id(world, id));
     hand_over_problem(world, (&realm.id, &realm.leader_id), leader, target, size)
 }
 
@@ -53,8 +57,8 @@ pub fn apply_hand_over(
     let (Some(from_id), Some(to_id)) = (o.resident_id, o.new_leader_id) else { return };
     let ri = world.realms.iter().position(|r| r.user_id == user_id).expect("checked");
     let realm_id = world.realms[ri].id.clone();
-    let from = world.residents.iter().find(|r| r.id == from_id).expect("checked");
-    let to = world.residents.iter().find(|r| r.id == to_id).expect("checked");
+    let from = resident_by_id(world, from_id).expect("checked");
+    let to = resident_by_id(world, to_id).expect("checked");
     let city = world
         .cities
         .iter()
@@ -76,14 +80,40 @@ pub fn apply_hand_over(
     };
     world.realms[ri].leader_id = to_id.to_string();
     record_event(world, Some(&realm_id), what);
+    // A handover to the heir clears it (`CONTEXT.md`: Heir).
+    crate::heir::lapse_heirs(world);
 }
+
+fn hand_over_request(o: &OrderRequest) -> HandOverRequest<'_> {
+    HandOverRequest {
+        resident_id: str_field(o, "residentId"),
+        new_leader_id: str_field(o, "newLeaderId"),
+    }
+}
+
+pub(crate) static HAND_OVER_META: OrderMeta = OrderMeta::fns(
+    "handOver",
+    |w, s, o, t| validate_hand_over(w, s.user_id, &hand_over_request(o), t.map(|t| t.size)),
+    |w, s, o, t| apply_hand_over(w, s.user_id, &hand_over_request(o), t.map(|t| t.size)),
+)
+.keeps_script()
+.script(&[HAND_OVER_ACTION]);
+
+const HAND_OVER_ACTION: ScriptAction = ScriptAction {
+    name: "handOver",
+    group: ActionGroup::Ruling,
+    request: Request::Fields(&[arg("newLeaderId")]),
+    cost: 10.0,
+    description: "As my realm’s Leader, make another resident its Leader: an adult of my realm serving no one else (no mercenary contract, not in the alliance army), standing in the same city of my realm as I do. Free and at once; I stay on as an ordinary resident.",
+    returns: ScriptType::String,
+};
 
 /// Invariant (`leadersServeNoOne`): every realm's Leader is a living adult of that realm who
 /// serves no one else. A Leader who is Down still leads.
 pub fn leaders_serve_no_one(world: &WorldState) -> Vec<InvariantViolation> {
     let mut out = Vec::new();
     for realm in &world.realms {
-        let Some(leader) = world.residents.iter().find(|r| r.id == realm.leader_id) else {
+        let Some(leader) = resident_by_id(world, &realm.leader_id) else {
             continue;
         };
         if leader.owner.as_deref() != Some(realm.id.as_str()) {

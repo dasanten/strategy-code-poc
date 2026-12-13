@@ -1,20 +1,20 @@
-//! `apps/server/src/pairing.test.ts`, ported one to one where pairing itself runs it. Other order
-//! kinds' "carrying a child" checks (work, build, tear down, haul, lines) are theirs to test
-//! (T86.5, T86.6); the running-world test steps the whole world. `die` is the `die_all`
-//! stand-in; `buildProblem` for a house is the `Ground` stand-in plus the city's area.
+//! Pairing, carrying and births, where pairing itself runs them. Other order kinds' "carrying a
+//! child" checks (work, build, tear down, haul, lines) are theirs to test (T86.5, T86.6); the
+//! running-world test steps the whole world. `die` is the `die_all` stand-in; `buildProblem` for a
+//! house is the `Ground` stand-in plus the city's area.
 
 use csp_shared::balance::{CARRYING_TICKS, CHILD_STAT_SPREAD, HOUSING_ROOM, PAIRING_WAIT_TICKS};
 use csp_shared::time::{TICKS_PER_GAME_DAY, TICKS_PER_GAME_YEAR};
 use csp_shared::world::{
-    BuildingKind, ConstructionSite, DeathCause, Good, RealmEventWhat, ResidentOrder, Stat,
-    WorldState,
+    BuildingKind, ConstructionSite, DeathCause, Good, Interrupted, RealmEventWhat, ResidentOrder,
+    Stat, WorldState,
 };
 
 use super::*;
 use crate::order_sender::{Account, OrderSender};
 use crate::placing::Ground;
 use crate::queries::city::city_residents;
-use crate::queries::city_area::{city_area_tiles, housing_room, surplus_food_line};
+use crate::queries::city_area::{city_area_tiles, housing_room, in_city_area, surplus_food_line};
 use crate::starting_city::found_starting_city;
 use crate::survival::die_all;
 use crate::test_world::{building, city_terrain, live, live_mut, resident, world_with_city};
@@ -65,7 +65,7 @@ fn days(world: &mut WorldState, n: usize) -> Vec<String> {
     for _ in 0..n {
         world.tick += TICKS_PER_GAME_DAY as u64;
         let actions = request_births(world);
-        born.extend(resolve_births(world, &actions));
+        born.extend(resolve_births(world, &actions, city_terrain().size));
     }
     born
 }
@@ -239,16 +239,23 @@ fn starts_pairing_wait_days_after_pairing_one_partner_carries_and_stops_the_othe
     pair_up(&mut world, a, b, &ME);
     assert!(days(&mut world, WAIT_DAYS - 1).is_empty());
     assert_eq!(carrier_of(&world, a, b), None);
+    // Both have something kept aside, as under an alarm: the carrier's ends with their work.
+    for id in [a, b] {
+        live_mut(&mut world, id).interrupted =
+            Some(Interrupted { order: None, script: None, alarm: None });
+    }
     days(&mut world, 1);
     let carrier = carrier_of(&world, a, b).unwrap();
+    assert_eq!(live(&world, &carrier).unwrap().interrupted, None);
     let other = if carrier == *a { b } else { a };
     let carrying = live(&world, &carrier).unwrap().carrying.clone().unwrap();
     assert_eq!((carrying.since, carrying.partner_id.as_str()), (world.tick as f64, other.as_str()));
     assert_eq!(carrying.partner_name, live(&world, other).unwrap().name);
     assert_eq!(live(&world, other).unwrap().carrying, None);
-    // The carrier's work ends; the other partner's order is untouched.
-    assert_eq!(live(&world, &carrier).unwrap().order, None);
+    // The carrier's work ends: from the farm, outside the city's area, they walk home (#1914).
+    assert!(matches!(live(&world, &carrier).unwrap().order, Some(ResidentOrder::WalkTo(_))));
     assert_eq!(live(&world, &carrier).unwrap().script, None);
+    // The other partner's order is untouched.
     assert!(matches!(live(&world, other).unwrap().order, Some(ResidentOrder::WorkAt(_))));
 }
 
@@ -403,7 +410,14 @@ fn makes_a_child_of_the_carriers_city_and_realm_on_their_tile_inheriting_base_st
 #[test]
 fn still_has_the_child_when_the_other_parent_dies_while_it_is_carried() {
     let (mut world, ids) = setup(100_000.0);
-    let (a, b) = (&ids[0], &ids[1]);
+    // Neither of them the Leader, whose death would end the realm (`CONTEXT.md`: Leader).
+    let leader = world.realms[0].leader_id.clone();
+    let tick = world.tick as f64;
+    let mut grown = ids.iter().filter(|id| {
+        **id != leader
+            && crate::queries::residents::can_work(live(&world, id).unwrap().born_at, tick)
+    });
+    let (a, b) = (grown.next().unwrap(), grown.next().unwrap());
     pair_up(&mut world, a, b, &ME);
     days(&mut world, WAIT_DAYS);
     let carrier = carrier_of(&world, a, b).unwrap();
@@ -414,7 +428,7 @@ fn still_has_the_child_when_the_other_parent_dies_while_it_is_carried() {
     let born = days(&mut world, CARRYING_DAYS);
     assert_eq!(born.len(), 1);
     assert!(
-        matches!(&world.events.last().unwrap().what, RealmEventWhat::Born { parents, .. } if *parents == [names.0.clone(), names.1.clone()])
+        matches!(&world.events.last().unwrap().what, RealmEventWhat::Born { parents, .. } if *parents == [names.0.clone(), names.1.clone()]),
     );
 }
 
@@ -462,7 +476,8 @@ fn happens_in_the_running_world_the_partner_keeps_farming_while_the_other_carrie
     step(&mut world);
     let carrier = carrier_of(&world, &a, &b).expect("one of them carries");
     let other = if carrier == a { b } else { a };
-    assert_eq!(live(&world, &carrier).unwrap().order, None);
+    // The carrier's work ends: from the farm, outside the city's area, they walk home (#1914).
+    assert!(matches!(live(&world, &carrier).unwrap().order, Some(ResidentOrder::WalkTo(_))));
     assert!(farming(&world, &other), "{:?}", live(&world, &other).unwrap().order);
     // Skip to the last day of carrying; the world runs it, the other partner working throughout.
     live_mut(&mut world, &carrier).carrying.as_mut().unwrap().since -=
@@ -482,4 +497,125 @@ fn a_resident_of_no_city_cant_pair() {
     let owner = live(&world, &ids[0]).unwrap().owner.clone();
     resident(&mut world, "loner", owner.as_deref(), 0.0, 0.0);
     assert!(pair_up(&mut world, "loner", &ids[0], &ME).is_some());
+}
+
+/// Epic 113: a pair with free housing and a food surplus waits 5 game days before one partner
+/// starts carrying, and their child is grown after 56 game days (14 years of 4 game days).
+#[test]
+fn a_pair_starts_carrying_after_5_game_days_and_a_child_is_grown_after_56() {
+    let (mut world, ids) = setup(100_000.0);
+    let (a, b) = (&ids[0], &ids[1]);
+    pair_up(&mut world, a, b, &ME);
+    days(&mut world, 4);
+    assert_eq!(carrier_of(&world, a, b), None);
+    days(&mut world, 1);
+    assert!(carrier_of(&world, a, b).is_some());
+
+    let day = TICKS_PER_GAME_DAY;
+    assert!(!crate::queries::residents::can_work(0.0, 56.0 * day - 1.0));
+    assert!(crate::queries::residents::can_work(0.0, 56.0 * day));
+}
+
+#[test]
+#[allow(clippy::wildcard_enum_match_arm)]
+fn the_realm_log_says_who_started_carrying_a_child_with_whom_and_when_it_is_due_once() {
+    let (mut world, ids) = setup(100_000.0);
+    let (a, b) = (&ids[0], &ids[1]);
+    pair_up(&mut world, a, b, &ME);
+    days(&mut world, WAIT_DAYS + 3);
+    let carrier = carrier_of(&world, a, b).unwrap();
+    let other = if carrier == *a { b } else { a };
+    let since = live(&world, &carrier).unwrap().carrying.as_ref().unwrap().since;
+    let lines: Vec<_> = world
+        .events
+        .iter()
+        .filter_map(|e| match &e.what {
+            RealmEventWhat::CarryingChild { resident_id, name, partner, due } => {
+                Some((e.user_id, resident_id.clone(), name.clone(), partner.clone(), *due))
+            }
+            _ => None,
+        })
+        .collect();
+    let (carrier_name, other_name) =
+        (live(&world, &carrier).unwrap().name.clone(), live(&world, other).unwrap().name.clone());
+    assert_eq!(lines, [(1, carrier.clone(), carrier_name, other_name, since + CARRYING_TICKS)]);
+}
+
+/// The farm of the starting city, which lies outside its area, and that the city is player 1's.
+fn farm_tile(world: &WorldState) -> (f64, f64) {
+    let farm = world.buildings.iter().find(|x| x.kind == BuildingKind::Farm).unwrap();
+    let size = city_terrain().size;
+    assert!(!in_city_area(world, &city_id(world), farm.x, farm.y, size), "the farm is in the area");
+    (farm.x, farm.y)
+}
+
+fn place(world: &mut WorldState, ids: &[&String], (x, y): (f64, f64)) {
+    for id in ids {
+        let r = live_mut(world, id);
+        (r.x, r.y) = (x, y);
+    }
+}
+
+#[test]
+fn a_carrier_away_from_their_citys_area_walks_home_into_it_issue_1914() {
+    let (mut world, ids) = setup(100_000.0);
+    let (a, b) = (&ids[0], &ids[1]);
+    let at = farm_tile(&world);
+    place(&mut world, &[a, b], at);
+    pair_up(&mut world, a, b, &ME);
+    days(&mut world, WAIT_DAYS);
+    let carrier = carrier_of(&world, a, b).unwrap();
+    let other = if carrier == *a { b } else { a };
+    let size = city_terrain().size;
+    match &live(&world, &carrier).unwrap().order {
+        Some(ResidentOrder::WalkTo(w)) => {
+            assert!(in_city_area(&world, &city_id(&world), w.target.x, w.target.y, size));
+            assert_eq!(w.army, None);
+        }
+        o => panic!("the carrier walks home: {o:?}"),
+    }
+    assert!(matches!(live(&world, other).unwrap().order, Some(ResidentOrder::WorkAt(_))));
+}
+
+#[test]
+fn a_carrier_already_in_their_citys_area_stays_where_they_are() {
+    let (mut world, ids) = setup(100_000.0);
+    let (a, b) = (&ids[0], &ids[1]);
+    let storage = storage_of(&mut world);
+    let at = (storage.x, storage.y);
+    place(&mut world, &[a, b], at);
+    pair_up(&mut world, a, b, &ME);
+    days(&mut world, WAIT_DAYS);
+    let carrier = carrier_of(&world, a, b).unwrap();
+    assert_eq!(live(&world, &carrier).unwrap().order, None);
+}
+
+#[test]
+fn a_carrier_who_starts_at_the_farm_with_no_food_is_fed_at_home_in_the_running_world() {
+    let (mut world, ids) = setup(3000.0);
+    let terrain = city_terrain();
+    let mut walking = crate::walking::Walking::without_budget(std::sync::Arc::new(terrain.clone()));
+    let mut scratch = crate::tick::Scratch::default();
+    let mut step = |world: &mut WorldState| {
+        crate::world::step_world(world, terrain, &mut scratch, Some(&mut walking), None);
+    };
+    let (a, b) = (ids[0].clone(), ids[1].clone());
+    let at = farm_tile(&world);
+    place(&mut world, &[&a, &b], at);
+    assert_eq!(pair_up(&mut world, &a, &b, &ME), None);
+    for id in [&a, &b] {
+        let r = live_mut(&mut world, id);
+        r.pair.as_mut().unwrap().since -= TICKS_PER_GAME_YEAR;
+        r.carried.shift_remove(&Good::Food);
+    }
+    step(&mut world);
+    let carrier = carrier_of(&world, &a, &b).expect("one of them carries");
+    // Half a game day: long enough to walk home from the farm and take a meal there.
+    for _ in 0..TICKS_PER_GAME_DAY as usize / 2 {
+        step(&mut world);
+    }
+    let r = live(&world, &carrier).unwrap();
+    assert!(in_city_area(&world, &city_id(&world), r.x, r.y, terrain.size), "at {}, {}", r.x, r.y);
+    assert!(crate::queries::names::held(&r.carried, Good::Food) > 0.0, "fed at home");
+    assert_eq!(crate::invariants::check_all(&world, terrain), vec![]);
 }

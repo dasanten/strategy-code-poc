@@ -1,8 +1,9 @@
-//! World queries of `packages/shared/src/goods.ts` about where goods are (ADR 0002: the game API
-//! orders and scripts share). `put_away_units`, which needs no world, is in `csp_shared::goods`.
-//! The rest, for the goods rules (T86.5): sites, Down residents, a spot's goods, free stock,
-//! carriage room, `canHandle`, `materialsNeeded` and moving units between two stocks.
+//! World queries about where goods are (ADR 0002: the game API orders and scripts share).
+//! `put_away_units`, which needs no world, is in `csp_shared::goods`. The rest, for the goods rules
+//! (T86.5): sites, Down residents, a spot's goods, free stock, carriage room, `canHandle`,
+//! `materialsNeeded` and moving units between two stocks.
 
+use crate::world_index::resident_index;
 use csp_shared::balance::{CHILD_GOODS, MAP_SIZE, OWN_FOOD, PASSENGER_WEIGHT};
 use csp_shared::footprint::covers;
 use csp_shared::world::{Building, Carriage, Good, GoodsSpot, Pile, Resident, Stock, WorldState};
@@ -71,7 +72,7 @@ pub fn site_at<'w>(world: &'w WorldState, x: f64, y: f64, site_id: &str) -> Opti
 /// Where in `world.residents` the resident `resident_id` is, if they lie Down on (x, y)
 /// (`downOn`).
 pub fn down_index_on(world: &WorldState, x: f64, y: f64, resident_id: &str) -> Option<usize> {
-    let i = world.residents.iter().position(|d| d.id == resident_id)?;
+    let i = resident_index(world, resident_id)?;
     let r = &world.residents[i];
     (is_down(r.down_until) && r.x == x && r.y == y).then_some(i)
 }
@@ -218,28 +219,6 @@ pub fn take_out(stock: &mut Stock, good: Good, units: f64) {
     } else {
         stock.shift_remove(&good);
     }
-}
-
-/// Materials a construction site still needs before it can become the building
-/// (`materialsNeeded`), in `BUILD_MATERIALS`' order.
-pub fn materials_needed(site: &Building) -> Stock {
-    let mut out = Stock::new();
-    let Some((_, table)) = csp_shared::balance::BUILD_MATERIALS
-        .0
-        .iter()
-        .find(|(k, _)| *k == super::names::kind_name(site.kind))
-    else {
-        return out;
-    };
-    for (name, units) in table.0 {
-        let Some(good) = super::names::good_of(name) else { continue };
-        let delivered = site.site.as_ref().map_or(0.0, |s| held(&s.delivered, good));
-        let left = units - delivered;
-        if left > 0.0 {
-            out.insert(good, left);
-        }
-    }
-    out
 }
 
 #[cfg(test)]

@@ -1,20 +1,20 @@
-//! The helpers of `packages/shared/src/balance.ts` that take a resident and that building, work
-//! and training use: building and work pace, skills learned by doing, training gains, carry
-//! capacity. The numbers are `csp_shared::balance`'s.
+//! The balance helpers that take a resident and that building, work and training use: building and
+//! work pace, skills learned by doing, training gains, carry capacity. The numbers are
+//! `csp_shared::balance`'s.
 
 use csp_shared::balance::trained_cap;
 use csp_shared::balance::{
-    SkillValues, BATCHES_PER_DAY, BUILD_STRENGTH_AVERAGE, CARRY_BASE, CARRY_PER_STRENGTH,
-    CONSTRUCTION_SKILL_EFFECT, CONSTRUCTION_SKILL_LIMIT, CONSTRUCTION_SKILL_MAX,
-    CONSTRUCTION_SKILL_PER_DAY, INTELLECT_AVERAGE, RECIPES, SKILL_MAX, SKILL_PER_DAY,
-    TRAIN_COMBAT_FACTOR, TRAIN_SKILL_FACTOR, TRAIN_STAT_PER_TICK, WORKPLACE_SKILL,
-    WORK_OUTPUT_PER_DAY, WORK_SKILL_EFFECT, WORK_SKILL_LIMIT, WORK_SKILL_MAX, WORK_SKILL_PER_DAY,
-    WORK_STRENGTH_AVERAGE,
+    SkillValues, BUILD_STRENGTH_AVERAGE, CARRY_BASE, CARRY_PER_STRENGTH, CONSTRUCTION_SKILL_EFFECT,
+    CONSTRUCTION_SKILL_LIMIT, CONSTRUCTION_SKILL_MAX, CONSTRUCTION_SKILL_PER_DAY,
+    INTELLECT_AVERAGE, SKILL_MAX, SKILL_PER_DAY, TOOLS_WORK_BONUS, TRAIN_COMBAT_FACTOR,
+    TRAIN_SKILL_FACTOR, TRAIN_STAT_PER_TICK, WORK_OUTPUT_PER_DAY, WORK_SKILL_EFFECT,
+    WORK_SKILL_LIMIT, WORK_SKILL_MAX, WORK_SKILL_PER_DAY, WORK_STRENGTH_AVERAGE,
 };
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{BuildingKind, Good, Resident, SkillName, StatName, TrainingSubject};
 
-use super::names::{good_name, kind_name};
+use super::building::{processes, recipes_of};
+use super::names::good_name;
 use super::residents::{age_factor, stat_value};
 
 /// A resident's points in a skill: 0 for one they never learned (`skills[skill] ?? 0`).
@@ -22,14 +22,9 @@ pub fn skill_of(r: &Resident, skill: SkillName) -> f64 {
     r.skills.get(&skill).copied().unwrap_or(0.0)
 }
 
-/// The skill a TypeScript name names (`WORKPLACE_SKILL`'s values).
-pub fn skill_named(name: &str) -> Option<SkillName> {
-    serde_json::from_value(serde_json::Value::String(name.to_owned())).ok()
-}
-
 /// The skill working a workplace of `kind` uses and teaches (`WORKPLACE_SKILL`).
 pub fn workplace_skill(kind: BuildingKind) -> Option<SkillName> {
-    WORKPLACE_SKILL.get(kind_name(kind)).and_then(skill_named)
+    kind.spec().workplace.map(|w| w.skill)
 }
 
 /// A skill's value in a per-skill table (`SKILL_MAX`, `SKILL_PER_DAY`).
@@ -70,7 +65,22 @@ pub fn subject_parts(subject: TrainingSubject) -> Result<StatName, SkillName> {
 pub fn build_work(r: &Resident, tick: f64) -> f64 {
     let strength = stat_value(r, StatName::Strength, tick) / BUILD_STRENGTH_AVERAGE;
     let skill = skill_of(r, SkillName::Construction) * CONSTRUCTION_SKILL_EFFECT;
-    strength * (1.0 + CONSTRUCTION_SKILL_LIMIT.min(skill))
+    strength * (1.0 + CONSTRUCTION_SKILL_LIMIT.min(skill)) * tools_factor(r)
+}
+
+/// Whether a resident carries a set of Tools (`CONTEXT.md`: Tools): a whole one, as gear counts.
+pub fn has_tools(r: &Resident) -> bool {
+    r.carried.get(&Good::Tools).copied().unwrap_or(0.0) >= 1.0
+}
+
+/// How many times their plain pace a resident works (`CONTEXT.md`: Tools): `1 + TOOLS_WORK_BONUS`
+/// carrying Tools, however many sets, 1 without.
+pub fn tools_factor(r: &Resident) -> f64 {
+    if has_tools(r) {
+        1.0 + TOOLS_WORK_BONUS
+    } else {
+        1.0
+    }
 }
 
 /// Construction a resident learns from one tick of building work (`constructionLearned`).
@@ -84,7 +94,7 @@ pub fn construction_learned(r: &Resident, tick: f64) -> f64 {
 fn pace_of(r: &Resident, per_day: f64, skill: SkillName, tick: f64) -> f64 {
     let strength = stat_value(r, StatName::Strength, tick) / WORK_STRENGTH_AVERAGE;
     let skilled = 1.0 + WORK_SKILL_LIMIT.min(skill_of(r, skill) * WORK_SKILL_EFFECT);
-    (per_day / TICKS_PER_GAME_DAY) * strength * skilled
+    (per_day / TICKS_PER_GAME_DAY) * strength * skilled * tools_factor(r)
 }
 
 /// How much of a unit of `good` a worker makes per tick using `skill` (`workOutput`).
@@ -92,19 +102,27 @@ pub fn work_output(r: &Resident, good: Good, skill: SkillName, tick: f64) -> f64
     pace_of(r, WORK_OUTPUT_PER_DAY.get(good_name(good)).unwrap_or(0.0), skill, tick)
 }
 
+/// How much of a unit of `good` a resident gathers by hand per tick using `skill` (`CONTEXT.md`:
+/// Gathering): `GATHER_PER_DAY`, with Strength, skill and Tools as at a workplace.
+pub fn gather_output(r: &Resident, good: Good, skill: SkillName, tick: f64) -> f64 {
+    let per_day = csp_shared::balance::GATHER_PER_DAY.get(good_name(good)).unwrap_or(0.0);
+    pace_of(r, per_day, skill, tick)
+}
+
 /// How much of a batch a worker gets through per tick at a processing workplace (`batchWork`).
 pub fn batch_work(r: &Resident, kind: BuildingKind, tick: f64) -> f64 {
-    match workplace_skill(kind) {
-        Some(skill) => pace_of(r, BATCHES_PER_DAY.get(kind_name(kind)).unwrap_or(0.0), skill, tick),
-        None => 0.0,
-    }
+    let Some(workplace) = kind.spec().workplace else { return 0.0 };
+    let batches = workplace.processing.map_or(0.0, |p| p.batches_per_day);
+    pace_of(r, batches, workplace.skill, tick)
 }
 
 /// How much of `good` a worker makes a game day at a workplace of `kind` (`madePerDay`).
 pub fn made_per_day(r: &Resident, kind: BuildingKind, good: Good, tick: f64) -> f64 {
-    if let Some(recipes) = RECIPES.get(kind_name(kind)) {
-        let yields =
-            recipes.iter().find_map(|recipe| recipe.output.get(good_name(good))).unwrap_or(0.0);
+    if processes(kind) {
+        let yields = recipes_of(kind)
+            .iter()
+            .find_map(|recipe| recipe.output.get(good_name(good)))
+            .unwrap_or(0.0);
         return batch_work(r, kind, tick) * yields * TICKS_PER_GAME_DAY;
     }
     match workplace_skill(kind) {
@@ -187,4 +205,70 @@ pub fn training_ceiling(
 /// The most weight a resident can carry, in kg (`carryCapacity`).
 pub fn carry_capacity(r: &Resident, tick: f64) -> f64 {
     CARRY_BASE + CARRY_PER_STRENGTH * stat_value(r, StatName::Strength, tick)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::resident;
+    use csp_shared::balance::{ticks_for_age, TRAINING_GROUND_MAX_TRAINEES};
+    use csp_shared::time::TICKS_PER_GAME_YEAR;
+
+    /// An adult of average Strength and Intellect with the given skills.
+    fn worker(skills: &[(SkillName, f64)]) -> Resident {
+        let mut r = resident("w");
+        r.born_at = -ticks_for_age(25.0);
+        r.skills = skills.iter().copied().collect();
+        r
+    }
+
+    fn close(a: f64, b: f64, within: f64) -> bool {
+        (a - b).abs() <= within
+    }
+
+    #[test]
+    fn takes_an_average_worker_about_a_game_year_to_learn_up_to_100_and_no_further() {
+        let year = TICKS_PER_GAME_YEAR;
+        assert_eq!((WORK_SKILL_MAX, CONSTRUCTION_SKILL_MAX), (100.0, 100.0));
+        assert!(close(work_learned(&worker(&[]), SkillName::Farming, 0.0) * year, 100.0, 1e-6));
+        assert!(close(construction_learned(&worker(&[]), 0.0) * year, 100.0, 1e-6));
+        assert_eq!(
+            work_learned(&worker(&[(SkillName::Farming, 100.0)]), SkillName::Farming, 0.0),
+            0.0
+        );
+        let almost = worker(&[(SkillName::Farming, 100.0 - 1e-6)]);
+        assert!(close(work_learned(&almost, SkillName::Farming, 0.0), 1e-6, 1e-9));
+        assert_eq!(construction_learned(&worker(&[(SkillName::Construction, 100.0)]), 0.0), 0.0);
+    }
+
+    /// `CONTEXT.md`: Training. Training a work skill to its maximum and then working beats
+    /// learning by doing by game day 420, the teacher's share counted.
+    #[test]
+    fn training_a_work_skill_and_then_working_beats_learning_by_doing_within_a_year() {
+        let teacher = worker(&[(SkillName::Mining, WORK_SKILL_MAX)]);
+        let (mut doer, mut trainee) = (worker(&[]), worker(&[]));
+        let (mut by_doing, mut by_training, mut teachers_share) = (0.0, 0.0, 0.0);
+        let mut tick = 0.0;
+        while tick < TICKS_PER_GAME_YEAR {
+            by_doing += work_output(&doer, Good::IronOre, SkillName::Mining, tick);
+            let learned = work_learned(&doer, SkillName::Mining, tick);
+            *doer.skills.entry(SkillName::Mining).or_insert(0.0) += learned;
+            let gain = training_gain(&trainee, &teacher, TrainingSubject::Mining, tick);
+            if gain > 0.0 {
+                *trainee.skills.entry(SkillName::Mining).or_insert(0.0) += gain;
+                // The teacher gives up a master's work, shared by a full ground.
+                teachers_share += work_output(&teacher, Good::IronOre, SkillName::Mining, tick)
+                    / TRAINING_GROUND_MAX_TRAINEES;
+            } else {
+                by_training += work_output(&trainee, Good::IronOre, SkillName::Mining, tick);
+            }
+            tick += 1.0;
+        }
+        // In game days of an unskilled worker's output.
+        let unskilled_day = WORK_OUTPUT_PER_DAY.get(Good::IronOre.name()).expect("ore is worked");
+        assert!(close(by_doing / unskilled_day, 630.0, 0.5));
+        assert!(close(by_training / unskilled_day, 700.0, 0.5));
+        assert!(close(teachers_share / unskilled_day, 70.0 / 3.0, 0.5));
+        assert!(by_training - teachers_share > by_doing);
+    }
 }

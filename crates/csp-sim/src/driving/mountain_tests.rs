@@ -1,5 +1,5 @@
-//! `mountain-roads.test.ts`: carriages and riders cross Mountain on a finished road
-//! (`CONTEXT.md`: Road, Step, Carriage, Riding), and only there.
+//! Carriages and riders cross Mountain on a finished road (`CONTEXT.md`: Road, Step, Carriage,
+//! Riding), and only there.
 
 use std::sync::Arc;
 
@@ -92,7 +92,7 @@ fn setup(map: TerrainMap, x: f64, y: f64) -> Setup {
     };
     world.carriages.push(k);
     let map = Arc::new(map);
-    Setup { world, walking: Walking::new(map.clone()), map, scratch: Scratch::default() }
+    Setup { world, walking: Walking::without_budget(map.clone()), map, scratch: Scratch::default() }
 }
 
 fn set_order(o: Value) -> Option<ResidentOrder> {

@@ -34,10 +34,12 @@ macro_rules! roots {
     }};
 }
 
-/// Writes every client type, and an `index.ts` that re-exports each file, into `dir`.
+/// Writes every client type, the client's constants (`client_constants`), and an `index.ts` that
+/// re-exports each file, into `dir`.
 pub fn export_into(dir: &Path) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     client_roots(&config(dir))?;
+    fs::write(dir.join("constants.ts"), crate::client_constants::constants_text())?;
     let names = generated_names(dir)?;
     add_missing_imports(dir, &names)?;
     let mut index = String::from(
@@ -126,9 +128,19 @@ fn client_roots(cfg: &Config) -> io::Result<()> {
     roots!(cfg;
         crate::app::Account,
         crate::auth::ApiError,
+        crate::checkpoints::Checkpoint,
+        crate::checkpoints::CheckpointSaveRequest,
+        crate::creative::CreativeAction,
+        crate::creative::CreativeDone,
+        crate::creative::CreativeReveal,
+        crate::creative::CreativeSkipRequest,
+        crate::creative::CreativeSpeedRequest,
+        crate::creative::CreativeState,
         crate::first_day::ClientFirstDayLine,
         crate::first_day::FirstDay,
         crate::first_day::FirstDayLine,
+        crate::first_hour::FirstHour,
+        crate::first_hour::FirstHourStep,
         crate::scripts::ScriptDetail,
         crate::scripts::ScriptSummary,
         crate::scripts::ScriptVersion,
@@ -186,6 +198,7 @@ fn client_roots(cfg: &Config) -> io::Result<()> {
         csp_shared::views::StartParamValues,
         csp_shared::views::TraderVisit,
         csp_shared::views::Weapon,
+        csp_shared::world::WorldState,
         csp_shared::world::Alliance,
         csp_shared::world::Army,
         csp_shared::world::Building,
@@ -227,6 +240,7 @@ fn client_roots(cfg: &Config) -> io::Result<()> {
         csp_shared::world::ResidentOrder,
         csp_shared::world::ResourceKind,
         csp_shared::world::ResourceNode,
+        csp_shared::world::Richness,
         csp_shared::world::ScriptLogLine,
         csp_shared::world::ScriptParamValue,
         csp_shared::world::ScriptRunError,
@@ -244,6 +258,8 @@ fn client_roots(cfg: &Config) -> io::Result<()> {
         csp_shared::world::offers::SeenOffer,
         csp_shared::world::protocol::OrderRequest,
         csp_shared::world::protocol::Remembered,
+        csp_sim::queries::trader_trade::TraderPrice,
+        csp_sim::admin_map::AdminLand,
         csp_sim::admin_map::AdminPlace,
         csp_sim::admin_map::AdminViewRequest,
         csp_sim::directive::DirectiveView,
@@ -252,6 +268,7 @@ fn client_roots(cfg: &Config) -> io::Result<()> {
         csp_sim::queries::contract::RealmLabel,
         csp_sim::queries::npc_trade::NpcCityPrice,
         csp_sim::queries::region_map::RegionHolder,
+        csp_sim::queries::player_land::PlayerLand,
         csp_sim::queries::region_map::RegionMap,
         csp_sim::queries::standing::StandingView,
         csp_sim::queries::trade_quotes::SwapQuote,
@@ -260,6 +277,10 @@ fn client_roots(cfg: &Config) -> io::Result<()> {
         csp_sim::queries::warehouse_trade::TradeHolder,
         csp_sim::queries::warehouse_trade::TradeLimit,
         csp_sim::queries::warehouse_trade::TradeQuote,
+        csp_sim::regions::Region,
+        csp_sim::regions::RegionKind,
+        csp_sim::regions::Way,
+        csp_sim::regions::WayKind,
         csp_sim::queue::QueueStepRequest,
         csp_sim::queue::QueueItemRequest,
         csp_sim::queue::RepeatBlockRequest,

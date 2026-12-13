@@ -1,5 +1,4 @@
-//! Loading the fixtures of `scripts/dump-fixtures.mts` and comparing JSON as the TypeScript
-//! wrote it.
+//! Loading the fixtures under `crates/csp-sim/fixtures/` and comparing JSON.
 
 #![allow(dead_code)]
 
@@ -21,12 +20,19 @@ pub fn read_json(path: &str) -> Value {
 }
 
 /// A world fixture: `{ terrain: { size, tiles }, world }` or `{ size, world, sight }`; its world
-/// and map size.
+/// and map size. Its residents have the age the TypeScript gave them (`fixture_ages`).
 pub fn load_world(path: &str) -> (WorldState, i32, Value) {
     let mut v = read_json(path);
     let size = v["size"].as_i64().or_else(|| v["terrain"]["size"].as_i64()).expect("a size") as i32;
-    let world = serde_json::from_value(v["world"].take()).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let world = world_of(v["world"].take());
     (world, size, v)
+}
+
+/// A fixture's world, its residents as old by today's clock as the TypeScript made them.
+pub fn world_of(v: Value) -> WorldState {
+    let mut world = serde_json::from_value(v).expect("a fixture holds a world");
+    csp_sim::fixture_ages::world_aged_as_today(&mut world);
+    world
 }
 
 /// Every number as an `f64`, so `5` and `5.0` compare equal: JavaScript has one number type.
@@ -37,7 +43,7 @@ pub fn normalised(v: &Value) -> Value {
         Value::Object(o) => {
             Value::Object(o.iter().map(|(k, v)| (k.clone(), normalised(v))).collect())
         }
-        other => other.clone(),
+        other @ (Value::Null | Value::Bool(_) | Value::String(_)) => other.clone(),
     }
 }
 
@@ -70,6 +76,41 @@ pub fn first_difference(want: &Value, got: &Value, at: &str) -> Option<String> {
         }
         _ if want == got => None,
         _ => Some(format!("{at}: {got}, want {want}")),
+    }
+}
+
+/// `v` with Coal, Steel and the steel weapons and armour, Tools, and the Bow, Crossbow and Arrows,
+/// left out (`CONTEXT.md`: Coal, Tools, Ranged combat; T101.3, T101.4, T101.5, T97.3, T108.1): the
+/// frozen TypeScript knew none of them, so a comparison with its fixtures leaves out every such key
+/// and every list entry of them (the good itself, `{ good: "coal", … }` or `["coal", …]`). Rust
+/// tests of these goods check them instead.
+pub fn without_coal(v: &Value) -> Value {
+    const NEW: [&str; 9] = [
+        "coal",
+        "steel",
+        "steelSword",
+        "steelShield",
+        "steelArmour",
+        "tools",
+        "bow",
+        "crossbow",
+        "arrows",
+    ];
+    let new = |g: &Value| NEW.iter().any(|n| g == n);
+    let is_coal = |e: &Value| new(e) || e.get("good").is_some_and(new) || e.get(0).is_some_and(new);
+    match v {
+        Value::Array(a) => {
+            Value::Array(a.iter().filter(|e| !is_coal(e)).map(without_coal).collect())
+        }
+        Value::Object(o) => Value::Object(
+            o.iter()
+                .filter(|(k, _)| !NEW.contains(&k.as_str()))
+                .map(|(k, v)| (k.clone(), without_coal(v)))
+                .collect(),
+        ),
+        other @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_)) => {
+            other.clone()
+        }
     }
 }
 

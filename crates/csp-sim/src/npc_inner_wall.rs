@@ -1,7 +1,6 @@
-//! A big NPC city's inner ring of wall (`apps/server/src/npc-inner-wall.ts`, `CONTEXT.md`: Bigger
-//! projects; ADR 0029): round its town hall and storage, with a gate its own pass through, from
-//! materials above its reserve. Its outer wall goes on growing as before: `wall_rings` only ever
-//! reads the outer one (`outer_walls`).
+//! A big NPC city's inner ring of wall (`CONTEXT.md`: Bigger projects; ADR 0029): round its town
+//! hall and storage, with a gate its own pass through, from materials above its reserve. Its outer
+//! wall goes on growing as before: `wall_rings` only ever reads the outer one (`outer_walls`).
 
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
@@ -316,10 +315,16 @@ pub fn inner_wall_project(
     let trips = NPC_WALL_TILES_PER_TRIP * builders;
     let goods: Stock =
         build_materials(next.kind).into_iter().map(|(g, n)| (g, n * trips)).collect();
-    if !holds_above_reserve(world, city, &goods) {
+    // Its founding party's Stone too while it saves for one (#1379).
+    if !crate::npc_founding::holds_for_walls(world, city, &goods) {
         return None;
     }
-    Some(CityProject::Build { building: next.kind, x: f64::from(next.x), y: f64::from(next.y) })
+    Some(CityProject::Build {
+        building: next.kind,
+        x: f64::from(next.x),
+        y: f64::from(next.y),
+        material: None,
+    })
 }
 
 /// How far from its home someone stands who has come out past the farthest an inner ring can

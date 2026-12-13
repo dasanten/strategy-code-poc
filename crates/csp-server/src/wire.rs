@@ -1,14 +1,15 @@
-//! The WebSocket messages (`ServerMessage` and `ClientMessage` of `packages/shared/src/protocol.ts`,
-//! ADR 0006), as types, so `ts-rs` can write the client's twin of them (T88.1, ADR 0030).
+//! The WebSocket messages (`ServerMessage` and `ClientMessage`, ADR 0006), as types, so `ts-rs` can
+//! write the client's twin of them (T88.1, ADR 0030).
 //!
 //! `realtime.rs` builds the same JSON with `json!` today; these describe it field for field and
 //! are not what it serialises through, so a change to a message there needs the matching change
 //! here (the generated package is checked against these, not against `realtime.rs`).
 
-use csp_shared::protocol::SeenEntity;
+use csp_shared::protocol::{DrifterCard, OnTheWay, SeenEntity};
 use csp_shared::views::{MapInfo, ScriptRunSeen, TraderVisit};
 use csp_shared::world::{
-    OrderRequest, RealmEvent, Remembered, ScriptLogLine, ScriptMemory, Waypoint, WorkplaceSettings,
+    OrderRequest, RealmEvent, Remembered, ScriptLogLine, ScriptMemory, VeinWord, Waypoint,
+    WorkplaceSettings,
 };
 use csp_sim::queries::region_map::RegionMap;
 use csp_sim::views::Diplomacy;
@@ -17,6 +18,7 @@ use ts_rs::TS;
 
 use crate::app::Account;
 use crate::first_day::FirstDay;
+use crate::first_hour::FirstHour;
 
 /// The realm and the city the view starts on (`welcome.home`).
 #[derive(Debug, Clone, PartialEq, TS)]
@@ -26,6 +28,8 @@ pub struct WelcomeHome {
     pub leader_id: String,
     /// The realm's own name, null while it has none.
     pub realm_name: Option<String>,
+    /// The realm's heir (`CONTEXT.md`: Heir), null while it has none.
+    pub heir_id: Option<String>,
     pub city_id: Option<String>,
     pub x: f64,
     pub y: f64,
@@ -73,11 +77,26 @@ pub enum ServerMessage {
         region: Option<RegionMap>,
         /// Whether the Player may still claim their Horse offer.
         horse_offer: bool,
+        /// The tiles (x, y) of the dry nodes the Player knows are gone (`CONTEXT.md`: Running dry):
+        /// their map leaves out the nodes there.
+        gone_nodes: Vec<(i32, i32)>,
         waypoints: Vec<Waypoint>,
         trader_visits: Vec<TraderVisit>,
+        /// The Player's own Zeal, in game hours of rallying (`CONTEXT.md`: Zeal); nobody else's.
+        zeal: f64,
         first_day: FirstDay,
+        /// The Player's first-hour card (`CONTEXT.md`: First hour).
+        first_hour: FirstHour,
         /// The realm's Workplace settings by building id; only its own.
         work_settings: IndexMap<String, WorkplaceSettings>,
+        /// How the veins of the workplaces its realm or an ally works stand, by building id
+        /// (`CONTEXT.md`: Running dry): words, never a number.
+        veins: IndexMap<String, VeinWord>,
+        /// Whether drifters come to the city the Leader lives in, for this Player only; null while
+        /// the Leader lives in none (`CONTEXT.md`: Drifters on the city card).
+        drifters: Option<DrifterCard>,
+        /// The goods on their way to the realm's storages (`CONTEXT.md`: Goods in the top bar).
+        on_the_way: OnTheWay,
     },
     /// Every tick: what changed in sight, and what else changed for the Player.
     Tick {
@@ -100,14 +119,33 @@ pub enum ServerMessage {
         leader_id: Option<String>,
         #[ts(optional)]
         realm_name: Option<String>,
+        /// The realm's heir once it changed: their id, or null once it has none.
+        #[ts(optional)]
+        heir_id: Option<Option<String>>,
         #[ts(optional)]
         horse_offer: Option<bool>,
+        /// All of `gone_nodes` again, once the Player learns of another.
+        #[ts(optional)]
+        gone_nodes: Option<Vec<(i32, i32)>>,
         #[ts(optional)]
         work_settings: Option<IndexMap<String, WorkplaceSettings>>,
+        /// All of `veins` again, once a word changed.
+        #[ts(optional)]
+        veins: Option<IndexMap<String, VeinWord>>,
+        /// What the Player is told of drifters, once it changed: null once their Leader lives in
+        /// no city (`CONTEXT.md`: Drifters on the city card).
+        #[ts(optional)]
+        drifters: Option<Option<DrifterCard>>,
+        /// The goods on the way, once they changed.
+        #[ts(optional)]
+        on_the_way: Option<OnTheWay>,
         #[ts(optional)]
         waypoints: Option<Vec<Waypoint>>,
         #[ts(optional)]
         trader_visits: Option<Vec<TraderVisit>>,
+        /// The Player's Zeal, once it changed.
+        #[ts(optional)]
+        zeal: Option<f64>,
     },
     /// The memory of the script run by a watched resident or army.
     ScriptMemory {
@@ -124,9 +162,24 @@ pub enum ServerMessage {
         id: String,
         lines: Option<Vec<ScriptLogLine>>,
     },
+    /// The city the client watches from now on (`CONTEXT.md`: Watching): the answer to each
+    /// `watchCity`, and sent again when the server ends the watching. Null for none; when the
+    /// client asked for a city it can't watch, or didn't ask, with the city this `ended` and why,
+    /// so a client already in another city's view can tell it is not about that one.
+    Watching {
+        city_id: Option<String>,
+        #[ts(optional)]
+        ended: Option<String>,
+        #[ts(optional)]
+        reason: Option<String>,
+    },
     /// The Player's first-day card, when an order of theirs ticked one of its lines.
     FirstDay {
         first_day: FirstDay,
+    },
+    /// The Player's first-hour card, when the world showed a step of it done.
+    FirstHour {
+        first_hour: FirstHour,
     },
     Ack {
         request_id: String,
@@ -154,5 +207,10 @@ pub enum ClientMessage {
     /// The residents and armies whose cards show their Script tab now.
     Watch {
         ids: Vec<String>,
+    },
+    /// The city whose city view the Player is in now (`CONTEXT.md`: Watching), or none. The last
+    /// one asked for counts, from whichever tab.
+    WatchCity {
+        city_id: Option<String>,
     },
 }

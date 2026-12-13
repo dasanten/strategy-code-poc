@@ -13,7 +13,8 @@
 //! other haven, docking there, while the rest of the crew stays aboard. It sails only with the
 //! fewest crew it takes, the captain among them.
 
-use csp_shared::balance::{GOOD_WEIGHT, SHIP_MIN_CREW};
+use crate::world_index::building_by_id;
+use csp_shared::balance::GOOD_WEIGHT;
 use csp_shared::terrain::{is_passable_terrain, terrain_at, wrap, TerrainMap};
 use csp_shared::world::{
     Good, GoodsSpot, HaulPhase, HaulStop, OrderRequest, Resident, ResidentOrder, Stock, Tile,
@@ -21,9 +22,11 @@ use csp_shared::world::{
 };
 use serde_json::Value;
 
+use crate::awake;
 use crate::carrying::CarryAction;
 use crate::hauling::{read_goods, stop_action, OnBoard, RouteGoods, CARRYING_A_CHILD};
 use crate::loading::move_straight;
+use crate::order_meta::OrderMeta;
 use crate::order_sender::{ordered_resident, OrderSender};
 use crate::orders::{int_field, str_field};
 use crate::queries::carriages::driven_carriage_id;
@@ -37,6 +40,7 @@ use crate::queries::vessels::{
 };
 use crate::queries::warehouse_trade::is_integer;
 use crate::rowing::row_problem;
+use crate::running::{no_ties, Arrival, By, Going, GoingMut, RunningOrder, To};
 use crate::storing::end_order;
 
 /// The vessel a haul order names, if it names one: its `vesselId`, or a vessel's id given as its
@@ -150,7 +154,7 @@ fn route_problem(world: &WorldState, r: &Resident, v: &Vessel) -> Option<String>
     } else if r.riding.is_some() {
         "no horse goes aboard: dismount first".into()
     } else {
-        let short = (SHIP_MIN_CREW as usize).saturating_sub(captain_and_crew(world, v, r));
+        let short = (v.kind.spec().min_crew as usize).saturating_sub(captain_and_crew(world, v, r));
         if short == 0 {
             return None;
         }
@@ -203,6 +207,57 @@ pub fn apply_water_haul(
     }));
 }
 
+pub(crate) static HAUL_BY_WATER_META: OrderMeta = OrderMeta::not_requested("haulByWater")
+    .adults_only()
+    .blocked_carrying_child()
+    .goes_on_until_stopped();
+
+impl RunningOrder for WaterHaulOrder {
+    fn going(&self) -> Option<Going<'_>> {
+        Some(Going {
+            path: &self.path,
+            progress: self.progress,
+            now: self.phase == HaulPhase::Driving,
+            by: By::Oars(&self.vessel_id),
+            to: self.water.as_ref().map_or(To::Nowhere, To::tile),
+            near: false,
+            after: None,
+            // A haul route by water: no arrival estimate until rowing has a pace of its own
+            // (Daniel, 2026-11-25, #1621).
+            estimated: false,
+        })
+    }
+    fn going_mut(&mut self) -> Option<GoingMut<'_>> {
+        Some(GoingMut::new(&mut self.path, &mut self.progress))
+    }
+    fn arrive(&mut self) -> Arrival {
+        self.phase = HaulPhase::Loading;
+        self.water = None;
+        GoingMut::new(&mut self.path, &mut self.progress).reset();
+        Arrival::GoesOn
+    }
+    fn resume(&mut self, world: &WorldState, r: &Resident) -> bool {
+        GoingMut::new(&mut self.path, &mut self.progress).reset_found();
+        // Rowing on needs its rower still at the oars (`CONTEXT.md`: Rowing); at a stop it goes on
+        // from where they stand, or ends there.
+        self.phase == HaulPhase::Loading
+            || world.vessels.iter().any(|v| {
+                v.id == self.vessel_id
+                    && v.rower_id.as_deref() == Some(r.id.as_str())
+                    && r.aboard.as_deref() == Some(v.id.as_str())
+            })
+    }
+    fn same(&self, kept: &Self) -> bool {
+        self.vessel_id == kept.vessel_id
+            && self.from == kept.from
+            && self.to == kept.to
+            && self.goods == kept.goods
+            && self.return_goods == kept.return_goods
+            && self.keep_food == kept.keep_food
+    }
+    no_ties!();
+}
+
 fn route_mut(world: &mut WorldState, ri: usize) -> &mut WaterHaulOrder {
     match world.residents[ri].order.as_mut() {
         Some(ResidentOrder::HaulByWater(o)) => o,
@@ -223,10 +278,15 @@ pub fn stop_tile(o: &WaterHaulOrder, stop: HaulStop) -> Tile {
 /// stop; there they load by hand, from beside the boat, as a carriage's driver does; done, they
 /// board again, take the oars and row to the free water beside the other stop. The route ends
 /// when the boat is gone or no longer beside the stop, or the rower can't get off onto it or
-/// row it on.
-pub fn request_water_hauling(world: &mut WorldState, map: &TerrainMap) -> Vec<CarryAction> {
+/// row it on. With `by_hand` only boats: the tick's other fine steps (`fine_steps::haul_on`), in
+/// which a ship, loaded straight from its haven, has nothing more to do.
+pub fn request_water_hauling(
+    world: &mut WorldState,
+    map: &TerrainMap,
+    by_hand: bool,
+) -> Vec<CarryAction> {
     let mut actions = Vec::new();
-    for ri in 0..world.residents.len() {
+    for ri in awake::resident_indices(world) {
         let Some(ResidentOrder::HaulByWater(o)) = world.residents[ri].order.clone() else {
             continue;
         };
@@ -237,6 +297,9 @@ pub fn request_water_hauling(world: &mut WorldState, map: &TerrainMap) -> Vec<Ca
             end_order(world, ri, Some("the boat is gone".into()));
             continue;
         };
+        if by_hand && world.vessels[vi].kind == VesselKind::Ship {
+            continue;
+        }
         let stop = stop_tile(&o, o.stop);
         let (sx, sy) = (stop.x as i32, stop.y as i32);
         let r = &world.residents[ri];
@@ -372,7 +435,7 @@ fn load_ship_at_stop(
         }
     }
     let there = |world: &WorldState| {
-        let b = world.buildings.iter().find(|b| b.id == haven);
+        let b = building_by_id(world, &haven);
         free_stock(world, &haven, b.and_then(|b| b.stock.as_ref()))
     };
     let food = (o.keep_food - held(&world.vessels[vi].load, Good::Food))

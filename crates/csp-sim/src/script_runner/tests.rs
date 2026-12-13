@@ -1,8 +1,8 @@
-//! `script-runner.test.ts`. The TypeScript keeps the scripts in a database (`createScript`,
-//! `saveScript`, `deleteScript`); here [`Library`] stands in for it with the same rules: a version
-//! that doesn't parse never becomes active. The cases over the realm log, budgets, memory, errors
-//! and the script log are ported one to one; the sight-per-phase and game-error cases need the
-//! socket layer and a failing host, and are left to T86.14.
+//! Tests of the script runner. The server keeps the scripts in a database (create, save and
+//! delete); here [`Library`] stands in for it with the same rules: a version that doesn't parse
+//! never becomes active. The cases over the realm log, budgets, memory, errors and the script log
+//! are here; the sight-per-phase and game-error cases need the socket layer and a failing host,
+//! and are left to T86.14.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -11,13 +11,20 @@ use super::*;
 use crate::orders::{order_kinds, OrderQueue, OrderReply};
 use crate::queues::tests::resident;
 use crate::script_log::script_logs_sound;
+use crate::sight::InvariantViolation;
+use crate::tick::Scratch;
 use crate::walking::Walking;
 use crate::world::{create_world, step_world};
+use csp_lang::parse;
+use csp_shared::balance::SCRIPT_STEP_BUDGET;
 use csp_shared::balance::{DOING_MAX_LENGTH, SCRIPT_LOG_INTERVAL, SCRIPT_LOG_LINES};
 use csp_shared::terrain::Terrain;
+use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_YEAR;
+use csp_shared::world::{OutOfSteps, Resident, ResidentOrder, ScriptRunError, ScriptRunSteps};
 use csp_shared::world::{Realm, RealmEvent};
 use serde_json::json;
+use std::collections::HashSet;
 
 const SIZE: i32 = 64;
 const MARA: u64 = 7;
@@ -230,7 +237,7 @@ fn hands_over_to_a_built_in_order_and_takes_control_back_when_it_is_done() {
         }";
     let id = s.lib.create(MARA, "there and back", source);
     s.give_script(id, &["a0"]);
-    let mut walking = Walking::new(s.terrain.clone());
+    let mut walking = Walking::without_budget(s.terrain.clone());
     let mut seen = Vec::new();
     for _ in 0..200 {
         let a0 = s.r("a0");

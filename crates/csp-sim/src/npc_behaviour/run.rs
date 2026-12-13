@@ -1,48 +1,48 @@
-//! One tick of NPC city behaviour (`stepNpcCities` and `runCity` of `npc-behaviour.ts`).
+//! One tick of NPC city behaviour (`step_npc_cities` and `run_city`).
 
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-use csp_shared::balance::{
-    set_out_food, GOOD_WEIGHT, HOME_FOOD_LOW, OWN_FOOD, WALK_TICKS_PER_TILE, WORK_OUTPUT_PER_DAY,
-};
+use csp_shared::balance::{GOOD_WEIGHT, HOME_FOOD_LOW, OWN_FOOD, WORK_OUTPUT_PER_DAY};
 use csp_shared::footprint::is_at;
-use csp_shared::goods::{PROTECTION, WEAPONS};
-use csp_shared::terrain::{tile_index, wrap_distance, TerrainMap};
+use csp_shared::terrain::{tile_index, TerrainMap};
 use csp_shared::world::{
-    Building, BuildingKind, City, CityJob, CityJobKind, DropOrder, Good, GoodsSpot, PickUpOrder,
+    Building, BuildingKind, City, CityJob, CityJobKind, Good, GoodsSpot, PickUpOrder,
     ResidentOrder, Stock, Task, WorldState,
 };
 use serde_json::{json, Value};
 
-use super::{default_script, haul, npc_home, put_to_work, stop_work, walk_to, workplace_of};
+use super::far_food::{far_food_by_the_way, far_work_food, take_set_out_food};
+use super::stowing::{back_to_warehouse, put_away, stowing};
+use super::{default_script, haul, npc_home, put_to_work_making, stop_work, walk_to, workplace_of};
+use crate::npc_chain::chain_makes;
 use crate::npc_chain::{chain_store_index, holds_batch, warehouse_for};
+use crate::npc_escort::{escort_lags, guard_party, run_escort, wait_for_escort};
 use crate::npc_founding::{found_daughter, founding_party, step_founders};
 use crate::npc_growth::{
     city_grows, city_project, is_builder, no_farm, no_storage_yet, npc_builders,
     stop_builders_who_cant_go_on, take_part,
 };
 use crate::npc_patrols::{next_stop, share_patrols};
+use crate::npc_piles::{pick_up_wanted, send_for_piles};
 use crate::npc_plan::{food_short, plan_city, plan_due, project_done, run_residents, Places};
 use crate::npc_posts::{free_soldiers, soldier_posts, stands_posts, SoldierPost};
+use crate::npc_repair::take_repair;
 use crate::npc_revive::{revive_target, run_reviver};
-use crate::npc_roads::{lay_road, on_road_work, WayFinder};
-use crate::npc_scouts::{give_up_site, send_scout, step_scouts};
+use crate::npc_roads::{lay_road, on_road_work, reborrow, WayFinder};
+use crate::npc_scouts::{gave_up_project, judge_way, send_scout, step_scouts, try_given_up_again};
 use crate::npc_stable::{start_feeding, steer_feeder, Steer};
 use crate::npc_trader::run_trader;
 use crate::npc_training::{go_train, steer_training};
 use crate::queries::building::{has_input, recipe_for, recipe_input};
 use crate::queries::city::{city_residents, in_city_area};
-use crate::queries::goods::units_that_fit;
 use crate::queries::horses::{owns_horse, HorseOwner};
 use crate::queries::names::{good_name, held, held_in, kind_name, placed};
-use crate::queries::npc_trade::{npc_horses_wanted, NPC_SMITHY_WEAPON};
+use crate::queries::npc_trade::npc_horses_wanted;
 use crate::queries::residents::{can_work, carry_capacity, is_armed, stock_weight};
-use crate::queries::warehouse::warehouse_keeps;
 use crate::random::hash_str;
 use crate::survival::refill_source;
-use crate::walk_time::walk_time;
-use crate::world_index::{building_by_id, building_index};
+use crate::world_index::{building_by_id, building_index, city_buildings, city_by_id};
 
 /// One tick of NPC city behaviour (`stepNpcCities`, `CONTEXT.md`: NPC city): each city run by the
 /// game keeps itself alive. Plans of cities the game no longer runs are dropped. Returns the
@@ -53,25 +53,18 @@ pub fn step_npc_cities(
     terrain: Option<&TerrainMap>,
     mut ways: Option<&mut dyn WayFinder>,
 ) -> f64 {
-    let runs: HashSet<String> =
+    let runs: HashSet<String> = // all: a resting city keeps its plan.
         world.cities.iter().filter(|c| c.realm_id.is_none()).map(|c| c.id.clone()).collect();
     world.city_plans.retain(|id, _| runs.contains(id));
     let residents = run_residents(world);
     let mut plan_ms = 0.0;
-    let ids: Vec<String> =
-        world.cities.iter().filter(|c| c.realm_id.is_none()).map(|c| c.id.clone()).collect();
-    for id in ids {
+    for id in crate::awake::led_city_ids(world) {
         if let Some(people) = residents.get(&id) {
-            plan_ms += run_city(
-                world,
-                &id,
-                people.clone(),
-                size,
-                terrain,
-                crate::npc_roads::reborrow(&mut ways),
-            );
+            plan_ms += run_city(world, &id, people.clone(), size, terrain, reborrow(&mut ways));
         }
     }
+    // Once every city has planned, so a mother that stopped supplying this tick counts.
+    crate::npc_founding::end_stale_mother_fetches(world);
     plan_ms
 }
 
@@ -81,11 +74,11 @@ fn job_of(world: &WorldState, city_id: &str, i: usize) -> Option<CityJob> {
 }
 
 /// A resident's tile.
-fn tile(world: &WorldState, i: usize) -> (i32, i32) {
+pub(super) fn tile(world: &WorldState, i: usize) -> (i32, i32) {
     (world.residents[i].x as i32, world.residents[i].y as i32)
 }
 
-/// What an NPC city does each tick (`runCity`). Returns the milliseconds spent planning.
+/// What an NPC city does each tick (`runCity`); a resting one, for those out (`led_city_ids`). Returns the milliseconds spent planning.
 fn run_city(
     world: &mut WorldState,
     city_id: &str,
@@ -98,20 +91,15 @@ fn run_city(
     if world.city_plans.contains_key(city_id) {
         step_scouts(world, city_id, &people, size);
     }
-    if plan_due(world, city_id) {
+    if plan_due(world, city_id) && !crate::awake::rests(world, city_id) {
         let start = Instant::now();
-        plan_city(
-            world,
-            city_id,
-            terrain,
-            Some(people.clone()),
-            crate::npc_roads::reborrow(&mut ways),
-        );
+        try_given_up_again(world, city_id);
+        plan_city(world, city_id, terrain, Some(people.clone()), reborrow(&mut ways));
         plan_ms += start.elapsed().as_secs_f64() * 1000.0;
     }
     let tick = world.tick as f64;
-    let storage = world.buildings.iter().position(|b| {
-        b.kind == BuildingKind::Storage && b.site.is_none() && b.city_id.as_deref() == Some(city_id)
+    let storage = crate::world_index::building_of_city(world, city_id, |b| {
+        b.kind == BuildingKind::Storage && b.site.is_none()
     });
     // Its founding party moves to the daughter once the town hall stands, and goes by the founding
     // until then, apart from the rest.
@@ -123,9 +111,12 @@ fn run_city(
     if !party.is_empty() {
         let members: Vec<usize> =
             people.iter().copied().filter(|&i| party.contains(&world.residents[i].id)).collect();
+        guard_party(world, &members, size);
         step_founders(world, city_id, &members, storage, size);
     }
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id).cloned() else { return plan_ms };
+    let Some(city) = city_by_id(world, city_id).cloned() else {
+        return plan_ms;
+    };
     // Materials and a smith's input: a Trade Org city's from its warehouse.
     let store = chain_store_index(world, &city);
     let adults: Vec<usize> = people
@@ -140,7 +131,27 @@ fn run_city(
     let passed = planned_at == Some(tick);
     let houses: Vec<Building> = houses_to_stand_at(world, &city);
 
+    let mut gave_up = false;
     stop_builders_who_cant_go_on(world, &adults, store);
+    // A worker sent far out before the city set the Food they go home with gets it now (#1379).
+    for &i in &adults {
+        let far_out =
+            world.residents[i].script.as_ref().filter(|s| s.task == Some(Task::Work)).and_then(
+                |s| {
+                    if s.memory.get("foodAt").is_some() {
+                        return None;
+                    }
+                    let id = s.memory.get("workplaceId")?.as_str()?;
+                    building_by_id(world, id).cloned()
+                },
+            );
+        if let Some(place) = far_out {
+            far_work_food(world, i, &place, storage, terrain);
+        }
+    }
+    // One whose way out turned out long or slow gets the far Food (#1892), as does a daughter's far
+    // from their mother's storage (#1933).
+    far_food_by_the_way(world, city_id, &adults, storage, terrain);
     for &i in &adults {
         // On alarm, they get back to all this when their Alarm script hands back.
         if world.residents[i].script.as_ref().is_some_and(|s| s.task == Some(Task::Alarm)) {
@@ -190,16 +201,8 @@ fn run_city(
                 stop_work(&mut world.residents[i]);
             }
         }
-        // No way to a site on a far node: the city gives its sector up.
-        if let Some(memory) = &built {
-            if !on_road_work(&world.residents[i]) {
-                if let Some(at) = no_way_out(&world.residents[i], memory) {
-                    if give_up_site(world, city_id, at, size) {
-                        stop_work(&mut world.residents[i]);
-                    }
-                }
-            }
-        }
+        // No way to a site on a node: the city gives it up.
+        gave_up |= judge_way(world, city_id, i, ways.as_deref(), size);
         // Done breeding, a breeder is free too.
         let bred = world.residents[i]
             .script
@@ -218,9 +221,15 @@ fn run_city(
             world.residents[i].order = None;
         }
         let at = workplace_of(&world.residents[i]);
+        // Called home to set out with a founding party, they leave the workplace their job still
+        // names (`called_home`, #1379: they worked on out there and the party never went).
+        let kept = job
+            .as_ref()
+            .filter(|j| !crate::npc_founding::called_home(j))
+            .and_then(|j| j.building_id.clone());
         let moved = job.as_ref().is_some_and(|j| j.kind != CityJobKind::Soldier)
             && at.is_some()
-            && at != job.as_ref().and_then(|j| j.building_id.clone());
+            && at != kept;
         if moved && world.residents[i].carrying.is_none() && passed {
             stop_work(&mut world.residents[i]);
         }
@@ -264,19 +273,27 @@ fn run_city(
         // At a workplace that processes goods with nothing left to process, with none in the store,
         // they get their next job.
         let at = workplace_of(&world.residents[i]);
+        // A mender goes by `steer_menders` instead (`CONTEXT.md`: Mending).
+        let mending =
+            matches!(&world.residents[i].order, Some(ResidentOrder::WorkAt(o)) if o.mends);
         let working = matches!(world.residents[i].order, Some(ResidentOrder::WorkAt(_)));
         if let Some(place) = at.filter(|_| working).and_then(|id| building_index(world, &id)) {
             let pb = &world.buildings[place];
             if processes(pb.kind)
+                && !mending
                 && !input_left(world, pb, i)
-                && !input_in(pb, store.map(|s| &world.buildings[s]))
+                && !input_in(world, pb, store.map(|s| &world.buildings[s]))
             {
                 stop_work(&mut world.residents[i]);
             }
         }
         work_by_default(world, i);
     }
+    let city = if gave_up { city_by_id(world, city_id).cloned().unwrap_or(city) } else { city };
 
+    if passed {
+        send_for_piles(world, &city, &adults, store, reborrow(&mut ways), size);
+    }
     let home = npc_home(world, city_id).cloned();
     let mut places = Places::new(world, &people);
     let has_posts = stands_posts(world, &city);
@@ -306,7 +323,8 @@ fn run_city(
         |world: &mut WorldState, plan_ms: &mut f64| -> Option<csp_shared::world::CityProject> {
             let (Some(terrain), Some(home)) = (terrain, home.as_ref()) else { return None };
             let current = world.city_plans.get(city_id)?.project.clone();
-            if !checked && current.as_ref().is_some_and(|p| project_done(world, p)) {
+            let over = |p| project_done(world, p) || gave_up_project(world, &city, p);
+            if !checked && current.as_ref().is_some_and(over) {
                 let start = Instant::now();
                 let grows = city_grows(world, &city, &adults);
                 let next = if !food_short(world, &city) || no_farm(world, &city) {
@@ -321,16 +339,31 @@ fn run_city(
             world.city_plans.get(city_id)?.project.clone()
         };
 
+    crate::npc_mending::steer_menders(world, &city);
+    // Where its soldiers fetch and put back their gear (`upgrade_soldiers`).
+    let stores: Vec<(f64, f64)> = crate::world_index::buildings_of_city(world, city_id)
+        .map(|(_, b)| b)
+        .filter(|b| matches!(b.kind, BuildingKind::Storage | BuildingKind::Warehouse))
+        .filter(|b| b.site.is_none())
+        .map(|b| (b.x, b.y))
+        .collect();
     for &i in &adults {
         let rid = world.residents[i].id.clone();
         let job = jobs.get(&rid).cloned();
-        let armed = is_armed(&world.residents[i].carried);
+        let armed = is_armed(&world.residents[i]);
         // The pass just now gave a soldier another post: a walk to their old one ends here.
         if passed && has_posts && armed {
             let post = post_of(world, &city, &adults, size, terrain, &mut posts, &rid);
-            if walking_off_post(&world.residents[i], post.as_ref(), size) {
+            if walking_off_post(&world.residents[i], post.as_ref(), &stores, size) {
                 world.residents[i].order = None;
             }
+        }
+        // A trader's escort keeps with them, walking or not (`CONTEXT.md`: Escort).
+        if city.trade_org.is_none()
+            && (run_escort(world, city_id, i, storage, size)
+                || wait_for_escort(world, city_id, i, size))
+        {
+            continue;
         }
         if world.residents[i].order.is_some() || world.residents[i].script.is_some() {
             continue;
@@ -363,12 +396,15 @@ fn run_city(
                 .and_then(|p| p.traders.as_ref())
                 .is_some_and(|t| t.iter().any(|t| t.resident_id == rid));
         if trading {
-            run_trader(world, &city, i, storage, size);
+            // Between legs, they wait for their escort to catch up.
+            if !escort_lags(world, city_id, i, size) {
+                run_trader(world, &city, i, storage, ways.as_deref(), size);
+            }
             continue;
         }
         // Carrying a child, they get no work and stand at a house; a load goes into the storage first.
         if world.residents[i].carrying.is_some() {
-            match stowing(world, &city, i, storage, None) {
+            match stowing(world, &city, i, storage, None, size) {
                 Some((to, load)) => put_away(world, i, to, load, size),
                 None => stand_idle(world, &city, i, &houses, home.as_ref(), size, passed),
             }
@@ -379,7 +415,8 @@ fn run_city(
         }
         if job.as_ref().is_some_and(|j| j.kind == CityJobKind::Road)
             && world.city_plans.contains_key(city_id)
-            && lay_road(world, &city, i, &crew, store, size)
+            && (lay_road(world, &city, i, &crew, store, size)
+                || take_repair(world, &city, i, store, size, true, true))
         {
             continue;
         }
@@ -388,14 +425,30 @@ fn run_city(
             && carries_materials(&world.residents[i], &city)
         {
             if let Some(p) = project(world, &mut plan_ms) {
-                if take_part(world, i, &p, store, true) {
+                if take_part(world, i, &p, store, true, terrain) {
                     free -= 1.0;
                     continue;
                 }
             }
         }
+        // A soldier with worn gear takes it to the smithy, with what mending it takes, before
+        // stowing anything (`CONTEXT.md`: Mending).
+        if crate::npc_mending::go_mend(world, &city, i, storage) {
+            continue;
+        }
+        // A builder carrying what a repair lacks takes it there rather than putting it away.
+        let builder = job.as_ref().is_some_and(|j| j.kind == CityJobKind::Build);
+        if builder && free > 0.0 && take_repair(world, &city, i, store, size, false, false) {
+            free -= 1.0;
+            continue;
+        }
+        // On a pile with goods the city is short of, they pick them up (`npc_piles`).
+        let at_house = houses.iter().any(|h| is_at(tile(world, i), placed(h), size));
+        if !at_house && pick_up_wanted(world, &city, i, size) {
+            continue;
+        }
         let input = input_of(world, job.as_ref());
-        let stow = stowing(world, &city, i, storage, input.as_ref());
+        let stow = stowing(world, &city, i, storage, input.as_ref(), size);
         // A soldier keeps spare Food on them and eats it where they stand.
         if let Some((to, load)) = stow {
             if !(has_posts && armed && only_food(&load)) {
@@ -449,13 +502,23 @@ fn run_city(
             }
             if job.as_ref().is_some_and(|j| j.kind == CityJobKind::Build) && free > 0.0 {
                 if let Some(p) = project(world, &mut plan_ms) {
-                    if take_part(world, i, &p, store, false) {
+                    if take_part(world, i, &p, store, false, terrain) {
                         free -= 1.0;
                         continue;
                     }
                 }
+                // With nothing to build, they repair its buildings, worst first.
+                if take_repair(world, &city, i, store, size, false, true) {
+                    free -= 1.0;
+                    continue;
+                }
             }
-            if let Some(bid) = job.as_ref().and_then(|j| j.building_id.clone()) {
+            // Called home, the workplace their job names is the one they left (`called_home`).
+            let workplace = job
+                .as_ref()
+                .filter(|j| !crate::npc_founding::called_home(j))
+                .and_then(|j| j.building_id.clone());
+            if let Some(bid) = workplace {
                 if let Some(place) = building_index(world, &bid) {
                     if world.buildings[place].site.is_none()
                         && places.room(&world.buildings[place]) > 0.0
@@ -478,7 +541,9 @@ fn run_city(
                             .is_none_or(|s| take_set_out_food(world, i, place, s, size, terrain))
                         {
                             let pb = world.buildings[place].clone();
-                            put_to_work(&mut world.residents[i], &pb);
+                            let makes = chain_makes(world, &pb);
+                            put_to_work_making(&mut world.residents[i], &pb, makes);
+                            far_work_food(world, i, &pb, storage, terrain);
                             places.take(&pb);
                         }
                         continue;
@@ -542,14 +607,8 @@ fn houses_to_stand_at(world: &WorldState, city: &City) -> Vec<Building> {
     if city.trade_org.is_some() {
         return Vec::new();
     }
-    world
-        .buildings
-        .iter()
-        .filter(|b| {
-            b.kind == BuildingKind::House
-                && b.site.is_none()
-                && b.city_id.as_ref() == Some(&city.id)
-        })
+    city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::House && b.site.is_none())
         .cloned()
         .collect()
 }
@@ -609,16 +668,21 @@ fn stand_post(
     }
 }
 
-/// Whether a soldier is on a walk that doesn't end on their post, with no load to put away first
-/// (`walkingOffPost`).
+/// Whether a soldier is on a walk that doesn't end on their post or at one of the city's `stores`,
+/// with no load to put away first (`walkingOffPost`).
 fn walking_off_post(
     r: &csp_shared::world::Resident,
     post: Option<&SoldierPost>,
+    stores: &[(f64, f64)],
     size: i32,
 ) -> bool {
     let (Some(ResidentOrder::WalkTo(o)), None, Some(post)) = (&r.order, &r.script, post) else {
         return false;
     };
+    // A walk to the city's storage, to fetch or put back gear, goes on.
+    if stores.contains(&(o.target.x, o.target.y)) {
+        return false;
+    }
     let load = haul(r, None);
     !post.tiles.contains(&tile_index(size, o.target.x as i32, o.target.y as i32))
         && load.as_ref().is_none_or(only_food)
@@ -635,33 +699,6 @@ fn walking_to_house(r: &csp_shared::world::Resident, houses: &[Building], size: 
     houses.iter().any(|h| is_at((o.target.x as i32, o.target.y as i32), placed(h), size))
 }
 
-/// Where a builder's walk out to their site ended short of it (`noWayOut`): the site, if so.
-fn no_way_out(
-    r: &csp_shared::world::Resident,
-    memory: &serde_json::Map<String, Value>,
-) -> Option<(i32, i32)> {
-    let present = |k: &str| memory.get(k).is_some_and(|v| !v.is_null());
-    if r.order.is_some() || present("fetch") || present("food") {
-        return None;
-    }
-    let at = memory.get("at")?.as_object()?;
-    let (x, y) = (at.get("x")?.as_f64()?, at.get("y")?.as_f64()?);
-    (r.x != x || r.y != y).then_some((x as i32, y as i32))
-}
-
-/// Takes a load to a storage or warehouse (`putAway`): at it, the drop; away from it, the walk
-/// there first.
-fn put_away(world: &mut WorldState, i: usize, to: usize, load: Stock, size: i32) {
-    let b = &world.buildings[to];
-    if is_at(tile(world, i), placed(b), size) {
-        let to = GoodsSpot::Storage { storage_id: b.id.clone() };
-        world.residents[i].order = Some(ResidentOrder::Drop(DropOrder { to, goods: load }));
-    } else {
-        let at = (b.x, b.y);
-        walk_to(&mut world.residents[i], at);
-    }
-}
-
 /// A worker on a bare work-at order goes on by the Work default (`workByDefault`).
 fn work_by_default(world: &mut WorldState, i: usize) {
     let r = &world.residents[i];
@@ -670,12 +707,8 @@ fn work_by_default(world: &mut WorldState, i: usize) {
         return;
     }
     let mut memory = json!({ "workplaceId": o.building_id });
-    let smithy = world
-        .buildings
-        .iter()
-        .find(|b| b.id == o.building_id)
-        .is_some_and(|b| b.kind == BuildingKind::Smithy);
-    let makes = o.makes.or(smithy.then_some(NPC_SMITHY_WEAPON));
+    let chain = building_by_id(world, &o.building_id).and_then(|b| chain_makes(world, b));
+    let makes = o.makes.or(chain);
     if let Some(makes) = makes {
         memory["makes"] = json!(good_name(makes));
     }
@@ -712,13 +745,11 @@ fn breed_horses(world: &mut WorldState, city: &City, i: usize) -> bool {
     if (horses + foals) as f64 >= npc_horses_wanted(world, city) {
         return false;
     }
-    for stable in &world.buildings {
-        if stable.kind != BuildingKind::Stable
-            || stable.site.is_some()
-            || stable.city_id.as_ref() != Some(&city.id)
-        {
-            continue;
-        }
+    let stables: Vec<Building> = city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::Stable && b.site.is_none())
+        .cloned()
+        .collect();
+    for stable in &stables {
         let tending = world.residents.iter().any(|x| {
             x.script.as_ref().is_some_and(|s| {
                 s.task == Some(Task::Breed)
@@ -738,49 +769,6 @@ fn breed_horses(world: &mut WorldState, city: &City, i: usize) -> bool {
         return true;
     }
     false
-}
-
-/// Before a resident sets out for a workplace, they take the Food for the walk there and back and
-/// their first days of work from the storage (`takeSetOutFood`). Whether they set out now.
-fn take_set_out_food(
-    world: &mut WorldState,
-    i: usize,
-    place: usize,
-    storage: usize,
-    size: i32,
-    terrain: Option<&TerrainMap>,
-) -> bool {
-    let food = held_in(world.buildings[storage].stock.as_ref(), Good::Food);
-    if food <= 0.0 {
-        return true;
-    }
-    let r = &world.residents[i];
-    let pb = &world.buildings[place];
-    let at = tile(world, i);
-    let walk = match terrain {
-        Some(t) => walk_time(world, t, &|_, _| true, r, at, (pb.x as i32, pb.y as i32)),
-        None => wrap_distance(size, at, (pb.x as i32, pb.y as i32)) * WALK_TICKS_PER_TILE,
-    };
-    let short = set_out_food(walk) - held(&r.carried, Good::Food);
-    if short <= 1e-9 {
-        return true;
-    }
-    let sb = &world.buildings[storage];
-    if !is_at(at, placed(sb), size) {
-        let to = (sb.x, sb.y);
-        walk_to(&mut world.residents[i], to);
-        return false;
-    }
-    let units = food.min(short).min(units_that_fit(r, Good::Food, world.tick as f64));
-    if units <= 0.0 {
-        return true;
-    }
-    let from = GoodsSpot::Storage { storage_id: sb.id.clone() };
-    world.residents[i].order = Some(ResidentOrder::PickUp(PickUpOrder {
-        from,
-        goods: Stock::from([(Good::Food, units)]),
-    }));
-    true
 }
 
 /// A Trade Org city's carrier takes the load to the warehouse that keeps it (`sendToWarehouse`).
@@ -816,13 +804,13 @@ fn input_of(world: &WorldState, job: Option<&CityJob>) -> Option<Stock> {
     if !processes(place.kind) {
         return None;
     }
-    let makes = (place.kind == BuildingKind::Smithy).then(|| good_name(NPC_SMITHY_WEAPON));
+    let makes = chain_makes(world, place).map(good_name);
     recipe_for(place.kind, makes).map(|r| recipe_input(r).into_iter().collect())
 }
 
 /// Whether a worker at a workplace that processes goods can go on (`inputLeft`).
 fn input_left(world: &WorldState, place: &Building, i: usize) -> bool {
-    let makes = (place.kind == BuildingKind::Smithy).then(|| good_name(NPC_SMITHY_WEAPON));
+    let makes = chain_makes(world, place).map(good_name);
     let Some(recipe) = recipe_for(place.kind, makes) else { return true };
     if has_input(world, place, recipe) {
         return true;
@@ -831,8 +819,8 @@ fn input_left(world: &WorldState, place: &Building, i: usize) -> bool {
 }
 
 /// Whether a store holds a batch of what a workplace that processes goods uses up (`inputIn`).
-fn input_in(place: &Building, store: Option<&Building>) -> bool {
-    let makes = (place.kind == BuildingKind::Smithy).then(|| good_name(NPC_SMITHY_WEAPON));
+fn input_in(world: &WorldState, place: &Building, store: Option<&Building>) -> bool {
+    let makes = chain_makes(world, place).map(good_name);
     recipe_for(place.kind, makes).is_some_and(|r| {
         holds_batch(store.and_then(|s| s.stock.as_ref()), &recipe_input(r).into_iter().collect())
     })
@@ -881,46 +869,4 @@ fn take_input(
 /// Whether a workplace processes goods (`RECIPES[kind]`).
 fn processes(kind: BuildingKind) -> bool {
     csp_shared::balance::RECIPES.get(kind_name(kind)).is_some()
-}
-
-/// Whether a Trade Org city's warehouse takes a good back from an idle resident
-/// (`backToWarehouse`): all but Food and the weapons and armour that stay on them.
-fn back_to_warehouse(good: Good) -> bool {
-    good != Good::Food
-        && !WEAPONS.contains(&good_name(good))
-        && !PROTECTION.contains(&good_name(good))
-}
-
-/// What an idle resident has to put away and where it goes, if anything (`stowing`): where in
-/// `world.buildings` it goes, and the load.
-fn stowing(
-    world: &WorldState,
-    city: &City,
-    i: usize,
-    storage: Option<usize>,
-    input: Option<&Stock>,
-) -> Option<(usize, Stock)> {
-    let r = &world.residents[i];
-    if city.trade_org.is_some() {
-        let goods: Vec<Good> = r
-            .carried
-            .iter()
-            .filter(|(g, n)| {
-                **n > 0.0 && back_to_warehouse(**g) && input.is_none_or(|i| !i.contains_key(*g))
-            })
-            .map(|(g, _)| *g)
-            .collect();
-        if let Some(to) = warehouse_for(world, city, &goods) {
-            let keeps = warehouse_keeps(world, to);
-            let load: Stock = goods
-                .iter()
-                .filter(|g| keeps.contains(g))
-                .map(|g| (*g, held(&r.carried, *g)))
-                .collect();
-            let to = building_index(world, &to.id).expect("a warehouse");
-            return Some((to, load));
-        }
-    }
-    let s = storage?;
-    haul(r, input).map(|load| (s, load))
 }

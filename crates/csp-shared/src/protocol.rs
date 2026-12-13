@@ -1,8 +1,6 @@
-//! What a Player sees (`CONTEXT.md`: Sight): the `Seen*` views of `packages/shared/src/protocol.ts`
-//! and `world.ts` that sight hands out and sync sends. They serialise to the JSON the TypeScript
-//! server sends, field for field, since the client reads them unchanged until the cutover
-//! (ADR 0030). A field the TypeScript leaves out is an `Option` skipped when `None`; one it sends
-//! as `null` is an `Option` without the skip.
+//! What a Player sees (`CONTEXT.md`: Sight): the `Seen*` views that sight hands out and sync sends.
+//! They serialise to the JSON the client reads, field for field. A field that is left out is an
+//! `Option` skipped when `None`; one that is sent as `null` is an `Option` without the skip.
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -14,9 +12,10 @@ use crate::world::offers::SeenOffer;
 use crate::world::protocol::Hire;
 use crate::world::warehouse::ShownWarehousePrice;
 use crate::world::{
-    AlarmScriptId, ArmyOrder, Building, BuildingKind, Carrying, City, Good, Heading, HorseStats,
-    OrderEnded, Pair, Pile, PricedGood, Queue, ResidentOrder, ScriptParamValue, ScriptParamValues,
-    SkillName, Stat, StatRecord, Stock, Struck, Task, Tile, VesselKind,
+    AlarmScriptId, ArmyOrder, Building, BuildingKind, Carrying, City, Equipment, GearCondition,
+    Good, Heading, HorseStats, OrderEnded, Pair, Pile, PricedGood, Queue, ResidentOrder,
+    ScriptParamValue, ScriptParamValues, SiegeMachineKind, SkillName, Stat, StatRecord, Stock,
+    Struck, Task, Tile, UpSide, VesselKind, WallMaterial,
 };
 
 /// How heavily a carriage looks loaded to a Player who can't see its load (`LoadLevel`,
@@ -41,6 +40,10 @@ pub struct BuildLine {
     pub building: BuildingKind,
     pub from: Tile,
     pub to: Tile,
+    /// What a wall line builds of; none is wood (`CONTEXT.md`: Wall / Gate, Wood or stone).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub material: Option<WallMaterial>,
 }
 
 /// What a Player sees of the script a resident runs (`SeenScript`): which one, and for the owning
@@ -131,6 +134,14 @@ pub struct SeenResident {
     pub born_at: f64,
     pub lifespan: f64,
     pub carried: Stock,
+    /// What the resident has equipped (`CONTEXT.md`: Equipment).
+    #[serde(default, skip_serializing_if = "Equipment::is_empty")]
+    #[ts(as = "Option<Equipment>", optional)]
+    pub equipped: Equipment,
+    /// The condition of what they have equipped (`CONTEXT.md`: Wear): for their own realm only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub condition: Option<GearCondition>,
     pub order: Option<ResidentOrder>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -170,6 +181,9 @@ pub struct SeenResident {
     pub aboard: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
+    pub up: Option<UpSide>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub down_until: Option<f64>,
     /// Set (to `true`) while they are Down, which anyone in sight sees.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -178,7 +192,8 @@ pub struct SeenResident {
 }
 
 /// A building as Players see it (`SeenBuilding`): its stock and a stable's breeding progress only
-/// when they see inside, a Trade Org warehouse's prices and a storage's offers either way.
+/// when they see inside, a Trade Org warehouse's prices and a storage's offers either way, and
+/// whether a warehouse stands in the HQ's inner ring.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SeenBuilding {
@@ -190,6 +205,11 @@ pub struct SeenBuilding {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub offers: Option<Vec<SeenOffer>>,
+    /// A Trade Org warehouse inside the HQ's inner ring, no place to trade (`CONTEXT.md`:
+    /// Warehouse; #1871).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "true")]
+    pub inner_ring: Option<bool>,
 }
 
 /// A city as Players see it (`SeenCity`): the fields of `City` but what its scouts brought home,
@@ -201,6 +221,16 @@ pub struct SeenBuilding {
 pub struct SeenCity {
     #[serde(flatten)]
     pub city: City,
+    /// For an NPC city in Retaliate, the name of the Organization it turned on, for its mood line
+    /// (`CONTEXT.md`: Retaliating).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub retaliating_against: Option<String>,
+    /// Always `true` when present: the Player's own or an ally's city is under attack
+    /// (`CONTEXT.md`: Alarm).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "true")]
+    pub under_attack: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub price: Option<f64>,
@@ -224,6 +254,53 @@ pub struct SeenCity {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub horses_to_sell: Option<Vec<NpcHorseOffer>>,
+}
+
+/// Goods on their way to a realm's storages (`CONTEXT.md`: Goods in the top bar): what lies on the
+/// piles of the workplaces its residents work, and what its residents carry beyond their own food.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct GoodsOnTheWay {
+    pub piles: Stock,
+    pub carried: Stock,
+}
+
+/// The goods on the way for the whole realm and for each of its cities, by city id: a resident's
+/// goods count for their city, a pile for the city of each who works it (`goods_on_the_way`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct OnTheWay {
+    pub realm: GoodsOnTheWay,
+    pub cities: IndexMap<String, GoodsOnTheWay>,
+}
+
+/// What the realm's Player is told of drifters (`CONTEXT.md`: Drifters on the city card): for the
+/// city its Leader lives in, and only for that Player, in `welcome` and in a tick once it changed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DrifterCard {
+    pub city_id: String,
+    pub line: DrifterLine,
+}
+
+/// Whether drifters come to the city the Leader lives in (`CONTEXT.md`: Drifters on the city
+/// card): one is on the way, the next sets out at tick `at` while the wait goes on, or why none
+/// comes. A tick, not the time left, so it changes only when something does.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "state", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum DrifterLine {
+    OnTheWay,
+    Coming { at: f64 },
+    None { why: NoDrifterWhy },
+}
+
+/// Why no drifter comes to the Leader's city (`CONTEXT.md`: Drifters on the city card).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum NoDrifterWhy {
+    NoFreeHousing,
+    NoFoodSurplus,
+    RealmTooBig,
 }
 
 /// A horse as Players see it (`SeenHorse`): its hunger and health, and when its Down ends, only for
@@ -318,6 +395,32 @@ pub struct SeenVessel {
     pub docked_at: Option<String>,
 }
 
+/// A siege machine as Players see it (`CONTEXT.md`: Siege machine): anyone with its tile in sight
+/// sees its kind, its realm, its crew and how battered it is. Last seen doesn't keep it: it moves.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SeenMachine {
+    pub id: String,
+    pub kind: SiegeMachineKind,
+    pub realm_id: Option<String>,
+    pub x: f64,
+    pub y: f64,
+    /// Damage it has taken from blows (`RAM_STRENGTH` breaks it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub damage: Option<f64>,
+    /// Work put into tearing it down so far.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub teardown: Option<f64>,
+    /// Its crew on its tile, in the order they joined.
+    pub crew_ids: Vec<String>,
+    /// The one of its crew pushing it now, if it is moving.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pusher_id: Option<String>,
+}
+
 /// Which script an army runs, without its memory.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -400,8 +503,10 @@ pub struct SeenTrader {
 pub enum SeenEntity {
     /// Boxed: a resident carries far more than anything else seen.
     Resident(Box<SeenResident>),
-    Building(SeenBuilding),
-    City(SeenCity),
+    /// Boxed too: a building with its stock, prices and offers outweighs the rest.
+    Building(Box<SeenBuilding>),
+    /// Boxed too: a city carries its prices and what it keeps in mind.
+    City(Box<SeenCity>),
     Horse(SeenHorse),
     Carriage(SeenCarriage),
     Pile(Pile),
@@ -413,6 +518,24 @@ pub enum SeenEntity {
     Trader(SeenTrader),
     /// A boat (later a ship) on the water.
     Vessel(SeenVessel),
+    /// A siege machine in the field (`CONTEXT.md`: Siege machine).
+    Machine(SeenMachine),
+    /// A Forest or Hills tile in sight that isn't full (`CONTEXT.md`: Patch).
+    Patch(SeenPatch),
+}
+
+/// The patch of a tile in sight that isn't full, as Players see it (`CONTEXT.md`: Patch): what it
+/// held when last gathered from (`left`, at tick `at`). What it holds now, and when it is full
+/// again, follow from the patch balance numbers, so it changes only when someone gathers there.
+/// Its id is `patch:x,y`. Last seen doesn't keep it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SeenPatch {
+    pub id: String,
+    pub x: i32,
+    pub y: i32,
+    pub left: f64,
+    pub at: u64,
 }
 
 impl SeenEntity {
@@ -429,6 +552,8 @@ impl SeenEntity {
             SeenEntity::Caravan(e) => &e.id,
             SeenEntity::Trader(e) => &e.id,
             SeenEntity::Vessel(e) => &e.id,
+            SeenEntity::Machine(e) => &e.id,
+            SeenEntity::Patch(e) => &e.id,
         }
     }
 
@@ -445,6 +570,8 @@ impl SeenEntity {
             SeenEntity::Caravan(_) => "caravan",
             SeenEntity::Trader(_) => "trader",
             SeenEntity::Vessel(_) => "vessel",
+            SeenEntity::Machine(_) => "machine",
+            SeenEntity::Patch(_) => "patch",
         }
     }
 }
@@ -460,9 +587,9 @@ mod tests {
             "id": "b1", "kind": "storage", "cityId": "c1", "x": 3, "y": 4, "stock": { "food": 2 }
         }))
         .unwrap();
-        let mut seen = SeenBuilding { building: b, prices: None, offers: None };
+        let mut seen = SeenBuilding { building: b, prices: None, offers: None, inner_ring: None };
         seen.building.stock = None;
-        let e = SeenEntity::Building(seen);
+        let e = SeenEntity::Building(Box::new(seen));
         assert_eq!(
             serde_json::to_value(&e).unwrap(),
             json!({ "is": "building", "id": "b1", "kind": "storage", "cityId": "c1", "x": 3.0, "y": 4.0 })

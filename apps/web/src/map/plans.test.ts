@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { BuildLine, Queue, SeenScript } from '@csp/shared-types'
-import type { LineOrder } from '../shared/world.js'
+import type { LineBuildOrder } from '../building/building.js'
 import { plannedBuilding, plannedBuilds, plannedLines } from './plans.js'
 
 const size = 100
 const home = { realmId: 'me' }
 const map = { size }
 
-const wallLine = (tiles: [number, number][]): LineOrder => ({
+const wallLine = (tiles: [number, number][]): LineBuildOrder => ({
   kind: 'wallLine',
   tiles,
   phase: 'walking',
@@ -81,6 +81,30 @@ describe('the Player’s planned roads and walls', () => {
     ] as const
     expect(keys(plannedBuilding({ residents: [r], buildings, home, map }, []))).toEqual([
       'wall:5,4',
+      'wall:6,4',
+    ])
+  })
+
+  it('ghosts a stone line over wooden walls and gates, leaving out only those of stone', () => {
+    const r = resident('a', {
+      order: {
+        ...wallLine([
+          [3, 4],
+          [4, 4],
+          [5, 4],
+          [6, 4],
+        ]),
+        material: 'stone',
+      },
+    })
+    const buildings = [
+      { kind: 'wall', x: 3, y: 4 },
+      { kind: 'gate', x: 4, y: 4 },
+      { kind: 'wall', x: 5, y: 4, material: 'stone' },
+    ] as const
+    expect(keys(plannedBuilding({ residents: [r], buildings, home, map }, []))).toEqual([
+      'wall:3,4',
+      'wall:4,4',
       'wall:6,4',
     ])
   })

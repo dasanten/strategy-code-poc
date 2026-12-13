@@ -1,8 +1,9 @@
-//! Trade Org debt (`apps/server/src/trade-org-debt.ts`, `CONTEXT.md`: Trade Org debt; ADR 0025):
+//! Trade Org debt (`CONTEXT.md`: Trade Org debt; ADR 0025):
 //! what the Trade Organization came for and couldn't take stays owed by that Organization, and it
 //! rises by what later crimes cost. A resident pays it in Coins at any Trade Org warehouse. While
 //! it is owed the Trade Organization goes up its steps, the first a demand for it with a deadline.
 
+use crate::world_index::{building_index, resident_by_id, resident_mut};
 use csp_shared::balance::TRADE_ORG_LOSS;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
@@ -11,12 +12,14 @@ use csp_shared::world::{
 };
 use serde_json::Value;
 
+use crate::awake;
 use crate::demands::{
     debt_goes_up, is_debt_demand, is_post_demand, send_debt_demand, send_post_demand,
 };
 use crate::events::record_event;
 use crate::invariants::InvariantViolation;
 use crate::offers::end_offer;
+use crate::order_meta::OrderMeta;
 use crate::order_sender::{commands, OrderSender};
 use crate::orders::OrderKind;
 use crate::queries::alliance::commander_of;
@@ -24,6 +27,9 @@ use crate::queries::standing::{standing_organization, TRADE_ORG};
 use crate::queries::trade_org::trade_org_hq;
 use crate::queries::warehouse_trade::js_number;
 use crate::queries::warehouse_trade::{buy_off_coin_warehouse_at, debt_of, pay_debt_problem};
+use crate::running::{in_place, no_ties, RunningOrder};
+use crate::script_actions::{arg, arg_as, ActionGroup, Request, ScriptAction};
+use crate::script_views::ScriptType;
 use crate::standing::organization_exists;
 
 /// How a debt first reads in the log (`first` of `oweTradeOrg`).
@@ -184,7 +190,7 @@ impl OrderKind for PayDebt {
         let f = &order.fields;
         let realm = world.realms.iter().find(|r| r.user_id == sender.user_id);
         let id = f.get("residentId").and_then(Value::as_str);
-        let r = world.residents.iter().find(|x| Some(x.id.as_str()) == id);
+        let r = id.and_then(|id| resident_by_id(world, id));
         let Some(realm) = realm.filter(|realm| commands(world, &realm.id, r)) else {
             return Some("not one of your residents".into());
         };
@@ -206,7 +212,7 @@ impl OrderKind for PayDebt {
     ) {
         let f = &order.fields;
         let id = f.get("residentId").and_then(Value::as_str);
-        let Some(r) = world.residents.iter_mut().find(|x| Some(x.id.as_str()) == id) else {
+        let Some(r) = id.and_then(|id| resident_mut(world, id)) else {
             return;
         };
         r.order = Some(ResidentOrder::PayDebt(PayDebtOrder {
@@ -214,6 +220,23 @@ impl OrderKind for PayDebt {
             carriage_id: f.get("carriageId").and_then(Value::as_str).map(str::to_string),
         }));
     }
+}
+
+pub(crate) static PAY_DEBT_META: OrderMeta =
+    OrderMeta::request("payDebt", &PayDebt).gets_off_first().script(&[PAY_DEBT_ACTION]);
+
+const PAY_DEBT_ACTION: ScriptAction = ScriptAction {
+    name: "payDebt",
+    group: ActionGroup::Trade,
+    request: Request::Fields(&[arg("coins"), arg_as("carriageId?", "carriageId")]),
+    cost: 10.0,
+    description: "On a Trade Org warehouse, pay up to `coins` of my realm’s debt to the Trade Organization with the coins in my hands, or on my carriage there: what I hold, up to what is owed.",
+    returns: ScriptType::String,
+};
+
+impl RunningOrder for PayDebtOrder {
+    in_place!();
+    no_ties!();
 }
 
 /// One payment this tick: the coins of payer and coin warehouse and the debt, before and after
@@ -240,7 +263,7 @@ pub struct DebtLedger {
 /// done. Returns how many paid.
 pub fn resolve_debt_payments(world: &mut WorldState, ledger: &mut DebtLedger) -> usize {
     ledger.records.clear();
-    for i in 0..world.residents.len() {
+    for i in awake::resident_indices(world) {
         let Some(ResidentOrder::PayDebt(o)) = world.residents[i].order.clone() else { continue };
         world.residents[i].order = None;
         let r = &world.residents[i];
@@ -261,7 +284,7 @@ pub fn resolve_debt_payments(world: &mut WorldState, ledger: &mut DebtLedger) ->
         let (x, y, name, rid) = (r.x, r.y, r.name.clone(), r.id.clone());
         let d = world.debts.iter().position(|d| d.org == realm).expect("checked");
         let warehouse_id = buy_off_coin_warehouse_at(world, x, y).expect("checked").id.clone();
-        let w = world.buildings.iter().position(|b| b.id == warehouse_id).expect("found");
+        let w = building_index(world, &warehouse_id).expect("found");
         let k =
             o.carriage_id.as_ref().and_then(|id| world.carriages.iter().position(|k| &k.id == id));
         let mut payer = match k {

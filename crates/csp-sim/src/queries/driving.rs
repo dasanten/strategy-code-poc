@@ -1,30 +1,18 @@
-//! The driving, hitching, stealing and boarding checks of `packages/shared/src/carriages.ts` and
-//! `building.ts`' `carriageCanGoTo` (`CONTEXT.md`: Carriage, Hitched horse, Passenger, Stealing a
-//! carriage or horse). Each `*_problem` says why something can't be done now, or `None` when it
-//! can, in the TypeScript's words.
+//! The driving, hitching, stealing and boarding checks, and `carriageCanGoTo` (`CONTEXT.md`:
+//! Carriage, Hitched horse, Passenger, Stealing a carriage or horse). Each `*_problem` says why
+//! something can't be done now, or `None` when it can, in the game's words.
 
-use csp_shared::balance::{carriage_can_enter, CARAVAN_GUARD_RANGE, PASSENGER_WEIGHT};
-use csp_shared::terrain::{terrain_at, wrap_distance, Terrain, TerrainMap};
-use csp_shared::world::{BuildingKind, Carriage, Horse, Resident, WorldState};
+use crate::world_index::horse_by_id;
+use csp_shared::balance::{CARAVAN_GUARD_RANGE, PASSENGER_WEIGHT};
+use csp_shared::terrain::wrap_distance;
+use csp_shared::world::{Carriage, Horse, Resident, WorldState};
 
 use super::carriages::{driver_of, hitch_horse_problem, horse_for, passengers_of};
 use super::goods::carriage_room;
 use super::guard::guarded_by;
 use super::residents::{can_work, is_armed, is_down};
 
-/// Whether a carriage can go onto a tile (`carriageCanGoTo`): its terrain, or a finished road.
-pub fn carriage_can_go_to(world: &WorldState, map: &TerrainMap, x: i32, y: i32) -> bool {
-    // `roadAt`: the road or road construction site on the tile.
-    let road = world
-        .buildings
-        .iter()
-        .find(|b| b.x as i32 == x && b.y as i32 == y && b.kind == BuildingKind::Road);
-    let ground = match road {
-        Some(r) if r.site.is_none() => Terrain::Road as u8,
-        _ => terrain_at(map, x, y),
-    };
-    carriage_can_enter(ground)
-}
+pub use super::building::carriage_can_go_to;
 
 /// Whether a carriage (by its realm and city) is the resident's to board (`carriageOfResident`).
 pub fn carriage_of_resident(
@@ -185,7 +173,7 @@ fn crew_holds(
             r.id == id
                 && r.health > 0.0
                 && !is_down(r.down_until)
-                && (!armed || is_armed(&r.carried))
+                && (!armed || is_armed(r))
                 && wrap_distance(size, (r.x as i32, r.y as i32), at) <= CARAVAN_GUARD_RANGE
         })
     };
@@ -316,7 +304,7 @@ pub fn hitch_problem(
     if let Some(p) = handler_problem(r, carriage, world.tick as f64, "hitch") {
         return Some(p);
     }
-    let Some(horse) = world.horses.iter().find(|h| Some(h.id.as_str()) == horse_id) else {
+    let Some(horse) = horse_id.and_then(|id| horse_by_id(world, id)) else {
         return Some("no such horse".to_string());
     };
     hitch_horse_problem(world, carriage, horse).map(str::to_string)

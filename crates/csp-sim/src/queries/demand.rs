@@ -1,6 +1,6 @@
-//! World queries about demands (`packages/shared/src/demand.ts`, `CONTEXT.md`: Demand; ADR 0002:
-//! the API orders and scripts share).
+//! World queries about demands (`CONTEXT.md`: Demand; ADR 0002: the API orders and scripts share).
 
+use crate::world_index::{city_by_id, city_index};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -22,7 +22,7 @@ use super::offers::{free_stock, offer_storage};
 use super::persuasion::{city_strength, respect_seen_by, ticks_until_yield};
 use super::residents::good_weight;
 use super::standing::TRADE_ORG;
-use super::trade_org::{trade_org_hq, NO_CARAVANS};
+use super::trade_org::{trade_org_hq, trade_org_refuses, NO_CARAVANS};
 use super::transfer::{pick_up_transfer_problem, transfer_fee, transfer_load, transfer_warehouses};
 use super::warehouse_trade::delivery_storage;
 
@@ -135,7 +135,7 @@ pub fn answered_by_game(world: &WorldState, id: &str) -> Option<AnsweredBy> {
     if id == TRADE_ORG {
         return Some(AnsweredBy::TradeOrg);
     }
-    world.cities.iter().any(|c| c.id == id).then_some(AnsweredBy::City)
+    city_index(world, id).is_some().then_some(AnsweredBy::City)
 }
 
 /// Whom else a realm can send a demand, for the game to answer (`npcOrgsKnownTo`): the Trade
@@ -200,7 +200,7 @@ pub fn gives_in_to_demand(world: &WorldState, city: &City, realm_id: &str, size:
 /// while the sender's force far outweighs it, the ticks left before it gives in; `None` while it
 /// doesn't, and for a demand to anyone else.
 pub fn demand_wavering(world: &WorldState, d: &Demand) -> Option<f64> {
-    let city = world.cities.iter().find(|c| c.id == d.to_id).filter(|c| for_sale(c))?;
+    let city = city_by_id(world, &d.to_id[..]).filter(|c| for_sale(c))?;
     ticks_until_yield(world, city, &d.from_id)
 }
 
@@ -295,6 +295,9 @@ pub fn demand_hand_over(
     let field = |k: &str| how.and_then(|h| h.get(k));
     let text = |k: &str| field(k).and_then(Value::as_str);
     let to_trade_org = demand.from_id == TRADE_ORG;
+    if answered_by_game(world, &demand.from_id) == Some(AnsweredBy::City) {
+        return npc_demand_hand_over(world, realm_id, demand, text("way"), text("fromCityId"));
+    }
     if to_trade_org {
         if trade_org_hq(world).is_none() {
             return Err(NO_CARAVANS.into());
@@ -315,7 +318,7 @@ pub fn demand_hand_over(
             Ok(DemandHandOver::SetAside { storage_id: storage.id.clone() })
         }
         Some("transfer") if to_trade_org => {
-            let from = text("fromCityId").and_then(|id| world.cities.iter().find(|c| c.id == id));
+            let from = text("fromCityId").and_then(|id| city_by_id(world, id));
             let Some(from) = from.filter(|c| c.realm_id.as_deref() == Some(realm_id)) else {
                 return Err("not one of your cities".into());
             };
@@ -328,7 +331,7 @@ pub fn demand_hand_over(
             })
         }
         Some("transfer") => {
-            let to = text("toCityId").and_then(|id| world.cities.iter().find(|c| c.id == id));
+            let to = text("toCityId").and_then(|id| city_by_id(world, id));
             let Some(to) = to.filter(|c| c.realm_id.as_deref() == Some(demand.from_id.as_str()))
             else {
                 return Err("send it to a city of theirs".into());
@@ -357,6 +360,45 @@ pub fn demand_hand_over(
         }
         _ => Err("set the goods aside at a storage, or send them by a Transfer".into()),
     }
+}
+
+/// How `realm_id` hands over what an NPC city demanded (`CONTEXT.md`: NPC demand): by a Transfer
+/// from a city of its own to that city, which sends nobody to fetch goods set aside. The Player
+/// knows where the city that threatened them is, in sight or not.
+fn npc_demand_hand_over(
+    world: &WorldState,
+    realm_id: &str,
+    demand: &Demand,
+    way: Option<&str>,
+    from_city_id: Option<&str>,
+) -> Result<DemandHandOver, String> {
+    if way != Some("transfer") {
+        return Err("an NPC city fetches nothing: send it by a Transfer".into());
+    }
+    if trade_org_hq(world).is_none() {
+        return Err(NO_CARAVANS.into());
+    }
+    if transfer_warehouses(world).is_empty() {
+        return Err("no Trade Org warehouse to send a caravan".into());
+    }
+    if trade_org_refuses(world, realm_id) {
+        return Err("the Trade Organization won’t carry for you".into());
+    }
+    let from = from_city_id.and_then(|id| city_by_id(world, id));
+    let Some(from) = from.filter(|c| c.realm_id.as_deref() == Some(realm_id)) else {
+        return Err("not one of your cities".into());
+    };
+    if delivery_storage(world, &from.id).is_none() {
+        return Err("your city has no storage".into());
+    }
+    let to = world.cities.iter().find(|c| c.id == demand.from_id && for_sale(c));
+    if to.is_none_or(|c| delivery_storage(world, &c.id).is_none()) {
+        return Err("their city has no storage".into());
+    }
+    Ok(DemandHandOver::Transfer {
+        from_city_id: from.id.clone(),
+        to_city_id: demand.from_id.clone(),
+    })
 }
 
 /// Why `realm_id` can't hand over a demand's goods this way, or `None` when it can

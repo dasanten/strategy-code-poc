@@ -1,6 +1,5 @@
-//! `breeding.test.ts`'s slow simulation (#1038): an NPC city breeding its horses through the
-//! default task. Its world is `worldWithCity` as the TypeScript builds it: `found_starting_city` on
-//! `city_terrain`.
+//! The slow simulation of breeding (#1038): an NPC city breeding its horses through the default
+//! task. Its world is `worldWithCity`: `found_starting_city` on `city_terrain`.
 
 use std::sync::Arc;
 
@@ -26,6 +25,10 @@ fn have_one_of_their_residents_breed_their_horses_through_the_default_task() {
     for r in &mut world.residents {
         r.carried = Stock::from([(Good::Food, 100.0)]);
     }
+    // No Tools in the storage (a starting city has some, T113.1): an NPC resident without a set
+    // would fetch one first, and this is about the breeding.
+    let storage = world.buildings.iter().position(|b| b.kind == BuildingKind::Storage).unwrap();
+    world.buildings[storage].stock.as_mut().unwrap().shift_remove(&Good::Tools);
     end_realm(&mut world, &realm.id, land.size);
     let city = world.cities[0].id.clone();
     assert!(world
@@ -37,7 +40,7 @@ fn have_one_of_their_residents_breed_their_horses_through_the_default_task() {
     world.residents[idle].order = None;
     world.residents[idle].script = None;
     world.residents[idle].carried = Stock::from([(Good::Food, OWN_FOOD)]);
-    let mut walking = Walking::new(Arc::new(land.clone()));
+    let mut walking = Walking::without_budget(Arc::new(land.clone()));
     let mut scratch = Scratch::default();
     step_world(&mut world, &land, &mut scratch, Some(&mut walking), None);
     let script = serde_json::to_value(&world.residents[idle].script).unwrap();

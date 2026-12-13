@@ -1,4 +1,4 @@
-//! `npc-inner-wall.test.ts`, its slow simulation: a big city building its inner ring for real.
+//! Slow simulation: a big city building its inner ring for real.
 
 use csp_shared::balance::BUILD_MATERIALS;
 use csp_shared::time::TICKS_PER_GAME_DAY;
@@ -57,7 +57,7 @@ fn ring_of(s: &BigCity) -> Vec<(i32, i32)> {
 
 fn finishes_its_ring(layout: CityLayout) {
     let mut s = ready(layout);
-    let mut runner = Runner { walking: unhurried_walking(&s.terrain), scratch: Scratch::default() };
+    let mut runner = Runner::with(unhurried_walking(&s.terrain), Scratch::default());
     let want = ring_of(&s);
     let standing = |s: &BigCity| -> Vec<BuildingKind> {
         s.world
@@ -109,13 +109,13 @@ fn finishes_its_ring(layout: CityLayout) {
 }
 
 #[test]
-#[ignore = "8.6 s alone; see #1132"]
+#[ignore = "19.8 s alone; see #1132"]
 fn finishes_its_ring_in_a_grid_city_from_what_it_has_above_its_reserve_its_gate_last() {
     finishes_its_ring(CityLayout::Grid);
 }
 
 #[test]
-#[ignore = "8.9 s alone; see #1132"]
+#[ignore = "25.4 s alone; see #1132"]
 fn finishes_its_ring_in_a_rings_city_from_what_it_has_above_its_reserve_its_gate_last() {
     finishes_its_ring(CityLayout::Rings);
 }

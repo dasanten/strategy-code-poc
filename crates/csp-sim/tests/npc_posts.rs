@@ -1,16 +1,20 @@
-//! `npc-posts.test.ts`, one test per `it`: Soldier posts (`CONTEXT.md`): an NPC city's soldiers
-//! stand on its town hall, at its gates and along its wall, and the invariant that holds them
-//! there (`npc-soldiers-on-posts`).
+//! Soldier posts (`CONTEXT.md`), one test per case: an NPC city's soldiers stand on its town hall,
+//! at its gates and along its wall, and the invariant that holds them there
+//! (`npc-soldiers-on-posts`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use csp_shared::balance::{NpcCitySize, NPC_SOLDIERS_ON_HALL, NPC_VILLAGE, OWN_FOOD};
+use csp_shared::balance::{
+    NpcCitySize, NPC_ARCHER_ARROWS, NPC_SOLDIERS_ON_HALL, NPC_VILLAGE, OWN_FOOD,
+    WALK_TICKS_PER_TILE, WALL_WALK_TICKS,
+};
 use csp_shared::footprint::{covers, is_at};
 use csp_shared::terrain::{wrap_delta, Terrain, TerrainMap};
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{
-    Alarm, Building, BuildingKind, Good, Resident, ResidentOrder, Stock, TradeOrgCity, WorldState,
+    Alarm, Building, BuildingKind, Good, Resident, ResidentOrder, Stock, TradeOrgCity, UpSide,
+    WorldState,
 };
 use csp_sim::alarms::start_alarm;
 use csp_sim::invariants::check_all;
@@ -211,6 +215,71 @@ fn with_few_soldiers_holds_the_hall_before_anything_else() {
     s.pass();
     let first = s.soldier_ids()[0].clone();
     assert!(s.on_hall(s.target(&first)));
+}
+
+/// Gives each of `ids` a Bow and Arrows for their Spear.
+fn make_archers(s: &mut Staged, ids: &[String]) {
+    for id in ids {
+        let r = s.r_mut(id);
+        r.carried.shift_remove(&Good::Spear);
+        r.carried.insert(Good::Bow, 1.0);
+        r.carried.insert(Good::Arrows, NPC_ARCHER_ARROWS);
+    }
+}
+
+/// #1848: a village whose only free soldiers were archers had nobody on its hall, pass after pass.
+#[test]
+fn with_only_archers_the_first_of_them_hold_the_hall_and_the_rest_the_wall() {
+    let on_hall = NPC_SOLDIERS_ON_HALL as usize;
+    for armed in [1, on_hall, on_hall + 3] {
+        let mut s = staged(armed, 16.0);
+        let ids = s.soldier_ids();
+        make_archers(&mut s, &ids);
+        s.pass();
+        let walls = s.walls();
+        for (n, id) in ids.iter().enumerate() {
+            let at = s.target(id);
+            assert_eq!(s.on_hall(at), n < on_hall, "{id}, number {n} of {armed}, to {at:?}");
+            assert_eq!(walls.contains(&at), n >= on_hall, "{id}, number {n} of {armed}");
+        }
+        s.world.tick += 1;
+        assert_eq!(npc_soldiers_on_posts(&s.world, &s.terrain), vec![]);
+    }
+}
+
+#[test]
+fn archers_take_the_hall_when_the_others_go_and_leave_it_to_them_again() {
+    let mut s = staged(5, 16.0);
+    let ids = s.soldier_ids();
+    // The last by id are no archers: they hold the hall all the same, and the archers the wall.
+    let (archers, others) = ids.split_at(3);
+    make_archers(&mut s, archers);
+    s.pass();
+    s.arrive();
+    let walls = s.walls();
+    assert!(others.iter().all(|id| s.on_hall(s.tile_of(id))));
+    assert!(archers.iter().all(|id| walls.contains(&s.tile_of(id))));
+
+    // The others stand down: the first archers come down to the hall, the last stays up.
+    for id in others {
+        s.r_mut(id).carried.shift_remove(&Good::Spear);
+    }
+    s.pass();
+    assert!(archers[..2].iter().all(|id| s.on_hall(s.target(id))));
+    s.arrive();
+    assert!(walls.contains(&s.tile_of(&archers[2])));
+    s.world.tick += 1;
+    assert_eq!(npc_soldiers_on_posts(&s.world, &s.terrain), vec![]);
+
+    // Armed again, they take the hall back, even one of them alone.
+    let (x, y) = (s.b(&s.storage).x, s.b(&s.storage).y);
+    let back = s.r_mut(&others[0]);
+    back.carried.insert(Good::Spear, 1.0);
+    (back.x, back.y) = (x, y);
+    (back.order, back.script) = (None, None);
+    s.pass();
+    assert!(s.on_hall(s.target(&others[0])));
+    assert!(archers[..2].iter().all(|id| walls.contains(&s.target(id))));
 }
 
 #[test]
@@ -440,7 +509,10 @@ struct Running {
 
 impl Running {
     fn new(terrain: &TerrainMap) -> Self {
-        Running { walking: Walking::new(Arc::new(terrain.clone())), scratch: Scratch::default() }
+        Running {
+            walking: Walking::without_budget(Arc::new(terrain.clone())),
+            scratch: Scratch::default(),
+        }
     }
 
     fn step(&mut self, s: &mut Staged) {
@@ -589,4 +661,124 @@ fn leaves_a_trade_org_city_out() {
     let city = s.world.cities.iter_mut().find(|c| c.id == s.city).unwrap();
     city.trade_org = Some(TradeOrgCity::Post);
     assert_eq!(npc_soldiers_on_posts(&s.world, &s.terrain), vec![]);
+}
+
+// Wall posts are up on the wall walk (T105.5, `CONTEXT.md`: Wall walk)
+
+#[test]
+fn those_on_wall_posts_get_up_onto_it_taking_the_time_and_stay_up() {
+    let mut s = staged(10, 40.0);
+    let mut running = Running::new(&s.terrain);
+    let walls: HashSet<(i32, i32)> = s.walls().into_iter().collect();
+    let soldiers = s.soldier_ids();
+    let want = soldiers.len() - NPC_SOLDIERS_ON_HALL as usize - 1;
+    // Each soldier's last tile on the ground and the tick they came onto it.
+    let mut ground: HashMap<String, ((i32, i32), u64)> = HashMap::new();
+    let mut up: HashSet<String> = HashSet::new();
+    let mut look = |s: &Staged, up: &mut HashSet<String>| {
+        for id in &soldiers {
+            let at = s.tile_of(id);
+            let r = s.r(id);
+            if !walls.contains(&at) {
+                assert!(r.up.is_none(), "{id} up off the wall at {at:?}");
+                if ground.get(id).map(|g| g.0) != Some(at) {
+                    ground.insert(id.clone(), (at, s.world.tick));
+                }
+                continue;
+            }
+            assert_eq!(r.up, Some(UpSide::Inside), "{id} on the wall at {at:?}");
+            if up.insert(id.clone()) {
+                // Got up from the ground beside the wall, which took its time.
+                let (from, since) = ground[id];
+                let d =
+                    (wrap_delta(from.0, at.0, SIZE).abs(), wrap_delta(from.1, at.1, SIZE).abs());
+                assert!(d == (1, 0) || d == (0, 1), "{id} up from {from:?} onto {at:?}");
+                let took = (s.world.tick - since) as f64;
+                assert!(took >= WALL_WALK_TICKS - WALK_TICKS_PER_TILE, "{id} up in {took} ticks");
+            }
+        }
+    };
+    for _ in 0..TICKS_PER_GAME_DAY as usize {
+        look(&s, &mut up);
+        if up.len() >= want {
+            break;
+        }
+        running.step(&mut s);
+        let broken: Vec<String> =
+            check_all(&s.world, &s.terrain).into_iter().map(|v| v.message).collect();
+        assert_eq!(broken, Vec::<String>::new());
+    }
+    assert!(up.len() >= want, "{} of {want} up", up.len());
+
+    // Between fights they stay up: the passes after move nobody on the wall but those on a round.
+    let on_wall_now: Vec<String> =
+        soldiers.iter().filter(|id| walls.contains(&s.tile_of(id))).cloned().collect();
+    for _ in 0..(TICKS_PER_GAME_DAY / 8.0) as usize {
+        running.step(&mut s);
+    }
+    let stayed = s.not_on_round(&on_wall_now);
+    assert!(!stayed.is_empty());
+    for id in stayed {
+        assert_eq!(s.r(&id).up, Some(UpSide::Inside), "{id}");
+        assert!(walls.contains(&s.tile_of(&id)), "{id}");
+    }
+}
+
+/// #1892: a town that keeps fewer soldiers stands down the extra, archers last, but never those
+/// on its hall: it stood down all its others, and the last of them, armed still on the way to the
+/// storage, was sent to hold the hall nobody then held.
+#[test]
+fn a_town_that_keeps_fewer_soldiers_leaves_those_on_its_hall_and_the_hall_stays_held() {
+    let mut s = staged(8, 32.0);
+    let ids = s.soldier_ids();
+    let (archers, others) = ids.split_at(4);
+    make_archers(&mut s, archers);
+    s.pass();
+    s.arrive();
+    assert!(others[..2].iter().all(|id| s.on_hall(s.tile_of(id))));
+    // Half its people leave: of its 16 it keeps 4 soldiers, not 8.
+    let soldiers: HashSet<&String> = ids.iter().collect();
+    let leaving: HashSet<String> = s
+        .world
+        .residents
+        .iter()
+        .filter(|r| !soldiers.contains(&r.id))
+        .take(16)
+        .map(|r| r.id.clone())
+        .collect();
+    s.world.residents.retain(|r| !leaving.contains(&r.id));
+    let mut running = Running::new(&s.terrain);
+    for tick in 0..(2.0 * TICKS_PER_GAME_DAY) as usize {
+        running.step(&mut s);
+        let found: Vec<String> =
+            check_all(&s.world, &s.terrain).into_iter().map(|v| v.message).collect();
+        assert_eq!(found, Vec::<String>::new(), "{tick} ticks on");
+    }
+    let armed: Vec<&String> =
+        ids.iter().filter(|id| csp_sim::queries::residents::is_armed(s.r(id))).collect();
+    assert_eq!(armed.len(), 4, "{armed:?}");
+    assert!(others[..2].iter().all(|id| armed.contains(&id) && s.on_hall(s.tile_of(id))));
+}
+
+/// #1892: a town's only soldier, out with a load, puts it into the storage before going up to the
+/// hall: they are on their way to it.
+#[test]
+fn a_lone_soldier_putting_a_load_away_first_is_on_the_way_to_the_hall() {
+    for walls in [true, false] {
+        let mut s = staged(1, 16.0);
+        if !walls {
+            s.remove_walls();
+        }
+        let id = s.soldier_ids()[0].clone();
+        let (hx, hy) = (s.hall().x, s.hall().y);
+        let r = s.r_mut(&id);
+        (r.x, r.y) = (hx - 4.0, hy - 4.0);
+        r.carried.insert(Good::Iron, 6.0);
+        r.carried.insert(Good::Coal, 6.0);
+        s.pass();
+        let storage = (s.b(&s.storage).x as i32, s.b(&s.storage).y as i32);
+        assert_eq!(s.target(&id), storage);
+        s.world.tick += 1;
+        assert_eq!(npc_soldiers_on_posts(&s.world, &s.terrain), vec![], "walls {walls}");
+    }
 }

@@ -1,7 +1,6 @@
-//! `apps/server/src/carrying-output.test.ts`. Carrying the output (`CONTEXT.md`: Carrying the
-//! output, Own food): the Work default carries a workplace's output to the nearest storage of the
-//! realm once its pile holds a full load, one worker at a time, each keeping their own food:
-//! `foodTake`, by default `GET_FOOD_TAKE`.
+//! Carrying the output (`CONTEXT.md`: Carrying the output, Own food): the Work default carries a
+//! workplace's output to the nearest storage of the realm once its pile holds a full load, one
+//! worker at a time, each keeping their own food: `foodTake`, by default `GET_FOOD_TAKE`.
 
 mod build_common;
 mod ts_match;
@@ -225,8 +224,10 @@ fn stores_the_load_keeps_their_own_food_and_goes_back_to_work_one_carrier_at_a_t
     });
     let load = full_load(&world);
     let mut runner = runner(&terrain, None);
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
+    // Each load is watched on its way, so the city plays awake.
+    scratch.rest.all_awake = true;
     let (mut trips, mut stored) = (0, 0.0);
     for _ in 0..3000 {
         for r in &mut world.residents {
@@ -261,7 +262,14 @@ fn refills_from_the_storage_when_low_on_food() {
     // A woodcutter with no food on them: no Food to keep from the load.
     let (ax, ay) = (6.0, 10.0);
     terrain.tiles[(10 * SIZE + 6) as usize] = Terrain::Forest as u8;
-    world.nodes.push(ResourceNode { id: "n".into(), kind: ResourceKind::Forest, x: ax, y: ay });
+    world.nodes.push(ResourceNode {
+        id: "n".into(),
+        kind: ResourceKind::Forest,
+        x: ax,
+        y: ay,
+        richness: Default::default(),
+        stock: None,
+    });
     let mut camp = building("camp", BuildingKind::LumberCamp, ax, ay);
     camp.city_id = Some("c1".into());
     world.buildings.push(camp.clone());
@@ -275,7 +283,7 @@ fn refills_from_the_storage_when_low_on_food() {
     world.piles.push(Pile { id: "p".into(), x: ax, y: ay, goods: stock(&[(Good::Wood, 100.0)]) });
     let load = units_that_fit(&world.residents[w], Good::Wood, world.tick as f64);
     let mut runner = runner(&terrain, None);
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
     let mut went = false;
     for _ in 0..200 {
@@ -321,7 +329,14 @@ fn leaves_the_pile_to_grow_with_no_finished_storage_of_the_realm() {
 fn carries_only_the_output_from_a_smelter() {
     let (mut world, terrain, _) = farm_world();
     world.residents.clear();
-    world.nodes.push(ResourceNode { id: "n".into(), kind: ResourceKind::IronOre, x: 3.0, y: 12.0 });
+    world.nodes.push(ResourceNode {
+        id: "n".into(),
+        kind: ResourceKind::IronOre,
+        x: 3.0,
+        y: 12.0,
+        richness: Default::default(),
+        stock: None,
+    });
     let mut smelter = building("smelter", BuildingKind::Smelter, 3.0, 12.0);
     smelter.city_id = Some("c1".into());
     world.buildings.push(smelter.clone());
@@ -340,13 +355,41 @@ fn carries_only_the_output_from_a_smelter() {
     );
 }
 
+/// A mine on a coal node (`CONTEXT.md`: Coal): its crew carries the Coal to the storage like any
+/// other output.
+#[test]
+fn carries_the_coal_from_a_mine_on_a_coal_node_to_the_storage() {
+    let (mut world, terrain, _) = farm_world();
+    world.residents.clear();
+    world.nodes.push(ResourceNode::new("n", ResourceKind::Coal, 3.0, 12.0));
+    let mut mine = building("mine", BuildingKind::Mine, 3.0, 12.0);
+    mine.city_id = Some("c1".into());
+    world.buildings.push(mine.clone());
+    add_worker(&mut world, "w1", &mine);
+    storage(&mut world, "s1", 8.0, 12.0, Stock::new());
+    world.piles.push(Pile { id: "p".into(), x: 3.0, y: 12.0, goods: stock(&[(Good::Coal, 40.0)]) });
+    let mut runner = runner(&terrain, None);
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
+    let mut scratch = Scratch::default();
+    for _ in 0..300 {
+        world.residents[0].hunger = MAX_HUNGER;
+        runner.run_all(&mut world, &mut scratch, false);
+        step_world(&mut world, &terrain, &mut scratch, Some(&mut walking), None);
+        if held(&world, "s1", Good::Coal) > 0.0 {
+            break;
+        }
+    }
+    assert!(held(&world, "s1", Good::Coal) >= 20.0, "{}", held(&world, "s1", Good::Coal));
+}
+
 #[test]
 fn has_a_starting_citys_farmers_work_by_their_players_work_default() {
     let terrain = csp_sim::terrain_gen::generate_terrain(1, 1536);
     let mut world = create_world(&terrain, 1);
     csp_sim::starting_city::found_starting_city(&mut world, &terrain, 1, None);
     let farm = world.buildings.iter().find(|b| b.kind == BuildingKind::Farm).unwrap().id.clone();
-    for r in &world.residents {
+    // The stable hand is on their queue instead (`stable_hand.rs`).
+    for r in world.residents.iter().filter(|r| r.queue.is_none()) {
         assert_eq!(
             json_of(&r.script),
             json!({ "scriptId": 0, "task": "work", "memory": { "workplaceId": farm } })
@@ -354,7 +397,7 @@ fn has_a_starting_citys_farmers_work_by_their_players_work_default() {
     }
     let mut runner = runner(&terrain, Some(7));
     assert_eq!(run_all(&mut runner, &mut world, &mut Scratch::default()), Vec::<String>::new());
-    for r in &world.residents {
+    for r in world.residents.iter().filter(|r| r.queue.is_none()) {
         assert_eq!(r.script.as_ref().map(|s| s.script_id), Some(7));
         assert_matches(&r.order, json!({ "kind": "workAt", "buildingId": farm }));
     }

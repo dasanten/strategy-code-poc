@@ -1,21 +1,24 @@
-//! Persuading a city (`CONTEXT.md`: Persuading a city, Respect), ported from
-//! `apps/server/src/persuasion.ts`: an NPC city that holds a realm in high standing and sees more
-//! of its armed residents and walls than it has soldiers asks to join it. The Player accepts, and
-//! the city joins the realm as when bought, or declines, and the city doesn't ask that realm again
-//! for `PERSUADE_ASK_AGAIN_DAYS`.
+//! Persuading a city (`CONTEXT.md`: Persuading a city, Respect): an NPC city that holds a realm in
+//! high standing and sees more of its armed residents and walls than it has soldiers asks to join
+//! it. The Player accepts, and the city joins the realm as when bought, or declines, and the city
+//! doesn't ask that realm again for `PERSUADE_ASK_AGAIN_DAYS`.
 //!
 //! The two orders (`acceptJoin`, `declineJoin`) are plain `validate`/`apply` functions here; the
 //! order queue (T86.2) wires them under their kinds.
 
+use crate::world_index::{city_buildings, city_by_id};
 use std::collections::HashSet;
 
 use csp_shared::balance::{PERSUADE_ASK_AGAIN_DAYS, PERSUADE_CHECK_TICKS, RESPECT_PER_WALL};
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{City, JoinRequest, Outweighed, RealmEventWhat, WorldState};
 
+use crate::awake;
 use crate::capture::join_realm;
 use crate::events::record_event;
 use crate::npc_plan::plan_due;
+use crate::order_meta::OrderMeta;
+use crate::orders::str_field;
 use crate::queries::city::{for_sale, town_hall_of};
 use crate::queries::demand::demand_yield_needed;
 use crate::queries::persuasion::{
@@ -28,7 +31,7 @@ use crate::sight::InvariantViolation;
 
 /// The city a realm can still be asked by (`askable`): an NPC city that isn't gone.
 fn askable<'w>(world: &'w WorldState, city_id: &str) -> Option<&'w City> {
-    world.cities.iter().find(|c| c.id == city_id).filter(|c| for_sale(c))
+    city_by_id(world, city_id).filter(|c| for_sale(c))
 }
 
 /// One tick of persuasion (`stepPersuasion`). An ask is withdrawn, with a line in the realm log,
@@ -58,7 +61,7 @@ pub fn step_persuasion(world: &mut WorldState, size: i32) {
         }
         let name = city
             .map(|c| c.name.clone())
-            .or_else(|| world.cities.iter().find(|c| c.id == q.city_id).map(|c| c.name.clone()));
+            .or_else(|| city_by_id(world, &q.city_id[..]).map(|c| c.name.clone()));
         if let (true, Some(city)) = (realms.contains(&q.realm_id), name) {
             let what = RealmEventWhat::JoinWithdrawn { city_id: q.city_id.clone(), city };
             record_event(world, Some(&q.realm_id), what);
@@ -69,7 +72,7 @@ pub fn step_persuasion(world: &mut WorldState, size: i32) {
     if !world.tick.is_multiple_of(PERSUADE_CHECK_TICKS as u64) {
         return;
     }
-    for ci in 0..world.cities.len() {
+    for ci in awake::city_indices(world) {
         let city = &world.cities[ci];
         if !for_sale(city) {
             continue;
@@ -169,7 +172,9 @@ pub fn apply_accept_join(
     let city_id = world.join_requests[ask].city_id.clone();
     world.join_requests.retain(|q| q.city_id != city_id);
     let residents = join_realm(world, &city_id, &realm_id, size);
-    let Some(city) = world.cities.iter().find(|c| c.id == city_id) else { return };
+    let Some(city) = city_by_id(world, &city_id) else {
+        return;
+    };
     let hall = town_hall_of(world, city);
     let what = RealmEventWhat::CityPersuaded {
         city_id: city.id.clone(),
@@ -180,6 +185,12 @@ pub fn apply_accept_join(
     };
     record_event(world, Some(&realm_id), what);
 }
+
+pub(crate) static ACCEPT_JOIN_META: OrderMeta = OrderMeta::fns(
+    "acceptJoin",
+    |w, s, o, _| validate_accept_join(w, s.user_id, str_field(o, "cityId")).map(str::to_string),
+    |w, s, o, t| apply_accept_join(w, s.user_id, str_field(o, "cityId"), t.map(|t| t.size)),
+);
 
 /// `declineJoin.validate`.
 pub fn validate_decline_join(
@@ -198,6 +209,12 @@ pub fn apply_decline_join(world: &mut WorldState, user_id: u64, city_id: Option<
     q.declined = true;
     q.at = tick;
 }
+
+pub(crate) static DECLINE_JOIN_META: OrderMeta = OrderMeta::fns(
+    "declineJoin",
+    |w, s, o, _| validate_decline_join(w, s.user_id, str_field(o, "cityId")).map(str::to_string),
+    |w, s, o, _| apply_decline_join(w, s.user_id, str_field(o, "cityId")),
+);
 
 /// Invariant (`joinRequestsSound`): each ask from an NPC city to a realm that exists, at most one
 /// per city and realm, at most one standing ask per city, made no later than now, a standing one
@@ -263,11 +280,7 @@ pub fn respect_sound(world: &WorldState, size: i32) -> Vec<InvariantViolation> {
         let Some(city) = askable(world, city_id) else { continue };
         let seen = respect_seen_by(world, city, realm_id, size);
         let own = city_strength(world, city);
-        let walls = world
-            .buildings
-            .iter()
-            .filter(|b| is_wall_or_gate(b) && b.city_id.as_deref() == Some(city_id))
-            .count() as f64;
+        let walls = city_buildings(world, city_id).filter(|b| is_wall_or_gate(b)).count() as f64;
         let all: f64 = world
             .residents
             .iter()
@@ -326,7 +339,7 @@ pub fn outweighed_now(world: &WorldState, city: &City, size: i32) -> Vec<Outweig
 /// is forgotten at once. `size` is the map's.
 pub fn step_outweighed(world: &mut WorldState, size: i32) {
     let realms: HashSet<String> = world.realms.iter().map(|r| r.id.clone()).collect();
-    for ci in 0..world.cities.len() {
+    for ci in awake::city_indices(world) {
         let city = &world.cities[ci];
         let now = if !for_sale(city) {
             None

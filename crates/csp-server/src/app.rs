@@ -1,7 +1,6 @@
-//! The HTTP side of the server (`apps/server/src/app.ts`; ADR 0005, ADR 0006): accounts, the
-//! first-day card, explored terrain, the script library, the admin routes, health and, in
-//! production, the built client. Same paths, bodies and error shapes (`{ error, message }` with
-//! the status of `STATUS`) as the TypeScript, so the client does not notice the change.
+//! The HTTP side of the server (ADR 0005, ADR 0006): accounts, the first-day card, explored
+//! terrain, the script library, the admin routes, health and, in production, the built client.
+//! Errors are `{ error, message }` with the status of `STATUS`.
 //!
 //! The accounts and the script library use the HTTP side's own database connection (SQLite in WAL
 //! mode lets the game thread's connection work beside it); the world and the explored terrain are
@@ -17,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
-use axum::middleware::{self, Next};
+use axum::middleware::{from_fn_with_state, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router};
@@ -28,15 +27,18 @@ use csp_shared::chunks::{
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::WorldState;
 use csp_sim::admin_map::{
-    admin_inspection, admin_places, admin_territory, admin_world_view, parse_admin_view,
-    AdminLookups, ADMIN_INSPECT_KINDS, ADMIN_INSPECT_PATH, ADMIN_PLACES_PATH, ADMIN_TERRITORY_PATH,
-    ADMIN_WORLD_PATH,
+    admin_inspection, admin_land, admin_places, admin_territory, admin_world_view,
+    parse_admin_view, AdminLookups, ADMIN_INSPECT_KINDS, ADMIN_INSPECT_PATH, ADMIN_LAND_PATH,
+    ADMIN_PLACES_PATH, ADMIN_TERRITORY_PATH, ADMIN_WORLD_PATH,
 };
 use csp_sim::directives::{
     admin_directives, directive_target_choices, give_directive, lift_directive, set_directive_price,
 };
-use csp_sim::explored::{ExploredTerrain, MapTerrain};
+use csp_sim::explored::{ExploredTerrain, MapTerrain, REVEAL_USER};
+use csp_sim::horse_grant::reopen_horse_offers;
 use csp_sim::orders::OrderQueue;
+use csp_sim::queries::player_land::{explored_in, player_land, LAND_PATH};
+use csp_sim::resting::changes;
 use csp_sim::sight::SightTracker;
 use csp_sim::tick::Scratch;
 use rusqlite::Connection;
@@ -46,20 +48,35 @@ use ts_rs::TS;
 
 use crate::auth::{
     create_invite_code, create_session, delete_session, find_user_by_name, get_session_user,
-    log_in, now_ms, reset_password, sign_up, ApiErrorCode, AuthError, AuthFailure, LoginBackoff,
-    SessionSockets, SessionUser, SESSION_DAYS,
+    hash_token, log_in, now_ms, reset_password, sign_up, ApiErrorCode, AuthError, AuthFailure,
+    LoginBackoff, SessionSockets, SessionUser, SESSION_DAYS,
 };
-use crate::first_day::{
-    dismiss_first_day, mark_first_day, read_first_day, FirstDayLine, FIRST_DAY_DISMISS_PATH,
-    FIRST_DAY_PATH,
+use crate::checkpoints::{
+    delete_checkpoint, list_checkpoints, load_checkpoint, save_checkpoint, Checkpoint,
+    CheckpointError, CheckpointSaveRequest,
 };
+use crate::creative::{
+    CreativeAction, CreativeDone, CreativeReveal, CreativeSkipRequest, CreativeSpeedRequest,
+    CreativeState, TimeControls,
+};
+use crate::first_day::{FIRST_DAY_DISMISS_PATH, FIRST_DAY_PATH};
+use crate::first_hour::FIRST_HOUR_PATH;
+use crate::log::log_event;
+use crate::monitoring::{ServerReporter, TracingLog};
+use crate::script_edits::wake_where_it_runs;
 use crate::scripts::{
     activate_version, create_script, delete_older_versions, delete_script, delete_version,
     get_script, list_scripts, rename_script, reset_script, save_script, Defaults,
 };
+use csp_sim::invariants::check_all;
+use csp_sim::tick::TickReporter;
+use tracing::Level;
 
-/// The session cookie's name (`SESSION_COOKIE`).
-pub const SESSION_COOKIE: &str = "csp_session";
+mod cards;
+pub use crate::session_cookie::SESSION_COOKIE;
+use crate::session_cookie::{clear_cookie, cookie_value, start_cookie};
+use cards::{first_day_dismiss, first_day_mark, first_hour_hide};
+
 /// Where the admin map asks for the world's seed and size (`ADMIN_MAP_INFO_PATH`).
 pub const ADMIN_MAP_INFO_PATH: &str = "/api/admin/map";
 
@@ -76,6 +93,10 @@ pub struct GameView<'a> {
     pub territory: Option<&'a csp_sim::queries::territory::Territory>,
 }
 
+/// A restore under way ([`GameHandle::restore`]): `None` if the game is gone, else whether the
+/// world was swapped.
+pub type Restoring<'a> = Pin<Box<dyn Future<Output = Option<Result<(), String>>> + Send + 'a>>;
+
 /// Work on the game between ticks.
 pub type GameJob = Box<dyn for<'a> FnOnce(GameView<'a>) + Send>;
 
@@ -89,6 +110,9 @@ pub trait GameHandle: Send + Sync + 'static {
     fn explored(&self) -> Arc<Mutex<ExploredTerrain>>;
     /// The map's terrain and what is made from it alone, read without any lock.
     fn map(&self) -> Arc<MapTerrain>;
+    /// Swaps the world whole for `world` between ticks (a checkpoint's, `CONTEXT.md`: Creative
+    /// mode) and tells every socket to reload; `None` if the game is gone.
+    fn restore(&self, world: WorldState) -> Restoring<'_>;
 }
 
 impl<L: crate::monitoring::LogSink + Send + Sync + 'static> GameHandle
@@ -121,6 +145,10 @@ impl<L: crate::monitoring::LogSink + Send + Sync + 'static> GameHandle
 
     fn map(&self) -> Arc<MapTerrain> {
         Arc::clone(&self.map)
+    }
+
+    fn restore(&self, world: WorldState) -> Restoring<'_> {
+        Box::pin(self.run(move |g, conn| g.restore(conn, world).map_err(|e| e.to_string())))
     }
 }
 
@@ -170,6 +198,8 @@ pub struct AppOptions {
     /// The HTTP side's own connection to the database.
     pub db: Connection,
     pub secure_cookies: bool,
+    /// The session cookie's name (`session_cookie_name`).
+    pub session_cookie: String,
     pub trust_proxy: bool,
     /// The built client to serve; dev leaves this to Vite.
     pub web_dist: Option<PathBuf>,
@@ -188,6 +218,9 @@ pub struct AppOptions {
     pub tick_health: Option<Arc<dyn Fn() -> Value + Send + Sync>>,
     /// The WebSocket hub, served at `WS_PATH` with the game; without it there are no sockets.
     pub realtime: Option<Arc<crate::realtime::Realtime>>,
+    /// Creative mode's time controls (ADR 0043), only on a server started with `CREATIVE=1`.
+    /// Without them every creative route refuses, admin or not.
+    pub creative: Option<Arc<TimeControls>>,
 }
 
 impl AppOptions {
@@ -197,6 +230,7 @@ impl AppOptions {
         AppOptions {
             db,
             secure_cookies: false,
+            session_cookie: SESSION_COOKIE.to_owned(),
             trust_proxy: false,
             web_dist: None,
             game: None,
@@ -206,6 +240,7 @@ impl AppOptions {
             defaults: crate::scripts::game_defaults(),
             tick_health: None,
             realtime: None,
+            creative: None,
         }
     }
 }
@@ -319,6 +354,7 @@ impl RateLimit {
 struct AppState {
     db: Arc<Mutex<Connection>>,
     secure_cookies: bool,
+    session_cookie: String,
     trust_proxy: bool,
     game: Option<Arc<dyn GameHandle>>,
     auth_limit: RateLimit,
@@ -327,6 +363,7 @@ struct AppState {
     sockets: Option<Arc<dyn SessionSockets + Send + Sync>>,
     defaults: &'static Defaults,
     tick_health: Option<Arc<dyn Fn() -> Value + Send + Sync>>,
+    creative: Option<Arc<TimeControls>>,
 }
 
 type Shared = Arc<AppState>;
@@ -367,49 +404,21 @@ impl User {
         }
         Ok(user)
     }
+
+    /// The creative guard (`CONTEXT.md`: Creative mode, ADR 0043): an admin on a server started
+    /// with `CREATIVE=1`, and the server's time controls. Without the flag it refuses everyone,
+    /// admins too, as if the route were not there.
+    fn creative<'s>(&self, state: &'s AppState) -> ApiResult<&'s Arc<TimeControls>> {
+        let controls =
+            state.creative.as_ref().ok_or_else(|| fail(ApiErrorCode::NotFound, "Not found."))?;
+        self.admin()?;
+        Ok(controls)
+    }
 }
 
-/// The value of percent-encoded `s`, or `s` as sent if it isn't valid percent-encoding (as the
-/// `cookie` package's `decode` falls back).
-fn percent_decode(s: &str) -> String {
-    if !s.contains('%') {
-        return s.to_owned();
-    }
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            let hex = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok());
-            let Some(b) = hex else { return s.to_owned() };
-            out.push(b);
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).unwrap_or_else(|_| s.to_owned())
-}
-
-/// The named cookie in a `Cookie` header, as `@fastify/cookie` parses it: the first one of the
-/// name, its value unquoted and percent-decoded.
-pub fn cookie_value(header: Option<&str>, name: &str) -> Option<String> {
-    for pair in header?.split(';') {
-        let Some((key, value)) = pair.split_once('=') else { continue };
-        if key.trim() != name {
-            continue;
-        }
-        let value = value.trim();
-        let value = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')).unwrap_or(value);
-        return Some(percent_decode(value));
-    }
-    None
-}
-
-fn session_token(headers: &HeaderMap) -> Option<String> {
+fn session_token(state: &AppState, headers: &HeaderMap) -> Option<String> {
     let header = headers.get(header::COOKIE).and_then(|v| v.to_str().ok());
-    cookie_value(header, SESSION_COOKIE)
+    cookie_value(header, &state.session_cookie)
 }
 
 /// The client's address (`req.ip`): behind a trusted proxy the first `X-Forwarded-For` entry.
@@ -427,7 +436,7 @@ fn client_ip(state: &AppState, req: &Request) -> String {
 
 /// Finds the request's user from its session cookie (the `onRequest` hook).
 async fn find_user(State(state): State<Shared>, mut req: Request, next: Next) -> Response {
-    let token = session_token(req.headers());
+    let token = session_token(&state, req.headers());
     let user = match token {
         Some(token) => {
             match state.db(move |conn| Ok(get_session_user(conn, Some(&token), now_ms())?)).await {
@@ -524,19 +533,23 @@ fn chunk_param(s: &str) -> Option<i32> {
 pub struct Account {
     name: String,
     is_admin: bool,
+    /// Whether this account has creative mode: an admin on a server started with `CREATIVE=1`
+    /// (`CONTEXT.md`: Creative mode), so the game view shows the Creative bar. Sent only when
+    /// true: everywhere else (and in the socket's welcome) the account has none.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    creative: bool,
 }
 
-fn public_account(u: &SessionUser) -> Account {
-    Account { name: u.name.clone(), is_admin: u.is_admin }
+fn public_account(state: &AppState, u: &SessionUser) -> Account {
+    let creative = u.is_admin && state.creative.is_some();
+    Account { name: u.name.clone(), is_admin: u.is_admin, creative }
 }
 
 /// The session cookie for a new session (`startSession`).
 fn session_cookie(state: &AppState, token: &str) -> HeaderValue {
     let max_age = SESSION_DAYS * 24 * 60 * 60;
-    let secure = if state.secure_cookies { "; Secure" } else { "" };
-    let cookie = format!(
-        "{SESSION_COOKIE}={token}; Max-Age={max_age}; Path=/; HttpOnly{secure}; SameSite=Lax"
-    );
+    let cookie = start_cookie(&state.session_cookie, token, max_age, state.secure_cookies);
     HeaderValue::from_str(&cookie).expect("a token is a valid header value")
 }
 
@@ -547,7 +560,7 @@ async fn start_session(
 ) -> ApiResult<Response> {
     let id = user.id;
     let token = state.db(move |conn| Ok(create_session(conn, id, now_ms())?)).await?;
-    let mut res = (status, Json(public_account(&user))).into_response();
+    let mut res = (status, Json(public_account(state, &user))).into_response();
     res.headers_mut().insert(header::SET_COOKIE, session_cookie(state, &token));
     Ok(res)
 }
@@ -598,7 +611,7 @@ async fn login(State(state): State<Shared>, body: Bytes) -> ApiResult<Response> 
 }
 
 async fn logout(State(state): State<Shared>, headers: HeaderMap) -> ApiResult<Response> {
-    if let Some(token) = session_token(&headers) {
+    if let Some(token) = session_token(&state, &headers) {
         let sockets = state.sockets();
         state
             .db(move |conn| {
@@ -610,55 +623,43 @@ async fn logout(State(state): State<Shared>, headers: HeaderMap) -> ApiResult<Re
     let mut res = no_content();
     res.headers_mut().insert(
         header::SET_COOKIE,
-        HeaderValue::from_static("csp_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT"),
+        HeaderValue::from_str(&clear_cookie(&state.session_cookie)).expect("a valid header value"),
     );
     Ok(res)
 }
 
-async fn me(Extension(user): Extension<User>) -> ApiResult<Json<Account>> {
-    Ok(Json(public_account(user.logged_in()?)))
-}
-
-async fn first_day_mark(
+async fn me(
     State(state): State<Shared>,
     Extension(user): Extension<User>,
-    body: Bytes,
-) -> ApiResult<Response> {
-    let id = user.logged_in()?.id;
-    let b = JsonBody::parse(&body)?;
-    let Some(line) = b.get("line").and_then(FirstDayLine::client) else {
-        return Err(fail(ApiErrorCode::InvalidInput, "That line is not one the client ticks."));
-    };
-    let card = state
-        .db(move |conn| {
-            Ok(match mark_first_day(conn, id, line)? {
-                Some(card) => card,
-                None => read_first_day(conn, id)?,
-            })
-        })
-        .await?;
-    Ok(Json(card).into_response())
-}
-
-async fn first_day_dismiss(
-    State(state): State<Shared>,
-    Extension(user): Extension<User>,
-) -> ApiResult<Response> {
-    let id = user.logged_in()?.id;
-    let card = state.db(move |conn| Ok(dismiss_first_day(conn, id)?)).await?;
-    Ok(Json(card).into_response())
+) -> ApiResult<Json<Account>> {
+    Ok(Json(public_account(&state, user.logged_in()?)))
 }
 
 fn game_of(state: &AppState) -> ApiResult<&Arc<dyn GameHandle>> {
     state.game.as_ref().ok_or_else(|| fail(ApiErrorCode::NotFound, "Not found."))
 }
 
+/// Whose explored terrain a request reads (`CONTEXT.md`: Creative mode, reveal): the whole map
+/// for an admin's session that reveals it on a creative server, else the Player's own.
+fn explored_id(state: &AppState, user: &User, headers: &HeaderMap) -> ApiResult<u64> {
+    let u = user.logged_in()?;
+    let revealed = u.is_admin
+        && state.creative.is_some()
+        && state
+            .sockets
+            .as_ref()
+            .zip(session_token(state, headers))
+            .is_some_and(|(s, token)| s.reveals(&hash_token(&token)));
+    Ok(if revealed { REVEAL_USER } else { u.id as u64 })
+}
+
 async fn terrain_chunk(
     State(state): State<Shared>,
     Extension(user): Extension<User>,
     Path((cx, cy)): Path<(String, String)>,
+    headers: HeaderMap,
 ) -> ApiResult<Response> {
-    let id = user.logged_in()?.id as u64;
+    let id = explored_id(&state, &user, &headers)?;
     let game = game_of(&state)?;
     let chunk = match (chunk_param(&cx), chunk_param(&cy)) {
         (Some(cx), Some(cy)) => {
@@ -675,9 +676,10 @@ async fn terrain_chunk(
 async fn terrain_batch(
     State(state): State<Shared>,
     Extension(user): Extension<User>,
+    headers: HeaderMap,
     body: Bytes,
 ) -> ApiResult<Response> {
-    let id = user.logged_in()?.id as u64;
+    let id = explored_id(&state, &user, &headers)?;
     let game = game_of(&state)?;
     let b = JsonBody::parse(&body)?;
     let wanted = match b.get("chunks").and_then(Value::as_array) {
@@ -722,6 +724,49 @@ async fn terrain_batch(
     )
     .await?;
     Ok(octets(bytes))
+}
+
+/// The land the Player knows (`PlayerLand`, `CONTEXT.md`: Region) in the chunks the body's
+/// `chunks` lists, or in every chunk they explored part of without it. Their explored bitmap is
+/// copied under the lock and the rest worked out off it, off the game thread (ADR 0034).
+async fn land_route(
+    State(state): State<Shared>,
+    Extension(user): Extension<User>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> ApiResult<Response> {
+    let id = explored_id(&state, &user, &headers)?;
+    let game = game_of(&state)?;
+    let b = JsonBody::parse(&body)?;
+    let wanted: Option<std::collections::BTreeSet<u32>> = match b.get("chunks") {
+        None | Some(Value::Null) => None,
+        Some(Value::Array(list)) => Some(
+            // Anything but a chunk's index is left out.
+            list.iter().filter_map(Value::as_u64).filter_map(|n| u32::try_from(n).ok()).collect(),
+        ),
+        Some(_) => {
+            return Err(fail(ApiErrorCode::InvalidInput, "Ask for a list of chunk indices."));
+        }
+    };
+    let seed = with_game(game.as_ref(), |g| g.world.seed).await.ok_or_else(game_gone)?;
+    let (explored, map) = (game.explored(), game.map());
+    let land = off_the_runtime(move || {
+        let (bitmap, chunks) = {
+            let e = explored.lock().unwrap_or_else(|e| e.into_inner());
+            let bitmap = e.bitmap(id).map(<[u8]>::to_vec).unwrap_or_default();
+            let mut chunks = e.explored_chunks(id);
+            if let Some(wanted) = wanted {
+                chunks.retain(|c| wanted.contains(c));
+            }
+            (bitmap, chunks)
+        };
+        let regions = map.regions(seed);
+        let size = regions.size;
+        let land = player_land(regions, &|x, y| explored_in(&bitmap, size, x, y), &chunks);
+        serde_json::to_value(land).unwrap_or_default()
+    })
+    .await?;
+    Ok(Json(land).into_response())
 }
 
 async fn scripts_list(
@@ -923,18 +968,6 @@ async fn admin_map_info(
     Ok(Json(info).into_response())
 }
 
-/// Offering horses again (`CONTEXT.md`: Horse offer; `reopenHorseOffers`): the one Player who
-/// claimed, or with none every Player who did, may claim once more. Answers how many offers were
-/// re-opened.
-pub fn reopen_horse_offers(world: &mut WorldState, user_id: Option<u64>) -> usize {
-    let before = world.horse_offers_claimed.len();
-    match user_id {
-        None => world.horse_offers_claimed.clear(),
-        Some(id) => world.horse_offers_claimed.retain(|&claimed| claimed != id),
-    }
-    before - world.horse_offers_claimed.len()
-}
-
 async fn admin_horse_offers_reopen(
     State(state): State<Shared>,
     Extension(user): Extension<User>,
@@ -1072,6 +1105,26 @@ async fn admin_territory_route(
         .ok_or_else(|| fail(ApiErrorCode::NotFound, "Territory is not worked out yet."))
 }
 
+/// The land for the admin map (`AdminLand`): its regions, passes, land bridges and starting
+/// sites. Worked out from the terrain the first time, off the game thread.
+async fn admin_land_route(
+    State(state): State<Shared>,
+    Extension(user): Extension<User>,
+) -> ApiResult<Response> {
+    user.admin()?;
+    let game = game_of(&state)?;
+    let (seed, sites) =
+        with_game(game.as_ref(), |g| (g.world.seed, g.world.starting_sites.clone()))
+            .await
+            .ok_or_else(game_gone)?;
+    let map = game.map();
+    let land = off_the_runtime(move || {
+        serde_json::to_value(admin_land(map.regions(seed), &sites)).unwrap_or_default()
+    })
+    .await?;
+    Ok(Json(land).into_response())
+}
+
 /// The directives in force and whom an admin can name (`AdminDirectives`).
 async fn admin_directives_list(
     State(state): State<Shared>,
@@ -1117,7 +1170,9 @@ async fn admin_directives_give(
         "price": b.get("price"),
     });
     let given = with_game(game.as_ref(), move |g| {
-        give_directive(g.world, &input, &admin).map(|d| admin_directive(g.world, &d.id))
+        let d = give_directive(g.world, &input, &admin)?;
+        changes::directive(g.world, g.scratch, &d.id);
+        Ok::<_, String>(admin_directive(g.world, &d.id))
     })
     .await
     .ok_or_else(game_gone)?;
@@ -1136,6 +1191,7 @@ async fn admin_directives_price(
     let game = game_of(&state)?;
     let price = JsonBody::parse(&body)?.get("price").cloned().unwrap_or(Value::Null);
     let set = with_game(game.as_ref(), move |g| {
+        changes::directive(g.world, g.scratch, &id);
         set_directive_price(g.world, &id, &price).map(|d| admin_directive(g.world, &d.id))
     })
     .await
@@ -1155,9 +1211,12 @@ async fn admin_directives_lift(
 ) -> ApiResult<Response> {
     user.admin()?;
     let game = game_of(&state)?;
-    let lifted = with_game(game.as_ref(), move |g| lift_directive(g.world, &id))
-        .await
-        .ok_or_else(game_gone)?;
+    let lifted = with_game(game.as_ref(), move |g| {
+        changes::directive(g.world, g.scratch, &id);
+        lift_directive(g.world, &id)
+    })
+    .await
+    .ok_or_else(game_gone)?;
     if !lifted {
         return Err(fail(ApiErrorCode::NotFound, "No such directive."));
     }
@@ -1172,6 +1231,284 @@ async fn admin_tick_health(
     let summary =
         state.tick_health.as_ref().ok_or_else(|| fail(ApiErrorCode::NotFound, "Not found."))?;
     Ok(Json(summary()).into_response())
+}
+
+/// Where the Creative bar reads and sets the time controls (`CONTEXT.md`: Creative mode).
+pub const CREATIVE_PATH: &str = "/api/admin/creative";
+/// Where the Creative bar lists, saves, restores and deletes checkpoints.
+pub const CHECKPOINTS_PATH: &str = "/api/admin/creative/checkpoints";
+
+/// The time controls as they stand.
+async fn creative_state(
+    State(state): State<Shared>,
+    Extension(user): Extension<User>,
+) -> ApiResult<Json<CreativeState>> {
+    Ok(Json(user.creative(&state)?.state()))
+}
+
+/// Pauses the world: no tick runs until it is resumed or stepped.
+async fn creative_pause(
+    State(state): State<Shared>,
+    Extension(user): Extension<User>,
+) -> ApiResult<Json<CreativeState>> {
+    let controls = user.creative(&state)?;
+    controls.pause();
+    Ok(Json(controls.state()))
+}
+
+/// Runs the world again, at the speed set.
+async fn creative_resume(
+    State(state): State<Shared>,
+    Extension(user): Extension<User>,
+) -> ApiResult<Json<CreativeState>> {
+    let controls = user.creative(&state)?;
+    controls.resume();
+    Ok(Json(controls.state()))
+}
+
+/// Pauses the world and runs exactly one tick; answers once it has run.
+async fn creative_step(
+    State(state): State<Shared>,
+    Extension(user): Extension<User>,
+) -> ApiResult<Json<CreativeState>> {
+    let controls = user.creative(&state)?;
+    controls.step().await;
+    Ok(Json(controls.state()))
+}
+
+/// Sets the speed: normal, ×10, ×60 or max.
+async fn creative_speed(
+    State(state): State<Shared>,
+    Extension(user): Extension<User>,
+    body: Bytes,
+) -> ApiResult<Json<CreativeState>> {
+    let controls = user.creative(&state)?;
+    let request: CreativeSpeedRequest = serde_json::from_slice(&body)
+        .map_err(|_| fail(ApiErrorCode::InvalidInput, "Speed must be normal, x10, x60 or max."))?;
+    controls.set_speed(request.speed);
+    Ok(Json(controls.state()))
+}
+
+/// Where the Creative sections of the cards send creative actions (`CONTEXT.md`: Creative mode).
+pub const CREATIVE_ACT_PATH: &str = "/api/admin/creative/act";
+
+/// Does one creative action (`CreativeAction`) on the world between ticks, as admin directives
+/// are given, then runs every invariant once and reports what it broke as a tick's (ADR 0004).
+/// The change reaches the clients with the next tick's broadcast.
+async fn creative_act(
+    State(state): State<Shared>,
+    Extension(user): Extension<User>,
+    body: Bytes,
+) -> ApiResult<Json<CreativeDone>> {
+    user.creative(&state)?;
+    let admin = user.logged_in()?.name.clone();
+    let game = game_of(&state)?;
+    let action: CreativeAction = serde_json::from_slice(&body)
+        .map_err(|e| fail(ApiErrorCode::InvalidInput, format!("Not a creative action: {e}")))?;
+    let name = action.name();
+    let done = with_game(game.as_ref(), move |g| {
+        let message = action.act(g.world, g.scratch, g.terrain)?;
+        let violations = check_all(g.world, g.terrain);
+        if !violations.is_empty() {
+            ServerReporter::new(TracingLog).invariant_violations(g.world, &violations);
+        }
+        let violations = violations.iter().map(|v| format!("{}: {}", v.invariant, v.message));
+        Ok::<_, String>(CreativeDone { message, violations: violations.collect() })
+    })
+    .await
+    .ok_or_else(game_gone)?
+    .map_err(|e| fail(ApiErrorCode::InvalidInput, e))?;
+    log_event(
+        Level::INFO,
+        &json!({ "admin": admin, "action": name }),
+        &format!("creative action {name}: {}", done.message),
+    );
+    Ok(Json(done))
+}
+
+/// The admin session's sockets and token hash, for its reveal (`CONTEXT.md`: Creative mode).
+fn reveal_session(
+    state: &AppState,
+    user: &User,
+    headers: &HeaderMap,
+) -> ApiResult<(Arc<dyn SessionSockets + Send + Sync>, String)> {
+    user.creative(state)?;
+    let sockets = state.sockets().ok_or_else(|| fail(ApiErrorCode::NotFound, "Not found."))?;
+    let token = session_token(state, headers)
+        .ok_or_else(|| fail(ApiErrorCode::NotLoggedIn, "Not logged in."))?;
+    Ok((sockets, hash_token(&token)))
+}
+
+/// Whether this session reveals the whole map in the game view.
+async fn creative_reveal(
+    State(state): State<Shared>,
+    Extension(user): Extension<User>,
+    headers: HeaderMap,
+) -> ApiResult<Json<CreativeReveal>> {
+    let (sockets, token_hash) = reveal_session(&state, &user, &headers)?;
+    Ok(Json(CreativeReveal { on: sockets.reveals(&token_hash) }))
+}
+
+/// Switches this session's reveal on or off (`CONTEXT.md`: Creative mode): kept by the server per
+/// session, never in the world, so neither the Player's sight nor what their scripts see changes.
+/// The session's game views load again with it.
+async fn creative_reveal_set(
+    State(state): State<Shared>,
+    Extension(user): Extension<User>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> ApiResult<Json<CreativeReveal>> {
+    let (sockets, token_hash) = reveal_session(&state, &user, &headers)?;
+    let request: CreativeReveal = serde_json::from_slice(&body)
+        .map_err(|_| fail(ApiErrorCode::InvalidInput, "Say whether reveal is on."))?;
+    if request.on {
+        // The whole map's terrain, ready before the game view asks for it.
+        let game = game_of(&state)?;
+        with_game(game.as_ref(), |g| g.explored.reveal_all()).await.ok_or_else(game_gone)?;
+    }
+    sockets.set_reveal(&token_hash, request.on);
+    Ok(Json(CreativeReveal { on: sockets.reveals(&token_hash) }))
+}
+
+/// Starts a skip ahead of `amount` game hours or days, up to a game year; answers at once, and
+/// the state's `skip` shows its progress until it ends. One at a time.
+async fn creative_skip(
+    State(state): State<Shared>,
+    Extension(user): Extension<User>,
+    body: Bytes,
+) -> ApiResult<Json<CreativeState>> {
+    let controls = user.creative(&state)?;
+    let ticks = serde_json::from_slice::<CreativeSkipRequest>(&body)
+        .ok()
+        .and_then(CreativeSkipRequest::ticks)
+        .ok_or_else(|| {
+            fail(ApiErrorCode::InvalidInput, "Skip ahead 1 game hour up to a game year.")
+        })?;
+    if !controls.skip(ticks) {
+        return Err(fail(ApiErrorCode::InvalidInput, "A skip ahead is already running."));
+    }
+    Ok(Json(controls.state()))
+}
+
+/// Cancels the skip ahead: it stops after the tick it is running.
+async fn creative_skip_cancel(
+    State(state): State<Shared>,
+    Extension(user): Extension<User>,
+) -> ApiResult<Json<CreativeState>> {
+    let controls = user.creative(&state)?;
+    controls.cancel_skip();
+    Ok(Json(controls.state()))
+}
+
+/// The creative guard and the running game, for the checkpoint routes: without a game there is
+/// no world to save or restore.
+fn creative_game<'s>(
+    user: &User,
+    state: &'s AppState,
+) -> ApiResult<(&'s Arc<TimeControls>, &'s Arc<dyn GameHandle>)> {
+    let controls = user.creative(state)?;
+    let game = state.game.as_ref().ok_or_else(|| fail(ApiErrorCode::NotFound, "Not found."))?;
+    Ok((controls, game))
+}
+
+/// Every checkpoint, the newest first (`CONTEXT.md`: Creative mode, Checkpoints).
+async fn checkpoints_list(
+    State(state): State<Shared>,
+    Extension(user): Extension<User>,
+) -> ApiResult<Json<Vec<Checkpoint>>> {
+    creative_game(&user, &state)?;
+    Ok(Json(state.db(|conn| Ok(list_checkpoints(conn)?)).await?))
+}
+
+/// Saves the world as it is now under a name (one of the same name is replaced); answers every
+/// checkpoint. The world is turned into JSON between ticks, then stored off the game thread.
+async fn checkpoints_save(
+    State(state): State<Shared>,
+    Extension(user): Extension<User>,
+    body: Bytes,
+) -> ApiResult<Json<Vec<Checkpoint>>> {
+    let (_, game) = creative_game(&user, &state)?;
+    let name = serde_json::from_slice::<CheckpointSaveRequest>(&body)
+        .ok()
+        .and_then(|r| r.name().map(str::to_owned))
+        .ok_or_else(|| {
+            let max = crate::checkpoints::CHECKPOINT_NAME_MAX;
+            fail(
+                ApiErrorCode::InvalidInput,
+                format!("Name the checkpoint (1 to {max} characters)."),
+            )
+        })?;
+    let (tick, json) = with_game(game.as_ref(), |g| (g.world.tick, serde_json::to_vec(&*g.world)))
+        .await
+        .ok_or_else(game_gone)?;
+    let json = json.map_err(|e| ApiFailure::Internal(e.to_string()))?;
+    let list = state
+        .db(move |conn| {
+            save_checkpoint(conn, &name, tick, &json)
+                .map_err(|e| ApiFailure::Internal(e.to_string()))?;
+            Ok(list_checkpoints(conn)?)
+        })
+        .await?;
+    Ok(Json(list))
+}
+
+/// Restores a checkpoint: pauses the world, swaps it whole (migrated if the checkpoint is of an
+/// older format), tells every client to reload, and runs the world again if it was running.
+/// Accounts are kept. A skip ahead under way is cancelled.
+async fn checkpoints_restore(
+    State(state): State<Shared>,
+    Extension(user): Extension<User>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<CreativeState>> {
+    let (controls, game) = creative_game(&user, &state)?;
+    let id = u64::try_from(id_param(&id))
+        .map_err(|_| fail(ApiErrorCode::NotFound, "No such checkpoint."))?;
+    let was_paused = controls.state().paused;
+    controls.cancel_skip();
+    controls.pause();
+    let restored = restore_checkpoint(&state, game.as_ref(), id).await;
+    if !was_paused {
+        controls.resume();
+    }
+    restored?;
+    Ok(Json(controls.state()))
+}
+
+async fn restore_checkpoint(state: &AppState, game: &dyn GameHandle, id: u64) -> ApiResult<()> {
+    let seed = with_game(game, |g| g.world.seed).await.ok_or_else(game_gone)?;
+    let terrain = Arc::clone(game.map().terrain());
+    let world = state
+        .db(move |conn| {
+            load_checkpoint(conn, id, &terrain, seed).map_err(|e| match e {
+                CheckpointError::NotFound => fail(ApiErrorCode::NotFound, "No such checkpoint."),
+                CheckpointError::OtherWorld { .. } | CheckpointError::Format(_) => {
+                    fail(ApiErrorCode::InvalidInput, format!("Cannot restore it: {e}."))
+                }
+                CheckpointError::Saves(e) => ApiFailure::Internal(e.to_string()),
+            })
+        })
+        .await?;
+    game.restore(world).await.ok_or_else(game_gone)?.map_err(ApiFailure::Internal)
+}
+
+/// Deletes a checkpoint; answers every checkpoint left.
+async fn checkpoints_delete(
+    State(state): State<Shared>,
+    Extension(user): Extension<User>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<Checkpoint>>> {
+    creative_game(&user, &state)?;
+    let id = u64::try_from(id_param(&id))
+        .map_err(|_| fail(ApiErrorCode::NotFound, "No such checkpoint."))?;
+    let list = state
+        .db(move |conn| {
+            if !delete_checkpoint(conn, id)? {
+                return Err(fail(ApiErrorCode::NotFound, "No such checkpoint."));
+            }
+            Ok(list_checkpoints(conn)?)
+        })
+        .await?;
+    Ok(Json(list))
 }
 
 /// Fastify's answer to a route it doesn't have, without the built client.
@@ -1200,6 +1537,7 @@ pub fn build_app(opts: AppOptions) -> Router {
     let state: Shared = Arc::new(AppState {
         db: Arc::new(Mutex::new(opts.db)),
         secure_cookies: opts.secure_cookies,
+        session_cookie: opts.session_cookie,
         trust_proxy: opts.trust_proxy,
         game: opts.game,
         auth_limit: RateLimit::per_minute(opts.auth_rate_limit),
@@ -1208,12 +1546,13 @@ pub fn build_app(opts: AppOptions) -> Router {
         sockets: opts.sockets,
         defaults: opts.defaults,
         tick_health: opts.tick_health,
+        creative: opts.creative,
     });
 
     let auth = Router::new()
         .route("/api/signup", post(signup))
         .route("/api/login", post(login))
-        .route_layer(middleware::from_fn_with_state(Arc::clone(&state), limit_auth));
+        .route_layer(from_fn_with_state(Arc::clone(&state), limit_auth));
 
     // The writes share one rate limit per Player (`CONTEXT.md`: Library cap).
     let script_writes = Router::new()
@@ -1225,7 +1564,8 @@ pub fn build_app(opts: AppOptions) -> Router {
         .route("/api/scripts/{id}/versions/{version}", delete(scripts_delete_version))
         .route("/api/scripts/{id}/delete-older", post(scripts_delete_older))
         .route("/api/scripts/{id}", delete(scripts_delete))
-        .route_layer(middleware::from_fn_with_state(Arc::clone(&state), limit_script_writes));
+        .route_layer(from_fn_with_state((state.game.clone(), state.db.clone()), wake_where_it_runs))
+        .route_layer(from_fn_with_state(Arc::clone(&state), limit_script_writes));
 
     let mut api = Router::new()
         .route("/api/health", get(health))
@@ -1233,15 +1573,30 @@ pub fn build_app(opts: AppOptions) -> Router {
         .route("/api/me", get(me))
         .route(FIRST_DAY_PATH, post(first_day_mark))
         .route(FIRST_DAY_DISMISS_PATH, post(first_day_dismiss))
+        .route(FIRST_HOUR_PATH, post(first_hour_hide))
         .route("/api/scripts", get(scripts_list))
         .route("/api/scripts/{id}", get(scripts_get))
         .route("/api/admin/invites", post(admin_invites))
         .route("/api/admin/password", post(admin_password))
-        .route("/api/admin/tick-health", get(admin_tick_health));
+        .route("/api/admin/tick-health", get(admin_tick_health))
+        // Creative mode (ADR 0043): they refuse unless the server runs with `CREATIVE=1`.
+        .route(CREATIVE_PATH, get(creative_state))
+        .route(&format!("{CREATIVE_PATH}/pause"), post(creative_pause))
+        .route(&format!("{CREATIVE_PATH}/resume"), post(creative_resume))
+        .route(&format!("{CREATIVE_PATH}/step"), post(creative_step))
+        .route(&format!("{CREATIVE_PATH}/speed"), post(creative_speed))
+        .route(CREATIVE_ACT_PATH, post(creative_act))
+        .route(&format!("{CREATIVE_PATH}/skip"), post(creative_skip))
+        .route(&format!("{CREATIVE_PATH}/skip/cancel"), post(creative_skip_cancel))
+        .route(&format!("{CREATIVE_PATH}/reveal"), get(creative_reveal).post(creative_reveal_set))
+        .route(CHECKPOINTS_PATH, get(checkpoints_list).post(checkpoints_save))
+        .route(&format!("{CHECKPOINTS_PATH}/{{id}}"), delete(checkpoints_delete))
+        .route(&format!("{CHECKPOINTS_PATH}/{{id}}/restore"), post(checkpoints_restore));
     if state.game.is_some() {
         api = api
             .route("/api/terrain/{cx}/{cy}", get(terrain_chunk))
             .route(TERRAIN_BATCH_PATH, post(terrain_batch))
+            .route(LAND_PATH, post(land_route))
             .route(ADMIN_TERRAIN_OVERVIEW_PATH, get(admin_overview))
             .route("/api/admin/terrain/{cx}/{cy}", get(admin_chunk))
             .route(ADMIN_MAP_INFO_PATH, get(admin_map_info))
@@ -1251,6 +1606,7 @@ pub fn build_app(opts: AppOptions) -> Router {
             .route(ADMIN_PLACES_PATH, get(admin_places_route))
             .route(&format!("{ADMIN_INSPECT_PATH}/{{kind}}/{{id}}"), get(admin_inspect))
             .route(ADMIN_TERRITORY_PATH, get(admin_territory_route))
+            .route(ADMIN_LAND_PATH, get(admin_land_route))
             // Admin directives (`CONTEXT.md`: Admin directive), given and lifted between ticks.
             .route("/api/admin/directives", get(admin_directives_list).post(admin_directives_give))
             .route(
@@ -1267,13 +1623,15 @@ pub fn build_app(opts: AppOptions) -> Router {
         tower_http::compression::CompressionLayer::new().gzip(true).zstd(true).no_br().no_deflate(),
     );
     if let (Some(rt), Some(game)) = (opts.realtime.clone(), state.game.clone()) {
+        let st = Arc::clone(&state);
         app = app.route(
             crate::realtime::WS_PATH,
             get(
                 move |headers: HeaderMap,
                       axum::extract::RawQuery(query): axum::extract::RawQuery,
                       ws: axum::extract::ws::WebSocketUpgrade| {
-                    crate::realtime::upgrade(rt, game, headers, query, ws)
+                    let token = session_token(&st, &headers);
+                    crate::realtime::upgrade(rt, game, headers, query, ws, token)
                 },
             ),
         );
@@ -1294,28 +1652,12 @@ pub fn build_app(opts: AppOptions) -> Router {
         }
         None => app.fallback(no_route),
     };
-    app.layer(middleware::from_fn_with_state(Arc::clone(&state), find_user)).with_state(state)
+    app.layer(from_fn_with_state(Arc::clone(&state), find_user)).with_state(state)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn reads_the_session_cookie_as_fastify_cookie_does() {
-        assert_eq!(
-            cookie_value(Some("a=1; csp_session=abc"), "csp_session").as_deref(),
-            Some("abc")
-        );
-        assert_eq!(cookie_value(Some("csp_session=a%2Bb"), "csp_session").as_deref(), Some("a+b"));
-        // Not valid percent-encoding: kept as sent, so it matches no session (#512).
-        assert_eq!(
-            cookie_value(Some("csp_session=%E0%A4%A"), "csp_session").as_deref(),
-            Some("%E0%A4%A")
-        );
-        assert_eq!(cookie_value(Some("other=1"), "csp_session"), None);
-        assert_eq!(cookie_value(None, "csp_session"), None);
-    }
 
     #[test]
     fn counts_attempts_in_a_fixed_minute() {

@@ -1,7 +1,7 @@
-//! Transfers between realms, read only (`packages/shared/src/transfer.ts`, `CONTEXT.md`:
-//! Transfer): fees, loads, the warehouses whose caravans carry them, and the checks of the
-//! transfer orders.
+//! Transfers between realms, read only (`CONTEXT.md`: Transfer): fees, loads, the warehouses whose
+//! caravans carry them, and the checks of the transfer orders.
 
+use crate::world_index::city_by_id;
 use csp_shared::balance::{DELIVERY_LOAD, MAP_SIZE, TRANSFER_FEE_FACTOR};
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::wrap_distance;
@@ -11,8 +11,8 @@ use serde_json::Value;
 use super::command::commands_carriage;
 use super::names::{held, placed, ALL_GOODS};
 use super::residents::{can_work, good_weight};
-use super::trade_org::{trade_org_hq, trade_org_refuses, NO_CARAVANS};
-use super::warehouse::trade_coin_warehouse;
+use super::trade_org::{trade_org_hq, trade_org_refuses, NO_CARAVANS, NO_TRADE_IN_THE_INNER_RING};
+use super::warehouse::{in_hqs_inner_ring, trade_coin_warehouse};
 use super::warehouse_trade::{
     carriage_named, delivery_fee, delivery_storage, good_in, is_given, is_integer,
     trading_warehouse_at,
@@ -131,8 +131,7 @@ pub fn transfer_problem(
     if n > transfer_load(good) {
         return Some("more than one carriage load".into());
     }
-    let to =
-        to_city_id.and_then(Value::as_str).and_then(|id| world.cities.iter().find(|c| c.id == id));
+    let to = to_city_id.and_then(Value::as_str).and_then(|id| city_by_id(world, id));
     let Some(to) = to
         .filter(|c| c.realm_id.as_deref().is_some_and(|r| world.realms.iter().any(|x| x.id == r)))
     else {
@@ -160,9 +159,7 @@ pub fn pick_up_transfer_problem(
     if let Some(p) = transfer_problem(world, realm_id, good, units, to_city_id) {
         return Some(p);
     }
-    let from = from_city_id
-        .and_then(Value::as_str)
-        .and_then(|id| world.cities.iter().find(|c| c.id == id));
+    let from = from_city_id.and_then(Value::as_str).and_then(|id| city_by_id(world, id));
     let Some(from) = from.filter(|c| c.realm_id.as_deref() == Some(realm_id)) else {
         return Some("not one of your cities".into());
     };
@@ -196,6 +193,9 @@ pub fn hand_in_problem(
     let Some(warehouse) = trading_warehouse_at(world, resident.x, resident.y) else {
         return Some("not at a Trade Org warehouse".into());
     };
+    if in_hqs_inner_ring(world, warehouse, MAP_SIZE) {
+        return Some(NO_TRADE_IN_THE_INNER_RING.into());
+    }
     let mut stock = &resident.carried;
     if is_given(carriage_id) {
         let k = carriage_named(world, carriage_id);

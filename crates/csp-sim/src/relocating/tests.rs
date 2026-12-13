@@ -1,6 +1,6 @@
-//! `apps/server/src/relocating.test.ts`, ported one to one. Walking is T86.4's, so "walks there"
-//! is the resident set down on the order's target before `step_relocating` runs, as the walk
-//! would bring them; `untilDone` is then one step. The invariants are T86.13's.
+//! Relocating tests. Walking is T86.4's, so "walks there" is the resident set down on the order's
+//! target before `step_relocating` runs, as the walk would bring them; `untilDone` is then one
+//! step. The invariants are T86.13's.
 
 use csp_shared::balance::HOUSING_ROOM;
 use csp_shared::terrain::{terrain_at, wrap_distance, Terrain, TerrainMap};
@@ -468,11 +468,12 @@ fn moves_them_in_while_room_lasts_on_arrival_the_rest_keep_their_city_with_a_log
     let failed: Vec<(String, Option<String>, String)> = world
         .events
         .iter()
-        .filter_map(|e| match &e.what {
-            RealmEventWhat::RelocateFailed { name, city, reason, .. } => {
+        .filter_map(|e| {
+            if let RealmEventWhat::RelocateFailed { name, city, reason, .. } = &e.what {
                 Some((name.clone(), city.clone(), reason.clone()))
+            } else {
+                None
             }
-            _ => None,
         })
         .collect();
     let expected: Vec<_> = group[1..]

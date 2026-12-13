@@ -1,14 +1,20 @@
-//! Renaming a resident, a city or a horse (`CONTEXT.md`: Renaming a resident, Realm name,
-//! Renaming a city, Renaming a horse), ported from `apps/server/src/renaming.ts`: the Player's
-//! choice of a name, free, at once and from anywhere (ADR 0002). The orders are plain
-//! `validate`/`apply` functions for the order queue (T86.2) to wire.
+//! Renaming a resident, a city or a horse (`CONTEXT.md`: Renaming a resident, Realm name, Renaming
+//! a city, Renaming a horse): the Player's choice of a name, free, at once and from anywhere (ADR
+//! 0002). The orders are plain `validate`/`apply` functions for the order queue (T86.2) to wire.
 
+use crate::world_index::{
+    city_by_id, city_mut, horse_by_id, horse_mut, resident_by_id, resident_mut,
+};
 use csp_shared::balance::{CITY_NAME_MAX_LENGTH, HORSE_NAME_MAX_LENGTH, RESIDENT_NAME_MAX_LENGTH};
-use csp_shared::world::{Realm, WorldState};
+use csp_shared::world::{OrderRequest, Realm, WorldState};
 
+use crate::order_meta::OrderMeta;
+use crate::orders::{given_field, str_field};
 use crate::queries::people::{
     city_rename_problem, horse_rename_problem, js_trim, name_problem, rename_problem, Given,
 };
+use crate::script_actions::{arg, arg_as, ActionGroup, Request, ScriptAction};
+use crate::script_views::ScriptType;
 use crate::sight::InvariantViolation;
 
 /// A rename order (`RenameRequest`, `RenameCityRequest`, `RenameHorseRequest`): `resident_id`
@@ -47,7 +53,7 @@ pub fn validate_rename(world: &WorldState, user_id: u64, o: &RenameRequest) -> O
         Ok(r) => r,
         Err(e) => return Some(e),
     };
-    let target = world.residents.iter().find(|r| Some(r.id.as_str()) == o.target_id);
+    let target = o.target_id.and_then(|id| resident_by_id(world, id));
     rename_problem(realm, target, o.name, o.realm_name)
 }
 
@@ -60,7 +66,9 @@ pub fn apply_rename(world: &mut WorldState, user_id: u64, o: &RenameRequest) {
     let (Given::Text(name), Some(target_id)) = (o.name, o.target_id) else { return };
     let name = js_trim(name).to_string();
     let Some(ri) = world.realms.iter().position(|r| r.user_id == user_id) else { return };
-    let Some(target) = world.residents.iter_mut().find(|r| r.id == target_id) else { return };
+    let Some(target) = resident_mut(world, target_id) else {
+        return;
+    };
     if target.name != name {
         target.game_name = None;
     }
@@ -73,17 +81,41 @@ pub fn apply_rename(world: &mut WorldState, user_id: u64, o: &RenameRequest) {
     }
 }
 
+fn rename_request(o: &OrderRequest) -> RenameRequest<'_> {
+    RenameRequest {
+        resident_id: str_field(o, "residentId"),
+        target_id: str_field(o, "targetId"),
+        city_id: str_field(o, "cityId"),
+        horse_id: str_field(o, "horseId"),
+        name: given_field(o, "name"),
+        realm_name: given_field(o, "realmName"),
+    }
+}
+
+pub(crate) static RENAME_META: OrderMeta = OrderMeta::fns(
+    "rename",
+    |w, s, o, _| validate_rename(w, s.user_id, &rename_request(o)),
+    |w, s, o, _| apply_rename(w, s.user_id, &rename_request(o)),
+)
+.keeps_script()
+.script(&[RENAME_ACTION]);
+
+const RENAME_ACTION: ScriptAction = ScriptAction {
+    name: "rename",
+    group: ActionGroup::Ruling,
+    request: Request::Fields(&[arg_as("residentId", "targetId"), arg("name"), arg_as("realmName?", "realmName")]),
+    cost: 10.0,
+    description: "Give a resident of my realm, me or my Leader included, a new name: free and at once, from anywhere. Renaming the Leader of a realm with no realm name yet needs `realmName` too, which names the realm; a named realm keeps its name.",
+    returns: ScriptType::String,
+};
+
 /// `renameCity.validate`.
 pub fn validate_rename_city(world: &WorldState, user_id: u64, o: &RenameRequest) -> Option<String> {
     let realm = match asker(world, user_id, o) {
         Ok(r) => r,
         Err(e) => return Some(e),
     };
-    city_rename_problem(
-        realm,
-        world.cities.iter().find(|c| Some(c.id.as_str()) == o.city_id),
-        o.name,
-    )
+    city_rename_problem(realm, o.city_id.and_then(|id| city_by_id(world, id)), o.name)
 }
 
 /// `renameCity.apply`: the city takes the new name, trimmed, no longer the game's.
@@ -93,7 +125,7 @@ pub fn apply_rename_city(world: &mut WorldState, user_id: u64, o: &RenameRequest
     }
     let Given::Text(name) = o.name else { return };
     let name = js_trim(name).to_string();
-    let Some(city) = world.cities.iter_mut().find(|c| Some(c.id.as_str()) == o.city_id) else {
+    let Some(city) = o.city_id.and_then(|id| city_mut(world, id)) else {
         return;
     };
     if city.name != name {
@@ -101,6 +133,23 @@ pub fn apply_rename_city(world: &mut WorldState, user_id: u64, o: &RenameRequest
     }
     city.name = name;
 }
+
+pub(crate) static RENAME_CITY_META: OrderMeta = OrderMeta::fns(
+    "renameCity",
+    |w, s, o, _| validate_rename_city(w, s.user_id, &rename_request(o)),
+    |w, s, o, _| apply_rename_city(w, s.user_id, &rename_request(o)),
+)
+.keeps_script()
+.script(&[RENAME_CITY_ACTION]);
+
+const RENAME_CITY_ACTION: ScriptAction = ScriptAction {
+    name: "renameCity",
+    group: ActionGroup::Ruling,
+    request: Request::Fields(&[arg("cityId"), arg("name")]),
+    cost: 10.0,
+    description: "Give a city of my realm a new name: free and at once, from anywhere. Others go on knowing it by its old name until they see it again.",
+    returns: ScriptType::String,
+};
 
 /// `renameHorse.validate`.
 pub fn validate_rename_horse(
@@ -112,11 +161,7 @@ pub fn validate_rename_horse(
         Ok(r) => r,
         Err(e) => return Some(e),
     };
-    horse_rename_problem(
-        realm,
-        world.horses.iter().find(|h| Some(h.id.as_str()) == o.horse_id),
-        o.name,
-    )
+    horse_rename_problem(realm, o.horse_id.and_then(|id| horse_by_id(world, id)), o.name)
 }
 
 /// `renameHorse.apply`: the horse takes the new name, trimmed.
@@ -125,10 +170,27 @@ pub fn apply_rename_horse(world: &mut WorldState, user_id: u64, o: &RenameReques
         return;
     }
     let Given::Text(name) = o.name else { return };
-    if let Some(h) = world.horses.iter_mut().find(|h| Some(h.id.as_str()) == o.horse_id) {
+    if let Some(h) = o.horse_id.and_then(|id| horse_mut(world, id)) {
         h.name = js_trim(name).to_string();
     }
 }
+
+pub(crate) static RENAME_HORSE_META: OrderMeta = OrderMeta::fns(
+    "renameHorse",
+    |w, s, o, _| validate_rename_horse(w, s.user_id, &rename_request(o)),
+    |w, s, o, _| apply_rename_horse(w, s.user_id, &rename_request(o)),
+)
+.keeps_script()
+.script(&[RENAME_HORSE_ACTION]);
+
+const RENAME_HORSE_ACTION: ScriptAction = ScriptAction {
+    name: "renameHorse",
+    group: ActionGroup::Ruling,
+    request: Request::Fields(&[arg("horseId"), arg("name")]),
+    cost: 10.0,
+    description: "Give a horse of my realm a new name: free and at once, from anywhere, like renaming a resident. Names need not be unique.",
+    returns: ScriptType::String,
+};
 
 fn names_well_formed<'a>(
     invariant: &str,

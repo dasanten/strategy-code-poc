@@ -1,7 +1,7 @@
-//! `apps/server/src/training.test.ts`, ported (T86.6). Left for the tickets whose parts they need:
-//! "refills from Food on the ground's tile" (`refillSource`, T86.3), `training in scripts` and
-//! `the Train default` (T86.12), `trainees sound` and the invariant checks of the long run
-//! (T86.13). The tests' `step` also runs the default scripts, which none of these give.
+//! Training (T86.6). Left for the tickets whose parts they need: "refills from Food on the
+//! ground's tile" (`refillSource`, T86.3), `training in scripts` and `the Train default` (T86.12),
+//! `trainees sound` and the invariant checks of the long run (T86.13). The tests' `step` also runs
+//! the default scripts, which none of these give.
 
 mod build_common;
 
@@ -291,4 +291,23 @@ fn keeps_training_over_a_long_run_the_teacher_switching_subjects() {
     assert_eq!(skill_of(at(&mut world, "a2"), SkillName::Combat), 15.0);
     assert!(skill_of(at(&mut world, "a3"), SkillName::Combat) > 0.0);
     assert_eq!(trained(&mut world, "t1"), 0.0);
+}
+
+/// Training wears a trainee's gear a little (`CONTEXT.md`: Wear): each equipped piece by
+/// `TRAINING_WEAR_BLOWS_PER_DAY` blows a game day, and only while they learn.
+#[test]
+fn training_wears_the_gear_a_trainee_has_equipped_a_little() {
+    use csp_shared::balance::{TRAINING_WEAR_BLOWS_PER_DAY, WEAR_BLOWS};
+    use csp_shared::world::Good;
+    let (mut world, t, mut orders) = setup();
+    at(&mut world, "a1").carried = [(Good::Sword, 1.0), (Good::Shield, 1.0)].into_iter().collect();
+    at(&mut world, "a2").carried = [(Good::Sword, 1.0)].into_iter().collect();
+    assert_eq!(send(&mut world, &t, &mut orders, teach("strength")), "ack");
+    assert_eq!(send(&mut world, &t, &mut orders, train("a1", "g1")), "ack");
+    run(&mut world, &t, TICKS_PER_GAME_DAY as usize);
+    let worn = |id: &str, g| csp_sim::wear::in_use(&world, id, g);
+    let day = TRAINING_WEAR_BLOWS_PER_DAY;
+    near(worn("a1", Good::Sword), day / WEAR_BLOWS.get("sword").unwrap(), 4);
+    near(worn("a1", Good::Shield), day / WEAR_BLOWS.get("shield").unwrap(), 4);
+    assert_eq!(worn("a2", Good::Sword), 0.0, "standing by wears nothing");
 }

@@ -1,11 +1,9 @@
-//! `lost-post.test.ts`, one test per `it`: a captured trading post is a crime nobody knows of
-//! until a wandering trader or a witness brings the news (`CONTEXT.md`: Trading post, Crime,
-//! Wandering trader).
+//! A captured trading post is a crime nobody knows of until a wandering trader or a witness brings
+//! the news (`CONTEXT.md`: Trading post, Crime, Wandering trader), one test per case.
 //!
-//! lost-post.test.ts: saves from before / stay as they are: posts lost before were never heard of.
-//! That is the TypeScript's migration step 83, long before the freeze: the Rust server reads saves
-//! from `FREEZE_FORMAT_VERSION` (111) on (`csp-server`'s `world_format.rs`, ADR 0030), so the step
-//! and its test stay in TypeScript.
+//! Saves from before stay as they are: posts lost before were never heard of. That was a migration
+//! step long before the freeze: the Rust server reads saves from the freeze (format 111) on
+//! (`csp-server`'s `world_format.rs`, ADR 0030), so the step and its test are not in Rust.
 
 use std::sync::Arc;
 
@@ -188,7 +186,7 @@ impl Fixture {
 
     /// Steps the whole world until `done`, at most `ticks` times (`runUntil`).
     fn run_until(&mut self, done: impl Fn(&Fixture) -> bool, ticks: usize) {
-        let mut walking = Walking::new(Arc::new(self.terrain.clone()));
+        let mut walking = Walking::without_budget(Arc::new(self.terrain.clone()));
         let mut scratch = Scratch::default();
         let terrain = self.terrain.clone();
         for _ in 0..ticks {
@@ -359,7 +357,7 @@ fn remembers_it_from_when_the_news_came_however_long_the_post_stood_lost() {
 }
 
 #[test]
-#[ignore = "5.7 s alone; see #1132"]
+#[ignore = "6.6 s alone; see #1132"]
 fn drives_up_to_it_and_finds_out_running_the_whole_world_and_the_news_comes_in_by_the_next_post() {
     let mut f = fixture();
     let (post, trader, leader) = (f.posts[0].clone(), f.traders[0].clone(), f.leader.clone());

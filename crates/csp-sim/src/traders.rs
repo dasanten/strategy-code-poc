@@ -1,10 +1,13 @@
-//! Wandering traders (`traders.ts`, `CONTEXT.md`: Wandering trader): Trade Org carriages the HQ
+//! Wandering traders (`CONTEXT.md`: Wandering trader): Trade Org carriages the HQ
 //! sends round a fixed loop of its trading posts and itself, apart from the caravans, so posts can
 //! hold goods they don't produce and new Food and Coins reach them. Crew, escort, Food on board and
 //! a lost carriage go as for a caravan, and share its code (`step_crew`). The trader is plain data
 //! (ADR 0002); each tick the game gives its crew drive, pick-up, drop and walk orders, which request
 //! actions like a Player's do.
 
+use crate::world_index::{
+    building_index, city_buildings, city_by_id, city_index, resident_by_id, resident_index,
+};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -25,7 +28,7 @@ use crate::caravans::{
 };
 use crate::goods_deps::new_id;
 use crate::names::resident_names_taken;
-use crate::queries::carriages::{caravan_food_for, carriage_capacity, crew_ids_of};
+use crate::queries::carriages::{caravan_food_for, carriage_capacity, crew_ids_of, trader_food};
 use crate::queries::city::town_hall_of;
 use crate::queries::city_area::{in_city_area, is_city_building};
 use crate::queries::goods::{units_that_fit, units_that_fit_carriage};
@@ -52,7 +55,7 @@ fn dist(size: i32, a: (f64, f64), b: (f64, f64)) -> f64 {
 /// Where a stop lies, for how far its neighbours on a loop are (`placeOf`): the middle of its town
 /// hall, by the TypeScript's default map size.
 fn place_of(world: &WorldState, stop_id: &str) -> Option<(f64, f64)> {
-    let city = world.cities.iter().find(|c| c.id == stop_id)?;
+    let city = city_by_id(world, stop_id)?;
     let hall = town_hall_of(world, city)?;
     let (x, y) = middle_of(placed(hall), MAP_SIZE);
     Some((f64::from(x), f64::from(y)))
@@ -175,7 +178,8 @@ pub fn put_hq_on_loops(world: &mut WorldState, size: i32) {
 /// between its load and the warehouse, leaving what it has over that and taking what it has under.
 /// When the carriage can't hold all that (`capacity`), each good's half way is cut by the same
 /// share, so every good travels. The Food the crew keep on board (`keep_food`) is not load, but it
-/// takes up room. So does the Food it wants before it leaves the HQ (`food_to_hold`), of which it
+/// takes up room. So does the Food it wants before it leaves the HQ or a post (`food_to_hold`: what
+/// the way to its next stop eats), of which it
 /// takes what it lacks, as far as the warehouse has it.
 pub fn even_out_load(
     there: &Stock,
@@ -240,7 +244,7 @@ fn trader_stop(world: &WorldState, t: &Trader) -> Option<usize> {
         TraderStop::CoinWarehouse => {
             let w = end.warehouse?;
             let coins = trade_coin_warehouse(world, &world.buildings[w])?.id.clone();
-            world.buildings.iter().position(|b| b.id == coins)
+            building_index(world, &coins)
         }
     }
 }
@@ -275,14 +279,22 @@ fn way_food_to(world: &WorldState, t: &Trader, stop_id: &str, ki: usize, size: i
     let Some(to) = place_of(world, stop_id) else { return 0.0 };
     let k = &world.carriages[ki];
     let stops = calls_on_the_way(world, (k.x, k.y), to, size).len() as f64;
-    food_for_way(t.escort_ids.len() as f64, dist(size, (k.x, k.y), to), stops)
+    food_for_way(t.escort_ids.len() as f64, dist(size, (k.x, k.y), to), stops, trader_food)
 }
 
-/// Whether a trader about to leave the HQ stays for Food (`waitsForFood`, `CONTEXT.md`: Waiting
-/// for Food): it holds too little for the way, so it stands at the goods warehouse until that has
-/// some, then evens out again, which takes what it lacks.
+/// Whether carriage `ki` stands at the storage or goods warehouse of post `post_id`.
+fn stands_at_post_stop(world: &WorldState, post_id: &str, ki: usize, size: i32) -> bool {
+    let RouteEnd { storage, warehouse } = post_end(world, post_id);
+    let k = &world.carriages[ki];
+    let at = |b: usize| is_at((k.x as i32, k.y as i32), placed(&world.buildings[b]), size);
+    storage.is_some_and(at) || warehouse.is_some_and(at)
+}
+
+/// Whether a trader about to leave the HQ or a post stays for Food (`waitsForFood`, `CONTEXT.md`:
+/// Waiting for Food): it holds too little for the way to its next stop, so it stands at the goods
+/// warehouse there until that has some, then evens out again, which takes what it lacks.
 fn waits_for_food(world: &mut WorldState, ti: usize, ki: usize, size: i32) -> bool {
-    let Some(w) = hq_end(world).warehouse else { return false };
+    let Some(w) = trader_end(world, &world.traders[ti]).warehouse else { return false };
     let next = next_stop(world, &world.traders[ti]);
     let want = way_food_to(world, &world.traders[ti], &next, ki, size);
     if held(&world.carriages[ki].load, Good::Food) >= want {
@@ -322,7 +334,7 @@ fn reach_lost_post(world: &mut WorldState, ti: usize, ki: usize, size: i32) {
     let t = &world.traders[ti];
     let crew: Vec<usize> = crew_ids_of(t.driver_id.as_deref(), &t.escort_ids)
         .iter()
-        .filter_map(|id| world.residents.iter().position(|r| &r.id == id))
+        .filter_map(|id| resident_index(world, id))
         .filter(|&i| {
             let r = &world.residents[i];
             r.health > 0.0 && dist(size, (r.x, r.y), k) <= SIGHT_RANGE
@@ -390,11 +402,8 @@ fn drive_to_lost_post(
     if horse_lies_down(world, ki) {
         return;
     }
-    let standing: Vec<&Building> = world
-        .buildings
-        .iter()
-        .filter(|b| b.city_id.as_deref() == Some(city.id.as_str()) && is_city_building(b))
-        .collect();
+    let standing: Vec<&Building> =
+        city_buildings(world, &city.id).filter(|b| is_city_building(b)).collect();
     if world.traders[ti].misses >= TRADER_DRIVE_TRIES || standing.is_empty() {
         go_on(world, ti);
         return;
@@ -437,9 +446,10 @@ fn next_of(goods: &mut Stock, keeps: &[Good], most: impl Fn(Good) -> f64) -> Opt
 /// drives that end short of it; at a storage, top up the Food on board for its crew; at a
 /// warehouse, even out its load (`even_out_load`), leaving first, beyond what the warehouse keeps
 /// for deliveries; then go on. At the HQ its Coins are moved in its coin warehouse after the other
-/// goods; at its goods warehouse the trader first waits for its escort to be armed, with no post
-/// left stays there, and leaves only with enough Food for the way (`waits_for_food`).
-fn run_trader(world: &mut WorldState, ti: usize, ri: usize, ki: usize, size: i32) {
+/// goods; at its goods warehouse the trader first waits for its escort to be armed and with no post
+/// left stays there. At the HQ and at a post alike it leaves only with enough Food for the way to
+/// its next stop (`waits_for_food`).
+pub(crate) fn run_trader(world: &mut WorldState, ti: usize, ri: usize, ki: usize, size: i32) {
     let c = Convoy::Trader(ti);
     if let Some(lost) = lost_post_ahead(world, &world.traders[ti]) {
         drive_to_lost_post(world, ti, &lost, ri, ki, size);
@@ -473,7 +483,7 @@ fn run_trader(world: &mut WorldState, ti: usize, ri: usize, ki: usize, size: i32
         return;
     }
     if world.traders[ti].stop == TraderStop::Storage {
-        if !top_up_food(world, c, ri, stop, ki) {
+        if !top_up_food(world, c, ri, stop, ki, None) {
             world.traders[ti].stop = TraderStop::Warehouse;
         }
         return;
@@ -481,9 +491,7 @@ fn run_trader(world: &mut WorldState, ti: usize, ri: usize, ki: usize, size: i32
     let at_hq = at_the_hq(world, &world.traders[ti]);
     if world.traders[ti].stop == TraderStop::Warehouse && at_hq {
         let t = &world.traders[ti];
-        let armed = t.escort_ids.iter().all(|id| {
-            world.residents.iter().find(|r| &r.id == id).is_none_or(|r| is_armed(&r.carried))
-        });
+        let armed = t.escort_ids.iter().all(|id| resident_by_id(world, id).is_none_or(is_armed));
         if !armed || t.r#loop.len() < 2 {
             return;
         }
@@ -502,12 +510,8 @@ fn run_trader(world: &mut WorldState, ti: usize, ri: usize, ki: usize, size: i32
             spare.insert(g, had - owed_by(world, &b.id, g));
         }
         let t = &world.traders[ti];
-        let food_to_hold = if at_hq {
-            let next = next_stop(world, t);
-            way_food_to(world, t, &next, ki, size)
-        } else {
-            0.0
-        };
+        let next = next_stop(world, t);
+        let food_to_hold = way_food_to(world, t, &next, ki, size);
         let plan = even_out_load(
             &spare,
             &world.carriages[ki].load,
@@ -551,7 +555,7 @@ fn run_trader(world: &mut WorldState, ti: usize, ri: usize, ki: usize, size: i32
     world.traders[ti].plan = Some(plan);
     if world.traders[ti].stop == TraderStop::Warehouse && coins_left {
         world.traders[ti].stop = TraderStop::CoinWarehouse;
-    } else if !at_hq || !waits_for_food(world, ti, ki, size) {
+    } else if !waits_for_food(world, ti, ki, size) {
         go_on(world, ti);
     }
 }
@@ -562,7 +566,7 @@ fn run_trader(world: &mut WorldState, ti: usize, ri: usize, ki: usize, size: i32
 fn follow_posts(world: &mut WorldState, ti: usize, posts: &[String], size: i32) {
     let stops = world.traders[ti].r#loop.clone();
     for id in stops {
-        if !world.cities.iter().any(|c| c.id == id) {
+        if !city_index(world, &id).is_some() {
             drop_from_loop(&mut world.traders[ti], &id);
         }
     }
@@ -604,8 +608,8 @@ pub fn step_traders(world: &mut WorldState, size: i32, terrain: Option<&TerrainM
     let posts: Vec<String> = trading_posts(world).into_iter().map(|c| c.id.clone()).collect();
     let mut ti = 0;
     while ti < world.traders.len() {
-        let ids: HashSet<String> = world.residents.iter().map(|r| r.id.clone()).collect();
-        world.traders[ti].escort_ids.retain(|id| ids.contains(id));
+        let WorldState { traders, residents, .. } = &mut *world;
+        traders[ti].escort_ids.retain(|id| residents.iter().any(|r| r.id == *id));
         let carriage = world.carriages.iter().position(|k| k.id == world.traders[ti].carriage_id);
         let (Some(hq), Some(ki)) = (hq.as_deref(), carriage) else {
             world.traders.remove(ti);
@@ -700,7 +704,7 @@ pub fn traders_sound(world: &WorldState, terrain: &TerrainMap) -> Vec<InvariantV
             })
         };
         for id in &t.r#loop {
-            if !world.cities.iter().any(|c| &c.id == id) {
+            if !city_index(world, id).is_some() {
                 fail(format!("has {id} on its loop, which is no city"), vec![id.clone()]);
             }
         }
@@ -741,7 +745,7 @@ pub fn traders_sound(world: &WorldState, terrain: &TerrainMap) -> Vec<InvariantV
             fail("has no driver, though an escort could take over".into(), vec![]);
         }
         for id in crew_ids_of(t.driver_id.as_deref(), &t.escort_ids) {
-            match world.residents.iter().find(|x| x.id == id) {
+            match resident_by_id(world, &id) {
                 None => fail(format!("has crew {id}, who doesn't exist"), vec![]),
                 Some(r) if r.owner.is_some() || r.city_id != hq => {
                     fail(format!("has crew {id}, who isn't of the Trade Org HQ"), vec![id.clone()])
@@ -795,10 +799,34 @@ pub fn traders_sound(world: &WorldState, terrain: &TerrainMap) -> Vec<InvariantV
                     );
                 }
             }
+            // Just gone on from a post, its carriage still standing there (T100.8).
+            let from = t
+                .r#loop
+                .iter()
+                .position(|p| *p == t.post_id)
+                .map(|i| t.r#loop[(i + t.r#loop.len() - 1) % t.r#loop.len()].clone());
+            let from = from.filter(|p| *p != t.post_id && Some(p) != hq.as_ref());
+            if let Some(from) = from.filter(|_| t.heading == Heading::Post) {
+                if stands_at_post_stop(world, &from, ki, terrain.size) {
+                    let want =
+                        way_food_to(world, t, &t.post_id, ki, terrain.size) - SET_OFF_FOOD_SLACK;
+                    let food = held(&world.carriages[ki].load, Good::Food);
+                    if food < want {
+                        fail(
+                            format!(
+                                "set off from post {from} with {} Food, wanting {}",
+                                n(food),
+                                n(want)
+                            ),
+                            vec![world.carriages[ki].id.clone()],
+                        );
+                    }
+                }
+            }
         }
     }
     out
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

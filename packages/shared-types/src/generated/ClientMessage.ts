@@ -4,4 +4,4 @@ import type { OrderRequest } from "./OrderRequest.js";
 /**
  * Messages the client sends over the WebSocket (`ClientMessage`).
  */
-export type ClientMessage = { "type": "order", requestId: string, order: OrderRequest, } | { "type": "found", requestId: string, realmName: string, leaderName: string, } | { "type": "watch", ids: Array<string>, };
+export type ClientMessage = { "type": "order", requestId: string, order: OrderRequest, } | { "type": "found", requestId: string, realmName: string, leaderName: string, } | { "type": "watch", ids: Array<string>, } | { "type": "watchCity", cityId: string | null, };

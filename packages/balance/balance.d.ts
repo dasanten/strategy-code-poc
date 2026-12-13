@@ -2,15 +2,48 @@
 
 /** The shape of `balance.json`: every number the client reads. */
 export interface Balance {
+  readonly GAME_CLOCK_SPEED: number
+  readonly FINE_STEPS: number
   readonly MAP_SIZE: number
   readonly TERRAIN_SHARES: {
-    sea: number
     lake: number
     mountain: number
     hills: number
     forest: number
     [key: string]: number
   }
+  readonly MAINLAND_SHARE: number
+  readonly MAINLAND_STRETCH: number
+  readonly JOIN_SEA_SHARE: number
+  readonly ISLAND_COUNT: number
+  readonly ISLAND_RADIUS: {
+    min: number
+    max: number
+    minTiles: number
+    [key: string]: number
+  }
+  readonly NARROWEST_STRAIT: number
+  readonly ISLAND_OFFSHORE_SHARE: number
+  readonly HEARTLAND_COUNT: number
+  readonly FRONTIER_REGION_COUNT: number
+  readonly SMALL_WORLD_SHARE: number
+  readonly SMALL_WORLD_MIN_SIZE: number
+  readonly SMALL_WORLD_HEARTLANDS: number
+  readonly SMALL_WORLD_FRONTIERS: number
+  readonly REGION_BORDER_WIDTH: number
+  readonly PASS_WIDTH: number
+  readonly SEA_ARM_SHARE: number
+  readonly SECOND_WAY_SHARE: number
+  readonly HEARTLAND_TERRAIN: {
+    mountain: number
+    hills: number
+    forest: number
+    [key: string]: number
+  }
+  readonly HEARTLAND_GROVE_SPACING: number
+  readonly HEARTLAND_GROVE_RADIUS: number
+  readonly HEARTLAND_GROVE_GAP: number
+  readonly ISLAND_RELIEF: number
   readonly NODE_DENSITY: {
     forest: {
       '1': number
@@ -30,6 +63,11 @@ export interface Balance {
       '3': number
       [key: string]: number
     }
+    coal: {
+      '2': number
+      '3': number
+      [key: string]: number
+    }
     [key: string]: {
       '1': number
       [key: string]: number
@@ -43,6 +81,59 @@ export interface Balance {
     }
   }
   readonly NODE_MIN_SPACING: number
+  readonly FRONTIER_NODE_DENSITY: number
+  readonly ISLAND_NODE_DENSITY: number
+  readonly RICHNESS_FACTOR: {
+    poor: number
+    normal: number
+    rich: number
+    [key: string]: number
+  }
+  readonly FRONTIER_RICH_NODES: number
+  readonly RICHER_NODE_REACH: number
+  readonly GOLD_NODE_DENSITY: number
+  readonly VEIN_CREW_DAYS: {
+    normal: number
+    rich: number
+    [key: string]: number
+  }
+  readonly VEIN_STOCK: {
+    ironOre: {
+      normal: number
+      rich: number
+      [key: string]: number
+    }
+    goldOre: {
+      normal: number
+      rich: number
+      [key: string]: number
+    }
+    coal: {
+      normal: number
+      rich: number
+      [key: string]: number
+    }
+    [key: string]: {
+      normal: number
+      rich: number
+      [key: string]: number
+    }
+  }
+  readonly VEIN_THINNING: number
+  readonly VEIN_NEARLY_GONE: number
+  readonly NEW_VEIN_SPOT_REACH: number
+  readonly VEIN_RETURN_DAYS: number
+  readonly STARTING_SITES_PER_HEARTLAND: number
+  readonly STARTING_SITE_WALK: {
+    minMinutes: number
+    maxMinutes: number
+    minTiles: number
+    maxTiles: number
+    [key: string]: number
+  }
+  readonly STARTING_SITE_WAY_DISTANCE: number
+  readonly STARTING_SITE_NODE_REACH: number
+  readonly STARTING_SITE_FOREST_REACH: number
   readonly TERRAIN_SPEED: {
     '0': number
     '1': number
@@ -74,7 +165,12 @@ export interface Balance {
   }
   readonly START_SPARE_HOUSES: number
   readonly START_FOOD: number
+  readonly START_COINS: number
   readonly START_CARRIED_FOOD: number
+  readonly START_SPEARS: number
+  readonly START_WOOD: number
+  readonly START_STONE: number
+  readonly START_TOOLS: number
   readonly START_HORSES: number
   readonly START_STABLE_FOOD: number
   readonly HORSE_FOOD_PER_DAY: number
@@ -84,6 +180,8 @@ export interface Balance {
   readonly HORSE_HUNGRY_SHARE: number
   readonly HORSE_WAKE_HEALTH: number
   readonly STABLE_FEED_DAYS: number
+  readonly STABLE_HAND_FEED_DAYS: number
+  readonly STABLE_HAND_WORK_MINUTES: number
   readonly NPC_STABLE_REFILL_DAYS: number
   readonly NPC_STABLE_HUNGRY_DAYS: number
   readonly NPC_START_HORSES: number
@@ -114,6 +212,8 @@ export interface Balance {
   }
   readonly HORSE_START_AGE_MIN: number
   readonly HORSE_START_AGE_MAX: number
+  readonly CREATIVE_STAT_MAX: number
+  readonly CREATIVE_HORSE_AGE_MAX: number
   readonly HORSE_SPEED_EFFECT: number
   readonly HORSE_SPEED_LIMIT: number
   readonly HORSE_STRENGTH_EFFECT: number
@@ -123,11 +223,18 @@ export interface Balance {
   readonly CITY_MIN_DISTANCE: number
   readonly CITY_BUILDING_REACH: number
   readonly CITY_AREA_MARGIN: number
+  readonly CITY_REACH_WALK: number
+  readonly REST_WAKE_MARGIN: number
+  readonly REST_DAYS_MAX: number
+  readonly REST_HANDS_MOVED: number
   readonly WALL_ENCLOSES_MAX: number
   readonly SIGHT_RANGE: number
   readonly LAST_SEEN_EVERY_TICKS: number
-  readonly NPC_VILLAGES: number
-  readonly NPC_TOWNS: number
+  readonly NPC_TOWNS_PER_FRONTIER: number
+  readonly NPC_VILLAGES_PER_FRONTIER: number
+  readonly NPC_VILLAGES_PER_HEARTLAND: number
+  readonly NPC_STARTING_SITE_CLEARANCE: number
+  readonly NPC_WAY_CLEARANCE: number
   readonly NPC_CITY_MIN_DISTANCE: number
   readonly NPC_VILLAGE: {
     size: number
@@ -158,17 +265,35 @@ export interface Balance {
     [key: string]: number
   }
   readonly NPC_FOOD_SHORT_DAYS: number
+  readonly NPC_FOOD_REFILL_DAYS: number
   readonly WORK_FOOD_KEPT: number
   readonly NPC_SOLDIER_SHARE: number
+  readonly NPC_STEEL_KIT: string[]
+  readonly NPC_ARCHER_SHARE: number
+  readonly NPC_ARCHER_ARROWS: number
   readonly NPC_SOLDIERS_ON_HALL: number
   readonly NPC_SOLDIERS_AT_GATE: number
   readonly NPC_POST_AROUND_HALL: number
   readonly NPC_TRAIN_TURN_TICKS: number
   readonly NPC_PATROLS_MAX: number
   readonly NPC_SOLDIERS_PER_PATROL: number
+  readonly NPC_HUNT_REACH: number
+  readonly NPC_HUNTERS_PER_THIEF: number
+  readonly NPC_DEMAND_OUTWEIGH_TIMES: number
+  readonly NPC_DEMAND_MIN_STRENGTH: number
+  readonly NPC_DEMAND_COINS: number
+  readonly NPC_DEMAND_DAYS: number
+  readonly NPC_DEMAND_AGAIN_DAYS: number
+  readonly NPC_DEMAND_REFUSED_STANDING: number
+  readonly NEW_REALM_SHELTER_DAYS: number
+  readonly NPC_NODE_GUARD_RANGE: number
+  readonly NPC_TAKE_OUTWEIGH_TIMES: number
+  readonly NPC_TAKE_PARTY_MIN: number
+  readonly NPC_SITE_ESCORTS: number
   readonly NPC_PATROL_WALL_STOPS: number
   readonly NPC_PATROL_ROAD_STOPS: number
   readonly NPC_WAR_CHEST_PER_RESIDENT: number
+  readonly NPC_TOOLS_SPARE: number
   readonly NPC_GATE_WATCH_RANGE: number
   readonly NPC_ADULTS_PER_PAIR: number
   readonly CARRYING_DAYS: number
@@ -191,6 +316,13 @@ export interface Balance {
     [key: string]: number
   }
   readonly NPC_JOB_MARGIN: number
+  readonly NPC_JOB_WEIGHTS: {
+    distance: number
+    danger: number
+    crew: number
+    most: number
+    [key: string]: number
+  }
   readonly NPC_RESIDENTS_PER_NEEDS_STEP: number
   readonly NPC_BUILDERS: number
   readonly NPC_ROAD_CREW: number
@@ -205,8 +337,10 @@ export interface Balance {
     goldOre: number
     coins: number
     spear: number
+    tools: number
     [key: string]: number
   }
+  readonly NPC_SURPLUS_PAST_CAP: number
   readonly NPC_WALL_STEP: number
   readonly NPC_INNER_WALL_REACH: number
   readonly CITY_GRID_BLOCK: number
@@ -214,7 +348,10 @@ export interface Balance {
   readonly CITY_SIDE_LANE_GAP: number
   readonly CITY_QUARTER_ROWS: number
   readonly NPC_WALL_TILES_PER_TRIP: number
+  readonly NPC_STONE_WALL_RESIDENTS: number
+  readonly NPC_WALL_STONE_SET_ASIDE_TILES: number
   readonly NPC_NODE_REACH: number
+  readonly NPC_NODE_GIVEN_UP_DAYS: number
   readonly NPC_RESIDENTS_PER_SCOUT: number
   readonly NPC_SCOUT_LIMIT: number
   readonly NPC_SCOUT_SECTOR: number
@@ -228,13 +365,48 @@ export interface Balance {
   readonly NPC_FULL_RESIDENTS_PER_DAY: number
   readonly NPC_FULL_DAYS_LEAST: number
   readonly NPC_FULL_DIP_DAYS: number
+  readonly NPC_FOUND_FOOD_SURPLUS_SHARE: number
   readonly NPC_FOUND_RESIDENTS_PER_MEMBER: number
   readonly NPC_FOUND_PARTY_MOST: number
+  readonly NPC_ESCORT_TOWN_RESIDENTS: number
+  readonly NPC_TRADER_ESCORTS: number
+  readonly NPC_FOUND_ESCORT_SHARE: number
   readonly NPC_FOUND_SAMPLES: number
   readonly NPC_FOUND_REACH: number
   readonly NPC_FOUND_FOOD_DAYS: number
   readonly NPC_FOUND_GIVE_UP_DAYS: number
   readonly NPC_FOUND_STANDING: number
+  readonly NPC_DAUGHTER_TAKES_MOTHERS_TEMPERAMENT: number
+  readonly NPC_STANCE: {
+    fortifyThreat: number
+    fortifySoldiers: number
+    fortifyEscorts: number
+    fortifyGateWatch: number
+    fortifyDanger: number
+    tradeNeed: number
+    tradeSurplusCap: number
+    tradeTraders: number
+    expandNeed: number
+    expandFullDays: number
+    expandScouts: number
+    temperamentTilt: number
+    [key: string]: number
+  }
+  readonly NPC_ACTING_FIRST: {
+    allyThreat: number
+    hireThreat: number
+    hireSoldiers: number
+    hireDays: number
+    [key: string]: number
+  }
+  readonly NPC_RETALIATE: {
+    threat: number
+    endsBelow: number
+    marchThreat: number
+    marchStanding: number
+    marchOutweigh: number
+    [key: string]: number
+  }
   readonly TRADE_ORG_HQ: {
     innerRadius: number
     outerRadius: number
@@ -251,6 +423,8 @@ export interface Balance {
       ironOre: number
       iron: number
       goldOre: number
+      coal: number
+      steel: number
       [key: string]: number
     }
     [key: string]: number | {
@@ -259,6 +433,8 @@ export interface Balance {
       ironOre: number
       iron: number
       goldOre: number
+      coal: number
+      steel: number
       [key: string]: number
     }
   }
@@ -278,10 +454,13 @@ export interface Balance {
       ironOre: number
       iron: number
       goldOre: number
+      coal: number
+      steel: number
       spear: number
       sword: number
       shield: number
       armour: number
+      tools: number
       [key: string]: number
     }
     [key: string]: number | {
@@ -291,10 +470,13 @@ export interface Balance {
       ironOre: number
       iron: number
       goldOre: number
+      coal: number
+      steel: number
       spear: number
       sword: number
       shield: number
       armour: number
+      tools: number
       [key: string]: number
     }
   }
@@ -310,6 +492,15 @@ export interface Balance {
     sword: number
     shield: number
     armour: number
+    coal: number
+    steel: number
+    steelSword: number
+    steelShield: number
+    steelArmour: number
+    tools: number
+    bow: number
+    crossbow: number
+    arrows: number
     [key: string]: number
   }
   readonly HQ_FLOOR_FACTOR: number
@@ -325,6 +516,15 @@ export interface Balance {
     sword: number
     shield: number
     armour: number
+    coal: number
+    steel: number
+    steelSword: number
+    steelShield: number
+    steelArmour: number
+    tools: number
+    bow: number
+    crossbow: number
+    arrows: number
     [key: string]: number
   }
   readonly PRICE_REFERENCE_FLOORS: number
@@ -341,6 +541,7 @@ export interface Balance {
   readonly CARAVAN_FOOD_PER_ESCORT: number
   readonly CARAVAN_GUARD_RANGE: number
   readonly CARAVAN_FOOD: number
+  readonly CARAVAN_WAY_FOOD: number
   readonly WAY_FOOD_MARGIN: number
   readonly HQ_PEOPLE_FOOD_DAYS: number
   readonly WAITING_HORSE_FOOD: number
@@ -348,6 +549,7 @@ export interface Balance {
   readonly CARAVAN_SPREAD: number
   readonly TRADERS: number
   readonly TRADER_ESCORTS: number
+  readonly TRADER_FOOD: number
   readonly TRADER_DRIVE_TRIES: number
   readonly TRADER_STOP_REACH: number
   readonly TRADER_STOP_TICKS: number
@@ -356,7 +558,6 @@ export interface Balance {
   readonly DELIVERY_FEE_PER_KG_TILE: number
   readonly DELIVERY_DRIVE_TRIES: number
   readonly TRANSFER_FEE_FACTOR: number
-  readonly SEA_COUNT: number
   readonly GOOD_WEIGHT: {
     food: number
     wood: number
@@ -369,18 +570,75 @@ export interface Balance {
     sword: number
     shield: number
     armour: number
+    coal: number
+    steel: number
+    steelSword: number
+    steelShield: number
+    steelArmour: number
+    tools: number
+    bow: number
+    crossbow: number
+    arrows: number
     [key: string]: number
   }
   readonly WEAPON_ATTACK: {
     spear: number
     sword: number
+    steelSword: number
+    bow: number
+    crossbow: number
     [key: string]: number
   }
+  readonly SHOT_REACH: {
+    bow: number
+    crossbow: number
+    [key: string]: number
+  }
+  readonly SHOT_TICKS: {
+    bow: number
+    crossbow: number
+    [key: string]: number
+  }
+  readonly SHOT_DAMAGE: {
+    bow: number
+    crossbow: number
+    [key: string]: number
+  }
+  readonly SHOT_SKILL_LIMIT: {
+    bow: number
+    crossbow: number
+    [key: string]: number
+  }
+  readonly SHOT_PIERCE: {
+    bow: number
+    crossbow: number
+    [key: string]: number
+  }
+  readonly WALL_SHOT_REACH_BONUS: number
   readonly PROTECTION_DEFENCE: {
     shield: number
     armour: number
+    steelShield: number
+    steelArmour: number
     [key: string]: number
   }
+  readonly WEAR_BLOWS: {
+    spear: number
+    sword: number
+    shield: number
+    armour: number
+    steelSword: number
+    steelShield: number
+    steelArmour: number
+    [key: string]: number
+  }
+  readonly TRAINING_WEAR_BLOWS_PER_DAY: number
+  readonly WORN_FROM: number
+  readonly NEARLY_BROKEN_FROM: number
+  readonly MEND_RECIPE_SHARE: number
+  readonly MEND_WORK_SHARE: number
+  readonly WORN_PRICE_SHARE: number
+  readonly NEARLY_BROKEN_PRICE_SHARE: number
   readonly CARRY_BASE: number
   readonly CARRY_PER_STRENGTH: number
   readonly FOOD_PER_DAY: number
@@ -399,6 +657,7 @@ export interface Balance {
   readonly DOWN_DAYS: number
   readonly WAKE_HEALTH: number
   readonly FEED_UNITS: number
+  readonly EQUIP_TICKS: number
   readonly HEAL_DAYS: number
   readonly HUNGER_ENDURANCE_AVERAGE: number
   readonly HUNGER_ENDURANCE_EFFECT: number
@@ -415,7 +674,13 @@ export interface Balance {
   }
   readonly ENDURANCE_TERRAIN_EFFECT: number
   readonly FOOD_SURPLUS_DAYS: number
+  readonly FOOD_LOW_DAYS: number
   readonly CHILD_STAT_SPREAD: number
+  readonly DRIFTER_REALM_CAP: number
+  readonly DRIFTER_WAIT_DAYS: number
+  readonly DRIFTER_DISTANCE_MIN: number
+  readonly DRIFTER_DISTANCE_MAX: number
+  readonly DRIFTER_FOOD: number
   readonly WALK_TICKS_PER_TILE: number
   readonly PATH_DETOUR_LIMIT: number
   readonly PATH_DETOUR_SLACK: number
@@ -442,6 +707,8 @@ export interface Balance {
   readonly HUNGRY_HORSE_PACE: number
   readonly CARRIAGE_MAX_CAPACITY: number
   readonly PASSENGER_WEIGHT: number
+  readonly FAR_FROM_STORAGE_GAME_HOURS: number
+  readonly STORAGE_BESIDE_TILES: number
   readonly BOAT_CAPACITY: number
   readonly SHIP_CAPACITY: number
   readonly SHIP_MIN_CREW: number
@@ -500,6 +767,7 @@ export interface Balance {
     times: number
     soldiers: number
     giveUpDays: number
+    packDays: number
     walkMargin: number
     packRoom: number
     postReach: number
@@ -515,8 +783,34 @@ export interface Balance {
   readonly DIRECTIVE_PUNISH_WORTH: number
   readonly DIRECTIVE_BUY_OFF_PRICE: number
   readonly BUILD_MATERIALS: {
-    lumberCamp: Record<string, never>
-    quarry: {
+    townHall: {
+      wood: number
+      stone: number
+      [key: string]: number
+    }
+    house: {
+      wood: number
+      [key: string]: number
+    }
+    storage: {
+      wood: number
+      stone: number
+      [key: string]: number
+    }
+    wall: {
+      wood: number
+      [key: string]: number
+    }
+    gate: {
+      wood: number
+      [key: string]: number
+    }
+    tower: {
+      wood: number
+      [key: string]: number
+    }
+    farm: Record<string, never>
+    stable: {
       wood: number
       [key: string]: number
     }
@@ -525,10 +819,11 @@ export interface Balance {
       stone: number
       [key: string]: number
     }
-    stable: {
+    quarry: {
       wood: number
       [key: string]: number
     }
+    lumberCamp: Record<string, never>
     smelter: {
       stone: number
       wood: number
@@ -545,46 +840,23 @@ export interface Balance {
       iron: number
       [key: string]: number
     }
-    townHall: {
+    trainingGround: {
       wood: number
       stone: number
-      [key: string]: number
-    }
-    wall: {
-      wood: number
-      [key: string]: number
-    }
-    gate: {
-      wood: number
       [key: string]: number
     }
     road: {
       stone: number
       [key: string]: number
     }
-    house: {
+    carriage: {
       wood: number
-      [key: string]: number
-    }
-    storage: {
-      wood: number
-      stone: number
-      [key: string]: number
-    }
-    farm: Record<string, never>
-    trainingGround: {
-      wood: number
-      stone: number
+      iron: number
       [key: string]: number
     }
     haven: {
       wood: number
       stone: number
-      [key: string]: number
-    }
-    carriage: {
-      wood: number
-      iron: number
       [key: string]: number
     }
     boat: {
@@ -596,55 +868,98 @@ export interface Balance {
       iron: number
       [key: string]: number
     }
-    [key: string]: Record<string, never> | {
-      wood: number
-      [key: string]: number
-    } | {
-      wood: number
-      stone: number
-      [key: string]: number
-    } | {
-      stone: number
-      wood: number
-      [key: string]: number
-    } | {
-      stone: number
-      iron: number
-      [key: string]: number
-    } | {
-      stone: number
-      wood: number
-      iron: number
-      [key: string]: number
-    } | {
-      stone: number
-      [key: string]: number
-    } | {
+    ram: {
       wood: number
       iron: number
       [key: string]: number
     }
+    catapult: {
+      wood: number
+      iron: number
+      stone: number
+      [key: string]: number
+    }
+    [key: string]: {
+      wood: number
+      stone: number
+      [key: string]: number
+    } | {
+      wood: number
+      [key: string]: number
+    } | Record<string, never> | {
+      stone: number
+      wood: number
+      [key: string]: number
+    } | {
+      stone: number
+      iron: number
+      [key: string]: number
+    } | {
+      stone: number
+      wood: number
+      iron: number
+      [key: string]: number
+    } | {
+      stone: number
+      [key: string]: number
+    } | {
+      wood: number
+      iron: number
+      [key: string]: number
+    } | {
+      wood: number
+      iron: number
+      stone: number
+      [key: string]: number
+    }
   }
   readonly BUILD_WORK: {
-    lumberCamp: number
-    quarry: number
-    mine: number
+    townHall: number
+    house: number
+    storage: number
+    wall: number
+    gate: number
+    tower: number
+    farm: number
     stable: number
+    mine: number
+    quarry: number
+    lumberCamp: number
     smelter: number
     mint: number
     smithy: number
-    townHall: number
-    wall: number
-    gate: number
-    road: number
-    house: number
-    storage: number
-    farm: number
     trainingGround: number
-    haven: number
+    road: number
     carriage: number
+    haven: number
     boat: number
     ship: number
+    ram: number
+    catapult: number
+    [key: string]: number
+  }
+  readonly STONE_BUILD_MATERIALS: {
+    wall: {
+      stone: number
+      [key: string]: number
+    }
+    gate: {
+      stone: number
+      [key: string]: number
+    }
+    tower: {
+      stone: number
+      [key: string]: number
+    }
+    [key: string]: {
+      stone: number
+      [key: string]: number
+    }
+  }
+  readonly STONE_BUILD_WORK: {
+    wall: number
+    gate: number
+    tower: number
     [key: string]: number
   }
   readonly MOUNTAIN_ROAD_WORK_FACTOR: number
@@ -657,9 +972,9 @@ export interface Balance {
   readonly INTELLECT_AVERAGE: number
   readonly WORKPLACE_MAX_WORKERS: {
     farm: number
-    lumberCamp: number
-    quarry: number
     mine: number
+    quarry: number
+    lumberCamp: number
     smelter: number
     mint: number
     smithy: number
@@ -667,9 +982,9 @@ export interface Balance {
   }
   readonly WORKPLACE_WRECK_WORTH: {
     farm: number
-    lumberCamp: number
-    quarry: number
     mine: number
+    quarry: number
+    lumberCamp: number
     smelter: number
     mint: number
     smithy: number
@@ -677,9 +992,9 @@ export interface Balance {
   }
   readonly WORKPLACE_SKILL: {
     farm: string
-    lumberCamp: string
-    quarry: string
     mine: string
+    quarry: string
+    lumberCamp: string
     smelter: string
     mint: string
     smithy: string
@@ -700,6 +1015,24 @@ export interface Balance {
         [key: string]: number
       } | {
         iron: number
+        [key: string]: number
+      }
+    } | {
+      input: {
+        iron: number
+        coal: number
+        [key: string]: number
+      }
+      output: {
+        steel: number
+        [key: string]: number
+      }
+      [key: string]: {
+        iron: number
+        coal: number
+        [key: string]: number
+      } | {
+        steel: number
         [key: string]: number
       }
     })[]
@@ -792,6 +1125,130 @@ export interface Balance {
         armour: number
         [key: string]: number
       }
+    } | {
+      input: {
+        steel: number
+        wood: number
+        [key: string]: number
+      }
+      output: {
+        steelSword: number
+        [key: string]: number
+      }
+      [key: string]: {
+        steel: number
+        wood: number
+        [key: string]: number
+      } | {
+        steelSword: number
+        [key: string]: number
+      }
+    } | {
+      input: {
+        steel: number
+        wood: number
+        [key: string]: number
+      }
+      output: {
+        steelShield: number
+        [key: string]: number
+      }
+      [key: string]: {
+        steel: number
+        wood: number
+        [key: string]: number
+      } | {
+        steelShield: number
+        [key: string]: number
+      }
+    } | {
+      input: {
+        steel: number
+        wood: number
+        [key: string]: number
+      }
+      output: {
+        steelArmour: number
+        [key: string]: number
+      }
+      [key: string]: {
+        steel: number
+        wood: number
+        [key: string]: number
+      } | {
+        steelArmour: number
+        [key: string]: number
+      }
+    } | {
+      input: {
+        iron: number
+        wood: number
+        [key: string]: number
+      }
+      output: {
+        tools: number
+        [key: string]: number
+      }
+      [key: string]: {
+        iron: number
+        wood: number
+        [key: string]: number
+      } | {
+        tools: number
+        [key: string]: number
+      }
+    } | {
+      input: {
+        wood: number
+        [key: string]: number
+      }
+      output: {
+        bow: number
+        [key: string]: number
+      }
+      [key: string]: {
+        wood: number
+        [key: string]: number
+      } | {
+        bow: number
+        [key: string]: number
+      }
+    } | {
+      input: {
+        iron: number
+        wood: number
+        [key: string]: number
+      }
+      output: {
+        crossbow: number
+        [key: string]: number
+      }
+      [key: string]: {
+        iron: number
+        wood: number
+        [key: string]: number
+      } | {
+        crossbow: number
+        [key: string]: number
+      }
+    } | {
+      input: {
+        iron: number
+        wood: number
+        [key: string]: number
+      }
+      output: {
+        arrows: number
+        [key: string]: number
+      }
+      [key: string]: {
+        iron: number
+        wood: number
+        [key: string]: number
+      } | {
+        arrows: number
+        [key: string]: number
+      }
     })[]
     [key: string]: ({
       input: {
@@ -809,6 +1266,24 @@ export interface Balance {
         iron: number
         [key: string]: number
       }
+    } | {
+      input: {
+        iron: number
+        coal: number
+        [key: string]: number
+      }
+      output: {
+        steel: number
+        [key: string]: number
+      }
+      [key: string]: {
+        iron: number
+        coal: number
+        [key: string]: number
+      } | {
+        steel: number
+        [key: string]: number
+      }
     })[] | ({
       input: {
         goldOre: number
@@ -895,6 +1370,130 @@ export interface Balance {
         [key: string]: number
       } | {
         armour: number
+        [key: string]: number
+      }
+    } | {
+      input: {
+        steel: number
+        wood: number
+        [key: string]: number
+      }
+      output: {
+        steelSword: number
+        [key: string]: number
+      }
+      [key: string]: {
+        steel: number
+        wood: number
+        [key: string]: number
+      } | {
+        steelSword: number
+        [key: string]: number
+      }
+    } | {
+      input: {
+        steel: number
+        wood: number
+        [key: string]: number
+      }
+      output: {
+        steelShield: number
+        [key: string]: number
+      }
+      [key: string]: {
+        steel: number
+        wood: number
+        [key: string]: number
+      } | {
+        steelShield: number
+        [key: string]: number
+      }
+    } | {
+      input: {
+        steel: number
+        wood: number
+        [key: string]: number
+      }
+      output: {
+        steelArmour: number
+        [key: string]: number
+      }
+      [key: string]: {
+        steel: number
+        wood: number
+        [key: string]: number
+      } | {
+        steelArmour: number
+        [key: string]: number
+      }
+    } | {
+      input: {
+        iron: number
+        wood: number
+        [key: string]: number
+      }
+      output: {
+        tools: number
+        [key: string]: number
+      }
+      [key: string]: {
+        iron: number
+        wood: number
+        [key: string]: number
+      } | {
+        tools: number
+        [key: string]: number
+      }
+    } | {
+      input: {
+        wood: number
+        [key: string]: number
+      }
+      output: {
+        bow: number
+        [key: string]: number
+      }
+      [key: string]: {
+        wood: number
+        [key: string]: number
+      } | {
+        bow: number
+        [key: string]: number
+      }
+    } | {
+      input: {
+        iron: number
+        wood: number
+        [key: string]: number
+      }
+      output: {
+        crossbow: number
+        [key: string]: number
+      }
+      [key: string]: {
+        iron: number
+        wood: number
+        [key: string]: number
+      } | {
+        crossbow: number
+        [key: string]: number
+      }
+    } | {
+      input: {
+        iron: number
+        wood: number
+        [key: string]: number
+      }
+      output: {
+        arrows: number
+        [key: string]: number
+      }
+      [key: string]: {
+        iron: number
+        wood: number
+        [key: string]: number
+      } | {
+        arrows: number
         [key: string]: number
       }
     })[]
@@ -911,15 +1510,57 @@ export interface Balance {
     stone: number
     ironOre: number
     goldOre: number
+    coal: number
     [key: string]: number
   }
+  readonly GATHER_PER_DAY: {
+    wood: number
+    stone: number
+    food: number
+    [key: string]: number
+  }
+  readonly PATCH_SIZE: number
+  readonly PATCH_REGROW_DAYS: number
+  readonly PATCH_REST_DAYS: number
+  readonly GATHER_REACH: number
   readonly WORK_STRENGTH_AVERAGE: number
   readonly WORK_SKILL_EFFECT: number
   readonly WORK_SKILL_LIMIT: number
   readonly WORK_SKILL_MAX: number
+  readonly TOOLS_WORK_BONUS: number
+  readonly TOOLS_WORK_DAYS: number
   readonly WORK_SKILL_PER_DAY: number
   readonly TEARDOWN_WORK_SHARE: number
   readonly TEARDOWN_MATERIALS_RETURNED: number
+  readonly DECAY_DAYS: {
+    townHall: number
+    house: number
+    storage: number
+    warehouse: number
+    wall: number
+    gate: number
+    tower: number
+    farm: number
+    stable: number
+    mine: number
+    quarry: number
+    lumberCamp: number
+    smelter: number
+    mint: number
+    smithy: number
+    trainingGround: number
+    road: number
+    haven: number
+    [key: string]: number
+  }
+  readonly DECAY_WORN: number
+  readonly DECAY_NEARLY_RUIN: number
+  readonly REPAIR_MATERIALS_SHARE: number
+  readonly REPAIR_WORK_SHARE: number
+  readonly RUIN_COLLAPSE_DAYS: number
+  readonly REBUILD_MATERIALS_SHARE: number
+  readonly REBUILD_WORK_SHARE: number
+  readonly COLLAPSE_MATERIALS_LEFT: number
   readonly ALLIANCE_LEAVE_DELAY: number
   readonly ALLIANCE_RECALL_DELAY: number
   readonly NPC_ALLIANCE_JOIN_STANDING: number
@@ -940,10 +1581,32 @@ export interface Balance {
   readonly WALL_STRENGTH: {
     wall: number
     gate: number
+    tower: number
+    [key: string]: number
+  }
+  readonly STONE_WALL_STRENGTH: {
+    wall: number
+    gate: number
+    tower: number
     [key: string]: number
   }
   readonly BROKEN_MATERIALS_RETURNED: number
+  readonly TOWER_ROOM: number
+  readonly TOWER_SIGHT_RANGE: number
+  readonly TOWER_SHOT_REACH_BONUS: number
+  readonly RAM_CREW: number
+  readonly SIEGE_PUSH_SHARE: number
+  readonly RAM_STRENGTH: number
+  readonly RAM_STRIKE_TICKS: number
+  readonly RAM_BLOW: number
+  readonly CATAPULT_CREW: number
+  readonly CATAPULT_STRENGTH: number
+  readonly CATAPULT_REACH: number
+  readonly CATAPULT_SHOT_TICKS: number
+  readonly CATAPULT_BLOW: number
   readonly CLIMB_TICKS: number
+  readonly WALL_WALK_TICKS: number
+  readonly FALL_DAMAGE: number
   readonly DODGE_PER_AGILITY: number
   readonly DODGE_LIMIT: number
   readonly COMBAT_SKILL_PER_BLOW: number
@@ -1025,6 +1688,9 @@ export interface Balance {
   readonly WAYPOINT_NAME_MAX_LENGTH: number
   readonly WAYPOINTS_MAX: number
   readonly EXPLORE_FOOD_MARGIN: number
+  readonly EXPLORE_FOOD_DAYS: number
+  readonly EXPLORE_FOOD_TAKE: number
+  readonly EXPLORE_RIDER_FOOD_TAKE: number
   readonly EXPLORED_EDGE_RANGE: number
   readonly EXPLORE_SKIP_RANGE: number
   readonly DEMAND_NOTE_MAX_LENGTH: number
@@ -1037,10 +1703,23 @@ export interface Balance {
   readonly DEMAND_YIELD_RESPECT_MIN: number
   readonly RESPECT_PER_WALL: number
   readonly OUTWEIGH_HOLD_DAYS: number
+  readonly THREAT_SEEN_PER_DAY: number
+  readonly THREAT_PER_KILLING: number
+  readonly THREAT_PER_ROBBERY: number
+  readonly THREAT_HALF_LIFE_DAYS: number
+  readonly THREAT_FORGOTTEN: number
+  readonly DANGER_PLACE_HALF_LIFE_DAYS: number
+  readonly DANGER_PLACE_FORGOTTEN: number
+  readonly DANGER_PLACE_MERGE_RANGE: number
+  readonly DANGER_PLACE_WAY_REACH: number
+  readonly DANGER_ESCORTS_MAX: number
   readonly DEMAND_DECLINED_STANDING_LOSS: number
   readonly DEMAND_TRADE_ORG_STANDING_LOSS: number
   readonly DIRECT_OFFER_DAYS: number
   readonly DIRECT_OFFERS_TO_ONE_REALM: number
+  readonly ZEAL_CAP_HOURS: number
+  readonly ZEAL_FILL_TICKS: number
+  readonly RALLY_PACE: number
   readonly TERRAIN: {
     Plains: number
     Forest: number
@@ -1058,26 +1737,29 @@ export interface Balance {
   readonly GAME_DAYS_PER_YEAR: number
   readonly DIAGONAL_STEP: number
   readonly FOOTPRINT: {
-    wall: number
-    gate: number
-    road: number
-    carriage: number
-    boat: number
-    ship: number
+    townHall: number
     house: number
     storage: number
-    smelter: number
-    mint: number
-    smithy: number
+    warehouse: number
+    wall: number
+    gate: number
+    tower: number
+    farm: number
+    stable: number
     mine: number
     quarry: number
     lumberCamp: number
-    townHall: number
-    warehouse: number
-    stable: number
+    smelter: number
+    mint: number
+    smithy: number
     trainingGround: number
+    road: number
+    carriage: number
     haven: number
-    farm: number
+    boat: number
+    ship: number
+    ram: number
+    catapult: number
     [key: string]: number
   }
 }

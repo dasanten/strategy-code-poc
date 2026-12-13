@@ -1,5 +1,3 @@
-//! `apps/server/src/known-workplace.test.ts`, ported one to one.
-//!
 //! Any known workplace (`CONTEXT.md`: Script parameter, Queue): a Work step, a `workplace` param
 //! or an order may name a workplace or construction site the Player knows, in sight or last seen,
 //! whoever built it. Any other building, and every storage param, stays the realm's own.
@@ -108,7 +106,7 @@ fn setup() -> Setup {
     let shared = Arc::new(terrain.clone());
     let orders = OrderQueue::new(scripts.kinds.clone(), Some(shared.clone()));
     let queues = QueueRunner::new(Box::new(Host), scripts.kinds.clone(), Some(shared.clone()));
-    let walking = Walking::new(shared);
+    let walking = Walking::without_budget(shared);
     Setup { world, terrain, scripts, orders, queues, walking, scratch: Scratch::default() }
 }
 

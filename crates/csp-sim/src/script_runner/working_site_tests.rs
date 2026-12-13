@@ -1,7 +1,6 @@
-//! `working-a-site.test.ts`: working a site (`CONTEXT.md`: Working a site). Work given or queued
-//! on a construction site of a workplace kind builds it first, as Build would, with materials from
-//! the nearest storage of the realm holding them, then works it once it is finished, with no new
-//! order.
+//! Working a site (`CONTEXT.md`: Working a site). Work given or queued on a construction site of a
+//! workplace kind builds it first, as Build would, with materials from the nearest storage of the
+//! realm holding them, then works it once it is finished, with no new order.
 
 use std::sync::Arc;
 
@@ -99,7 +98,7 @@ fn setup(kind: &str) -> Setup {
     let scripts = DefaultScripts::new(terrain.clone(), &[me()]);
     let orders = OrderQueue::new(scripts.kinds.clone(), Some(terrain.clone()));
     let queues = QueueRunner::new(Box::new(Senders), scripts.kinds.clone(), Some(terrain.clone()));
-    let walking = Walking::new(terrain.clone());
+    let walking = Walking::without_budget(terrain.clone());
     Setup { world, terrain, scripts, orders, queues, walking, scratch: Scratch::default() }
 }
 
@@ -277,4 +276,26 @@ fn leaves_build_of_the_same_site_as_it_was_it_still_ends_once_finished() {
     s.until(6000, |s| !s.f1_is_site());
     s.until(5, |s| s.r("w1").script.is_none());
     assert_eq!(s.r("w1").script, None);
+}
+
+#[test]
+fn a_builder_away_fetching_ends_build_once_the_site_is_finished_not_back_at_it() {
+    // Play test 2026-12-12: a builder 58 tiles off still said "Building a quarry" after it was
+    // finished, and carried the load back to it (`CONTEXT.md`: the Build default ends once the
+    // site is finished). Waiting on the fetch, the script wakes when it is done (Waiting): it
+    // ends there, at the storage, instead of walking the load back.
+    let mut s = setup("quarry");
+    s.r_mut("w1").script = None;
+    let build = json!({ "kind": "task", "task": "build", "building": "quarry" });
+    assert_eq!(s.give(build, "w1"), "ack");
+    s.until(2000, |s| kind_is(s, "w1", "fetch"));
+    assert!(kind_is(&s, "w1", "fetch"), "w1 sets off to fetch: {}", s.order("w1"));
+    // Finished by the others while w1 is away.
+    s.world.buildings.iter_mut().find(|b| b.id == "f1").unwrap().site = None;
+    crate::resting::reaches::places_changed();
+    s.until(200, |s| !kind_is(s, "w1", "fetch"));
+    s.until(2, |s| s.r("w1").script.is_none());
+    assert_eq!(s.r("w1").script, None, "ends once the fetch is done");
+    let (x, y) = (s.r("w1").x, s.r("w1").y);
+    assert!((x - 14.0).abs() <= 2.0 && (y - 6.0).abs() <= 2.0, "at the storage: {x}, {y}");
 }

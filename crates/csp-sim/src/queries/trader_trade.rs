@@ -1,9 +1,11 @@
-//! A wandering trader at a stop, read only (`packages/shared/src/trader-trade.ts`, `CONTEXT.md`:
-//! Trader stop): where it stands and its prices.
+//! A wandering trader at a stop, read only (`CONTEXT.md`: Trader stop): where it stands and its
+//! prices.
 
+use crate::world_index::city_by_id;
 use csp_shared::balance::{TRADER_FLOOR_SHARE, WAREHOUSE_FLOOR};
 use csp_shared::protocol::{ShownTraderPrice, StandingTrader};
-use csp_shared::world::{Carriage, Good, Stock, Trader, WorldState};
+use csp_shared::world::{Carriage, Good, PricedGood, Stock, Trader, WorldState};
+use ts_rs::TS;
 
 use super::carriages::caravan_food_for;
 use super::names::{good_name, held, PRICED_GOODS};
@@ -45,7 +47,7 @@ pub fn trader_visits_to(world: &WorldState, realm_id: &str) -> Vec<TraderVisit> 
         .iter()
         .filter_map(|t| {
             let s = trader_standing(world, t)?;
-            let city = world.cities.iter().find(|c| c.id == s.city_id)?;
+            let city = city_by_id(world, &s.city_id[..])?;
             (city.realm_id.as_deref() == Some(realm_id)).then(|| TraderVisit {
                 city_id: s.city_id,
                 x: s.x,
@@ -74,8 +76,9 @@ pub fn trader_price_for(good: Good, stock: f64) -> Price {
 }
 
 /// One line of what a wandering trader names (`TraderPrice`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, TS)]
 pub struct TraderPrice {
+    #[ts(as = "PricedGood")]
     pub good: Good,
     pub stock: f64,
     pub buy: f64,

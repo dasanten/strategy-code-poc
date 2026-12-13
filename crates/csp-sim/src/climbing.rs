@@ -1,12 +1,19 @@
-//! Climbing over walls (`apps/server/src/climbing.ts`, `CONTEXT.md`: Walls in combat, climbed):
-//! the climb order, and climbing a tick further each tick until over.
+//! Climbing over walls (`CONTEXT.md`: Walls in combat, climbed): the climb order, and climbing a
+//! tick further each tick until over.
 
-use csp_shared::balance::{CLIMB_TICKS, MAP_SIZE};
+use crate::world_index::{building_by_id, resident_by_id, resident_index, resident_mut};
+use csp_shared::balance::{CLIMB_TICKS, FINE_STEPS, MAP_SIZE};
 use csp_shared::terrain::{wrap_delta, TerrainMap};
 use csp_shared::world::{BuildingKind, ClimbOrder, OrderRequest, ResidentOrder, Tile, WorldState};
 
+use crate::awake;
+use crate::defence::Alarms;
+use crate::order_meta::OrderMeta;
 use crate::order_sender::{commands, realm_of, OrderSender};
 use crate::orders::{str_field, OrderKind};
+use crate::running::{in_place, no_ties_mut, RunningOrder, Ties};
+use crate::script_actions::{arg, ActionGroup, Request, ScriptAction};
+use crate::script_views::ScriptType;
 use crate::walls::{climb_landing, foreign_wall};
 
 /// An action a resident with a climb order requests: climb a tick further up the wall.
@@ -35,8 +42,7 @@ impl OrderKind for Climb {
         terrain: Option<&TerrainMap>,
     ) -> Option<String> {
         let realm = realm_of(world, sender.user_id);
-        let r =
-            world.residents.iter().find(|x| Some(x.id.as_str()) == str_field(order, "residentId"));
+        let r = str_field(order, "residentId").and_then(|id| resident_by_id(world, id));
         let (Some(realm), Some(r)) = (realm, r) else {
             return Some("not one of your residents".into());
         };
@@ -47,6 +53,10 @@ impl OrderKind for Climb {
             Ok(w) => w,
             Err(e) => return Some(e),
         };
+        // A wall or gate is climbed; a tower is broken (`CONTEXT.md`: Walls in combat, Tower).
+        if wall.kind == csp_shared::world::BuildingKind::Tower {
+            return Some("a tower is broken, not climbed".into());
+        }
         if let Some(no) = crate::lent::refusal(world, r, &wall.id) {
             return Some(no.into());
         }
@@ -69,7 +79,7 @@ impl OrderKind for Climb {
         else {
             return;
         };
-        if let Some(r) = world.residents.iter_mut().find(|x| x.id == id) {
+        if let Some(r) = resident_mut(world, id) {
             let at = Tile { x: r.x, y: r.y };
             r.order = Some(ResidentOrder::Climb(ClimbOrder {
                 wall_id: wall_id.to_string(),
@@ -80,27 +90,52 @@ impl OrderKind for Climb {
     }
 }
 
-/// Requests this tick's climbing (`requestClimbing`).
+pub(crate) static CLIMB_META: OrderMeta =
+    OrderMeta::request("climb", &Climb).gets_off_first().script(&[CLIMB_ACTION]);
+
+const CLIMB_ACTION: ScriptAction = ScriptAction {
+    name: "climb",
+    group: ActionGroup::Fighting,
+    request: Request::Fields(&[arg("wallId")]),
+    cost: 10.0,
+    description: "Climb over the wall or gate of another realm next to me.",
+    returns: ScriptType::String,
+};
+
+impl RunningOrder for ClimbOrder {
+    in_place!();
+    fn ties(&self) -> Ties<'_> {
+        Ties { strikes: Some(&self.wall_id), kept_when_struck: true, ..Ties::NONE }
+    }
+    no_ties_mut!();
+}
+
+/// Requests a fine step's climbing (ADR 0049; `requestClimbing`).
 pub fn request_climbing(world: &WorldState) -> Vec<ClimbAction> {
-    world
-        .residents
-        .iter()
+    awake::residents(world)
         .filter(|r| matches!(r.order, Some(ResidentOrder::Climb(_))))
         .map(|r| ClimbAction { resident_id: r.id.clone() })
         .collect()
 }
 
 /// Resolves climbing (`resolveClimbing`, ADR 0002), one action after another. A climber who has
-/// left their tile, or whose wall is gone, stops. Each tick takes them `1 / CLIMB_TICKS` of the
-/// way; once over, they come down where `climb_landing` says and the order is done.
-pub fn resolve_climbing(world: &mut WorldState, actions: &[ClimbAction], terrain: &TerrainMap) {
+/// left their tile, or whose wall is gone, stops. Each fine step (ADR 0049) takes them its share
+/// of `CLIMB_TICKS` of the way; once over, they come down where `climb_landing` says and the order is done. Climbing a
+/// city's wall attacks it: each raises the alarm in its city as a blow at it would (ADR 0036:
+/// a climber climbs while being struck).
+pub fn resolve_climbing(
+    world: &mut WorldState,
+    actions: &[ClimbAction],
+    terrain: &TerrainMap,
+    alarms: &mut dyn Alarms,
+) {
     for a in actions {
-        let Some(i) = world.residents.iter().position(|x| x.id == a.resident_id) else { continue };
+        let Some(i) = resident_index(world, &a.resident_id) else { continue };
         let r = &world.residents[i];
         let Some(ResidentOrder::Climb(o)) = &r.order else { continue };
-        let wall = world.buildings.iter().find(|b| b.id == o.wall_id);
+        let wall = building_by_id(world, &o.wall_id);
         let finished = wall.filter(|w| {
-            matches!(w.kind, BuildingKind::Wall | BuildingKind::Gate) && w.site.is_none()
+            matches!(w.kind, BuildingKind::Wall | BuildingKind::Gate) && crate::ruins::standing(w)
         });
         let stays = finished.is_some_and(|w| {
             r.x == o.at.x && r.y == o.at.y && besides(terrain.size, (r.x, r.y), (w.x, w.y))
@@ -111,7 +146,10 @@ pub fn resolve_climbing(world: &mut WorldState, actions: &[ClimbAction], terrain
         }
         let wall_at = finished.map(|w| (w.x, w.y)).expect("a finished wall");
         let from = (r.x, r.y);
-        let progress = 1.0f64.min(o.progress + 1.0 / CLIMB_TICKS);
+        let wall_id = o.wall_id.clone();
+        alarms.raise_wall_attacked(world, &a.resident_id, &wall_id, terrain.size);
+        let Some(ResidentOrder::Climb(o)) = &world.residents[i].order else { continue };
+        let progress = 1.0f64.min(o.progress + 1.0 / (CLIMB_TICKS * FINE_STEPS as f64));
         if progress < 1.0 - 1e-9 {
             if let Some(ResidentOrder::Climb(o)) = &mut world.residents[i].order {
                 o.progress = progress;

@@ -1,5 +1,4 @@
-//! `apps/server/src/deliveries-robbed.test.ts`, one test per `it`, from `setup()` of
-//! `deliveries.fixture.ts` (`fixtures/trade/deliveries.json`).
+//! Robbed deliveries, one test per case, from the fixture `fixtures/trade/deliveries.json`.
 
 mod common;
 #[path = "goods_support/mod.rs"]
@@ -42,7 +41,7 @@ mod robbed_caravans {
     use super::*;
 
     #[test]
-    #[ignore = "8.2 s alone; see #1132"]
+    #[ignore = "8.9 s alone; see #1132"]
     fn send_what_was_taken_of_a_delivery_again_and_all_of_it_arrives() {
         let mut s = deliveries();
         let city = s.city.clone();
@@ -79,7 +78,7 @@ mod robbed_caravans {
     }
 
     #[test]
-    #[ignore = "6.1 s alone; see #1132"]
+    #[ignore = "5.6 s alone; see #1132"]
     fn send_a_delivery_again_that_robbers_took_all_of() {
         let mut s = deliveries();
         let city = s.city.clone();
@@ -115,7 +114,7 @@ mod robbed_caravans {
     }
 
     #[test]
-    #[ignore = "9.1 s alone; see #1132"]
+    #[ignore = "9.0 s alone; see #1132"]
     fn fetch_coins_taken_while_a_pick_up_pays_and_pay_the_rest() {
         let mut s = deliveries();
         let (city, storage) = (s.city.clone(), s.storage.clone());

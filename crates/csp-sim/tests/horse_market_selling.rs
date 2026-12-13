@@ -1,6 +1,5 @@
-//! `apps/server/src/horse-market-selling.test.ts`, ported (T86.17): selling a horse at an NPC
-//! city's stable (`CONTEXT.md`: Horse market): what it pays, the Coins and the horse both moving,
-//! and each reason it won't go.
+//! Selling a horse at an NPC city's stable (T86.17; `CONTEXT.md`: Horse market): what it pays, the
+//! Coins and the horse both moving, and each reason it won't go.
 
 mod build_common;
 
@@ -176,6 +175,8 @@ impl Setup {
             .collect()
     }
 
+    // Picks one kind out of all: every other kind, also a later one, is not it.
+    #[allow(clippy::wildcard_enum_match_arm)]
     fn seen_city_horses(&self) -> Option<Vec<csp_shared::world::horse_market::NpcHorseOffer>> {
         let index = WorldIndex::new(&self.world, SIZE);
         let seen = entities_in_sight(&self.world, &index, Some("r1"), None);

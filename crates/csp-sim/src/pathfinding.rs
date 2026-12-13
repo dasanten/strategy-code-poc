@@ -1,6 +1,6 @@
-//! Path finding across the map (`CONTEXT.md`: Step, Road, Walls in combat), ported from
-//! `apps/server/src/pathfinding.ts` so residents and carriages find the same paths, not just paths
-//! of the same cost (ADR 0030).
+//! Path finding across the map (`CONTEXT.md`: Step, Road, Walls in combat), ported from the
+//! TypeScript so residents and carriages find the same paths, not just paths of the same cost
+//! (ADR 0030).
 //!
 //! What keeps a path the same path as the TypeScript's:
 //! - `MinHeap` is the same binary heap with the same sift rules (`<=` stops a push, the right
@@ -21,13 +21,17 @@ use std::time::Instant;
 
 use csp_shared::balance::{
     TerrainTable, CARRIAGE_SPEED, PATH_DETOUR_LIMIT, PATH_DETOUR_SLACK, TERRAIN_SPEED,
-    WALL_ENCLOSES_MAX,
+    WALK_TICKS_PER_TILE, WALL_ENCLOSES_MAX, WALL_WALK_TICKS,
 };
-use csp_shared::terrain::{
-    is_passable_terrain, tile_index, wrap, wrap_delta, Terrain, TerrainMap, DIAGONAL_STEP,
-};
+use csp_shared::terrain::{tile_index, wrap, wrap_delta, Terrain, TerrainMap, DIAGONAL_STEP};
 
-use crate::walls::{may_step, stranded_on_wall, WallMap};
+use csp_shared::world::UpSide;
+use rustc_hash::FxHashMap;
+
+use crate::walls::{
+    may_move, may_step, neighbours, own_wall_or_gate, plain_ground, side_of, stranded_on_wall,
+    WallKind, WallMap,
+};
 
 /// What crossing one tile of each terrain costs, in plains-tiles, by terrain byte; infinity can't
 /// be entered. A tile with a road costs `Terrain::Road`'s, whatever the terrain beneath.
@@ -119,6 +123,9 @@ pub struct PathOptions {
     /// Stop on the first of these tiles (tile indices) rather than at the goal, which then only
     /// says which way to go: to the edge of a city's area, whatever stands inside it.
     pub area: Option<HashSet<usize>>,
+    /// Up on the wall walk at the start, and from which side (`CONTEXT.md`: Wall walk); on the ground
+    /// when none.
+    pub up: Option<UpSide>,
 }
 
 /// A request waiting for or under search, with what `check` worked out for it.
@@ -132,23 +139,33 @@ struct Request {
     table: usize,
     /// The cheapest a step can cost, for the heuristic.
     cheapest: f64,
+    /// The cheapest a step can cost off the roads, for the detour limit (`PATH_DETOUR_LIMIT`): a
+    /// road built anywhere only makes ways cheaper, so it never takes one away (#1892).
+    cheapest_off_road: f64,
     /// The start's tile index.
     start: usize,
     /// Whether the search starts stuck on a wall (`stranded_on_wall`).
     stranded: bool,
+    /// Up on the walk at the start, as `PathOptions::up` says, if the start is a wall or gate.
+    start_up: Option<UpSide>,
     /// Whether the quick checks before any search (`check`) have run.
     checked: bool,
+    /// `NoWays::changes` when it was asked.
+    asked_at: u64,
 }
 
 /// `Ground::flags` bits.
 const ROAD: u8 = 1;
 const WALL: u8 = 2;
+/// Beside a wall or gate (straight), where someone may get up onto its walk.
+const NEAR_WALL: u8 = 4;
 
 /// What the searches step across: the terrain, its roads, and the walls and gates on it.
 struct Ground {
     size: i32,
     terrain: Arc<TerrainMap>,
-    /// Per tile: `ROAD` where a finished road is, `WALL` where a wall or gate stands.
+    /// Per tile: `ROAD` where a finished road is, `WALL` where a wall or gate stands, `NEAR_WALL`
+    /// beside one.
     flags: Vec<u8>,
     walls: Option<Arc<WallMap>>,
     road_list: Vec<usize>,
@@ -182,21 +199,29 @@ impl Ground {
         !self.road_list.is_empty()
     }
 
-    fn set_walls(&mut self, walls: Option<Arc<WallMap>>) {
+    /// Whether they are others than before.
+    fn set_walls(&mut self, walls: Option<Arc<WallMap>>) -> bool {
         match (&walls, &self.walls) {
-            (None, None) => return,
-            (Some(a), Some(b)) if Arc::ptr_eq(a, b) => return,
+            (None, None) => return false,
+            (Some(a), Some(b)) if Arc::ptr_eq(a, b) => return false,
             _ => {}
         }
         for &t in &self.wall_list {
             self.flags[t] &= !WALL;
+            for n in neighbours(self.size, t) {
+                self.flags[n] &= !NEAR_WALL;
+            }
         }
         self.wall_list =
             walls.as_ref().map(|w| w.tiles.keys().copied().collect()).unwrap_or_default();
         for &t in &self.wall_list {
             self.flags[t] |= WALL;
+            for n in neighbours(self.size, t) {
+                self.flags[n] |= NEAR_WALL;
+            }
         }
         self.walls = walls;
+        true
     }
 
     /// What is underfoot on tile index `t`: a road, or the terrain.
@@ -209,79 +234,24 @@ impl Ground {
         }
     }
 
-    /// Whether the request may step from tile index `t` to the next tile `nt`, walls and gates
-    /// aside.
+    /// Whether the request may step on the ground onto the next tile `nt`, walls and gates aside
+    /// (`may_step`).
     #[inline]
-    fn may_step(&self, req: &Request, t: usize, nt: usize) -> bool {
+    fn may_step(&self, req: &Request, nt: usize) -> bool {
         let Some(walls) = &self.walls else {
             return true;
         };
-        if (self.flags[t] | self.flags[nt]) & WALL == 0 {
+        if self.flags[nt] & WALL == 0 {
             return true;
         }
-        let stranded = req.stranded && t == req.start;
-        may_step(walls, req.options.realm_id.as_deref(), t, nt, req.options.on_walls, stranded)
+        may_step(walls, req.options.realm_id.as_deref(), nt)
     }
 }
-
-/// A region label for land that falls into too many small regions to label each.
-const MANY: u16 = 0xffff;
 
 /// A set of costs the finder has seen, with its region labels once worked out (`regions_of`).
 struct CostTable {
     costs: TerrainCosts,
     regions: Option<Vec<u16>>,
-}
-
-/// Labels each tile with the stretch of land it lies in for a traveller with these costs: tiles
-/// with the same label reach each other, walls and gates aside, tiles with different ones never.
-/// 0 can't be entered. Where these costs let a road be crossed, any passable land counts as
-/// entered, road or not yet: a road on Mountain joins a carriage's stretches, and roads come and
-/// go (`CONTEXT.md`: Road). Diagonal steps don't join stretches, as they never cut a corner. The
-/// terrain never changes, so the labels are worked out once per map and set of costs.
-fn regions_of(terrain: &TerrainMap, table: &TerrainCosts) -> Vec<u16> {
-    let size = terrain.size as usize;
-    let tiles = &terrain.tiles;
-    let n = size * size;
-    let road = table.get(Terrain::Road as u8) < f64::INFINITY;
-    let passable = |t: usize| {
-        let terrain = tiles[t];
-        table.get(terrain) < f64::INFINITY || (road && is_passable_terrain(terrain))
-    };
-    let mut labels = vec![0u16; n];
-    let mut stack: Vec<usize> = Vec::with_capacity(1024);
-    let mut next: u16 = 1;
-    for s in 0..n {
-        if labels[s] != 0 || !passable(s) {
-            continue;
-        }
-        let label = if next < MANY {
-            next += 1;
-            next - 1
-        } else {
-            MANY
-        };
-        labels[s] = label;
-        stack.push(s);
-        while let Some(t) = stack.pop() {
-            let x = t % size;
-            let row = t - x;
-            let ns = [
-                row + if x + 1 == size { 0 } else { x + 1 },
-                row + if x == 0 { size - 1 } else { x - 1 },
-                (t + size) % n,
-                (t + n - size) % n,
-            ];
-            for nt in ns {
-                if labels[nt] != 0 || !passable(nt) {
-                    continue;
-                }
-                labels[nt] = label;
-                stack.push(nt);
-            }
-        }
-    }
-    labels
 }
 
 /// How far the goal is in straight steps, the short way round the map, going diagonally as far as
@@ -341,9 +311,81 @@ struct Search {
     limit: f64,
     /// Whether the search came up against a side of its window, so a way may lie beyond it.
     clipped: bool,
+    /// The nodes up on a wall walk this search reached, by node id (`Search::up_id`): few, as
+    /// only walls and gates have them, so they are kept apart from the window's arrays.
+    up: FxHashMap<u32, UpNode>,
+}
+
+/// What getting up onto a wall walk, or down from it, costs a path, in plains-tiles on foot: its
+/// ticks at a walker's pace on plains (`CONTEXT.md`: Wall walk).
+pub const WALL_WALK_COST: f64 = WALL_WALK_TICKS / WALK_TICKS_PER_TILE;
+
+/// A node of a search up on a wall walk: its cost so far, where it came from (a node id), and
+/// whether it is closed.
+#[derive(Debug, Clone, Copy)]
+struct UpNode {
+    g: f32,
+    came_from: i32,
+    closed: bool,
 }
 
 impl Search {
+    /// How many window tiles there are: node ids below it are on the ground, the rest up on a walk.
+    #[inline]
+    fn tiles(&self) -> usize {
+        (self.side * self.side) as usize
+    }
+
+    /// The node id of window tile `l` up on a walk, come up from `side`.
+    #[inline]
+    fn up_id(&self, l: usize, side: UpSide) -> usize {
+        self.tiles() + 2 * l + usize::from(side == UpSide::Outside)
+    }
+
+    /// The window tile of node `id`, and whether it is up on a walk, from which side.
+    #[inline]
+    fn node(&self, id: usize) -> (usize, Option<UpSide>) {
+        let n = self.tiles();
+        if id < n {
+            return (id, None);
+        }
+        let side = if (id - n).is_multiple_of(2) { UpSide::Inside } else { UpSide::Outside };
+        ((id - n) / 2, Some(side))
+    }
+
+    /// The cost so far to node `id`.
+    #[inline]
+    fn g_of(&self, id: usize) -> f32 {
+        if id < self.tiles() {
+            self.g[id]
+        } else {
+            self.up[&(id as u32)].g
+        }
+    }
+
+    /// Reaches ground window tile `nl` from node `from` at cost `g`, unless it is closed or was
+    /// reached cheaper; `h` is the heuristic from it.
+    #[inline]
+    fn relax_ground(&mut self, nl: usize, g: f32, from: usize, h: f64) {
+        let stamp = self.stamp[nl];
+        if stamp == 2 * self.search + 1 || (stamp == 2 * self.search && g >= self.g[nl]) {
+            return;
+        }
+        self.stamp[nl] = 2 * self.search;
+        self.g[nl] = g;
+        self.came_from[nl] = from as i32;
+        self.heap.push(nl as i32, f64::from(g) + h);
+    }
+
+    /// Reaches the walk's node `id` from node `from` at cost `g`, unless it is closed or was reached
+    /// cheaper; `h` is the heuristic from it.
+    fn relax_up(&mut self, id: usize, g: f32, from: usize, h: f64) {
+        if self.up.get(&(id as u32)).is_some_and(|u| u.closed || g >= u.g) {
+            return;
+        }
+        self.up.insert(id as u32, UpNode { g, came_from: from as i32, closed: false });
+        self.heap.push(id as i32, f64::from(g) + h);
+    }
     fn new(map_size: i32, side: i32) -> Search {
         let n = (side * side) as usize;
         Search {
@@ -358,6 +400,7 @@ impl Search {
             y0: 0,
             limit: f64::INFINITY,
             clipped: false,
+            up: FxHashMap::default(),
         }
     }
 
@@ -376,14 +419,23 @@ impl Search {
         }
         self.search += 1;
         self.heap.clear();
+        self.up.clear();
         self.clipped = false;
         let l = (wrap(fy - self.y0, size) * self.side + wrap(fx - self.x0, size)) as usize;
+        let steps = steps_to(req, size, fx, fy);
+        let best = steps * req.cheapest;
+        self.limit = PATH_DETOUR_LIMIT * steps * req.cheapest_off_road
+            + PATH_DETOUR_SLACK * table.get(Terrain::Plains as u8);
+        // One who starts up on a walk starts from its node (`CONTEXT.md`: Wall walk).
+        if let Some(side) = req.start_up {
+            let id = self.up_id(l, side);
+            self.up.insert(id as u32, UpNode { g: 0.0, came_from: -1, closed: false });
+            self.heap.push(id as i32, best);
+            return;
+        }
         self.stamp[l] = 2 * self.search;
         self.g[l] = 0.0;
         self.came_from[l] = -1;
-        let best = steps_to(req, size, fx, fy) * req.cheapest;
-        self.limit =
-            PATH_DETOUR_LIMIT * best + PATH_DETOUR_SLACK * table.get(Terrain::Plains as u8);
         self.heap.push(l as i32, best);
     }
 
@@ -402,22 +454,31 @@ impl Search {
             if self.heap.top() > self.limit {
                 return Some(PathResult::Unreachable);
             }
-            let Some(l) = self.heap.pop() else {
+            let Some(id) = self.heap.pop() else {
                 return Some(PathResult::Unreachable);
             };
-            let l = l as usize;
-            if self.stamp[l] == closed {
-                continue;
+            let id = id as usize;
+            let (l, up) = self.node(id);
+            if up.is_none() {
+                if self.stamp[l] == closed {
+                    continue;
+                }
+                self.stamp[l] = closed;
+            } else {
+                let node = self.up.get_mut(&(id as u32)).expect("a node pushed");
+                if node.closed {
+                    continue;
+                }
+                node.closed = true;
             }
-            self.stamp[l] = closed;
             let lx = l as i32 % side;
             let ly = (l as i32 - lx) / side;
             let x = if self.x0 + lx < size { self.x0 + lx } else { self.x0 + lx - size };
             let y = if self.y0 + ly < size { self.y0 + ly } else { self.y0 + ly - size };
             if reached(req, size, x, y) {
                 return Some(PathResult::Found {
-                    path: self.path_to(l, size),
-                    cost: f64::from(self.g[l]),
+                    path: self.path_to(id, size),
+                    cost: f64::from(self.g_of(id)),
                 });
             }
             let t = (y * size + x) as usize;
@@ -426,6 +487,17 @@ impl Search {
             let w = if x == 0 { size - 1 } else { x - 1 };
             let s = if y + 1 == size { 0 } else { y + 1 };
             let n = if y == 0 { size - 1 } else { y - 1 };
+            // Getting up, along the walk and down again go straight only (`CONTEXT.md`: Wall walk).
+            let walk = |me: &mut Search| {
+                me.visit_walk(req, ground, t, id, up, e, y, lx + 1, ly, table);
+                me.visit_walk(req, ground, t, id, up, w, y, lx - 1, ly, table);
+                me.visit_walk(req, ground, t, id, up, x, s, lx, ly + 1, table);
+                me.visit_walk(req, ground, t, id, up, x, n, lx, ly - 1, table);
+            };
+            if up.is_some() {
+                walk(self);
+                continue;
+            }
             self.visit(req, ground, table, t, l, e, y, lx + 1, ly, false);
             self.visit(req, ground, table, t, l, w, y, lx - 1, ly, false);
             self.visit(req, ground, table, t, l, x, s, lx, ly + 1, false);
@@ -434,8 +506,65 @@ impl Search {
             self.visit(req, ground, table, t, l, w, s, lx - 1, ly + 1, true);
             self.visit(req, ground, table, t, l, e, n, lx + 1, ly - 1, true);
             self.visit(req, ground, table, t, l, w, n, lx - 1, ly - 1, true);
+            if req.options.on_walls && ground.flags[t] & NEAR_WALL != 0 {
+                walk(self);
+            }
         }
         None
+    }
+
+    /// Considers the straight step from tile `t` (node `id`, on the ground or `up` on a walk) to
+    /// (nx, ny), window tile (nlx, nly), that gets up onto a walk, goes along it or gets down from
+    /// it (`may_move`). Getting up or down costs `WALL_WALK_COST`, along the walk the terrain's step.
+    #[allow(clippy::too_many_arguments)]
+    fn visit_walk(
+        &mut self,
+        req: &Request,
+        ground: &Ground,
+        t: usize,
+        id: usize,
+        up: Option<UpSide>,
+        nx: i32,
+        ny: i32,
+        mut nlx: i32,
+        mut nly: i32,
+        table: &TerrainCosts,
+    ) {
+        let Some(walls) = &ground.walls else { return };
+        let side = self.side;
+        if nlx < 0 || nlx >= side || nly < 0 || nly >= side {
+            if !self.full {
+                self.clipped = true;
+                return;
+            }
+            nlx = nx;
+            nly = ny;
+        }
+        let size = ground.size;
+        let nt = (ny * size + nx) as usize;
+        let step = table.get(ground.at(nt));
+        if step == f64::INFINITY {
+            return;
+        }
+        let onto_ground = plain_ground(walls, nt);
+        let (to_up, cost) = match up {
+            None if onto_ground => return,
+            None => (Some(side_of(walls, t)), WALL_WALK_COST),
+            Some(_) if onto_ground => (None, WALL_WALK_COST),
+            Some(s) => (Some(s), step),
+        };
+        let stranded = req.stranded && t == req.start;
+        let realm = req.options.realm_id.as_deref();
+        if !may_move(walls, realm, t, up, nt, to_up, stranded) {
+            return;
+        }
+        let g = (f64::from(self.g_of(id)) + cost) as f32;
+        let h = steps_to(req, size, nx, ny) * req.cheapest;
+        let nl = (nly * side + nlx) as usize;
+        match to_up {
+            None => self.relax_ground(nl, g, id, h),
+            Some(s) => self.relax_up(self.up_id(nl, s), g, id, h),
+        }
     }
 
     /// Considers the step from tile `t` (window tile `l`) to (nx, ny), window tile (nlx, nly). A
@@ -476,7 +605,7 @@ impl Search {
         if stamp == 2 * self.search + 1 {
             return;
         }
-        if !ground.may_step(req, t, nt) {
+        if !ground.may_step(req, nt) {
             return;
         }
         if diagonal {
@@ -487,7 +616,7 @@ impl Search {
             {
                 return;
             }
-            if !ground.may_step(req, t, a) || !ground.may_step(req, t, b) {
+            if !ground.may_step(req, a) || !ground.may_step(req, b) {
                 return;
             }
             step *= DIAGONAL_STEP;
@@ -503,13 +632,20 @@ impl Search {
         self.heap.push(nl as i32, f64::from(g) + steps_to(req, size, nx, ny) * req.cheapest);
     }
 
+    /// The tiles from the start to node `goal`, the start left out, on the ground or up alike.
     fn path_to(&self, goal: usize, size: i32) -> Vec<Point> {
         let side = self.side as usize;
+        let n = self.tiles();
         let mut path = Vec::new();
-        let mut l = goal;
-        while self.came_from[l] != -1 {
+        let mut id = goal;
+        loop {
+            let from = if id < n { self.came_from[id] } else { self.up[&(id as u32)].came_from };
+            if from == -1 {
+                break;
+            }
+            let (l, _) = self.node(id);
             path.push(((self.x0 + (l % side) as i32) % size, (self.y0 + (l / side) as i32) % size));
-            l = self.came_from[l] as usize;
+            id = from as usize;
         }
         path.reverse();
         path
@@ -550,6 +686,7 @@ pub struct PathFinder {
     /// Every set of costs requested so far, with its region labels; `Request::table` indexes it.
     tables: Vec<CostTable>,
     results: HashMap<String, PathResult>,
+    no_ways: NoWays,
     /// The clock `advance` reads when given none.
     epoch: Instant,
 }
@@ -582,6 +719,7 @@ impl PathFinder {
             global: 0,
             tables: Vec::new(),
             results: HashMap::new(),
+            no_ways: NoWays::default(),
             epoch: Instant::now(),
         };
         // Labelled up front for the usual travellers, so no tick waits on it.
@@ -612,14 +750,25 @@ impl PathFinder {
     /// next step they take; one under way keeps its heuristic.
     pub fn set_roads(&mut self, roads: impl IntoIterator<Item = usize>) {
         self.ground.set_roads(roads);
+        self.no_ways.forget();
     }
 
     /// The walls and gates on the map (`wallMap`); searches use them from the next step they take.
     pub fn set_walls(&mut self, walls: Option<Arc<WallMap>>) {
-        self.ground.set_walls(walls);
+        if self.ground.set_walls(walls) {
+            self.no_ways.forget();
+        }
     }
 
-    /// Asks for a path from one tile to another; replaces an earlier request with the same id.
+    /// Whether this ask found no way since the roads or walls last changed (`NoWays`).
+    #[cfg(test)]
+    fn found_none(&self, from: Point, to: Point, costs: &TerrainCosts, o: &PathOptions) -> bool {
+        let table = self.tables.iter().position(|t| t.costs == *costs);
+        table.is_some_and(|t| self.no_ways.has(Ask::of(from, to, t, o).as_ref()))
+    }
+
+    /// Asks for a path from one tile to another; replaces an earlier request with the same id. One
+    /// known to have no way is settled at once.
     pub fn request(
         &mut self,
         id: &str,
@@ -634,6 +783,11 @@ impl PathFinder {
         let short = f64::from(wrap_delta(from.0, to.0, size).abs()) <= reach
             && f64::from(wrap_delta(from.1, to.1, size).abs()) <= reach;
         let table = self.table_of(costs);
+        let (from, to) = [from, to].map(|(x, y)| (wrap(x, size), wrap(y, size))).into();
+        if self.no_ways.has(Ask::of(from, to, table, &options).as_ref()) {
+            self.results.insert(id.to_string(), PathResult::Unreachable);
+            return;
+        }
         let lane = if short { self.local } else { self.global };
         self.lanes[lane].queue.push_back(Request {
             options,
@@ -642,9 +796,12 @@ impl PathFinder {
             to,
             table,
             cheapest: f64::INFINITY,
+            cheapest_off_road: f64::INFINITY,
             start: 0,
             stranded: false,
+            start_up: None,
             checked: false,
+            asked_at: self.no_ways.changes,
         });
         self.results.insert(id.to_string(), PathResult::Searching);
     }
@@ -722,7 +879,7 @@ impl PathFinder {
                 if !next.checked {
                     next.checked = true;
                     if let Some(settled) = self.check(&mut next) {
-                        self.results.insert(next.id, settled);
+                        self.settle(next, settled);
                         continue;
                     }
                 }
@@ -742,17 +899,24 @@ impl PathFinder {
             if done == PathResult::Unreachable && clipped {
                 self.lanes[self.global].queue.push_back(req);
             } else {
-                self.results.insert(req.id, done);
+                self.settle(req, done);
             }
         }
+    }
+
+    /// Keeps a request's result until it is asked for.
+    fn settle(&mut self, req: Request, result: PathResult) {
+        if result == PathResult::Unreachable {
+            let ask = Ask::of(req.from, req.to, req.table, &req.options);
+            self.no_ways.add(ask, req.asked_at);
+        }
+        self.results.insert(req.id, result);
     }
 
     /// Readies a request for its search, and settles it at once if it needs none: already there,
     /// or the goal can't be entered, lies on land the start can't reach, or is shut in.
     fn check(&mut self, req: &mut Request) -> Option<PathResult> {
         let size = self.ground.size;
-        req.from = (wrap(req.from.0, size), wrap(req.from.1, size));
-        req.to = (wrap(req.to.0, size), wrap(req.to.1, size));
         let s = tile_index(size, req.from.0, req.from.1);
         let goal = tile_index(size, req.to.0, req.to.1);
         req.start = s;
@@ -792,26 +956,35 @@ impl PathFinder {
             }
         }
         let ground = &self.ground;
-        req.stranded = ground
-            .walls
-            .as_ref()
-            .is_some_and(|w| stranded_on_wall(w, req.options.realm_id.as_deref(), s));
+        // Up only on a wall or gate (`CONTEXT.md`: Wall walk), and stuck there when there is no way
+        // down on their side.
+        let walls = ground.walls.as_ref();
+        req.start_up = req.options.up.filter(|_| walls.is_some_and(|w| !plain_ground(w, s)));
+        req.stranded = match (walls, req.start_up) {
+            (Some(w), Some(side)) => stranded_on_wall(w, req.options.realm_id.as_deref(), s, side),
+            _ => false,
+        };
         if to_goal
+            && req.start_up.is_none()
             && ground.walls.as_ref().is_some_and(|w| w.inside.contains(&goal))
             && self.shut_in(req, goal)
         {
             return Some(PathResult::Unreachable);
         }
         // A road is the cheapest ground, but only counts while there are any: the heuristic stays
-        // as sharp as it can, so searches stay short.
+        // as sharp as it can, so searches stay short. The detour limit leaves roads out, so a road
+        // built far off a way never pulls the limit below it (#1892).
         let table = &self.tables[req.table].costs;
-        let mut cheapest = f64::INFINITY;
+        let mut off_road = f64::INFINITY;
         for (t, &cost) in table.0.iter().enumerate() {
-            if t != Terrain::Road as usize || self.ground.has_roads() {
-                cheapest = cheapest.min(cost);
+            if t != Terrain::Road as usize {
+                off_road = off_road.min(cost);
             }
         }
-        req.cheapest = cheapest;
+        let road = table.get(Terrain::Road as u8);
+        req.cheapest = if self.ground.has_roads() { off_road.min(road) } else { off_road };
+        // Where only roads can be entered, the limit goes by them.
+        req.cheapest_off_road = if off_road.is_finite() { off_road } else { req.cheapest };
         None
     }
 
@@ -840,7 +1013,17 @@ impl PathFinder {
                 if seen.contains(&p) || table.get(ground.at(p)) == f64::INFINITY {
                     continue;
                 }
-                if !ground.may_step(req, p, t) {
+                // Nobody stands on the ground on a wall: someone up on its walk might come down here,
+                // which only the search tells, as it does for one who starts on it.
+                if walls.tiles.get(&p).is_some_and(|w| w.kind == WallKind::Wall) {
+                    let realm = req.options.realm_id.as_deref();
+                    if p == req.start || (req.options.on_walls && own_wall_or_gate(walls, realm, p))
+                    {
+                        return false;
+                    }
+                    continue;
+                }
+                if !ground.may_step(req, t) {
                     continue;
                 }
                 if p == req.start || (!walls.inside.contains(&p) && !walls.tiles.contains_key(&p)) {
@@ -857,79 +1040,12 @@ impl PathFinder {
     }
 }
 
-/// A binary min-heap of tile indices by priority, in growable arrays reused across searches.
-#[derive(Default)]
-struct MinHeap {
-    items: Vec<i32>,
-    prio: Vec<f64>,
-    size: usize,
-}
-
-impl MinHeap {
-    fn clear(&mut self) {
-        self.size = 0;
-    }
-
-    /// The lowest priority waiting; infinity when empty.
-    #[inline]
-    fn top(&self) -> f64 {
-        if self.size > 0 {
-            self.prio[0]
-        } else {
-            f64::INFINITY
-        }
-    }
-
-    fn push(&mut self, item: i32, priority: f64) {
-        if self.size == self.items.len() {
-            let grown = (self.items.len() * 2).max(1024);
-            self.items.resize(grown, 0);
-            self.prio.resize(grown, 0.0);
-        }
-        let mut i = self.size;
-        self.size += 1;
-        while i > 0 {
-            let parent = (i - 1) >> 1;
-            if self.prio[parent] <= priority {
-                break;
-            }
-            self.items[i] = self.items[parent];
-            self.prio[i] = self.prio[parent];
-            i = parent;
-        }
-        self.items[i] = item;
-        self.prio[i] = priority;
-    }
-
-    fn pop(&mut self) -> Option<i32> {
-        if self.size == 0 {
-            return None;
-        }
-        let top = self.items[0];
-        self.size -= 1;
-        let last_item = self.items[self.size];
-        let last_prio = self.prio[self.size];
-        let mut i = 0;
-        loop {
-            let mut child = 2 * i + 1;
-            if child >= self.size {
-                break;
-            }
-            if child + 1 < self.size && self.prio[child + 1] < self.prio[child] {
-                child += 1;
-            }
-            if self.prio[child] >= last_prio {
-                break;
-            }
-            self.items[i] = self.items[child];
-            self.prio[i] = self.prio[child];
-            i = child;
-        }
-        self.items[i] = last_item;
-        self.prio[i] = last_prio;
-        Some(top)
-    }
-}
+mod heap;
+mod no_ways;
+mod regions;
+use heap::MinHeap;
+use no_ways::{Ask, NoWays};
+use regions::{regions_of, MANY};
 
 #[cfg(test)]
 mod tests;

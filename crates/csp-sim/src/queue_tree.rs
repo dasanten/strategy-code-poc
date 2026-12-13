@@ -355,7 +355,9 @@ pub fn depth_of(items: &[QueueItem]) -> u32 {
         .iter()
         .map(|item| match item {
             QueueItem::Step(_) => 0,
-            block => 1 + block.parts().into_iter().map(depth_of).max().unwrap_or(0),
+            block @ (QueueItem::Repeat(_) | QueueItem::If(_)) => {
+                1 + block.parts().into_iter().map(depth_of).max().unwrap_or(0)
+            }
         })
         .max()
         .unwrap_or(0)

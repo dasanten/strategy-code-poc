@@ -1,11 +1,11 @@
-//! `tick.test.ts`. Its tests run on `worldWithCity` (`test_support::world_with_city`), a starting
+//! Tests of the tick. They run on `worldWithCity` (`test_support::world_with_city`), a starting
 //! city whose eight residents work its farm; the ones that only need a world run on an empty one.
 
 use super::*;
 use crate::test_support::world_with_city;
 use crate::world::create_world;
 use csp_shared::terrain::{tile_index, Terrain};
-use csp_shared::world::{Good, Pile, Stock};
+use csp_shared::world::{Good, Pile, Stock, UpSide};
 use std::rc::Rc;
 
 fn terrain() -> TerrainMap {
@@ -107,11 +107,12 @@ fn reports_tick_health_with_resident_and_action_counts() {
     let mut opts = TickOptions::new(&mut reporter, 1.0, 800.0);
     opts.now = Some(clock(5.0));
     let health = run_tick(&mut world, &terrain, &mut Scratch::default(), opts).unwrap();
-    // Everyone starts working the farm: one work action each. Without a script runner, no script
+    // Everyone but the stable hand starts working the farm: one work action each; the stable
+    // hand starts their queue once queues run. Without a script runner, no script
     // runs; Last seen works out once what the one realm sees.
     assert_eq!(health.tick, 1);
     assert_eq!(health.residents, 8);
-    assert_eq!(health.actions, 8);
+    assert_eq!(health.actions, 7);
     assert_eq!(health.script_runs, 0);
     assert_eq!(health.sight_builds, 1);
     assert!(!health.slow);
@@ -270,6 +271,33 @@ fn finds_goods_that_came_from_nothing() {
     // What work noted as made is no violation.
     let made: Stock = [(Good::Wood, 4.0)].into_iter().collect();
     assert!(goods_only_from_nothing_at_the_floor(&before, &world, &made).is_empty());
+}
+
+/// Everything on the way is met at every tile of it (ADR 0049).
+#[test]
+fn nobody_goes_further_than_a_tile_a_fine_step() {
+    use csp_shared::balance::FINE_STEPS;
+    let (mut world, terrain) = world_with_city();
+    let before = where_all_stand(&world);
+    let size = terrain.size;
+    // Round the edge of the map it is as far as across it.
+    let on = |x: f64, by: usize| (x + by as f64) % f64::from(size);
+    world.residents[0].x = on(world.residents[0].x, FINE_STEPS);
+    assert!(nobody_skips_a_tile(&before, &world, size).is_empty());
+    world.residents[0].x = on(world.residents[0].x, 1);
+    let found = nobody_skips_a_tile(&before, &world, size);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].invariant, "nobody-skips-a-tile");
+    assert_eq!(found[0].entity_ids, [world.residents[0].id.clone()]);
+    // Who was up on a wall walk may have fallen a tile as it broke, and no further.
+    let mut before = before;
+    before.get_mut(&world.residents[0].id).expect("them").2 = true;
+    assert!(nobody_skips_a_tile(&before, &world, size).is_empty());
+    world.residents[0].up = Some(UpSide::Inside);
+    assert_eq!(nobody_skips_a_tile(&before, &world, size).len(), 1, "still up, so they walked");
+    world.residents[0].up = None;
+    world.residents[0].x = on(world.residents[0].x, 1);
+    assert_eq!(nobody_skips_a_tile(&before, &world, size).len(), 1);
 }
 
 #[test]

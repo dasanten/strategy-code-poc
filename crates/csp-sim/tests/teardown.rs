@@ -1,6 +1,6 @@
-//! `apps/server/src/teardown.test.ts`, ported (T86.6) for the bare tear-down order. The same tests
-//! given as the Tear down task (`describe.each`'s second case) need the default scripts (T86.12);
-//! the invariant checks and the `tear-down invariants` block come with the invariants (T86.13).
+//! The bare tear-down order (T86.6). The same tests given as the Tear down task need the default
+//! scripts (T86.12); the invariant checks and the `tear-down invariants` block come with the
+//! invariants (T86.13).
 
 mod build_common;
 
@@ -39,8 +39,22 @@ fn stranger() -> OrderSender {
 fn setup() -> (WorldState, TerrainMap, Orders) {
     let mut world = empty_world(&plains(16));
     world.nodes = vec![
-        ResourceNode { id: "n1".into(), kind: ResourceKind::Forest, x: 3.0, y: 3.0 },
-        ResourceNode { id: "n3".into(), kind: ResourceKind::IronOre, x: 7.0, y: 7.0 },
+        ResourceNode {
+            id: "n1".into(),
+            kind: ResourceKind::Forest,
+            x: 3.0,
+            y: 3.0,
+            richness: Default::default(),
+            stock: None,
+        },
+        ResourceNode {
+            id: "n3".into(),
+            kind: ResourceKind::IronOre,
+            x: 7.0,
+            y: 7.0,
+            richness: Default::default(),
+            stock: None,
+        },
     ];
     world.buildings.push(building("b1", BuildingKind::Mine, 7.0, 7.0));
     world.realms.push(realm("r1", 7, "w1"));
@@ -223,7 +237,7 @@ fn ends_the_order_if_the_building_is_gone_before_work_starts() {
 
 #[test]
 fn tear_down_returns_never_leave_more_than_was_built_in() {
-    for kind in BUILDABLE {
+    for &kind in BUILDABLE {
         let built = build_materials(kind);
         let back = teardown_returns(&building("b", kind, 0.0, 0.0));
         for (good, units) in &back {

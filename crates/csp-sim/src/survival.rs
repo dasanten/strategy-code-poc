@@ -1,18 +1,24 @@
-//! Survival (`apps/server/src/survival.ts`, `CONTEXT.md`: Hunger, Eating, Down, Reviving, Leader
-//! death, Loot, Refilling): the hunger meter, eating what one carries, going Down and dying of
-//! hunger, a Leader's death ending their realm, piles of what the dead carried, and refilling
-//! from a storage, a workplace's pile or a carriage.
+//! Survival (`CONTEXT.md`: Hunger, Eating, Down, Reviving, Leader death, Loot, Refilling): the
+//! hunger meter, eating what one carries, going Down and dying of hunger, a Leader's death ending
+//! their realm, piles of what the dead carried, and refilling from a storage, a workplace's pile
+//! or a carriage.
 //!
 //! Where the TypeScript keeps a resident object across a death, this keeps its id and finds it in
 //! `world.residents` when it is needed; [`die`] removes it and hands back what was removed. What
 //! the rules of other tickets do on a Leader's death is called through the hooks at the bottom of
 //! the file, each marked with the ticket that ports it.
 
-use std::collections::HashSet;
+mod self_managed;
+
+use crate::world_index::{
+    building_by_id, city_by_id, city_index, resident_by_id, resident_index, resident_mut,
+};
+use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
     DOWN_DAYS, FOOD_PER_DAY, HEAL_DAYS, HOME_FOOD_LOW, HUNGER_DAYS, MAP_SIZE, MAX_HEALTH,
     MAX_HUNGER, MEAL_UNITS, OUTPOST_REFILL_REACH, OWN_FOOD, STARVE_DAYS, WAKE_HEALTH,
+    WALK_TICKS_PER_TILE,
 };
 use csp_shared::footprint::{covers, is_at, near_footprint};
 use csp_shared::terrain::{ground_at, wrap_distance, TerrainMap};
@@ -36,11 +42,12 @@ use crate::queries::residents::{can_work, food_use};
 use crate::queries::standing::TRADE_ORG;
 use crate::queries::trade_org::trade_org_hq;
 use crate::queries::vessels::vessel_aboard;
+use crate::running::RunningOrder;
 use crate::sight::InvariantViolation;
 use crate::tick::Scratch;
 
 /// How far one unit of food fills the hunger meter: a full meter holds `HUNGER_DAYS` of meals.
-const FILL_PER_FOOD: f64 = MAX_HUNGER / (HUNGER_DAYS * FOOD_PER_DAY);
+pub const FILL_PER_FOOD: f64 = MAX_HUNGER / (HUNGER_DAYS * FOOD_PER_DAY);
 
 /// Ticks a resident lies Down before they die of hunger (`DOWN_TICKS`, `DOWN_DAYS`).
 pub const DOWN_TICKS: f64 = DOWN_DAYS * TICKS_PER_GAME_DAY;
@@ -80,7 +87,7 @@ pub fn step_survival(
     let mut died = Vec::new();
 
     // `leaveArmies` (in `go_down`) only filters the armies, so positions in `residents` hold.
-    for i in 0..world.residents.len() {
+    for i in crate::awake::resident_indices(world) {
         let r = &mut world.residents[i];
         if let Some(until) = r.down_until {
             if tick >= until {
@@ -172,9 +179,9 @@ fn hold_still(r: &mut Resident) {
 /// cities, armies or a fight gave them since they went Down ends before it turns into anything
 /// they do.
 pub fn keep_down_still(world: &mut WorldState) {
-    for r in &mut world.residents {
-        if r.down_until.is_some() {
-            hold_still(r);
+    for i in crate::awake::resident_indices(world) {
+        if world.residents[i].down_until.is_some() {
+            hold_still(&mut world.residents[i]);
         }
     }
 }
@@ -190,7 +197,9 @@ pub fn down_do_nothing(world: &WorldState) -> Vec<InvariantViolation> {
     for r in &world.residents {
         let Some(until) = r.down_until else { continue };
         let problems = [
-            r.order.as_ref().map(|o| format!("has a {} order", order_kind(o))),
+            r.order
+                .as_ref()
+                .map(|o| format!("has a {} order", crate::order_meta::running_meta(o).kind)),
             r.script.is_some().then(|| "runs a script".to_string()),
             r.queue.is_some().then(|| "has a queue".to_string()),
             r.interrupted.is_some().then(|| "was interrupted by a defence script".to_string()),
@@ -221,11 +230,13 @@ pub fn awake_alive(world: &WorldState) -> Vec<InvariantViolation> {
     let woke: HashSet<&str> = world
         .events
         .iter()
-        .filter_map(|e| match &e.what {
-            RealmEventWhat::Woke { resident_id, .. } if e.tick + 1 >= world.tick => {
+        .filter(|e| e.tick + 1 >= world.tick)
+        .filter_map(|e| {
+            if let RealmEventWhat::Woke { resident_id, .. } = &e.what {
                 Some(resident_id.as_str())
+            } else {
+                None
             }
-            _ => None,
         })
         .collect();
     let mut out = Vec::new();
@@ -258,44 +269,6 @@ fn js_number(n: f64) -> String {
     }
 }
 
-/// An order's `kind`, as the TypeScript names it.
-pub fn order_kind(o: &ResidentOrder) -> &'static str {
-    match o {
-        ResidentOrder::WalkTo(_) => "walkTo",
-        ResidentOrder::Drive(_) => "drive",
-        ResidentOrder::Haul(_) => "haul",
-        ResidentOrder::HaulByWater(_) => "haulByWater",
-        ResidentOrder::PickUp(_) => "pickUp",
-        ResidentOrder::Drop(_) => "drop",
-        ResidentOrder::Store(_) => "store",
-        ResidentOrder::Fetch(_) => "fetch",
-        ResidentOrder::Build(_) => "build",
-        ResidentOrder::TearDown(_) => "tearDown",
-        ResidentOrder::WorkAt(_) => "workAt",
-        ResidentOrder::Breed(_) => "breed",
-        ResidentOrder::Attack(_) => "attack",
-        ResidentOrder::Climb(_) => "climb",
-        ResidentOrder::Teach(_) => "teach",
-        ResidentOrder::Train(_) => "train",
-        ResidentOrder::RoadLine(_) => "roadLine",
-        ResidentOrder::WallLine(_) => "wallLine",
-        ResidentOrder::Pay(_) => "pay",
-        ResidentOrder::BuyCity(_) => "buyCity",
-        ResidentOrder::Trade(_) => "trade",
-        ResidentOrder::Swap(_) => "swap",
-        ResidentOrder::BuyHorse(_) => "buyHorse",
-        ResidentOrder::SellHorse(_) => "sellHorse",
-        ResidentOrder::HandIn(_) => "handIn",
-        ResidentOrder::BuyOff(_) => "buyOff",
-        ResidentOrder::PayDebt(_) => "payDebt",
-        ResidentOrder::AcceptOffer(_) => "acceptOffer",
-        ResidentOrder::Relocate(_) => "relocate",
-        ResidentOrder::Feed(_) => "feed",
-        ResidentOrder::Row(_) => "row",
-        ResidentOrder::Sail(_) => "sail",
-    }
-}
-
 /// Who killed a resident, by their id (`killers`).
 pub type Killers = dyn Fn(&str) -> Option<String>;
 
@@ -314,17 +287,31 @@ pub fn die_all(
         let killed: Vec<Resident> =
             world.residents.iter().filter(|r| died.contains(&r.id)).cloned().collect();
         crate::directives::count_soldiers_killed(world, &killed);
+        crate::npc_threat::note_losses(world, &killed, size);
     }
+    // Who takes over from each Leader dying: their heir, unless the heir dies with them
+    // (`CONTEXT.md`: Leader death with an heir).
+    let heirs: HashMap<String, String> = world
+        .realms
+        .iter()
+        .filter(|x| died.contains(&x.leader_id))
+        .filter_map(|x| {
+            let heir = crate::heir::living_heir(world, &x.id).filter(|h| !died.contains(h))?;
+            Some((x.leader_id.clone(), heir))
+        })
+        .collect();
     // Every death is written down before any realm ends, so all of them reach the Player.
     for id in died {
-        let Some(r) = world.residents.iter().find(|r| &r.id == id) else { continue };
+        let Some(r) = resident_by_id(world, id) else { continue };
         let leader = world.realms.iter().any(|x| &x.leader_id == id);
+        let heir = heirs.get(id).and_then(|h| resident_by_id(world, h));
         let what = RealmEventWhat::Died {
             resident_id: id.clone(),
             name: r.name.clone(),
             cause,
             leader,
             by: killers.and_then(|k| k(id)),
+            heir: heir.map(|h| h.name.clone()),
         };
         let owner = r.owner.clone();
         record_event(world, owner.as_deref(), what);
@@ -336,8 +323,13 @@ pub fn die_all(
             removed.push(r);
         }
         if let Some(realm) = world.realms.iter().find(|x| &x.leader_id == id).cloned() {
-            end_realm(world, &realm.id, size);
-            ended.push(realm);
+            match heirs.get(id) {
+                Some(heir) => crate::heir::takeover::heir_takes_over(world, &realm.id, heir, size),
+                None => {
+                    end_realm(world, &realm.id, size);
+                    ended.push(realm);
+                }
+            }
         }
     }
     (removed, ended)
@@ -357,22 +349,28 @@ fn take(stock: &mut Stock, good: Good, units: f64) {
 /// (`CONTEXT.md`: Loot). Their pair ends with them, and they leave any caravan (`CONTEXT.md`:
 /// Caravan crew lost). Returns the resident removed, if they were there.
 pub fn die(world: &mut WorldState, id: &str) -> Option<Resident> {
-    let i = world.residents.iter().position(|x| x.id == id)?;
+    let i = resident_index(world, id)?;
     let r = world.residents.remove(i);
     leave_caravans(world, &r.id);
+    crate::heir::heir_died(world, &r.id, &r.name);
     // Dead aboard a vessel, what they carried stays in it: their own place there leaves room
     // enough (`CONTEXT.md`: Fighting at a vessel).
     let vessel = r.aboard.as_deref().and_then(|id| world.vessels.iter_mut().find(|v| v.id == id));
-    if let Some(v) = vessel {
+    let into = if let Some(v) = vessel {
         for (good, n) in r.carried.iter().filter(|(_, n)| **n > 0.0) {
             *v.load.entry(*good).or_insert(0.0) += n;
         }
+        Some(v.id.clone())
     } else {
         // The TypeScript leaves out the map's size here, so it is `MAP_SIZE` (ported as it is).
-        drop_goods(world, r.x, r.y, &r.carried, MAP_SIZE);
+        drop_goods(world, r.x, r.y, &r.carried, MAP_SIZE).map(|i| world.piles[i].id.clone())
+    };
+    // Their worn gear stays as worn where it fell (`CONTEXT.md`: Wear).
+    if let Some(into) = into {
+        crate::wear::hand_over_wear(world, &r.id, &into);
     }
     if let Some(pair) = &r.pair {
-        if let Some(partner) = world.residents.iter_mut().find(|x| x.id == pair.partner_id) {
+        if let Some(partner) = resident_mut(world, &pair.partner_id[..]) {
             if partner.pair.as_ref().is_some_and(|p| p.partner_id == r.id) {
                 partner.pair = None;
             }
@@ -384,12 +382,18 @@ pub fn die(world: &mut WorldState, id: &str) -> Option<Resident> {
 /// Puts goods in the pile reached from a tile (`dropGoods`), starting one if there is none and
 /// there is anything to drop: on a building's footprint its one pile (`CONTEXT.md`: A building's
 /// pile), kept on its north-west tile (`pile_tile`). `size` is the map's; the TypeScript's default
-/// is `MAP_SIZE`.
-pub fn drop_goods(world: &mut WorldState, x: f64, y: f64, stock: &Stock, size: i32) {
+/// is `MAP_SIZE`. Returns where in `world.piles` the goods went, if anything dropped.
+pub fn drop_goods(
+    world: &mut WorldState,
+    x: f64,
+    y: f64,
+    stock: &Stock,
+    size: i32,
+) -> Option<usize> {
     let goods: Vec<(Good, f64)> =
         stock.iter().filter(|(_, n)| **n > 0.0).map(|(g, n)| (*g, *n)).collect();
     if goods.is_empty() {
-        return;
+        return None;
     }
     let (px, py) = crate::queries::building::pile_tile(world, x as i32, y as i32, size);
     let (px, py) = (f64::from(px), f64::from(py));
@@ -406,6 +410,7 @@ pub fn drop_goods(world: &mut WorldState, x: f64, y: f64, stock: &Stock, size: i
     for (good, n) in goods {
         *pile.goods.entry(good).or_insert(0.0) += n;
     }
+    Some(i)
 }
 
 /// Gathers the piles lying on a building's footprint into its one pile on its north-west tile
@@ -457,21 +462,12 @@ pub fn end_realm(world: &mut WorldState, realm_id: &str, size: i32) {
         if world.residents[i].owner.as_deref() != Some(realm_id) {
             continue;
         }
-        world.residents[i].owner = None;
         if world.residents[i].city_id.is_none() {
             let at = tile_of(&world.residents[i]);
             world.residents[i].city_id = nearest_city(world, &cities, at, size);
+            crate::world_index::residents_moved();
         }
-        let city = world.residents[i].city_id.clone().filter(|c| cities.contains(c));
-        if let Some(city) = city {
-            if walk_home_if_away(world, &city, i, size) {
-                continue;
-            }
-        }
-        let r = &mut world.residents[i];
-        if r.order.as_ref().is_some_and(|o| !is_npc_order(o)) {
-            r.order = None;
-        }
+        to_self_managed(world, i, &cities, size);
     }
     for i in 0..world.horses.len() {
         if world.horses[i].realm_id.as_deref() != Some(realm_id) {
@@ -489,6 +485,8 @@ pub fn end_realm(world: &mut WorldState, realm_id: &str, size: i32) {
         world.carriages[i].realm_id = None;
         world.carriages[i].city_id = nearest_city(world, &cities, at, size);
     }
+    // NPC cities build no siege machines (`CONTEXT.md`: Siege machine): the realm's belong to nobody.
+    crate::siege::end_realm_machines(world, realm_id);
     // NPC cities don't use the water (`CONTEXT.md`: Haven), so the realm's boats belong to nobody.
     for v in &mut world.vessels {
         if v.realm_id.as_deref() == Some(realm_id) {
@@ -503,74 +501,15 @@ pub fn end_realm(world: &mut WorldState, realm_id: &str, size: i32) {
     }
     // What became of each city goes in the Player's log while the realm is still there to name
     // them.
-    let became: Vec<SelfManagedCity> = cities
-        .iter()
-        .filter_map(|id| {
-            let c = world.cities.iter().find(|c| &c.id == id)?;
-            let hall = town_hall_of(world, c)?;
-            let residents =
-                world.residents.iter().filter(|r| r.city_id.as_deref() == Some(id)).count();
-            Some(SelfManagedCity {
-                city_id: c.id.clone(),
-                name: c.name.clone(),
-                x: hall.x,
-                y: hall.y,
-                residents: residents as f64,
-            })
-        })
-        .collect();
+    let became = self_managed_cities(world, &cities);
     record_event(world, Some(realm_id), RealmEventWhat::SelfManaged { cities: became });
     world.realms.retain(|x| x.id != realm_id);
-}
-
-/// Of `cities`, the id of the one whose town hall is nearest a spot (`nearestCity`); `None` when
-/// there is none.
-pub fn nearest_city(
-    world: &WorldState,
-    cities: &[String],
-    at: (i32, i32),
-    size: i32,
-) -> Option<String> {
-    let mut best: Option<(&str, f64)> = None;
-    for id in cities {
-        let Some(city) = world.cities.iter().find(|c| &c.id == id) else { continue };
-        let Some(hall) = town_hall_of(world, city) else { continue };
-        let d = wrap_distance(size, at, (hall.x as i32, hall.y as i32));
-        if best.is_none_or(|(_, bd)| d < bd) {
-            best = Some((&city.id, d));
-        }
-    }
-    best.map(|(id, _)| id.to_string())
 }
 
 // The NPC behaviour module's; `npc_home` is still reached from here too.
 use crate::npc_behaviour::walk_to;
 pub use crate::npc_behaviour::{is_npc_order, npc_home};
-
-/// Sends the resident at `i`, of an NPC city, who is away from it home (`walkHomeIfAway`,
-/// `npcHome`): one outside its area (`CONTEXT.md`: City area) who is not working one of its
-/// workplaces. Returns whether they were sent.
-pub fn walk_home_if_away(world: &mut WorldState, city_id: &str, i: usize, size: i32) -> bool {
-    let r = &world.residents[i];
-    let workplaces =
-        world.cities.iter().find(|c| c.id == city_id).and_then(|c| c.workplace_ids.as_ref());
-    let at_work = match &r.order {
-        Some(ResidentOrder::WorkAt(o)) => world.buildings.iter().any(|b| {
-            b.id == o.building_id
-                && (b.city_id.as_deref() == Some(city_id)
-                    || workplaces.is_some_and(|w| w.contains(&b.id)))
-        }),
-        _ => false,
-    };
-    let Some(home) = npc_home(world, city_id) else { return false };
-    let (x, y) = tile_of(r);
-    if at_work || in_city_area(world, city_id, x, y, size) {
-        return false;
-    }
-    let to = (home.x, home.y);
-    walk_to(&mut world.residents[i], to);
-    true
-}
+pub use self_managed::{nearest_city, self_managed_cities, to_self_managed, walk_home_if_away};
 
 /// Whether a city is the resident's own home organization (`isHome`): a city of their realm, or
 /// for a resident of an NPC city, who belongs to no realm, that city itself (`CONTEXT.md`:
@@ -609,19 +548,26 @@ pub fn home_storage(world: &WorldState, r: &Resident, size: i32) -> Option<usize
     None
 }
 
-/// For a mercenary the Trade Organization hired, standing in the Trade Org HQ's area, the HQ's
-/// finished storage with Food (`hirersStorage`, `CONTEXT.md`: Trade Org army).
+/// For a mercenary standing in their hirer's city area, its finished storage with Food
+/// (`hirersStorage`): one the Trade Organization hired, the HQ's (`CONTEXT.md`: Trade Org army);
+/// one an NPC city hired, that city's (NPC acting first; #1414: the Trade Org soldiers NPC cities
+/// hired starved at their town halls).
 fn hirers_storage(world: &WorldState, r: &Resident, size: i32) -> Option<usize> {
-    if contract_of(world, &r.id).is_none_or(|c| c.hirer_id != TRADE_ORG) {
-        return None;
-    }
-    let hq = trade_org_hq(world)?;
+    let contract = contract_of(world, &r.id)?;
+    let city = if contract.hirer_id == TRADE_ORG {
+        trade_org_hq(world)?
+    } else {
+        world
+            .cities
+            .iter()
+            .find(|c| c.id == contract.hirer_id && c.realm_id.is_none() && c.trade_org.is_none())?
+    };
     let (x, y) = tile_of(r);
-    if !in_city_area(world, &hq.id, x, y, size) {
+    if !in_city_area(world, &city.id, x, y, size) {
         return None;
     }
     world.buildings.iter().position(|b| {
-        b.city_id.as_ref() == Some(&hq.id)
+        b.city_id.as_ref() == Some(&city.id)
             && b.kind == BuildingKind::Storage
             && b.site.is_none()
             && held_in(b.stock.as_ref(), Good::Food) > 0.0
@@ -702,13 +648,13 @@ pub fn refill_source(world: &WorldState, r: &Resident, size: i32) -> Option<Refi
     }
     // Teaching and training refill at the training ground as at a workplace (`CONTEXT.md`:
     // Training).
-    let place_id = match &r.order {
-        Some(ResidentOrder::WorkAt(o)) if r.x == o.at.x && r.y == o.at.y => Some(&o.building_id),
-        Some(ResidentOrder::Teach(o)) => Some(&o.building_id),
-        Some(ResidentOrder::Train(o)) => Some(&o.building_id),
-        _ => None,
-    };
-    let place = place_id.and_then(|id| world.buildings.iter().find(|b| &b.id == id));
+    let place_id = r
+        .order
+        .as_ref()
+        .and_then(|o| o.ties().refills_at)
+        .filter(|(_, at)| at.is_none_or(|at| r.x == at.x && r.y == at.y))
+        .map(|(id, _)| id);
+    let place = place_id.and_then(|id| building_by_id(world, id));
     if let Some(place) = place {
         if place.site.is_none() && is_at(tile_of(r), placed(place), size) {
             if let Some(i) = building_pile_index(world, place) {
@@ -765,10 +711,34 @@ pub fn refill_source(world: &WorldState, r: &Resident, size: i32) -> Option<Refi
 /// anywhere else, until they no longer run low (`HOME_FOOD_LOW`).
 pub fn refill_target(world: &WorldState, r: &Resident, size: i32) -> f64 {
     if !can_work(r.born_at, world.tick as f64) && home_storage(world, r, size).is_some() {
-        OWN_FOOD
-    } else {
-        HOME_FOOD_LOW
+        return OWN_FOOD;
     }
+    // An NPC city's mercenary at its storage tops up to the Food for the walk home, there and back
+    // as a trader reckons it, so whenever their contract ends they go home fed (#1414).
+    if let Some(home) = npc_hirers_home(world, r, size) {
+        let walk = wrap_distance(size, tile_of(r), home) * WALK_TICKS_PER_TILE;
+        return HOME_FOOD_LOW.max(csp_shared::balance::set_out_food(walk));
+    }
+    HOME_FOOD_LOW
+}
+
+/// For a mercenary an NPC city hired, standing in its area, their own city's town hall.
+fn npc_hirers_home(world: &WorldState, r: &Resident, size: i32) -> Option<(i32, i32)> {
+    let contract = contract_of(world, &r.id)?;
+    if contract.hirer_id == TRADE_ORG {
+        return None;
+    }
+    let hirer = world
+        .cities
+        .iter()
+        .find(|c| c.id == contract.hirer_id && c.realm_id.is_none() && c.trade_org.is_none())?;
+    let (x, y) = tile_of(r);
+    if !in_city_area(world, &hirer.id, x, y, size) {
+        return None;
+    }
+    let own = &world.cities[city_index(world, r.city_id.as_deref()?)?];
+    let hall = building_by_id(world, &own.town_hall_id)?;
+    Some((hall.x as i32, hall.y as i32))
 }
 
 /// Refilling (`stepRefill`, `CONTEXT.md`: Refilling at home, Refilling at an outpost storage,
@@ -779,7 +749,7 @@ pub fn refill_target(world: &WorldState, r: &Resident, size: i32) -> f64 {
 pub fn step_refill(world: &mut WorldState, size: i32) {
     let mut from_pile = false;
     let tick = world.tick as f64;
-    for i in 0..world.residents.len() {
+    for i in crate::awake::resident_indices(world) {
         let target = refill_target(world, &world.residents[i], size);
         while carried_food(&world.residents[i]) < target {
             let r = &world.residents[i];
@@ -796,7 +766,7 @@ pub fn step_refill(world: &mut WorldState, size: i32) {
         }
     }
     if from_pile {
-        world.piles.retain(|p| p.goods.values().any(|n| *n > 0.0));
+        world.piles.retain(|p| p.goods.values().any(|n| *n > 0.0)); // all: an empty pile goes.
     }
 }
 
@@ -820,7 +790,7 @@ fn caravan_food(world: &WorldState, r: &Resident, size: i32) -> Option<usize> {
 /// For a resident of no realm driving a supply wagon or in its punishment, the wagon close by
 /// with Food (`wagonFood` of `supply-wagons.ts`).
 fn wagon_food(world: &WorldState, r: &Resident, size: i32) -> Option<usize> {
-    let ri = world.residents.iter().position(|x| x.id == r.id)?;
+    let ri = resident_index(world, &r.id)?;
     crate::supply_wagons::wagon_food(world, ri, size)
 }
 
@@ -829,6 +799,6 @@ use crate::contracts::end_contracts_on_leader_death;
 use crate::demands::lapse_demands_on_leader_death;
 
 #[cfg(test)]
-mod self_managed_tests;
+pub(crate) mod self_managed_tests;
 #[cfg(test)]
 mod tests;

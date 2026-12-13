@@ -1,6 +1,5 @@
-//! Accounts, sessions and invite codes (`apps/server/src/auth.ts`, ADR 0005): scrypt password hashes
-//! the TypeScript server wrote verify here and the other way round, session tokens kept only as a
-//! hash, single-use invite codes and the per-name login back-off.
+//! Accounts, sessions and invite codes (ADR 0005): scrypt password hashes, session tokens kept only
+//! as a hash, single-use invite codes and the per-name login back-off.
 //!
 //! Times are milliseconds since the epoch, as `Date.now()`; the database keeps whole seconds, as
 //! Drizzle's `mode: 'timestamp'` columns do.
@@ -118,6 +117,12 @@ impl UserRow {
 pub trait SessionSockets {
     fn disconnect_session(&self, token_hash: &str);
     fn disconnect_user(&self, user_id: i64);
+    /// Whether the session reveals the whole map (`CONTEXT.md`: Creative mode, reveal).
+    fn reveals(&self, _token_hash: &str) -> bool {
+        false
+    }
+    /// Switches the session's reveal on or off, and has its game views load again with it.
+    fn set_reveal(&self, _token_hash: &str, _on: bool) {}
 }
 
 /// Milliseconds since the epoch, as `Date.now()`.

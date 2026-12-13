@@ -1,6 +1,6 @@
-//! `transfers.fixture.ts`: the Trade Org HQ, a trading post with its caravan, Mara's and Ivo's
-//! starting cities, and Mara's resident p1 on the post's warehouse with 1,000 coins, as the
-//! TypeScript wrote it (`fixtures/trade/transfers.json`), and the helpers its tests share.
+//! The Trade Org HQ, a trading post with its caravan, Mara's and Ivo's starting cities, and Mara's
+//! resident p1 on the post's warehouse with 1,000 coins, as in the fixture
+//! `fixtures/trade/transfers.json`, and the helpers the transfer tests share.
 
 #![allow(dead_code)]
 
@@ -184,7 +184,7 @@ impl Fixture {
     /// Steps at least once and then until `done`, at most `ticks` times, checking every invariant
     /// now and then (`runUntil`).
     pub fn run_until(&mut self, ticks: usize, mut done: impl FnMut(&WorldState) -> bool) {
-        let mut walking = Walking::new(self.terrain.clone());
+        let mut walking = Walking::without_budget(self.terrain.clone());
         let terrain = self.terrain.clone();
         let mut t = 0;
         while t < ticks && (t == 0 || !done(&self.world)) {

@@ -1,6 +1,6 @@
-//! `npc-stable.test.ts`: an NPC city feeds its stable (`CONTEXT.md`: NPC horses, NPC reserve,
-//! Feeding the stable): one resident at a time runs the game's default, from what is above the
-//! reserve for its people, or below that a little while its horses are hungry.
+//! An NPC city feeds its stable (`CONTEXT.md`: NPC horses, NPC reserve, Feeding the stable): one
+//! resident at a time runs the game's default, from what is above the reserve for its people, or
+//! below that a little while its horses are hungry.
 
 use csp_shared::balance::{
     HORSE_FOOD_PER_DAY, HORSE_HUNGRY_SHARE, HORSE_WAKE_HEALTH, MAX_HEALTH, MAX_HUNGER,
@@ -409,4 +409,17 @@ fn the_invariant_catches_two_feeders_and_a_trade_org_citys() {
     let city = s.city.clone();
     s.world.cities.iter_mut().find(|c| c.id == city).unwrap().trade_org = Some(TradeOrgCity::Post);
     assert_eq!(npc_one_feeder(&s.world).len(), 1);
+}
+
+#[test]
+fn a_feeders_script_keeps_plain_memory() {
+    // #1402: the spare Food went into the Feed the stable default's memory as 10.0, which a script
+    // keeps as 10, so `running-scripts-sound` broke on every feeder.
+    let mut s = setup(0.0, 1000.0);
+    let mut fed = false;
+    s.run(DAY / 4.0, |world| {
+        fed |= !feeders(world).is_empty();
+        assert_eq!(crate::script_runner::running_scripts_sound(world), []);
+    });
+    assert!(fed);
 }

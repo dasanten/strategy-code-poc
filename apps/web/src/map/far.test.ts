@@ -4,11 +4,15 @@ import { CLOSE_SCALE, FAR_SCALE, tileToScreen, zoomTier } from './camera.js'
 import {
   EMBLEM_RADIUS,
   LARGE_TOWN_HOUSES,
+  PIXEL_EMBLEM_RADIUS,
   TOWN_HOUSES,
   cityEmblems,
   citySize,
   emblemAt,
+  emblemCentre,
   farMarkers,
+  regionNamesShown,
+  viewedCityName,
 } from './far.js'
 
 const size = 200
@@ -134,14 +138,49 @@ describe('emblemAt', () => {
   )
 
   it('picks the city whose emblem a click falls on', () => {
-    const [ax, ay] = tileToScreen(cam, view, size, 50.5, 10.5)
+    const [ax, ay] = tileToScreen(cam, view, size, ...emblemCentre({ x: 50, y: 10 }))
     expect(emblemAt(emblems, cam, view, size, ax + 3, ay - 3)?.id).toBe('a')
-    const [bx, by] = tileToScreen(cam, view, size, 60.5, 10.5)
+    const [bx, by] = tileToScreen(cam, view, size, ...emblemCentre({ x: 60, y: 10 }))
     expect(emblemAt(emblems, cam, view, size, bx, by + EMBLEM_RADIUS.largeTown)?.id).toBe('b')
   })
 
+  it('picks a pixel art emblem anywhere on its picture, whatever the city’s size', () => {
+    const [ax, ay] = tileToScreen(cam, view, size, ...emblemCentre({ x: 50, y: 10 }))
+    const at = EMBLEM_RADIUS.village + 6
+    expect(at).toBeLessThan(PIXEL_EMBLEM_RADIUS)
+    expect(emblemAt(emblems, cam, view, size, ax + at, ay)).toBeUndefined()
+    expect(emblemAt(emblems, cam, view, size, ax + at, ay, true)?.id).toBe('a')
+  })
+
+  it('marks the Trade Org HQ, which has an emblem of its own', () => {
+    const cities = [
+      { ...city('hq', null, 'a-hall'), tradeOrg: 'hq' as const },
+      city('b', null, 'b-hall'),
+    ]
+    const buildings = [...withHouses('a', 50, 0), ...withHouses('b', 60, 0)]
+    const [hq, other] = cityEmblems({ cities, buildings }, viewer, size)
+    expect(hq).toMatchObject({ id: 'hq', hq: true, rel: 'trade' })
+    expect(other!.hq).toBeUndefined()
+  })
+
   it('picks nothing on empty ground', () => {
-    const [ax, ay] = tileToScreen(cam, view, size, 50.5, 10.5)
+    const [ax, ay] = tileToScreen(cam, view, size, ...emblemCentre({ x: 50, y: 10 }))
     expect(emblemAt(emblems, cam, view, size, ax, ay + 40)).toBeUndefined()
+  })
+})
+
+describe('the names on the map', () => {
+  it('puts the viewed city’s own name under its town hall', () => {
+    const buildings = withHouses('a', 10, 3)
+    const emblems = cityEmblems({ cities: [city('a', 'r1', 'a-hall')], buildings }, viewer, size)
+    expect(viewedCityName(emblems, 'a')).toEqual({ name: 'City a', x: 11.5, y: 13 })
+    expect(viewedCityName(emblems, undefined)).toBeUndefined()
+  })
+
+  it('draws the regions’ names only far out, never at a town hall nearer in', () => {
+    // Play test 2026-12-12: "Quarrymoor", the heartland, stood where Dunmere III's name belongs.
+    expect(regionNamesShown('far')).toBe(true)
+    expect(regionNamesShown('middle')).toBe(false)
+    expect(regionNamesShown('close')).toBe(false)
   })
 })

@@ -1,4 +1,4 @@
-//! `apps/server/src/trade-org-buying.test.ts`, ported one to one.
+//! Tests of a Trade Org army buying Food on the way.
 
 use std::sync::Arc;
 
@@ -141,7 +141,7 @@ fn setup(terrain: TerrainMap) -> Staged {
         world.residents[i].carried.insert(Good::Spear, 1.0);
     }
     crime(&mut world, &hq, TARGET_Y - 20.0);
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
     step_world(&mut world, &terrain, &mut scratch, Some(&mut walking), None);
     // One soldier on the road, the rest and the wagon out of it.
@@ -316,7 +316,7 @@ fn packs_coins_at_the_hq_its_own_and_no_taking() {
         .unwrap();
     world.buildings[coin_house].stock.get_or_insert_with(Stock::new).insert(Good::Coins, 1000.0);
     crime(&mut world, &hq, MID + 60.0);
-    let mut walking = Walking::new(Arc::new(terrain.clone()));
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let mut scratch = Scratch::default();
     step_world(&mut world, &terrain, &mut scratch, Some(&mut walking), None);
     for _ in 0..1500 {
@@ -631,6 +631,7 @@ fn what_it_bought_and_spent_counts_for_nothing_against_what_it_came_for_or_the_d
     assert_eq!(held(&s.p().members[0].own, Good::Coins), s.coins());
     // The city goes: it turns back having taken nothing, so the whole of it stays owed.
     s.world.residents.iter_mut().find(|r| r.id == "a1").unwrap().city_id = None;
+    crate::world_index::residents_moved();
     s.world.cities.iter_mut().find(|c| c.id == "c1").unwrap().realm_id = Some("r2".into());
     run(&mut s, 1, &mut never);
     assert_eq!(s.p().heading, PunishmentHeading::Home);

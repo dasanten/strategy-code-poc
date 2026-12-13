@@ -1,4 +1,4 @@
-//! `npc-surplus.test.ts`, its slow simulation: a town's spare hands work for surplus on the map.
+//! Slow simulation: a town's spare hands work for surplus on the map.
 
 use csp_shared::balance::{NPC_SURPLUS_CAP, NPC_TOWN};
 use csp_shared::time::TICKS_PER_GAME_DAY;
@@ -34,7 +34,7 @@ fn spare_hands_keep_a_big_city_working_within_its_caps_on_the_map() {
     home_mut(&mut world, &city).stock = Some(stock);
     // It knows its limit: scouts go ahead of surplus (`CONTEXT.md`: Scout).
     world.cities.iter_mut().find(|c| c.id == city).expect("the city").scouted =
-        Some(CityScouted { sectors: vec![], no_way: None, done: Some(true) });
+        Some(CityScouted { sectors: vec![], no_way: None, no_way_nodes: None, done: Some(true) });
 
     let mut runner = Runner::new(&terrain);
     let mut working = 0;

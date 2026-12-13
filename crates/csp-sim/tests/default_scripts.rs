@@ -1,7 +1,7 @@
-//! The world half of `apps/server/src/default-scripts.test.ts`, ported (T86.17, part 5): Default
-//! scripts (`CONTEXT.md`: Default script, Memory, Step budget; ADR 0009) in the running world:
-//! Work, Haul, Tear down and Build from the UI, waiting while their order runs, a group building,
-//! and the step budget. The library half (renaming, resetting, following the game's default) is
+//! The world half of the default scripts tests (T86.17, part 5): Default scripts (`CONTEXT.md`:
+//! Default script, Memory, Step budget; ADR 0046) in the running world: Work, Haul, Tear down and
+//! Build from the UI, waiting while their order runs, a group building, and the step budget. The
+//! library half (renaming, resetting, following the game's default) is
 //! `crates/csp-server/tests/default_scripts.rs`.
 
 mod build_common;
@@ -155,6 +155,7 @@ fn sight_context_run(
         explored: &explored,
         kinds: &kinds,
         edge: None,
+        land: None,
         params: Some(&params),
     };
     let mut bound = bind_script(ctx).unwrap();
@@ -289,7 +290,7 @@ fn work_from_the_ui_plays_as_the_work_at_order_did_the_same_food_on_the_farms_pi
     assert!(food + progress.last().unwrap().0 > progress[0].0);
     assert_eq!(
         serde_json::to_value(&g.world.residents[0].script.as_ref().unwrap().memory).unwrap(),
-        json!({ "workplaceId": "farm", "at": { "x": 3, "y": 3 } })
+        json!({ "workplaceId": "farm", "at": { "x": 3, "y": 3, "region": null, "regionKind": null, "pickedOver": false } })
     );
 }
 
@@ -388,6 +389,8 @@ fn build_a_here_walks_the_resident_to_where_the_nodes_workplace_fits_and_lays_ou
         kind: ResourceKind::Forest,
         x: 11.0,
         y: 9.0,
+        richness: Default::default(),
+        stock: None,
     });
     let corner = node_corner(&g.world, &g.terrain, &g.world.nodes[0]);
     assert_eq!(corner, Some((11, 9)));
@@ -443,6 +446,8 @@ fn build_far_off(edited: bool) -> (Vec<u64>, Game, u64) {
         kind: ResourceKind::Forest,
         x: 13.0,
         y: 9.0,
+        richness: Default::default(),
+        stock: None,
     });
     let corner = node_corner(&g.world, &g.terrain, &g.world.nodes[0]).unwrap();
     if edited {
@@ -579,10 +584,8 @@ fn steps(task: Task, c: &Case) -> u64 {
         .into_iter()
         .map(|param| ParamWithValue { param, value: None })
         .collect();
-    let memory = match LangValue::from_json(&c.memory) {
-        LangValue::Object(o) => o,
-        _ => Object::new(),
-    };
+    let memory =
+        if let LangValue::Object(o) = LangValue::from_json(&c.memory) { o } else { Object::new() };
     let ctx = ScriptContext {
         world: &world,
         terrain: &terrain,
@@ -598,6 +601,7 @@ fn steps(task: Task, c: &Case) -> u64 {
         explored: &explored,
         kinds: &kinds,
         edge: None,
+        land: None,
         params: Some(&params),
     };
     let mut bound = bind_script(ctx).unwrap();
@@ -613,7 +617,9 @@ fn steps(task: Task, c: &Case) -> u64 {
     let result = run(&program, &mut bound, &options).unwrap();
     match result {
         RunResult::Done { steps } => steps,
-        other => panic!("{task:?}: {other:?}"),
+        other @ (RunResult::OutOfSteps { .. } | RunResult::Error { .. }) => {
+            panic!("{task:?}: {other:?}")
+        }
     }
 }
 
@@ -627,6 +633,18 @@ fn stocked(world: &mut WorldState) {
         world,
         json!({ "id": "s9", "kind": "storage", "cityId": "c1", "x": 12, "y": 12, "stock": { "food": 50 } }),
     );
+}
+
+/// Twenty worn houses of c1, w1 its resident (`CONTEXT.md`: Repairing).
+fn many_worn_houses(world: &mut WorldState) {
+    w1(world).city_id = Some("c1".into());
+    for i in 0..20 {
+        add(
+            world,
+            json!({ "id": format!("h{i}"), "kind": "house", "cityId": "c1",
+                    "x": 6 + (i % 5) * 2, "y": 10 + (i / 5) * 2, "decay": 0.3 + 0.01 * f64::from(i) }),
+        );
+    }
 }
 
 fn w1(world: &mut WorldState) -> &mut csp_shared::world::Resident {
@@ -833,6 +851,13 @@ fn keeps_every_default_at_most_a_quarter_of_a_residents_budget() {
                 building_a_stable(world);
                 w1(world).carried = Stock::from([(Good::Food, 4.0), (Good::Wood, 40.0)]);
             }),
+            // Nothing to build: picking the worst of many worn houses of the city to repair.
+            case(json!({}), many_worn_houses),
+            // Repairing one away from it: walking there, the Wood fetched.
+            case(json!({ "repairId": "h0" }), |world| {
+                many_worn_houses(world);
+                w1(world).carried = Stock::from([(Good::Food, 4.0), (Good::Wood, 5.0)]);
+            }),
         ],
     ));
     let work_at = |world: &mut WorldState| {
@@ -917,6 +942,40 @@ fn keeps_every_default_at_most_a_quarter_of_a_residents_budget() {
                 },
                 |world| world.buildings = Vec::new(),
             ),
+        ],
+    ));
+    let repair = json!({ "buildingId": "farm" });
+    let worn = |world: &mut WorldState| {
+        world.buildings.iter_mut().find(|b| b.id == "farm").unwrap().decay = Some(0.5);
+    };
+    cases.push((
+        Task::Repair,
+        vec![
+            // Starting on a worn farm (no materials), repairing it, done, and the building gone.
+            case(repair.clone(), worn),
+            case(repair.clone(), move |world| {
+                worn(world);
+                w1(world).order = Some(from(json!({
+                    "kind": "repair", "buildingId": "farm", "at": { "x": 3, "y": 3 }
+                })));
+            }),
+            case(
+                {
+                    let mut m = repair.clone();
+                    m["started"] = json!(true);
+                    m
+                },
+                |_| {},
+            ),
+            case(repair.clone(), |world| world.buildings = Vec::new()),
+            // A worn house that lacks Wood, with many storages to look through.
+            case(json!({ "buildingId": "h1" }), |world| {
+                add(
+                    world,
+                    json!({ "id": "h1", "kind": "house", "cityId": "c1", "x": 6, "y": 6, "decay": 0.5 }),
+                );
+                many_storages(world, "wood", "stone", |i| (2 + i, 14));
+            }),
         ],
     ));
     let with = |m: &Value, k: &str, v: Value| {
@@ -1023,6 +1082,22 @@ fn keeps_every_default_at_most_a_quarter_of_a_residents_budget() {
             explore(json!({ "out": true, "skip": [] }), stocked, None),
         ],
     ));
+    let gathering = json!({ "start": { "x": 3, "y": 3 }, "gathers": "wood" });
+    cases.push((
+        Task::Gather,
+        vec![
+            // Starting, with no forest in reach: ending.
+            case(json!({}), |_| {}),
+            // Hands full: storing the load.
+            case(gathering.clone(), |world| {
+                w1(world).carried = Stock::from([(Good::Wood, 40.0)]);
+            }),
+            // Back from storing with nothing left in reach, carrying some: storing it, then ending.
+            case(with(&gathering, "storing", json!(true)), |world| {
+                w1(world).carried = Stock::from([(Good::Wood, 5.0)]);
+            }),
+        ],
+    ));
     cases.push((
         Task::Defend,
         vec![
@@ -1083,4 +1158,19 @@ fn flags_a_resident_running_an_unedited_default_that_ran_out_of_it() {
         let names: Vec<&str> = violations.iter().map(|v| v.invariant.as_str()).collect();
         assert_eq!(names, if follows_default { vec!["default-scripts-in-budget"] } else { vec![] });
     }
+}
+
+/// #1888: an outsider with nothing equipped, as `outsidersIn` lists them, reads as unarmed: the
+/// Alarm default logs them and ends rather than stopping with an error on `equipped.weapon`.
+#[test]
+fn the_alarm_default_runs_for_an_outsider_with_nothing_equipped() {
+    let c = alarm_case("outsider", "t1", None, false);
+    let prepare = c.prepare;
+    let c = case(json!({}), move |world| {
+        prepare(world);
+        world.cities.iter_mut().find(|c| c.id == "c1").unwrap().outsiders = Some(vec!["t1".into()]);
+        let t1 = world.residents.iter().find(|r| r.id == "t1").unwrap();
+        assert!(t1.carried.is_empty(), "t1 has nothing to equip");
+    });
+    assert!(steps(Task::Alarm, &c) > 0);
 }

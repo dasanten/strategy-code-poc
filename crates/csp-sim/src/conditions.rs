@@ -2,6 +2,7 @@
 //! until asks, checked by the server for one resident. A condition is about the resident themself
 //! or one place of their own realm, never anything their Player couldn't know.
 
+use crate::world_index::building_by_id;
 use csp_shared::balance::MAX_HEALTH;
 use csp_shared::balance::MAX_HUNGER;
 use csp_shared::time::game_time;
@@ -17,7 +18,7 @@ use crate::queries::residents::{carry_capacity, good_weight, stock_weight};
 use crate::queries::vessels::vessel_capacity;
 
 /// The highest hour a condition names: a day's hours run 0 to 23.
-const LAST_HOUR: f64 = 23.0;
+pub const LAST_HOUR: f64 = 23.0;
 
 /// The condition a request sends, or why it isn't one (`conditionProblem`): one of the kinds, an
 /// amount a whole number from 0, a share from 0 to 1, an hour a whole number from 0 to 23.
@@ -38,7 +39,13 @@ pub fn condition_of(v: Option<&Value>) -> Result<Condition, String> {
         Condition::Hour { hour, .. } if !whole(*hour) || *hour > LAST_HOUR => {
             Err("a condition's hour is a whole number from 0 to 23".into())
         }
-        _ => Ok(c),
+        Condition::Carries { .. }
+        | Condition::Load { .. }
+        | Condition::Stock { .. }
+        | Condition::Need { .. }
+        | Condition::Mounted { .. }
+        | Condition::Aboard { .. }
+        | Condition::Hour { .. } => Ok(c),
     }
 }
 
@@ -54,7 +61,13 @@ pub fn condition_place_problem(
         Condition::Stock { place_id, .. } if place_stock(world, realm_id, place_id).is_none() => {
             Some("not a storage, workplace or site of your realm")
         }
-        _ => None,
+        Condition::Carries { .. }
+        | Condition::Load { .. }
+        | Condition::Stock { .. }
+        | Condition::Need { .. }
+        | Condition::Mounted { .. }
+        | Condition::Aboard { .. }
+        | Condition::Hour { .. } => None,
     }
 }
 
@@ -66,7 +79,7 @@ const STOCKED: [BuildingKind; 4] =
 /// storage's stock, or the pile at a workplace. `None` when the building is gone, isn't the
 /// realm's or is none of these.
 pub fn place_stock(world: &WorldState, realm_id: &str, place_id: &str) -> Option<Stock> {
-    let b = world.buildings.iter().find(|b| b.id == place_id)?;
+    let b = building_by_id(world, place_id)?;
     if building_realm(world, b) != Some(realm_id) {
         return None;
     }

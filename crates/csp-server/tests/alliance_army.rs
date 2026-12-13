@@ -1,5 +1,5 @@
-//! `apps/server/src/alliance-army.test.ts`, ported (T86.17). Here and not in `csp-sim`, as the
-//! alliance matters a member sees (`diplomacy_for`) are the server's.
+//! Alliance armies (T86.17). Here and not in `csp-sim`, as the alliance matters a member sees
+//! (`diplomacy_for`) are the server's.
 
 use csp_server::diplomacy::diplomacy_for;
 use csp_shared::balance::{ALLIANCE_LEAVE_DELAY, ALLIANCE_RECALL_DELAY};
@@ -17,16 +17,19 @@ use csp_sim::queries::alliance::{alliance_of, commander_of};
 use csp_sim::queries::city_area::in_city_area;
 use csp_sim::starting_city::found_starting_city;
 use csp_sim::survival::die_all;
-use csp_sim::terrain_gen::generate_terrain;
 use csp_sim::world::create_world;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::{Arc, OnceLock};
 
-/// `cityTerrain()` of `test-terrain.ts`: the seed-1 map of 1536 tiles, made once.
+/// `cityTerrain()` of `test-terrain.ts`: the seed-1 map of 1536 tiles the TypeScript generated
+/// (`csp-sim/fixtures/terrain/1-1536.bin`), not today's new land. Read once.
 fn city_terrain() -> &'static TerrainMap {
     static TERRAIN: OnceLock<TerrainMap> = OnceLock::new();
-    TERRAIN.get_or_init(|| generate_terrain(1, 1536))
+    TERRAIN.get_or_init(|| {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../csp-sim/fixtures/terrain/1-1536.bin");
+        TerrainMap { size: 1536, tiles: std::fs::read(path).expect("terrain fixture") }
+    })
 }
 
 const MARA: u64 = 1;
@@ -250,7 +253,9 @@ fn takes_only_soldiers_and_carriages_of_a_member_each_once() {
         hand(&mut t, ASH, json!({ "residentIds": [ash_soldier] })),
         "you are in no alliance"
     );
+    // Unarmed: without the Sword and the Spear every starting resident carries (T104.1).
     t.r(&s).carried.shift_remove(&Good::Sword);
+    t.r(&s).carried.shift_remove(&Good::Spear);
     assert!(hand(&mut t, TOBIN, json!({ "residentIds": [s] })).contains("is not a soldier"));
     t.r(&s).carried.insert(Good::Sword, 1.0);
     let mara_soldier = t.soldier(MARA);

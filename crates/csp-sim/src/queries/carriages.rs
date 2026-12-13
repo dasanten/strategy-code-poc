@@ -1,13 +1,16 @@
-//! Carriage queries of `packages/shared/src/carriages.ts`, read only: its horse, its driver and
-//! passengers, what it holds and how loaded it looks, a caravan's crew.
+//! Carriage queries, read only: its horse, its driver and passengers, what it holds and how loaded
+//! it looks, a caravan's crew.
 
+use crate::world_index::horse_by_id;
 use csp_shared::balance::{
-    CARAVAN_ESCORTS, CARAVAN_FOOD, CARAVAN_FOOD_PER_ESCORT, CARRIAGE_HALF_LOAD, CARRIAGE_LIGHT_LOAD,
+    CARAVAN_ESCORTS, CARAVAN_FOOD, CARAVAN_FOOD_PER_ESCORT, CARAVAN_WAY_FOOD, CARRIAGE_HALF_LOAD,
+    CARRIAGE_LIGHT_LOAD, TRADER_ESCORTS, TRADER_FOOD,
 };
 use csp_shared::protocol::LoadLevel;
-use csp_shared::world::{Carriage, Horse, Resident, ResidentOrder, Stock, WorldState};
+use csp_shared::world::{Carriage, Horse, Resident, Stock, WorldState};
 
 use super::residents::{carriage_capacity_with, is_down, stock_weight};
+use crate::running::driven_carriage;
 
 /// Everyone on a caravan or trader, by id (`crewIdsOf`): its driver, if any, and its escort.
 pub fn crew_ids_of(driver_id: Option<&str>, escort_ids: &[String]) -> Vec<String> {
@@ -20,7 +23,7 @@ pub fn carriage_pulled_by<'w>(world: &'w WorldState, horse_id: &str) -> Option<&
 }
 
 /// Why a horse can't be hitched to a carriage now (`hitchHorseProblem`), if it can't.
-pub(crate) fn hitch_horse_problem(
+pub fn hitch_horse_problem(
     world: &WorldState,
     carriage: &Carriage,
     horse: &Horse,
@@ -48,18 +51,14 @@ pub(crate) fn hitch_horse_problem(
 /// Down.
 pub fn horse_for<'w>(world: &'w WorldState, carriage: &Carriage) -> Option<&'w Horse> {
     if let Some(id) = carriage.horse_id.as_deref() {
-        return world.horses.iter().find(|h| h.id == id);
+        return horse_by_id(world, id);
     }
     world.horses.iter().find(|h| hitch_horse_problem(world, carriage, h).is_none())
 }
 
 /// The carriage a resident drives, by a drive order or on a haul route (`drivenCarriageId`).
 pub fn driven_carriage_id(r: &Resident) -> Option<&str> {
-    match &r.order {
-        Some(ResidentOrder::Drive(o)) => Some(&o.carriage_id),
-        Some(ResidentOrder::Haul(o)) => Some(&o.carriage_id),
-        _ => None,
-    }
+    driven_carriage(r.order.as_ref()?)
 }
 
 /// The resident driving a carriage, if anyone is (`driverOf`).
@@ -102,10 +101,22 @@ pub fn load_level(load: &Stock, capacity: f64) -> LoadLevel {
     }
 }
 
-/// The Food a caravan or trader with `escorts` escorts keeps on board for its crew
+/// The Food a caravan with `escorts` escorts keeps on board for its crew
 /// (`caravanFoodFor`).
 pub fn caravan_food_for(escorts: f64) -> f64 {
     CARAVAN_FOOD + CARAVAN_FOOD_PER_ESCORT * (escorts - CARAVAN_ESCORTS).max(0.0)
+}
+
+/// The most Food a caravan with `escorts` escorts waits for at the HQ for its way to its post
+/// (`CONTEXT.md`: Waiting for Food; #1892).
+pub fn caravan_way_food_for(escorts: f64) -> f64 {
+    CARAVAN_WAY_FOOD + CARAVAN_FOOD_PER_ESCORT * (escorts - CARAVAN_ESCORTS).max(0.0)
+}
+
+/// The most Food a wandering trader with `escorts` escorts waits for before a leg
+/// (`CONTEXT.md`: Waiting for Food; #1884).
+pub fn trader_food(escorts: f64) -> f64 {
+    TRADER_FOOD + CARAVAN_FOOD_PER_ESCORT * (escorts - TRADER_ESCORTS).max(0.0)
 }
 
 #[cfg(test)]

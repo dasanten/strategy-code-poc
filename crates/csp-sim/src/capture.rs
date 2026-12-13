@@ -1,6 +1,7 @@
 //! Occupying a town hall and capturing a city (`CONTEXT.md`: Occupying a town hall, Capturing a
-//! city, Integrating, What joins with a city), ported from `apps/server/src/capture.ts`.
+//! city, Integrating, What joins with a city).
 
+use crate::world_index::{building_by_id, city_buildings, horse_mut};
 use std::collections::HashSet;
 
 use csp_shared::balance::{OCCUPATION_GAME_DAYS, TRADE_ORG_DEBT_TRIPS};
@@ -11,6 +12,7 @@ use csp_shared::world::{
     BuildingKind, CrimeKind, DebtWhat, RealmEventWhat, ResidentOrder, TradeOrgCity, WorldState,
 };
 
+use crate::awake;
 use crate::caravans::{join_trade_org, leave_trade_org, rejoin_trade_org};
 use crate::crimes::{city_organization, commit_crime, CrimeAgainst};
 use crate::defence::Alarms;
@@ -37,7 +39,7 @@ pub struct Capture {
 }
 
 fn city_index(world: &WorldState, city_id: &str) -> Option<usize> {
-    world.cities.iter().position(|c| c.id == city_id)
+    crate::world_index::city_index(world, city_id)
 }
 
 /// Runs the occupations of town halls (`stepCaptures`): one starts the tick a realm occupies a
@@ -52,7 +54,7 @@ pub fn step_captures(
 ) -> Vec<Capture> {
     let mut captures = Vec::new();
     // A capture changes no city's place in the list; going by index keeps the TypeScript's order.
-    for ci in 0..world.cities.len() {
+    for ci in awake::city_indices(world) {
         let occupier = occupier_of(world, &world.cities[ci], size);
         let running = world.cities[ci].occupation.as_ref().map(|o| o.realm_id.clone());
         if let Some(realm) = running {
@@ -84,6 +86,8 @@ pub fn step_captures(
         });
         if occupier == TRADE_ORG {
             take_city(world, &city_id, size, terrain);
+        } else if crate::queries::alliance_rules::is_alliance_city(world, &occupier) {
+            npc_takes_city(world, &city_id, &occupier, size);
         } else {
             capture_city(world, &city_id, &occupier, size);
         }
@@ -127,12 +131,14 @@ fn occupation_logged(world: &mut WorldState, ci: usize, occupier: &str, occupied
     };
     let to_occupier = event(owner.as_deref().map(|o| realm_name(world, o)), true);
     record_event(world, Some(occupier), to_occupier);
-    let to_owner = event(Some(realm_name(world, occupier)), false);
+    let to_owner =
+        event(Some(crate::queries::standing::organization_label(world, occupier)), false);
     record_event(world, owner.as_deref(), to_owner);
 }
 
 /// A city joins the realm `captor` with everything in it (`captureCity`). A trading post's capture
 /// is a crime against the Trade Organization, its witnesses counted once its residents have joined.
+// all: whoever of the captor’s is there.
 pub fn capture_city(world: &mut WorldState, city_id: &str, captor: &str, size: i32) {
     let Some(ci) = city_index(world, city_id) else { return };
     let city = &world.cities[ci];
@@ -143,7 +149,7 @@ pub fn capture_city(world: &mut WorldState, city_id: &str, captor: &str, size: i
             .iter()
             .find(|r| {
                 r.owner.as_deref() == Some(captor)
-                    && is_armed(&r.carried)
+                    && is_armed(r)
                     && is_at((r.x as i32, r.y as i32), placed(hall), size)
             })
             .map(|r| r.id.clone()),
@@ -191,11 +197,7 @@ fn take_city(world: &mut WorldState, city_id: &str, size: i32, terrain: Option<&
     let own: Vec<String> = worked
         .into_iter()
         .filter(|id| {
-            world
-                .buildings
-                .iter()
-                .find(|b| b.id == *id)
-                .is_none_or(|b| b.city_id.as_deref() != Some(city_id))
+            building_by_id(world, id).is_none_or(|b| b.city_id.as_deref() != Some(city_id))
         })
         .collect();
     let city = &mut world.cities[ci];
@@ -207,6 +209,7 @@ fn take_city(world: &mut WorldState, city_id: &str, size: i32, terrain: Option<&
         }
     }
     city.workplace_ids = Some(ids);
+    crate::resting::reaches::places_changed();
     join_trade_org(world, city_id, size, terrain);
     let city = &world.cities[ci];
     let what = RealmEventWhat::CityCaptured {
@@ -287,6 +290,7 @@ pub fn return_post(world: &mut WorldState, city_id: &str, size: i32) {
 
 /// The city and all that goes with it change hands, to the realm `to` or, for none, to the city
 /// itself (`changeHands`). Returns how many of its residents went with it.
+// all: all that changes hands with the city.
 fn change_hands(world: &mut WorldState, ci: usize, to: Option<&str>, size: i32) -> usize {
     let city_id = world.cities[ci].id.clone();
     let leaders: HashSet<String> = world.realms.iter().map(|r| r.leader_id.clone()).collect();
@@ -311,12 +315,14 @@ fn change_hands(world: &mut WorldState, ci: usize, to: Option<&str>, size: i32) 
             }
             names.insert(r.name.clone());
             r.owner = to.map(str::to_string);
+            crate::world_index::residents_moved();
             r.order = None;
             if r.pair.as_ref().is_some_and(|p| !joined.contains(&p.partner_id)) {
                 r.pair = None;
             }
         } else {
             r.city_id = None;
+            crate::world_index::residents_moved();
             r.pair = None;
         }
     }
@@ -332,7 +338,7 @@ fn change_hands(world: &mut WorldState, ci: usize, to: Option<&str>, size: i32) 
         carriage.city_id = horse_city.clone();
         carriages.insert(carriage.id.clone());
         let horse = carriage.horse_id.clone();
-        if let Some(h) = world.horses.iter_mut().find(|h| Some(&h.id) == horse.as_ref()) {
+        if let Some(h) = horse.as_deref().and_then(|id| horse_mut(world, id)) {
             h.realm_id = realm_id.clone();
             h.city_id = horse_city.clone();
         }
@@ -372,6 +378,7 @@ struct ComesAlong {
     carriages: Vec<bool>,
 }
 
+// all: all that changes hands with the city.
 fn comes_with_city(world: &WorldState, ci: usize, joining: &[usize], size: i32) -> ComesAlong {
     let city = &world.cities[ci];
     let from = city.realm_id.as_deref();
@@ -385,14 +392,8 @@ fn comes_with_city(world: &WorldState, ci: usize, joining: &[usize], size: i32) 
             along.insert(k);
         }
     }
-    let stables: Vec<_> = world
-        .buildings
-        .iter()
-        .filter(|b| {
-            b.kind == BuildingKind::Stable
-                && b.site.is_none()
-                && b.city_id.as_deref() == Some(city.id.as_str())
-        })
+    let stables: Vec<_> = city_buildings(world, &city.id)
+        .filter(|b| b.kind == BuildingKind::Stable && b.site.is_none())
         .collect();
     let comes = |id: &str, realm: Option<&str>, home: Option<&str>, x: f64, y: f64| {
         if along.contains(id) {
@@ -426,3 +427,26 @@ mod tests;
 
 #[cfg(test)]
 mod what_joins_tests;
+
+/// An NPC city's soldiers held a realm's town hall to the end (`CONTEXT.md`: Retaliating; decided
+/// overnight, Daniel to confirm): the city leaves its realm with its residents and goes on as an NPC
+/// city of its own, as one does whose realm ended, holding nothing against its taker. Its former
+/// realm's log says so.
+pub fn npc_takes_city(world: &mut WorldState, city_id: &str, captor: &str, size: i32) {
+    let Some(ci) = city_index(world, city_id) else { return };
+    let from = world.cities[ci].realm_id.clone();
+    let residents = change_hands(world, ci, None, size) as f64;
+    let seed = world.seed;
+    let city = &mut world.cities[ci];
+    city.layout = Some(crate::city_layout::pick_layout(seed, &city.id));
+    city.temperament.get_or_insert_with(|| crate::temperament::pick_temperament(seed, city_id));
+    let (id, name) = (city.id.clone(), city.name.clone());
+    let what = RealmEventWhat::CityCaptured {
+        city_id: id,
+        city: name,
+        other: Some(crate::queries::standing::organization_label(world, captor)),
+        captor: false,
+        residents,
+    };
+    record_event(world, from.as_deref(), what);
+}

@@ -1,6 +1,5 @@
-//! `apps/server/src/sight.test.ts`, ported one to one. The worlds it starts from
-//! (`worldWithCity`, two and three Players' starting cities on `cityTerrain()`) come from
-//! `fixtures/sight/`, written by `scripts/dump-fixtures.mts`; sight needs only the map's size.
+//! Sight. The worlds it starts from (`worldWithCity`, two and three Players' starting cities on
+//! `cityTerrain()`) come from `fixtures/sight/`; sight needs only the map's size.
 
 mod common;
 
@@ -191,7 +190,7 @@ mod sight_cache {
         ));
         let r = &world.residents[0];
         assert!(sight_of(&world, &index, &realm, Some(&mut cache)).sees(Spot { x: r.x, y: r.y }));
-        let places = places_in_sight(&world, &index, &realm, None, Some(&mut cache)).seen;
+        let places = places_in_sight(&world, &index, &realm, Some(&mut cache)).seen;
         let want: Vec<SeenEntity> =
             seen.iter().filter(|e| matches!(e.is(), "building" | "city")).cloned().collect();
         assert_eq!(*places, want);
@@ -199,7 +198,7 @@ mod sight_cache {
         // Nobody can change what the next caller gets: it is shared behind an `Arc`, read only
         // (the TypeScript freezes it).
         // An invariant works its own out.
-        assert!(!Arc::ptr_eq(&places_in_sight(&world, &index, &realm, None, None).seen, &places));
+        assert!(!Arc::ptr_eq(&places_in_sight(&world, &index, &realm, None).seen, &places));
         assert_eq!(cache.builds, 1);
 
         // Everyone walks off: the next phase sees that, the last one never would.
@@ -553,6 +552,8 @@ mod seeing_inside {
     }
 
     #[test]
+    // Checks two kinds of what is seen; the rest carry no hunger or health.
+    #[allow(clippy::wildcard_enum_match_arm)]
     fn shows_its_own_organization_what_is_inside_and_how_its_people_fare() {
         let t = two_realms();
         let seen = t.seen_by(&t.mara);
@@ -573,6 +574,8 @@ mod seeing_inside {
     }
 
     #[test]
+    // Checks two kinds of what is seen; the rest carry no hunger or health.
+    #[allow(clippy::wildcard_enum_match_arm)]
     fn shows_a_stranger_in_sight_only_the_building_how_heavily_a_carriage_is_loaded_and_no_ones_hunger_or_health(
     ) {
         let t = two_realms();
@@ -644,6 +647,8 @@ mod seeing_inside {
         let seen = t.seen_by(&t.tobin);
         assert_eq!(stock(find(&seen, &t.storage)), t.storage_stock());
         assert_eq!(carriage(find(&seen, &t.carriage)).load, Some(food(40.0)));
+        // Picks one kind of thing out of what is seen.
+        #[allow(clippy::wildcard_enum_match_arm)]
         let theirs: Vec<_> = seen
             .iter()
             .filter_map(|e| match e {
@@ -675,6 +680,35 @@ mod seeing_inside {
             .find(|r| r.owner.as_deref() == Some(&t.mara) && in_his_sight.contains(&r.id))
             .unwrap();
         assert!(flagged.contains(&hers.id));
+    }
+
+    /// Wear (`CONTEXT.md`: Wear): the realm carrying gear sees its condition, a stranger in sight
+    /// sees only what is equipped.
+    #[test]
+    fn shows_the_condition_of_a_residents_gear_to_their_own_realm_only() {
+        use csp_shared::world::{GearCondition, PieceCondition};
+        let mut t = two_realms();
+        let scout = t.world.residents.iter().find(|r| r.id == t.scout).unwrap();
+        let (sx, sy) = (scout.x, scout.y);
+        let hers =
+            t.world.residents.iter_mut().find(|r| r.owner.as_deref() == Some(&t.mara)).unwrap();
+        (hers.x, hers.y) = (sx + 1.0, sy);
+        hers.carried.insert(Good::Sword, 1.0);
+        let id = hers.id.clone();
+        t.world.wear.insert(id.clone(), [(Good::Sword, vec![0.6])].into_iter().collect());
+        csp_sim::equipment::settle_all(&mut t.world);
+        let resident = |seen: &[SeenEntity]| match find(seen, &id) {
+            Some(SeenEntity::Resident(r)) => r.clone(),
+            _ => panic!("she is in sight"),
+        };
+        let own = resident(&t.seen_by(&t.mara));
+        assert_eq!(
+            own.condition,
+            Some(GearCondition { weapon: Some(PieceCondition::Worn), ..Default::default() })
+        );
+        let stranger = resident(&t.seen_by(&t.tobin));
+        assert_eq!(stranger.equipped.weapon, Some(Good::Sword));
+        assert_eq!(stranger.condition, None);
     }
 }
 
@@ -712,9 +746,12 @@ mod seen_script {
         let [worker, builder, stranger] = [0, 1, 2].map(|i| world.residents[i].id.clone());
         let scripts: HashMap<String, SeenScript> = seen(&world, size, &realm)
             .iter()
-            .filter_map(|e| match e {
-                SeenEntity::Resident(r) => r.script.clone().map(|s| (r.id.clone(), s)),
-                _ => None,
+            .filter_map(|e| {
+                if let SeenEntity::Resident(r) = e {
+                    r.script.clone().map(|s| (r.id.clone(), s))
+                } else {
+                    None
+                }
             })
             .collect();
         assert_eq!(

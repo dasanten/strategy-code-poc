@@ -1,5 +1,5 @@
-//! `horse-offer.test.ts`: the Horse offer (`CONTEXT.md`: Horse offer). Its "offering horses
-//! again" cases need `reopenHorseOffers`, which is the server's: they are in
+//! The Horse offer (`CONTEXT.md`: Horse offer). Its "offering horses again" cases need
+//! `reopenHorseOffers`, which is the server's: they are in
 //! `crates/csp-server/tests/horse_offer.rs`.
 
 use std::sync::Arc;
@@ -249,6 +249,7 @@ fn claim_from_a_script(world: &WorldState, terrain: &TerrainMap, resident: &str)
         explored: &explored,
         kinds: &kinds,
         edge: None,
+        land: None,
         params: None,
     };
     let mut bound = bind_script(ctx).unwrap();

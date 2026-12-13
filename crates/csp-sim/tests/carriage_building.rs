@@ -1,7 +1,6 @@
-//! `apps/server/src/carriage-building.test.ts`, ported (T86.6). The drop orders that deliver
-//! materials (T86.5) are put in directly; "is built by the Build default" needs the default
-//! scripts and walking (T86.12, T86.4); `carriage site invariants` and the invariant checks come
-//! with the invariants (T86.13).
+//! Building carriages (T86.6). The drop orders that deliver materials (T86.5) are put in directly;
+//! "is built by the Build default" needs the default scripts and walking (T86.12, T86.4);
+//! `carriage site invariants` and the invariant checks come with the invariants (T86.13).
 
 mod build_common;
 
@@ -151,7 +150,14 @@ fn is_turned_down_at_an_unfinished_stable_on_another_building_or_where_no_carria
         build_problem(&world, 12, 4, BuildingKind::Carriage, lookup).as_deref(),
         Some("a carriage can’t stand on this land")
     );
-    world.nodes.push(ResourceNode { id: "n1".into(), kind: ResourceKind::Stone, x: 12.0, y: 5.0 });
+    world.nodes.push(ResourceNode {
+        id: "n1".into(),
+        kind: ResourceKind::Stone,
+        x: 12.0,
+        y: 5.0,
+        richness: Default::default(),
+        stock: None,
+    });
     assert_eq!(
         build_problem(&world, 12, 5, BuildingKind::Carriage, lookup).as_deref(),
         Some("a carriage goes off any resource node")
