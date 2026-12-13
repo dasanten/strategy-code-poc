@@ -78,6 +78,44 @@ fn an_order_ends_the_queue_and_leaves_the_army_and_gets_a_passenger_off_first() 
     assert!(s.world.armies.is_empty());
 }
 
+/// Stand-in `runScript`, as the real one does it: no order of their own, the script runs.
+struct FakeRunScript;
+impl OrderKind for FakeRunScript {
+    fn validate(
+        &self,
+        _: &WorldState,
+        _: &OrderSender,
+        _: &OrderRequest,
+        _: Option<&TerrainMap>,
+    ) -> Option<String> {
+        None
+    }
+    fn apply(&self, w: &mut WorldState, _: &OrderSender, o: &OrderRequest, _: Option<&TerrainMap>) {
+        let id = o.fields.get("residentId").and_then(serde_json::Value::as_str);
+        if let Some(r) = w.residents.iter_mut().find(|r| Some(r.id.as_str()) == id) {
+            r.order = None;
+        }
+    }
+}
+
+/// A realm Build runs the Build script: a member standing guard with no order of their own still
+/// leaves their army (`CONTEXT.md`: Army; play test 2026-12-13, B8).
+#[test]
+fn a_member_told_to_run_a_script_leaves_their_army_though_their_order_stays_none() {
+    let mut s = setup();
+    let mut kinds = crate::queues::tests::kinds();
+    kinds.insert("runScript", FakeRunScript);
+    s.orders = OrderQueue::new(kinds, None);
+    let army: Army = serde_json::from_value(json!({ "id": "a1", "name": "Guard", "realmId": "r1",
+        "memberIds": ["w1"], "order": null }))
+    .unwrap();
+    s.world.armies.push(army);
+    assert!(s.world.residents[0].order.is_none());
+    s.give(json!({ "kind": "runScript", "scriptId": 1 }));
+    s.orders.apply_all(&mut s.world);
+    assert!(s.world.armies.is_empty());
+}
+
 #[test]
 fn an_order_that_keeps_scripts_running_leaves_the_queue_alone() {
     let mut s = setup();

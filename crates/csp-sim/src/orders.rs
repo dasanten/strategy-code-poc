@@ -5,7 +5,7 @@
 //! (`order_meta::ORDER_METAS`).
 
 use crate::world_index::resident_index;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use csp_shared::balance::MAP_SIZE;
@@ -330,6 +330,11 @@ impl OrderQueue {
             }
             if let Some(before) = before {
                 leave_on_own_orders(world, &before);
+                // An order replacing what they do is one of their own even where it leaves their
+                // order as it was: Run script, so a realm Build, sets none (play test 2026-12-13).
+                if let (true, Some(id)) = (replaces, resident_id.as_ref()) {
+                    leave_armies(world, &HashSet::from([id.clone()]));
+                }
             }
             if let (Some(id), Some((attacked, order_before))) = (resident_id, given) {
                 if let Some(i) = resident_index(world, &id) {
