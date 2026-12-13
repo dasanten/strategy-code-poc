@@ -142,7 +142,9 @@ export function WhoList({
       title={title}
       lines={[
         `${where} · who does it?`,
-        <strong key="note">{whoNote(rows, ticked.length, after.length)}</strong>,
+        <strong key="note" className="who-note">
+          {whoNote(rows, ticked.length, after.length)}
+        </strong>,
         ...(capNote ? [<span key="most">{capNote}</span>] : []),
       ]}
       onClose={onClose}
