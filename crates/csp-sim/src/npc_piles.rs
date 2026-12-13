@@ -48,6 +48,8 @@ struct Reached<'w> {
     on: Option<&'w Building>,
     /// Tiles from the city's home.
     far: f64,
+    /// The way found to it from the city's home, in tiles of plains; `None` while none is found.
+    way: Option<f64>,
 }
 
 /// The pile, if it is in the city's reach: within its set reach of its `home` or at one of its
@@ -81,7 +83,7 @@ fn reached<'w>(
             return None;
         }
     }
-    Some(Reached { pile, on: on.map(|b| &world.buildings[b]), far })
+    Some(Reached { pile, on: on.map(|b| &world.buildings[b]), far, way: None })
 }
 
 /// Whole units of `good` to fetch from the pile. At a workplace not what its workers use there:
@@ -206,7 +208,7 @@ fn rank(world: &WorldState, city: &City, r: &Resident, worked: bool) -> Option<u
 /// Who of `adults` goes to the pile, and whether they lack the Food for the way: one who
 /// has it first, then by `rank`, then the nearest. One who lacks it can go only where they find it,
 /// in the storage (`in_store`) or on the pile itself. The way is the one found from the city's
-/// home, `way` tiles of plains, round water and slow over mountains; with none found yet, the
+/// home, `p.way` tiles of plains, round water and slow over mountains; with none found yet, the
 /// crow's line (#1930: city4242's farmer, sent with the Food for 62 tiles to a pile 618 round water,
 /// went Down on the way home).
 fn whom(
@@ -216,7 +218,6 @@ fn whom(
     p: Reached,
     wanted: &[Good],
     in_store: f64,
-    way: Option<f64>,
     size: i32,
 ) -> Option<(usize, bool)> {
     let at = (p.pile.x as i32, p.pile.y as i32);
@@ -231,7 +232,7 @@ fn whom(
                 return None;
             }
             // There and back as the crow flies, with what the way round adds each way.
-            let round = way.map_or(0.0, |w| (w - p.far).max(0.0));
+            let round = p.way.map_or(0.0, |w| (w - p.far).max(0.0));
             let tiles = wrap_distance(size, (r.x as i32, r.y as i32), at) + 2.0 * round;
             let days = (tiles + p.far) * WALK_TICKS_PER_TILE / TICKS_PER_GAME_DAY;
             let food = days * FOOD_PER_DAY + HOME_FOOD_LOW;
@@ -282,7 +283,7 @@ pub fn send_for_piles(
         // Not one who found no way to it from where they stand.
         let no_way = |i: usize| ways.as_ref().is_some_and(|w| w.no_way(&world.residents[i], at));
         let can: Vec<usize> = adults.iter().copied().filter(|&i| !no_way(i)).collect();
-        let mut one = whom(world, city, &can, p, &wanted, in_store, None, size);
+        let mut one = whom(world, city, &can, p, &wanted, in_store, size);
         if one.is_none() {
             continue;
         }
@@ -294,7 +295,8 @@ pub fn send_for_piles(
                 PathResult::Unreachable => continue,
                 // Who goes, and with what Food, by the way they walk.
                 PathResult::Found { cost, .. } => {
-                    one = whom(world, city, &can, p, &wanted, in_store, Some(cost), size);
+                    let p = Reached { way: Some(cost), ..p };
+                    one = whom(world, city, &can, p, &wanted, in_store, size);
                 }
             }
         }

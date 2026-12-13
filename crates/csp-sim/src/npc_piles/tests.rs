@@ -93,7 +93,7 @@ fn what_a_workplace_uses_and_its_crews_food_stay_there() {
     let short = wanted(&v.world, v.city(), v.terrain.size);
     assert!(short.contains(&Good::Food), "{short:?}");
     let on = v.world.buildings.last();
-    let p = Reached { pile: &v.world.piles[0], on, far: OUT };
+    let p = Reached { pile: &v.world.piles[0], on, far: OUT, way: None };
     assert_eq!(to_fetch(&v.world, p, Good::IronOre), 0.0);
     assert_eq!(to_fetch(&v.world, p, Good::Food), 0.0);
     assert_eq!(sent(&mut v), 0);
