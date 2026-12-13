@@ -258,6 +258,8 @@ button.people-row.sel:hover:not(:disabled) {
   flex-basis: auto;
   display: flex;
   flex-direction: column;
+  /* Each row full width, so the checkboxes line up on the left (play test 2026-12-13). */
+  align-items: stretch;
   gap: 6px;
   max-height: none;
   margin: 0;
