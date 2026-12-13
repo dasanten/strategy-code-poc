@@ -4,25 +4,29 @@
 //! (T86.2) to wire.
 
 use csp_shared::balance::{CARRYING_TICKS, PAIRING_WAIT_TICKS};
+use csp_shared::terrain::wrap_distance;
 use csp_shared::world::{
-    Carrying, OrderRequest, Pair, RealmEventWhat, Resident, ResidentOrder, WorldState,
+    BuildingKind, Carrying, OrderRequest, Pair, RealmEventWhat, Resident, ResidentOrder, WorldState,
 };
 
 use crate::awake;
 use crate::events::record_event;
 use crate::names::resident_names_taken;
+use crate::npc_behaviour::walk_to;
 use crate::order_meta::OrderMeta;
 use crate::order_sender::commands;
 use crate::order_sender::OrderSender;
 use crate::orders::str_field;
-use crate::queries::city_area::{free_housing, has_food_surplus};
+use crate::queries::city_area::{
+    free_housing, has_food_surplus, in_city_area, is_city_building, tile_of,
+};
 use crate::queries::people::CARRYING_A_CHILD;
 use crate::queries::residents::can_work;
 use crate::random::{hash_str, Mulberry32};
 use crate::residents::{base_stats, new_child, NewResident};
 use crate::script_actions::{arg, ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
-use crate::world_index::{resident_by_id, resident_index, resident_mut};
+use crate::world_index::{buildings_of_city, resident_by_id, resident_index, resident_mut};
 
 /// An action a pair requests (`BirthAction`): one of them starts carrying, or a child is born.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -167,11 +171,11 @@ pub fn request_births(world: &mut WorldState) -> Vec<BirthAction> {
 
 /// Resolves birth actions one after another (`resolveBirths`). Returns the ids of the children
 /// born.
-pub fn resolve_births(world: &mut WorldState, actions: &[BirthAction]) -> Vec<String> {
+pub fn resolve_births(world: &mut WorldState, actions: &[BirthAction], size: i32) -> Vec<String> {
     let mut born = Vec::new();
     for action in actions {
         match action {
-            BirthAction::Carry { parent_ids } => start_carrying(world, parent_ids),
+            BirthAction::Carry { parent_ids } => start_carrying(world, parent_ids, size),
             BirthAction::Birth { parent_id } => {
                 if let Some(child) = give_birth(world, parent_id) {
                     born.push(child);
@@ -211,7 +215,7 @@ pub fn can_start_carrying(world: &WorldState, parent_ids: &[String; 2]) -> Optio
 
 /// A pair that can (`can_start_carrying`) starts carrying (`startCarrying`): one partner, at
 /// random, carries.
-fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2]) {
+fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2], size: i32) {
     let Some((a, b)) = can_start_carrying(world, parent_ids) else { return };
     let (ra, rb) = (&world.residents[a], &world.residents[b]);
     let mut rand = Mulberry32::new(f64::from(hash_str(&format!(
@@ -234,6 +238,8 @@ fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2]) {
     // A defence or Alarm script ended this way ends what it kept aside too (invariant
     // `interrupted-runs-defence`).
     c.interrupted = None;
+    walk_home(world, carrier, size);
+    let c = &world.residents[carrier];
     // The realm log says so (`CONTEXT.md`: Carrying), and when the child is due.
     let what = RealmEventWhat::CarryingChild {
         resident_id: c.id.clone(),
@@ -243,6 +249,28 @@ fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2]) {
     };
     let realm = c.owner.clone();
     record_event(world, realm.as_deref(), what);
+}
+
+/// A Player's resident who starts carrying away from their city's area walks home into it and waits
+/// there, where refilling at home feeds them (`CONTEXT.md`: Carrying; #1914, decided overnight
+/// 2026-12-13, Daniel to confirm). They walk to the nearest of their city's finished city
+/// buildings that isn't a wall. One already in the area stays where they are, and one aboard a
+/// boat stays aboard. NPC cities already send their carriers to a house (`npc_behaviour`).
+fn walk_home(world: &mut WorldState, i: usize, size: i32) {
+    let r = &world.residents[i];
+    let Some(city_id) = r.city_id.as_deref() else { return };
+    let players = world.cities.iter().any(|c| c.id == city_id && c.realm_id.is_some());
+    if !players || r.aboard.is_some() || in_city_area(world, city_id, r.x, r.y, size) {
+        return;
+    }
+    let at = (r.x as i32, r.y as i32);
+    let home = buildings_of_city(world, city_id)
+        .filter(|(_, b)| is_city_building(b) && b.kind != BuildingKind::Wall)
+        .map(|(_, b)| tile_of(b))
+        .min_by(|p, q| wrap_distance(size, at, *p).total_cmp(&wrap_distance(size, at, *q)));
+    if let Some((x, y)) = home {
+        walk_to(&mut world.residents[i], (f64::from(x), f64::from(y)));
+    }
 }
 
 /// A child is born when its time has come (`giveBirth`): on the carrying parent's tile, into their

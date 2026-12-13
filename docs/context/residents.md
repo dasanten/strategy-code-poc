@@ -78,6 +78,12 @@
 - **Carrying:** a partner carrying a child can't work for 10 game days (one real hour); then the
   child is born and the pair ends. For another child the Player pairs them again (NPC cities do
   it on their own). The realm log says who started carrying, with whom, and when the child is due.
+  A carrier stops what they were doing where they stand. A Player's carrier outside their city's
+  area walks home into it (to the nearest of its city buildings that isn't a wall) and waits
+  there, where Refilling at home feeds them; one already in the area stays put, one aboard a
+  boat stays aboard, and the Player may still send them elsewhere. They walk with the Food they
+  carry; a carrier far away may go hungry on the way. NPC cities send their carriers to a house
+  (#1914, decided overnight 2026-12-13, Daniel to confirm).
 - **Child:** a resident born to a pair. Each base stat is the parents' average plus a small
   random amount. Born where a parent stands, into their city and realm. Grows up for a while
   before it can work: until grown, a child can walk, but can't work, build, tear down, drive,

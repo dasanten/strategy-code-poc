@@ -1310,5 +1310,6 @@ describe('what the first hour tells (`CONTEXT.md`: Realm log)', () => {
       due: at.tick + 10 * TICKS_PER_GAME_DAY,
     }).text
     expect(text).toMatch(/^Pell is carrying a child with Dagny; it is due in .*10 game days/)
+    expect(text).toMatch(/They stop work and wait at home\.$/)
   })
 })
