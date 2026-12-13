@@ -65,6 +65,13 @@ describe('who can take a realm order', () => {
     expect(whyNot(house, resident('a', 0, 0, carrying), undefined, ctx)).toMatch(/carrying/)
   })
 
+  it('turns down a resident who is Down, so the suggestion never ticks them (play test 2026-12-13)', () => {
+    const down = resident('a', 0, 0, { downUntil: TICK + 100 })
+    expect(whyNot(house, down, undefined, ctx)).toBe('Down: takes no orders')
+    const list = rows([down, resident('b', 5, 5)])
+    expect(suggested(list, 1)).toEqual(['b'])
+  })
+
   it('turns down those with no way there, but not those standing far off', () => {
     expect(whyNot(house, resident('a', 40, 40), 'none', ctx)).toBe(NO_WAY_THERE)
     expect(whyNot(house, resident('a', 40, 40), undefined, ctx)).toBeUndefined()
