@@ -154,3 +154,5 @@ mod far_way_food_tests;
 mod far_work_food_tests;
 #[cfg(test)]
 mod kept_going_tests;
+#[cfg(test)]
+mod slow_way_food_tests;
