@@ -687,7 +687,8 @@ export function describeEvent(e: RealmEvent, realmId?: string): EventLine {
     }
     case 'carryingChild':
       return {
-        text: `${e.name} is carrying a child with ${e.partner}; it is due in ${timeLeft(e.due - e.tick)}.`,
+        // They stop work and wait in their city's area, walking home if away (#1914).
+        text: `${e.name} is carrying a child with ${e.partner}; it is due in ${timeLeft(e.due - e.tick)}. They stop work and wait at home.`,
         tone: 'info',
       }
     case 'horseDied':

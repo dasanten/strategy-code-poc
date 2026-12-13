@@ -342,7 +342,7 @@ fn step_rest(
     let births = request_births(world);
     let births_len = births.len();
     crate::resting::changes::child_on_the_way(world, scratch, &births);
-    resolve_births(world, &births);
+    resolve_births(world, &births, size);
     world.tick += 1;
     // Buildings lose their day's share of condition at the turn of the day (`CONTEXT.md`: Decay).
     crate::repair::step_decay(world);
