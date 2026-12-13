@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { ARMY_NAME_MAX_LENGTH } from '@csp/shared-types'
 import { armyDrivenTo, spareFood } from './army.js'
+import { armyCandidates } from './army-form.js'
 import type {
   Army,
   SeenCarriage,
@@ -127,7 +128,7 @@ export function ArmiesPanel({
       <form className="sec army-form" onSubmit={form}>
         <fieldset className="army-members">
           <legend className="px t16">Form an army</legend>
-          {own.map((r) => (
+          {armyCandidates(own).map((r) => (
             <label key={r.id} className="fx">
               <input type="checkbox" checked={chosen.has(r.id)} onChange={() => toggle(r.id)} />
               <span className="grow">
