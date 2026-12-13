@@ -399,6 +399,13 @@ pub fn rests(world: &WorldState, id: &str) -> bool {
     })
 }
 
+/// Where the resident with this id stands in the world's list, while they are awake: a way found
+/// for one whose city went to rest since they asked is not theirs to take, as nothing of a resting
+/// city changes (`resting-city-untouched`, #1935). Awake, they ask anew.
+pub fn awake_resident_index(world: &WorldState, id: &str) -> Option<usize> {
+    resident_index(world, id).filter(|_| !rests(world, id))
+}
+
 /// Whether the resident, building or pile with this id rests and is still in the world: the city of
 /// one that is gone wakes only at the end of the tick.
 pub fn rests_and_is_there(world: &WorldState, id: &str) -> bool {
