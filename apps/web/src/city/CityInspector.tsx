@@ -62,6 +62,7 @@ import {
   type TradeRequest,
 } from './Trading.js'
 import { TradeSection, type HorseTradeRequest, type TransferRequest } from './TradeSection.js'
+import { noTradeNote } from './no-trade-note.js'
 
 /** The city view as the Cities tab enters and leaves it (`useCityView`). */
 interface CityViewing {
@@ -293,6 +294,9 @@ export function CityInspector(props: CityInspectorProps) {
             <TemperamentLine temperament={city.temperament} />
             <MoodLine stance={city.stance} against={city.retaliatingAgainst} />
             <Reaction city={city} />
+            {noTradeNote(city, trade) && (
+              <p className="city-details muted">{noTradeNote(city, trade)}</p>
+            )}
           </div>
           <Buying
             buy={describeBuying(city, { residents, buildings }, realmId)}
