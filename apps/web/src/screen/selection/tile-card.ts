@@ -288,6 +288,8 @@ export interface SiteView {
    * those building it now (`workLeft`); no estimate for a site only remembered.
    */
   work: { text: string; share: number; left?: string }
+  /** Who in sight builds it now, by name; none while nobody does or it is only remembered. */
+  builders?: string[]
   /** Each material it takes, in the usual order: what was delivered against what it needs. */
   materials: { good: Good; have: number; need: number }[]
 }

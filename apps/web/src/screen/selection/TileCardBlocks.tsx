@@ -43,6 +43,7 @@ export function SiteBlock({ site, past }: { site: SiteView; past?: boolean }) {
           <span className="ok" style={{ width: pct(work.share) }} />
         </span>
         {work.left && <span className="small muted">{capital(work.left)}</span>}
+        {site.builders && <span className="small muted">Built by {site.builders.join(', ')}</span>}
       </div>
       {materials.length === 0 ? (
         <p className="muted small">Needs no materials, only work</p>
