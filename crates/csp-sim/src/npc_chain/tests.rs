@@ -506,7 +506,7 @@ fn a_halls_only_soldier_fetching_the_steel_kit_is_on_the_way_to_the_hall() {
     let (mut world, terrain, city) = city_with(&NPC_TOWN, &[Forest, IronOre, Coal]);
     let adults = spears_at_the_storage(&mut world, &city);
     for &i in &adults[1..] {
-        world.residents[i].carried.remove(&Good::Spear);
+        world.residents[i].carried.shift_remove(&Good::Spear);
     }
     let storage = storage_index(&world, &city);
     world.buildings[storage].stock.get_or_insert_with(Stock::new).insert(Good::SteelSword, 1.0);
