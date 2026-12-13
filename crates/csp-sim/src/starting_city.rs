@@ -558,9 +558,10 @@ pub const FARM_AND_FEED: &str = "Farm and feed";
 
 /// The stable hand's looped queue "Farm and feed" (`CONTEXT.md`: Starting city): if the stable
 /// holds less than `STABLE_HAND_FEED_DAYS` of Food for the starting horses (rounded up: a
-/// condition asks a whole amount), walk into the stable, Feed the stable once and walk back to
-/// the farm, as the planner puts a walk before a step acting on a place; then work the farm for
-/// `STABLE_HAND_WORK_MINUTES`; again.
+/// condition asks a whole amount), walk into the stable and Feed the stable once; then walk to
+/// the farm and work it for `STABLE_HAND_WORK_MINUTES`; again. The walk to the farm is outside
+/// the If, as the planner puts a walk before a step acting on a place on every round of a loop:
+/// a round that skips the If may start away from the farm, after a step the Player appended.
 pub fn farm_and_feed(farm: &Building, stable: &Building) -> serde_json::Value {
     let feed_below = (STABLE_HAND_FEED_DAYS * START_HORSES * HORSE_FOOD_PER_DAY).ceil();
     serde_json::json!([
@@ -571,9 +572,9 @@ pub fn farm_and_feed(farm: &Building, stable: &Building) -> serde_json::Value {
                 { "order": { "kind": "walkTo", "x": stable.x, "y": stable.y } },
                 { "order": { "kind": "task", "task": "feedStable", "stableId": stable.id,
                     "params": { "once": 1 } } },
-                { "order": { "kind": "walkTo", "x": farm.x, "y": farm.y } },
             ],
         },
+        { "order": { "kind": "walkTo", "x": farm.x, "y": farm.y } },
         { "order": { "kind": "task", "task": "work", "workplaceId": farm.id },
             "minutes": STABLE_HAND_WORK_MINUTES },
     ])

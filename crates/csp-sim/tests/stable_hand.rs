@@ -83,3 +83,40 @@ fn keeps_the_stable_fed_and_works_the_farm_with_no_orders() {
     assert!(stable_food(&g.world) > feed_below);
     assert_eq!(check_all(&g.world, &g.terrain), []);
 }
+
+/// A stable hand who is away from the farm when a round starts with the stable fed (the If
+/// skipped), say after a Build the Player appended to "Farm and feed", walks back to the farm
+/// before its Work step rather than failing it and ending the queue (`docs/context/queues.md`: a
+/// walk before a step acting on a place, on every round).
+#[test]
+fn walks_back_to_the_farm_on_a_round_that_starts_away_from_it() {
+    let terrain = open(96);
+    let mut world = csp_sim::world::create_world(&terrain, 1);
+    found_starting_city(&mut world, &terrain, PLAYER, None);
+    let hand = world.residents.iter().find(|r| r.queue.is_some()).unwrap().id.clone();
+    let farm = world.buildings.iter().find(|b| b.kind == BuildingKind::Farm).unwrap().clone();
+    // Plenty in the stable, so the round skips its If, walk to the farm and all.
+    set_stable_food(&mut world, 1000.0);
+    let i = world.residents.iter().position(|r| r.id == hand).unwrap();
+    world.residents[i].x = farm.x - 12.0;
+    world.residents[i].y = farm.y + 0.5;
+    let mut g = Game::new(world, terrain.clone(), vec![me()]);
+    let mut queues =
+        QueueRunner::new(Box::new(Senders), g.tasks.kinds.clone(), Some(Arc::new(terrain)));
+    let mut worked = false;
+    for _ in 0..(TICKS_PER_GAME_DAY / 2.0) as usize {
+        g.queue.apply_all(&mut g.world);
+        queues.run_all(&mut g.world, &mut g.scratch);
+        assert_eq!(g.run_scripts(), []);
+        g.step();
+        let r = g.world.residents.iter().find(|r| r.id == hand).unwrap();
+        assert_eq!(
+            r.queue.as_ref().and_then(|q| q.name.as_deref()),
+            Some(FARM_AND_FEED),
+            "the queue ended at tick {}",
+            g.world.tick
+        );
+        worked |= matches!(&r.order, Some(ResidentOrder::WorkAt(w)) if w.building_id == farm.id);
+    }
+    assert!(worked, "the stable hand walked back and worked the farm");
+}
