@@ -1,6 +1,6 @@
 import { ROAD_LINE_MAX_TILES } from '@csp/balance'
 import { CARRYING_A_CHILD } from '@csp/shared-types'
-import { GOODS } from '../world/world.js'
+import { GOODS, isDown } from '../world/world.js'
 import { putAwayUnits, unitsThatFit } from '@csp/lang-wasm'
 import { wrapDelta } from '../world/terrain.js'
 import type { Resident } from '@csp/shared-types'
@@ -11,6 +11,7 @@ import { groupSkip, type GroupOrder, type GroupSeen } from '../residents/group-o
 import { boundToTile, type BuildingGroupOrder } from '../building/building-orders.js'
 import { subjectLabel } from '../residents/Residents.js'
 import { drivenCarriageId } from '../transport/carriages.js'
+import { DOWN_NO_ORDERS } from '../screen/selection/resident-orders.js'
 import type { VehicleGroupOrder } from '../transport/vehicle-orders.js'
 
 /**
@@ -20,7 +21,8 @@ import type { VehicleGroupOrder } from '../transport/vehicle-orders.js'
  */
 
 /** A resident as the who-list needs them: what a group order checks, and what they do. */
-export type WhoResident = Parameters<typeof groupSkip>[1] & Partial<Pick<Resident, 'stats'>>
+export type WhoResident = Parameters<typeof groupSkip>[1] &
+  Partial<Pick<Resident, 'stats' | 'downUntil'>>
 
 /**
  * A realm order that reaches the who-list: Build, those a building's card starts, a road or
@@ -210,6 +212,8 @@ export function whyNot(
     at,
   }: { tick: number; size: number; seen?: GroupSeen; at?: { x: number; y: number } },
 ): string | undefined {
+  // A Down resident takes no orders (`CONTEXT.md`: Down), so the suggestion never ticks them.
+  if (isDown(r)) return DOWN_NO_ORDERS
   const there = at && boundToTile(order) ? { ...r, x: at.x, y: at.y } : r
   // Queued, a group order skips nobody for standing elsewhere: they walk there first.
   const why = groupSkip(order, there, tick, size, true, seen)

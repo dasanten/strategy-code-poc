@@ -1,5 +1,5 @@
 import { CARRYING_A_CHILD, NO_FOOD_TO_FEED } from '@csp/shared-types'
-import { GOODS, isDown } from '../world/world.js'
+import { GOODS } from '../world/world.js'
 import { boarderProblem, canHandle, canWork, inContact } from '@csp/lang-wasm'
 import { besideVessel } from '../transport/vessels.js'
 import { boardVesselProblems } from '../world/world-rules.js'
@@ -22,7 +22,6 @@ import type {
   WallMaterial,
 } from '@csp/shared-types'
 import { appendRequests, storeAll } from '../queue/queue-view.js'
-import { DOWN_NO_ORDERS } from '../screen/selection/resident-orders.js'
 import { ACTION_KEYS, type ActionId } from '../screen/selection-view.js'
 import type { CardAction, OrderGroup, TileCardActionId } from '../screen/selection-view.js'
 
@@ -243,10 +242,7 @@ type GroupResident = Pick<
   'id' | 'name' | 'x' | 'y' | 'bornAt' | 'carried' | 'owner' | 'cityId'
 > &
   Partial<
-    Pick<
-      Resident,
-      'carrying' | 'order' | 'script' | 'queue' | 'aboard' | 'riding' | 'equipped' | 'downUntil'
-    >
+    Pick<Resident, 'carrying' | 'order' | 'script' | 'queue' | 'aboard' | 'riding' | 'equipped'>
   >
 
 /** The goods carried, at least one unit of each. */
@@ -363,8 +359,6 @@ export function groupSkip(
   queued = false,
   seen: GroupSeen = {},
 ) {
-  // A Down resident takes no orders (`CONTEXT.md`: Down).
-  if (isDown(r)) return DOWN_NO_ORDERS
   if (order.kind === 'setNumber')
     return r.script && order.scriptIds.includes(r.script.scriptId)
       ? undefined
