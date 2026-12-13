@@ -145,7 +145,7 @@ describe('realm log', () => {
       describeEvent({ kind: 'woke', residentId: 'r2', name: 'Ana', by: 'Ben', seq: 7, ...at }).text,
     ).toBe('Ben fed Ana, who is awake again at low health.')
     expect(describeEvent({ kind: 'foodSpoiled', units: 4, seq: 3, ...at }).text).toBe(
-      '4 Food spoiled.',
+      '4 Food spoiled, as all Food slowly does.',
     )
     const born = { kind: 'born', residentId: 'r3', name: 'Wren', seq: 4, ...at } as const
     expect(describeEvent({ ...born, parents: ['Mara', 'Tobin'] }).text).toBe(
