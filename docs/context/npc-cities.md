@@ -84,7 +84,9 @@
   next nearest, until a road or wall changes. One with nothing to do goes first, else one leaves
   their work for it, but not while the pile's own workers are there to carry it home (Carrying the
   output), and nobody with too little Food for the way, unless the storage has it for them or the
-  pile itself holds some. What the city is short of and one who is no soldier has on them goes into
+  pile itself holds some. The way is the one they walk there and back, round water and slowly
+  over mountains, not the crow's line (#1930: city4242's farmer was sent with the Food for 62 tiles to
+  a pile 618 round water and went Down on the way home; read so overnight, Daniel to confirm). What the city is short of and one who is no soldier has on them goes into
   its storage, whatever the good.
 - **Standing idle:** an NPC city's adults with nothing to do, those carrying a child and its children
   stand at a house of the city, not at its storage; a city with no house, at its home.

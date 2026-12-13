@@ -332,8 +332,10 @@ export function TradeSection() {
         Short of a good with none of it in store, a city also sends somebody to fetch what lies on a
         pile within {num(NPC_NODE_REACH)} tiles or at one of its workplaces, the nearest it finds a
         way to first. It leaves what lies on another city's ground or at anyone else's building, and
-        what a workplace's own workers use there. Out of Food, it fetches and eats even the fodder
-        lying by its horses.
+        what a workplace's own workers use there. Whoever goes carries the Food for the way they walk
+        there and back, round water and slowly over mountains, or takes it from the storage first;
+        with too little for it, nobody goes. Out of Food, it fetches and eats even the fodder lying
+        by its horses.
       </p>
       <p>
         The others stay at or go to one of the city's workplaces and work for surplus, past its

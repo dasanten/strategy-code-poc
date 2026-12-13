@@ -205,7 +205,10 @@ fn rank(world: &WorldState, city: &City, r: &Resident, worked: bool) -> Option<u
 
 /// Who of `adults` goes to the pile, and whether they lack the Food for the way: one who
 /// has it first, then by `rank`, then the nearest. One who lacks it can go only where they find it,
-/// in the storage (`in_store`) or on the pile itself.
+/// in the storage (`in_store`) or on the pile itself. The way is the one found from the city's
+/// home, `way` tiles of plains, round water and slow over mountains; with none found yet, the
+/// crow's line (#1930: city4242's farmer, sent with the Food for 62 tiles to a pile 618 round water,
+/// went Down on the way home).
 fn whom(
     world: &WorldState,
     city: &City,
@@ -213,6 +216,7 @@ fn whom(
     p: Reached,
     wanted: &[Good],
     in_store: f64,
+    way: Option<f64>,
     size: i32,
 ) -> Option<(usize, bool)> {
     let at = (p.pile.x as i32, p.pile.y as i32);
@@ -226,7 +230,9 @@ fn whom(
             if load_of(world, r, p, wanted).is_empty() {
                 return None;
             }
-            let tiles = wrap_distance(size, (r.x as i32, r.y as i32), at);
+            // There and back as the crow flies, with what the way round adds each way.
+            let round = way.map_or(0.0, |w| (w - p.far).max(0.0));
+            let tiles = wrap_distance(size, (r.x as i32, r.y as i32), at) + 2.0 * round;
             let days = (tiles + p.far) * WALK_TICKS_PER_TILE / TICKS_PER_GAME_DAY;
             let food = days * FOOD_PER_DAY + HOME_FOOD_LOW;
             let has = carried_food(r);
@@ -276,17 +282,23 @@ pub fn send_for_piles(
         // Not one who found no way to it from where they stand.
         let no_way = |i: usize| ways.as_ref().is_some_and(|w| w.no_way(&world.residents[i], at));
         let can: Vec<usize> = adults.iter().copied().filter(|&i| !no_way(i)).collect();
-        let one = whom(world, city, &can, p, &wanted, in_store, size);
-        let Some((i, lacks)) = one else { continue };
+        let mut one = whom(world, city, &can, p, &wanted, in_store, None, size);
+        if one.is_none() {
+            continue;
+        }
         if let Some(ways) = &mut ways {
             let key = format!("pile:{}:{}", city.id, p.pile.id);
             match ways.way(&key, home, at, Some(&city.id), None) {
                 // Settled by the next pass.
                 PathResult::Searching => return,
                 PathResult::Unreachable => continue,
-                PathResult::Found { .. } => {}
+                // Who goes, and with what Food, by the way they walk.
+                PathResult::Found { cost, .. } => {
+                    one = whom(world, city, &can, p, &wanted, in_store, Some(cost), size);
+                }
             }
         }
+        let Some((i, lacks)) = one else { continue };
         let to = (p.pile.x, p.pile.y);
         let from = GoodsPlace::Storage { storage_id: store.id.clone() };
         let r = &mut world.residents[i];
