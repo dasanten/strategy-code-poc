@@ -751,6 +751,13 @@ button.card-list-row:hover {
   flex-direction: column;
   gap: 2px;
 }
+/* The who-list's note keeps the height of two lines, so ticking the first resident (the note
+   shrinking to "1 ticked: 1 now.") doesn't move the rows under the next click (play test
+   2026-12-13). */
+.who-note {
+  display: block;
+  min-height: 2lh;
+}
 .who-shown {
   margin: 0 0 4px;
 }
