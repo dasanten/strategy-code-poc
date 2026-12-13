@@ -652,7 +652,7 @@ export function describeEvent(e: RealmEvent, realmId?: string): EventLine {
         places: [{ name: e.city, x: e.x, y: e.y }],
       }
     case 'foodSpoiled':
-      return { text: `${e.units} Food spoiled.`, tone: 'info' }
+      return { text: `${e.units} Food spoiled, as all Food slowly does.`, tone: 'info' }
     case 'born':
       return { text: `${e.parents[0]} and ${e.parents[1]} had a child, ${e.name}.`, tone: 'info' }
     case 'grownUp':
@@ -687,7 +687,7 @@ export function describeEvent(e: RealmEvent, realmId?: string): EventLine {
     }
     case 'carryingChild':
       return {
-        text: `${e.name} is carrying a child with ${e.partner}; it is due in ${timeLeft(e.due - e.tick)}.`,
+        text: `${e.name} is carrying a child with ${e.partner}; it is due in ${timeLeft(e.due - e.tick)}. They stop work and wait at home.`,
         tone: 'info',
       }
     case 'horseDied':

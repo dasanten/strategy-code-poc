@@ -258,6 +258,8 @@ button.people-row.sel:hover:not(:disabled) {
   flex-basis: auto;
   display: flex;
   flex-direction: column;
+  /* Each row full width, so the checkboxes line up on the left (play test 2026-12-13). */
+  align-items: stretch;
   gap: 6px;
   max-height: none;
   margin: 0;
@@ -364,9 +366,11 @@ button.people-row.sel:hover:not(:disabled) {
   gap: 6px;
 }
 /* Prices: the two lists side by side, one under the other when the tab is narrow. */
+/* Side by side only where each table fits whole (good, units, coins each): in the sidebar they
+   stack, rather than run into each other (play test 2026-12-13). */
 .city-price-lists {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 8px;
   align-items: start;
 }

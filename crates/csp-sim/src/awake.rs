@@ -143,6 +143,13 @@ struct KeptResting {
 /// stirred since.
 const READINGS_KEPT: usize = 8;
 
+#[cfg(debug_assertions)]
+thread_local! {
+    /// The world, change of what rests and tick whose reading the debug check of [`resting`] last
+    /// checked.
+    static CHECKED: std::cell::Cell<Option<(u64, u64, u64)>> = const { std::cell::Cell::new(None) };
+}
+
 /// What rests in this world, if anything does, and a number that changes when that changes.
 fn resting(world: &WorldState) -> Option<(u64, Rc<Resting>)> {
     if world.rest_changes == 0 || world.city_rests.is_empty() {
@@ -175,8 +182,12 @@ fn resting(world: &WorldState) -> Option<(u64, Rc<Resting>)> {
         let kept = kept.as_ref().expect("just read");
         (kept.change, kept.resting.clone())
     });
+    // The debug check reads every resting city whole, so it runs at the first reading of each tick
+    // and of each change of what rests, not at every one: a tick reads this dozens of times, and
+    // checking each made the tests that run a resting world ten times slower (release rehearsal,
+    // 2026-12-13). A list changed while its city rests is still caught, at the next tick.
     #[cfg(debug_assertions)]
-    {
+    if CHECKED.replace(Some((read.0, read.1, world.tick))) != Some((read.0, read.1, world.tick)) {
         let mut all = Resting::default();
         all.bring_to(world);
         assert!(resting.lists_as(&all), "what a resting city lists changed while it rests");

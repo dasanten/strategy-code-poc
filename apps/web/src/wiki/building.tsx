@@ -209,6 +209,9 @@ export function BuildingSection() {
         queue can walk them to a site and then run Build there. With no construction site there,
         Build ends and your realm log says why. Once the site is finished Build ends, wherever the
         builder is: one away fetching stops when the fetch is done, without carrying the load back.
+        When Build of a site ends outside your city's area with nothing to follow it (no queue
+        step), the builder walks home into the area, where they eat from the storage, instead of
+        standing at the site with no food.
       </p>
       <p>
         <strong>Build line</strong> builds road or wall along a line: on a resident's card pick{' '}
@@ -255,8 +258,8 @@ export function BuildingSection() {
         from it when they run low, as at home.
       </p>
       <p>
-        The card of a workplace or construction site outside your cities says how long the trip
-        on foot to your nearest storage takes, for a resident of average Agility carrying nothing.
+        The card of a workplace or construction site outside your cities says how long the trip on
+        foot to your nearest storage takes, for a resident of average Agility carrying nothing.
         Beyond {duration(FAR_FROM_STORAGE_GAME_HOURS * TICKS_PER_GAME_HOUR)} it suggests building a
         storage beside it: every load of output, every fetch of materials and every meal goes that
         way and back.

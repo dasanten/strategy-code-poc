@@ -528,7 +528,18 @@ describe('the card for a tile', () => {
       order: { kind: 'build', building: 'house', at: { x: 5, y: 5 }, siteId: site.id },
     } as unknown as SeenResident
     const left = tile({ buildings: [site], residents: [builder], tick: 0 }).sites?.[0]?.work.left
-    expect(left).toMatch(/ left$/)
+    // Its materials not in yet, the work alone can't finish it (play test 2026-12-13).
+    expect(left).toMatch(/ left of work, and it still needs materials$/)
+    // Who builds it, by name (play test 2026-12-13).
+    const named = tile({ buildings: [site], residents: [builder], tick: 0 }).sites?.[0]
+    expect(named?.builders).toEqual(['Ana'])
+    expect(tile({ buildings: [site], tick: 0 }).sites?.[0]?.builders).toBeUndefined()
+    const supplied = { ...site, site: { work: 0, delivered: { ...BUILD_MATERIALS.house } } }
+    const ready = tile({ buildings: [supplied], residents: [builder], tick: 0 }).sites?.[0]
+    expect(ready?.work.left).toMatch(/ left$/)
+    const worked = { ...site, site: { work: 1e9, delivered: {} } }
+    const waiting = tile({ buildings: [worked], residents: [builder], tick: 0 }).sites?.[0]
+    expect(waiting?.work.left).toBe('waiting for its materials')
   })
 
   it('shows a carriage, a pile and a node when there is no building', () => {

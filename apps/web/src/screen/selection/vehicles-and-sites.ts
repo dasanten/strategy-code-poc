@@ -4,7 +4,7 @@
 import { BUILD_WORK } from '../../world/narrowed.js'
 import { SHARES_A_TILE } from '../../building/building.js'
 import { UNEXPLORED } from '@csp/shared-types'
-import { workFactor, materialsOfKind, workOfKind, stockWeight } from '@csp/lang-wasm'
+import { workFactor, materialsOfKind, workOfKind, stockWeight, workingOn } from '@csp/lang-wasm'
 import { GOODS, isDown } from '../../world/world.js'
 import {
   HORSE_FOOD_PER_DAY,
@@ -335,12 +335,23 @@ export function describeSite(site: Building, t: TileThings | undefined): SiteVie
   const work = workOfKind(site.kind, site.material)
   const share = work > 0 ? Math.min(1, (site.site?.work ?? 0) / work) : 1
   const need = materialsOfKind(site.kind, site.material)
-  const left =
+  const lacking = GOODS.some((g) => (site.site?.delivered[g] ?? 0) < (need[g] ?? 0))
+  // The work alone can't finish a site that still lacks materials (play test 2026-12-13).
+  const atPace =
     t?.tick === undefined
       ? undefined
       : workLeft(site, (t.residents ?? []) as Resident[], t.tick, { under: t.terrain })
+  const left =
+    atPace === undefined || !lacking || atPace.startsWith('nobody')
+      ? atPace
+      : share >= 1
+        ? 'waiting for its materials'
+        : `${atPace} of work, and it still needs materials`
+  // Who builds it, by name (play test 2026-12-13).
+  const builders = t ? workingOn(site, (t.residents ?? []) as Resident[], false) : []
   return {
     work: { text: `${Math.floor(share * 100)}%`, share, ...(left ? { left } : {}) },
+    ...(builders.length > 0 ? { builders: builders.map((r) => r.name) } : {}),
     materials: GOODS.filter((g) => (need[g] ?? 0) > 0).map((good) => ({
       good,
       have: site.site?.delivered[good] ?? 0,

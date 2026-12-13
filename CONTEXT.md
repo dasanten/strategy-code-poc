@@ -23,9 +23,9 @@ and "below" in an entry can mean another file of the same section.
   Rare goods, Coal, Running dry, Workplace, Workplace amounts, Mine / Quarry / Lumber camp, Farm,
   Smelter / Mint, Carrying the output, Fetching inputs, Crew food, Holding a workplace, Gathering,
   Patch, Gather, Tools, Spoilage, Coins.
-- [Building](docs/context/building.md): Construction site, Fetching materials, Build line, A crew
-  on one line, Materials, Tearing down, Decay, Repairing, Ruin, Footprint, Where buildings go, At
-  a building, Spreading over the footprint, A building's pile.
+- [Building](docs/context/building.md): Construction site, After Build, Fetching materials, Build
+  line, A crew on one line, Materials, Tearing down, Decay, Repairing, Ruin, Footprint, Where
+  buildings go, At a building, Spreading over the footprint, A building's pile.
 - [Trade Organization](docs/context/trade-organization.md) (what it is and owns; its fall): Trade
   Organization, Trade Org HQ, Warehouse, Trading post, Fall of the HQ, What the captor gets, What
   lives on.

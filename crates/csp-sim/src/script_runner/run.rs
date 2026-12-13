@@ -515,6 +515,12 @@ impl ScriptRunner {
                 }
                 return Ok(spent);
             }
+            // A Player's builder done outside their city's area walks home (#1914, Daniel to confirm).
+            // Only a Build that had a site: one that ends at once, with none to join, is no build.
+            let built = running.memory.get("siteId").is_some_and(|v| !v.is_null());
+            if !r.army && script.task == Some(Task::Build) && built {
+                crate::walk_home::after_build(world, &r.id, self.terrain.size);
+            }
             // A reason is noted each time, not rate-limited: an end is no error.
             if let Some(reason) = reason {
                 let (resident_id, army_id) = r.by();

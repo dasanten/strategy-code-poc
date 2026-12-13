@@ -167,11 +167,11 @@ pub fn request_births(world: &mut WorldState) -> Vec<BirthAction> {
 
 /// Resolves birth actions one after another (`resolveBirths`). Returns the ids of the children
 /// born.
-pub fn resolve_births(world: &mut WorldState, actions: &[BirthAction]) -> Vec<String> {
+pub fn resolve_births(world: &mut WorldState, actions: &[BirthAction], size: i32) -> Vec<String> {
     let mut born = Vec::new();
     for action in actions {
         match action {
-            BirthAction::Carry { parent_ids } => start_carrying(world, parent_ids),
+            BirthAction::Carry { parent_ids } => start_carrying(world, parent_ids, size),
             BirthAction::Birth { parent_id } => {
                 if let Some(child) = give_birth(world, parent_id) {
                     born.push(child);
@@ -211,7 +211,7 @@ pub fn can_start_carrying(world: &WorldState, parent_ids: &[String; 2]) -> Optio
 
 /// A pair that can (`can_start_carrying`) starts carrying (`startCarrying`): one partner, at
 /// random, carries.
-fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2]) {
+fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2], size: i32) {
     let Some((a, b)) = can_start_carrying(world, parent_ids) else { return };
     let (ra, rb) = (&world.residents[a], &world.residents[b]);
     let mut rand = Mulberry32::new(f64::from(hash_str(&format!(
@@ -234,6 +234,9 @@ fn start_carrying(world: &mut WorldState, parent_ids: &[String; 2]) {
     // A defence or Alarm script ended this way ends what it kept aside too (invariant
     // `interrupted-runs-defence`).
     c.interrupted = None;
+    // Away from their city's area, they walk home into it (#1914, Daniel to confirm).
+    crate::walk_home::walk_home(world, carrier, size);
+    let c = &world.residents[carrier];
     // The realm log says so (`CONTEXT.md`: Carrying), and when the child is due.
     let what = RealmEventWhat::CarryingChild {
         resident_id: c.id.clone(),
