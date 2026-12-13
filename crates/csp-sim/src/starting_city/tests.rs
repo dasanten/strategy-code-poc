@@ -139,13 +139,15 @@ fn one_grown_resident_not_the_leader_starts_on_farm_and_feed() {
         let mut expected = farm_and_feed(farm, stable);
         // Ids from 1, a block before its items.
         expected[0]["id"] = 1.into();
-        for (n, id) in [2, 3, 4].into_iter().enumerate() {
+        for (n, id) in [2, 3].into_iter().enumerate() {
             expected[0]["items"][n]["id"] = id.into();
         }
-        expected[1]["id"] = 5.into();
+        expected[1]["id"] = 4.into();
+        expected[2]["id"] = 5.into();
         assert_eq!(written, expected);
-        // The stable starts with plenty, so their first step is the farm, for a game hour.
-        assert_eq!(q.current, 5);
+        // The stable starts with plenty, so their first step is the walk to the farm they stand
+        // on, then the farm for a game hour.
+        assert_eq!(q.current, 4);
         assert!(hand.order.is_none() && hand.script.is_none());
     }
 }
