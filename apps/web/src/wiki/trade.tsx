@@ -520,7 +520,8 @@ export function TradeSection() {
         while the town hall is going up they join the party, and once the daughter stands they carry
         what it still lacks to it, until its storage stands. Until then the daughter's own builders
         also fetch what it lacks from the mother's storage, with Food for the way, and that is no
-        theft. Like the party, they stay as the daughter's residents. Hands sent back from far
+        theft; far from it, they go there for Food while they still have what the walk eats, as
+        from a far site. Like the party, they stay as the daughter's residents. Hands sent back from far
         workplaces leave them, and none of them goes back to work there while called home. One too
         full for their own Food puts down what crowds it out at the storage first, so nobody sets
         out without it. The party builds the town hall, which founds the daughter: an NPC city of
