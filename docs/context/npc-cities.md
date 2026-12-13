@@ -161,7 +161,10 @@
   storage. Their Food goes by the way they walk, not the crow's line at plains pace: one whose
   found way eats more there and back takes the rest at the storage before leaving the city, putting
   enough of the load back to carry it (#1892: city3002's trader crossed mountains with the Food
-  for plains and went Down coming home; Daniel, 2026-12-12). A village sends one
+  for plains and went Down coming home; Daniel, 2026-12-12). What is not for the run, as goods
+  another job left in their hands, goes back first, and a load of Food is never put back for
+  Food (#1936: city5426's trader kept 21 Wood, set out with 3 Food and starved; read so
+  overnight, Daniel to confirm). A village sends one
   trader at a time, a bigger city more by its size (a balance number),
   each on their own run; with no trading post in reach it sends none and keeps its surplus (Daniel
   confirmed 2026-12-12). They spread over the goods with surplus, and only with no other good to

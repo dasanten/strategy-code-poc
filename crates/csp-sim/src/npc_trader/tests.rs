@@ -748,3 +748,38 @@ fn a_trader_whose_way_crosses_mountains_takes_the_food_it_eats_there_and_back() 
     assert!(2.0 * eats > crow, "a way of {eats} Food, {crow} by the crow");
     assert!(food >= 2.0 * eats, "set out with {food} Food for a way that eats {eats}");
 }
+
+#[test]
+fn a_trader_with_another_jobs_goods_in_hand_puts_them_back_for_the_food_for_the_way() {
+    // #1936: city5426's trader still held the 21 Wood of the job they had before. Selling Food,
+    // they put Food back to make room for Food, set out with 3 for a long way, went Down on it
+    // and starved.
+    use crate::queries::residents::{carry_capacity, good_weight};
+    let over = [(Good::Food, 500.0)];
+    let mut f = city_and_post(NPC_RESIDENTS_PER_TRADER, &over, 300.0);
+    f.plan();
+    let one = f.runs().first().expect("a trader sent").clone();
+    assert!(one.sells.contains_key(&Good::Food), "a run selling Food: {one:?}");
+    let id = one.resident_id.clone();
+    // Their hands all but full of Stone, as their last job left them.
+    let i = f.world.residents.iter().position(|r| r.id == id).expect("the trader");
+    let room = carry_capacity(&f.world.residents[i], f.world.tick as f64) - 3.0;
+    let stone = (room / good_weight(Good::Stone)).floor();
+    f.world.residents[i].carried = Stock::from([(Good::Stone, stone)]);
+    let size = f.terrain.size;
+    let mut out = None;
+    run(&mut f, 3, &mut |f| {
+        let r = f.world.residents.iter().find(|r| r.id == id).expect("the trader");
+        let (x, y) = (r.x as i32, r.y as i32);
+        let Some(ResidentOrder::WalkTo(o)) = &r.order else { return false };
+        if in_city_area(&f.world, &f.city, x, y, size) {
+            return false;
+        }
+        let eats = path_food(&f.world, &f.terrain, r, o.path.as_deref().unwrap_or_default());
+        out = Some((held(&r.carried, Good::Food), held(&r.carried, Good::Stone), eats));
+        true
+    });
+    let (food, stone, eats) = out.expect("the trader never left");
+    assert_eq!(stone, 0.0, "the Stone is put back");
+    assert!(food >= 2.0 * eats, "set out with {food} Food for a way that eats {eats}");
+}
