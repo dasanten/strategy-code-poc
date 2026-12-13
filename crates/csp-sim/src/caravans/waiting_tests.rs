@@ -91,6 +91,7 @@ fn its_carriages_wait_then_leave_with_enough_nobody_goes_down_on_the_first_legs_
     use crate::traders::place_traders;
     use csp_shared::balance::CARAVAN_ESCORTS;
     use csp_shared::footprint::middle_of;
+    use csp_shared::terrain::wrap_distance;
 
     let terrain = plains(SIZE);
     let mut w = create_world(&terrain, 1);
@@ -162,11 +163,20 @@ fn its_carriages_wait_then_leave_with_enough_nobody_goes_down_on_the_first_legs_
             w.horses.iter().filter(|h| h.down_until.is_some()).map(|h| &h.id).collect();
         assert_eq!(horses_down, Vec::<&String>::new());
     }
-    // All of them got away in the end, none of them short for the way.
+    // All of them got away in the end, none of them short for the way: a caravan's way is the one
+    // to its own post, which round the west side of the map is 424 to 640 tiles, not `LEG` (#1931:
+    // caravan1012's post, 449 tiles away, asks 24 Food; 60 tiles out it held 27 of the 30 the
+    // test asked for 600 tiles, and reached its post with 25).
     assert_eq!(seen.len(), convoys.len());
-    let enough = food_for_way(CARAVAN_ESCORTS, f64::from(LEG), 0.0, caravan_food_for) - 2.0;
+    let enough = |tiles: f64| food_for_way(CARAVAN_ESCORTS, tiles, 0.0, caravan_food_for) - 2.0;
+    let way_of = |id: &String| {
+        let Some(c) = w.caravans.iter().find(|c| &c.id == id) else { return f64::from(LEG) };
+        let post = w.cities.iter().find(|p| p.id == c.post_id).unwrap();
+        let there = middle_of(placed(town_hall_of(&w, post).unwrap()), SIZE);
+        wrap_distance(SIZE, hall, there)
+    };
     for (id, _, _) in &convoys {
-        assert!(seen[id] >= enough, "{id} left with {}", seen[id]);
+        assert!(seen[id] >= enough(way_of(id)), "{id} left with {}", seen[id]);
     }
     // And every post got what only a carriage brings it.
     for &b in &warehouses {
