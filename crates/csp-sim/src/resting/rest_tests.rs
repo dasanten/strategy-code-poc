@@ -1223,7 +1223,7 @@ fn a_load_comes_home_from_its_crew_and_never_what_anyone_has_equipped() {
 }
 
 /// A way found for one of a city's people after it went to rest leaves them be (`resting-city-
-/// untouched`, #1935): in a bench-land year 16 resting residents of two cities got the paths they had
+/// untouched`, #1935): in a bench-land year 16 resting residents of two cities got the ways they had
 /// asked for awake, five ticks after their cities went to rest. Awake again, they ask anew.
 #[test]
 fn a_way_found_after_the_city_went_to_rest_leaves_its_resident_be() {
