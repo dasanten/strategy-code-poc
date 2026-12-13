@@ -43,18 +43,49 @@ pub(super) fn far_work_food(
     script.memory.insert("foodTake".into(), num(take));
 }
 
+/// The far Food of `adults` of a city by the ways they walk: each one's way out (`far_by_the_way`),
+/// and a daughter's people's to their mother's storage until theirs stands (`mothers_far_food`).
+pub(super) fn far_food_by_the_way(
+    world: &mut WorldState,
+    city_id: &str,
+    adults: &[usize],
+    storage: Option<usize>,
+    terrain: Option<&TerrainMap>,
+) {
+    for &i in adults {
+        far_by_the_way(world, city_id, i, storage, terrain);
+    }
+    mothers_far_food(world, city_id, storage, adults, terrain);
+}
+
 /// Until a daughter's storage stands its builders and workers go to their mother's storage
 /// `mothers` for Food (`CONTEXT.md`: Founding, "with Food for the way"; Daniel, 2026-11-19, #1379).
 /// One whose site or workplace lies further from it than `NPC_NODE_REACH` gets the far Food a site
 /// that far out from the storage gets (`far_site_food`), so they go while they still have what the
 /// walk eats (#1933: Larkspur IV's builders, 850 tiles from their mother's storage, went on their
 /// last unit and four of them went Down on the way).
-pub(super) fn mother_far_food(
+fn mothers_far_food(
     world: &mut WorldState,
-    i: usize,
-    mothers: usize,
+    city_id: &str,
+    storage: Option<usize>,
+    adults: &[usize],
     terrain: Option<&TerrainMap>,
 ) {
+    if storage.is_some() {
+        return;
+    }
+    let Some(mother) = crate::npc_founding::supplying_mother(world, city_id) else { return };
+    let mother = mother.id.clone();
+    let mothers = crate::world_index::building_of_city(world, &mother, |b| {
+        b.kind == csp_shared::world::BuildingKind::Storage && b.site.is_none()
+    });
+    let Some(mothers) = mothers else { return };
+    for &i in adults {
+        mother_far_food(world, i, mothers, terrain);
+    }
+}
+
+fn mother_far_food(world: &mut WorldState, i: usize, mothers: usize, terrain: Option<&TerrainMap>) {
     let r = &world.residents[i];
     let Some(script) = r.script.as_ref().filter(|s| s.script_id == 0) else { return };
     if !matches!(script.task, Some(Task::Build | Task::Work))
@@ -82,7 +113,7 @@ pub(super) fn mother_far_food(
 /// `foodTake` are set by the way's walk as `far_site_food` sets them by the crow's, and while they carry
 /// less than the walk there and back and their first days of work eat, they fetch it at the
 /// storage first. A trader of the city goes as `trader_by_the_way` says.
-pub(super) fn far_by_the_way(
+fn far_by_the_way(
     world: &mut WorldState,
     city_id: &str,
     i: usize,

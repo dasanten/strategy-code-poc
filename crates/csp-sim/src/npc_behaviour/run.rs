@@ -12,7 +12,7 @@ use csp_shared::world::{
 };
 use serde_json::{json, Value};
 
-use super::far_food::{far_by_the_way, far_work_food, mother_far_food, take_set_out_food};
+use super::far_food::{far_food_by_the_way, far_work_food, take_set_out_food};
 use super::stowing::{back_to_warehouse, put_away, stowing};
 use super::{default_script, haul, npc_home, put_to_work_making, stop_work, walk_to, workplace_of};
 use crate::npc_chain::chain_makes;
@@ -149,25 +149,9 @@ fn run_city(
             far_work_food(world, i, &place, storage, terrain);
         }
     }
-    // One whose way out turned out long or slow, round or over mountains, gets the far Food (#1892).
-    for &i in &adults {
-        far_by_the_way(world, city_id, i, storage, terrain);
-    }
-    // Until its storage stands, a daughter's people go to their mother's for Food (#1933).
-    let mothers = storage
-        .is_none()
-        .then(|| crate::npc_founding::supplying_mother(world, city_id).map(|c| c.id.clone()))
-        .flatten()
-        .and_then(|m| {
-            crate::world_index::building_of_city(world, &m, |b| {
-                b.kind == BuildingKind::Storage && b.site.is_none()
-            })
-        });
-    if let Some(m) = mothers {
-        for &i in &adults {
-            mother_far_food(world, i, m, terrain);
-        }
-    }
+    // One whose way out turned out long or slow gets the far Food (#1892), as does a daughter's far
+    // from their mother's storage (#1933).
+    far_food_by_the_way(world, city_id, &adults, storage, terrain);
     for &i in &adults {
         // On alarm, they get back to all this when their Alarm script hands back.
         if world.residents[i].script.as_ref().is_some_and(|s| s.task == Some(Task::Alarm)) {

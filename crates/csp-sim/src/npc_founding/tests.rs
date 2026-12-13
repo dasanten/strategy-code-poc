@@ -45,7 +45,6 @@ use crate::world::create_world;
 const DAY: f64 = TICKS_PER_GAME_DAY;
 
 mod far_daughter;
-mod far_mother_food;
 mod mother_fetch;
 mod resting_mother;
 mod scouts_home;
