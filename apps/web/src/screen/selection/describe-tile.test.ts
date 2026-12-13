@@ -530,6 +530,10 @@ describe('the card for a tile', () => {
     const left = tile({ buildings: [site], residents: [builder], tick: 0 }).sites?.[0]?.work.left
     // Its materials not in yet, the work alone can't finish it (play test 2026-12-13).
     expect(left).toMatch(/ left of work, and it still needs materials$/)
+    // Who builds it, by name (play test 2026-12-13).
+    const named = tile({ buildings: [site], residents: [builder], tick: 0 }).sites?.[0]
+    expect(named?.builders).toEqual(['Ana'])
+    expect(tile({ buildings: [site], tick: 0 }).sites?.[0]?.builders).toBeUndefined()
     const supplied = { ...site, site: { work: 0, delivered: { ...BUILD_MATERIALS.house } } }
     const ready = tile({ buildings: [supplied], residents: [builder], tick: 0 }).sites?.[0]
     expect(ready?.work.left).toMatch(/ left$/)
