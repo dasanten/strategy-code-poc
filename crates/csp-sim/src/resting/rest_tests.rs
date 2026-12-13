@@ -1221,3 +1221,35 @@ fn a_load_comes_home_from_its_crew_and_never_what_anyone_has_equipped() {
     let broken = check_all(&v.world, &v.terrain);
     assert!(broken.iter().all(|b| b.invariant != "equipment-sound"), "{broken:?}");
 }
+
+/// A way found for one of a city's people after it went to rest leaves them be (`resting-city-
+/// untouched`, #1935): in a bench-land year 16 resting residents of two cities got the ways they had
+/// asked for awake, five ticks after their cities went to rest. Awake again, they ask anew.
+#[test]
+fn a_way_found_after_the_city_went_to_rest_leaves_its_resident_be() {
+    use csp_shared::world::{ResidentOrder, WalkOrder};
+    let mut v = resting_village();
+    let city = v.city.clone();
+    let day = rest_mut(&mut v).day.clone();
+    let mut runner = Runner::new(&v.terrain);
+    wake(&mut v.world, &mut runner.scratch, &city, Why::Changed);
+    let i = v.world.residents.iter().position(|r| r.city_id.as_deref() == Some(&city)).unwrap();
+    // A walk to the village's workplace, in its reach.
+    let target = Tile { x: 75.0, y: 34.0 };
+    let walk = WalkOrder { target, path: None, progress: 0.0, army: None };
+    v.world.residents[i].order = Some(ResidentOrder::WalkTo(walk));
+    // Asked for, not found yet.
+    runner.walking.request_steps(&mut v.world, &mut runner.scratch, 0.0);
+    let asked = v.world.residents[i].order.clone();
+    assert!(matches!(&asked, Some(ResidentOrder::WalkTo(o)) if o.path.is_none()), "{asked:?}");
+    // Its city goes back to rest, and the way is found.
+    v.world.rest_changes += 1;
+    let one = BTreeSet::from([city.clone()]);
+    let reaches = Reaches::of(&v.world, v.terrain.size);
+    let parts = measure::parts_of(&v.world, &reaches, &one).remove(&city).expect("its parts");
+    let scratch = (DAY, &mut RestScratch::default());
+    assert!(rest(&mut v.world, &v.terrain, &city, day, parts, scratch), "it rests again");
+    assert!(crate::awake::rests(&v.world, &v.world.residents[i].id));
+    runner.walking.request_steps(&mut v.world, &mut runner.scratch, 1000.0);
+    assert_eq!(v.world.residents[i].order, asked);
+}
