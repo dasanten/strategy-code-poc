@@ -495,3 +495,40 @@ fn a_frontier_town_with_a_coal_node_builds_the_chain_and_arms_its_soldiers_in_st
     assert!(smelters >= 2, "an Iron and a Steel smelter");
     assert!(steel_armed(&world));
 }
+
+/// #1892 (city21373, day 338 of a year on the generated land): a town's only soldier holds its
+/// hall. At the storage for the steel sword it holds, picking it up, they are on their way to the
+/// hall as they are walking to the storage for it: someone holds or is going to it.
+#[test]
+fn a_halls_only_soldier_fetching_the_steel_kit_is_on_the_way_to_the_hall() {
+    use crate::npc_behaviour::npc_soldiers_on_posts;
+    use ResourceKind::{Coal, Forest, IronOre};
+    let (mut world, terrain, city) = city_with(&NPC_TOWN, &[Forest, IronOre, Coal]);
+    let adults = spears_at_the_storage(&mut world, &city);
+    for &i in &adults[1..] {
+        world.residents[i].carried.remove(&Good::Spear);
+    }
+    let storage = storage_index(&world, &city);
+    world.buildings[storage].stock.get_or_insert_with(Stock::new).insert(Good::SteelSword, 1.0);
+    let mut orders = Vec::new();
+    for _ in 0..3 {
+        plan_city(&mut world, &city, None, None, None);
+        step_npc_defence(&mut world, terrain.size);
+        step_npc_cities(&mut world, terrain.size, None, None);
+        world.tick += 1;
+        orders
+            .push(serde_json::to_value(&world.residents[adults[0]].order).unwrap()["kind"].clone());
+        assert_eq!(npc_soldiers_on_posts(&world, &terrain), vec![], "orders so far: {orders:?}");
+        // Whoever walks arrives; the one picking up has it.
+        for r in &mut world.residents {
+            match r.order.take() {
+                Some(csp_shared::world::ResidentOrder::WalkTo(o)) => {
+                    (r.x, r.y) = (o.target.x, o.target.y)
+                }
+                Some(csp_shared::world::ResidentOrder::PickUp(o)) => r.carried.extend(o.goods),
+                o => r.order = o,
+            }
+        }
+    }
+    assert!(orders.contains(&json!("pickUp")), "they fetched the sword: {orders:?}");
+}
