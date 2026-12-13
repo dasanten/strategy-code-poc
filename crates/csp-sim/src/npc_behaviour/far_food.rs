@@ -44,10 +44,11 @@ pub(super) fn far_work_food(
 }
 
 /// A builder or worker walking out to a site or workplace within `NPC_NODE_REACH` of the storage
-/// as the crow flies, whose found way there is longer than that, is far out all the same
-/// (`CONTEXT.md`: Crew food; #1892: city2800's builders of a mine 158 tiles out walked 1,100
-/// tiles round with 2 Food and went Down on the way). Their default's `foodAt` and `foodTake`
-/// are set by the way's length as `far_site_food` sets them by the crow's, and while they carry
+/// as the crow flies, whose found way there takes longer than that much plains, is far out all
+/// the same (`CONTEXT.md`: Crew food; #1892: city2800's builders of a mine 158 tiles out walked
+/// 1,100 tiles round with 2 Food and went Down on the way; city9380's builder of a mine 105 tiles
+/// out went for Food on a unit, as near, and went Down on the way). Their default's `foodAt` and
+/// `foodTake` are set by the way's walk as `far_site_food` sets them by the crow's, and while they carry
 /// less than the walk there and back and their first days of work eat, they fetch it at the
 /// storage first. A trader of the city goes as `trader_by_the_way` says.
 pub(super) fn far_by_the_way(
@@ -76,11 +77,15 @@ pub(super) fn far_by_the_way(
     if at("x") != Some(o.target.x) || at("y") != Some(o.target.y) {
         return;
     }
-    let tiles = path.len() as f64;
-    if tiles <= NPC_NODE_REACH {
+    // The walk as their pace on the way's ground makes it: one over mountains is far sooner than
+    // one on plains (#1892: city9380's builder of a mine 105 tiles out).
+    let walk = match terrain {
+        Some(t) => crate::walk_time::path_ticks(t, r, path, world.tick as f64),
+        None => path.len() as f64 * WALK_TICKS_PER_TILE,
+    };
+    if walk <= NPC_NODE_REACH * WALK_TICKS_PER_TILE {
         return;
     }
-    let walk = tiles * WALK_TICKS_PER_TILE;
     let food_at = road_crew_food(walk);
     let want = set_out_food(walk) + food_at;
     let num = csp_lang::plain::number_json;
