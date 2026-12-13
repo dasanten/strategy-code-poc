@@ -18,6 +18,8 @@ mod boat_building;
 mod build_alarm;
 #[path = "build_haul_started_directly.rs"]
 mod build_haul_started_directly;
+#[path = "builder_walks_home.rs"]
+mod builder_walks_home;
 #[path = "building.rs"]
 mod building;
 #[path = "buying.rs"]

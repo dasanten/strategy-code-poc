@@ -515,6 +515,10 @@ impl ScriptRunner {
                 }
                 return Ok(spent);
             }
+            // A Player's builder done outside their city's area walks home (#1914, Daniel to confirm).
+            if !r.army && script.task == Some(Task::Build) {
+                crate::walk_home::after_build(world, &r.id, self.terrain.size);
+            }
             // A reason is noted each time, not rate-limited: an end is no error.
             if let Some(reason) = reason {
                 let (resident_id, army_id) = r.by();

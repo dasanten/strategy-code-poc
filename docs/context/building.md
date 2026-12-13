@@ -9,6 +9,11 @@
   scripts and params can pick it; finished, the building belongs where it does today.
   A resident has to be on the tile to lay out a site. Like a workplace, a site has no owner:
   whoever works on it holds it, and an unattended site can be finished by anyone.
+- **After Build:** when a Player's resident's Build (the default, or their copy of it) ends
+  outside their city's area with nothing to follow it (no order and no queue), they walk home
+  into the area, to the nearest of its city buildings that isn't a wall, where Refilling at home
+  feeds them. Inside the area, or with a queue step next, nothing changes. NPC cities lead their
+  builders as before (#1914, decided overnight 2026-12-13, Daniel to confirm).
 - **Fetching materials:** building a site includes getting its materials there. While the site
   still lacks some, one of the residents building it, picked at random, fetches a load of what is
   missing from the nearest storage of their realm that holds it, delivers it to the site and goes

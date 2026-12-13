@@ -196,6 +196,7 @@ pub mod transfers;
 pub mod vein_stands;
 pub mod veins;
 pub mod views;
+pub mod walk_home;
 pub mod walk_time;
 pub mod walking;
 pub mod wall_walk;
