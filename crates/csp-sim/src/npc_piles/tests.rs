@@ -93,7 +93,7 @@ fn what_a_workplace_uses_and_its_crews_food_stay_there() {
     let short = wanted(&v.world, v.city(), v.terrain.size);
     assert!(short.contains(&Good::Food), "{short:?}");
     let on = v.world.buildings.last();
-    let p = Reached { pile: &v.world.piles[0], on, far: OUT };
+    let p = Reached { pile: &v.world.piles[0], on, far: OUT, way: None };
     assert_eq!(to_fetch(&v.world, p, Good::IronOre), 0.0);
     assert_eq!(to_fetch(&v.world, p, Good::Food), 0.0);
     assert_eq!(sent(&mut v), 0);
@@ -258,5 +258,53 @@ fn one_at_work_goes_unless_the_pile_has_workers_of_its_own() {
             r.order = Some(serde_json::from_value(order).unwrap());
         }
         assert_eq!(send(&mut v), usize::from(!worked), "worked: {worked}");
+    }
+}
+
+/// Ways that go `cost` tiles of plains to every tile, as round water.
+struct WayRound(f64);
+
+impl WayFinder for WayRound {
+    fn way(
+        &mut self,
+        _key: &str,
+        _from: (i32, i32),
+        _to: (i32, i32),
+        _side: Option<&str>,
+        _area: Option<std::collections::HashSet<usize>>,
+    ) -> PathResult {
+        PathResult::Found { path: Vec::new(), cost: self.0 }
+    }
+
+    fn no_way(&self, _r: &Resident, _to: (i32, i32)) -> bool {
+        false
+    }
+}
+
+/// Bug #1930: city4242's lumber camp lay 62 tiles off as the crow flies and 618 round water. Its
+/// farmer was sent for the Wood on its pile with 2 Food, the Food for the crow's line, and went Down
+/// on the way home. The Food for the way is for the way they walk: with what lasts the crow's line
+/// nobody sets out, and one who carries what the way round eats does.
+#[test]
+fn the_food_for_the_way_to_a_pile_is_for_the_way_round() {
+    // 600 tiles each way, there and back: over 6 days, more than 3 Food.
+    for (on_them, goes) in [(OWN_FOOD, 0), (5.0, 1)] {
+        let mut v = with_pile(&[(Good::Iron, 3.0)]);
+        plan_city(&mut v.world, &v.city, Some(&v.terrain), None, None);
+        for r in &mut v.world.residents {
+            r.carried.insert(Good::Food, on_them);
+        }
+        let city = v.city().clone();
+        let adults: Vec<usize> = (0..v.world.residents.len()).collect();
+        let pile = (v.world.piles[0].x as i32, v.world.piles[0].y as i32);
+        let mut ways = WayRound(600.0);
+        let (storage, size) = (Some(v.storage()), v.terrain.size);
+        send_for_piles(&mut v.world, &city, &adults, storage, Some(&mut ways), size);
+        let to_pile = |r: &&Resident| matches!(&r.order, Some(ResidentOrder::WalkTo(o)) if (o.target.x as i32, o.target.y as i32) == pile);
+        assert_eq!(
+            v.world.residents.iter().filter(to_pile).count(),
+            goes,
+            "{on_them} Food on them"
+        );
     }
 }
