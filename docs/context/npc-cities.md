@@ -228,7 +228,10 @@
   to it, until its storage stands (from then it gathers what it lacks like any city). Until then
   the daughter's own builders fetch what it lacks from the mother's storage too, with Food for the
   way, and that is no theft (Daniel, 2026-11-19, #1379: a mother with no hands to send left its
-  daughter with no storage and so no farm, and its people starved). Like the
+  daughter with no storage and so no farm, and its people starved). Far from it, they go there for
+  Food while they still have what the walk eats, as from a far site (Crew food) (#1933: Larkspur
+  IV's builders, 850 tiles from their mother's storage, went on their last unit and four went Down
+  on the way; read so overnight, Daniel to confirm). Like the
   party's extra carriers they stay with the daughter (Daniel, 2026-11-19,
   #1379). A hand called home leaves the workplace far out it
   was called from. One too full of what they carry for their own Food puts down at the storage what crowds it
