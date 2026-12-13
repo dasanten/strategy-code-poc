@@ -815,7 +815,7 @@ impl Walking {
             };
             self.searching.remove(&id);
             self.searching_order.retain(|x| *x != id);
-            let Some(i) = resident_index(world, &id) else { continue };
+            let Some(i) = crate::awake::awake_resident_index(world, &id) else { continue };
             let r = &world.residents[i];
             let Some(going) = moving(r.order.as_ref()).filter(|g| g.path.is_none()) else {
                 continue;
