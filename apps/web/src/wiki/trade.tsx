@@ -456,7 +456,7 @@ export function TradeSection() {
         of its reserve that it has no node for (never Food or a weapon) as far as their coins and
         arms allow, and walk home to the storage. The Food they take goes by the way they walk: one
         whose way crosses mountains or hills, slower than the crow's line at plains pace, takes what
-        it eats there and back before they leave the city, putting some of the load back for room. A
+        it eats there and back before they leave the city, putting back first what is not for the run, then some of the load, for room. A
         city has one trader out for each {num(NPC_RESIDENTS_PER_TRADER)} of its residents, and a
         village keeps one; they spread over the goods with surplus, and only with no other good to
         sell does one take a second load of a good already on the road. With no trading post that

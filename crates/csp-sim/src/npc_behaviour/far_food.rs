@@ -146,13 +146,27 @@ fn trader_by_the_way(world: &mut WorldState, city_id: &str, i: usize, s: usize, 
     }
     let storage_id = world.buildings[s].id.clone();
     let fits = units_that_fit(r, Good::Food, world.tick as f64).floor();
-    let sells = run.sells.keys().next().copied().filter(|g| held(&r.carried, *g) >= 1.0);
-    if let (true, Some(good)) = (fits < units, sells) {
-        // With no room for it, they put enough of their load back to make room.
-        let weight = (units - fits) * good_weight(Good::Food);
-        let back = (weight / good_weight(good)).ceil().min(held(&r.carried, good));
+    let load = run.sells.keys().next().copied();
+    // With no room for it, they put back first what is not for the run, as another job's goods
+    // (#1936: city5426's trader kept 21 Wood and set out with 3 Food), then enough of their load:
+    // never Food, which makes no room for Food.
+    let not_for_run = |g: &Good| ![Good::Food, Good::Coins].contains(g) && Some(*g) != load;
+    let other: Vec<Good> =
+        r.carried.iter().filter(|(g, n)| not_for_run(g) && **n > 0.0).map(|(g, _)| *g).collect();
+    let sells = load.filter(|g| *g != Good::Food && held(&r.carried, *g) >= 1.0);
+    let back = match sells {
+        _ if fits >= units => None,
+        _ if !other.is_empty() => Some(other.into_iter().map(|g| (g, None)).collect()),
+        Some(good) => {
+            let weight = (units - fits) * good_weight(Good::Food);
+            let back = (weight / good_weight(good)).ceil().min(held(&r.carried, good));
+            Some([(good, Some(back))].into_iter().collect())
+        }
+        None => None,
+    };
+    if let Some(goods) = back {
         world.residents[i].order = Some(ResidentOrder::Store(StoreOrder {
-            goods: [(good, Some(back))].into_iter().collect(),
+            goods,
             to: GoodsPlace::Storage { storage_id },
             phase: StorePhase::Walking,
             own_food: Some(has + units),
