@@ -13,7 +13,7 @@ use csp_shared::balance::{
     MEND_RECIPE_SHARE, MEND_WORK_SHARE, NEARLY_BROKEN_PRICE_SHARE, RECIPES, WORN_FROM,
     WORN_PRICE_SHARE,
 };
-use csp_shared::footprint::is_at;
+use csp_shared::footprint::{is_at, LARGEST_SIDE};
 use csp_shared::world::{Building, BuildingKind, Good, Resident, Stock, WorldState};
 
 use crate::queries::building::{building_pile_index, input_at, recipe_input, worker_indices};
@@ -84,7 +84,9 @@ pub fn piece_to_mend_for(
         sides.push((None, Some(Some(c.to_string()))));
     }
     let mut holders: Vec<&str> = workers.iter().map(|&i| world.residents[i].id.as_str()).collect();
-    for r in &world.residents {
+    let at = (smithy.x as i32, smithy.y as i32);
+    for i in crate::crowd::near(world, at, LARGEST_SIDE, MAP_SIZE) {
+        let r = &world.residents[i];
         let here = is_at((r.x as i32, r.y as i32), placed(smithy), MAP_SIZE);
         if here && r.health > 0.0 && !holders.contains(&r.id.as_str()) && sides.contains(&side(r)) {
             holders.push(&r.id);

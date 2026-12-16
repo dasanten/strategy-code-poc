@@ -209,6 +209,31 @@ pub fn nodes_of_good(
     (0..at.len()).map(move |n| &world.nodes[at[n] as usize])
 }
 
+/// The first of the world's nodes that stands on one of these tiles, without going through them all.
+pub fn node_on(
+    world: &WorldState,
+    tiles: impl IntoIterator<Item = (i32, i32)>,
+) -> Option<&csp_shared::world::ResourceNode> {
+    type ByTile = (Option<ListStamp>, rustc_hash::FxHashMap<(i32, i32), u32>);
+    thread_local! {
+        static NODES: RefCell<ByTile> = RefCell::default();
+    }
+    let on = |n: &csp_shared::world::ResourceNode| (n.x as i32, n.y as i32);
+    let stamp = list_stamp(world, &world.nodes, |n, h| n.id.hash(h));
+    NODES.with(|l| {
+        let mut l = l.borrow_mut();
+        if l.0 != Some(stamp) {
+            l.1.clear();
+            for (i, n) in world.nodes.iter().enumerate() {
+                l.1.entry(on(n)).or_insert(i as u32);
+            }
+            l.0 = Some(stamp);
+        }
+        let first = tiles.into_iter().filter_map(|t| l.1.get(&t).copied()).min();
+        first.map(|i| &world.nodes[i as usize])
+    })
+}
+
 /// The buildings of one of `kinds` with where they stand in `world.buildings`, kind by kind, each in
 /// the world's order, sites and ruins included: without going through all the others.
 pub fn buildings_of_kinds<'w>(

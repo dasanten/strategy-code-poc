@@ -121,6 +121,12 @@ balance! {
 /// can measure (ADR 0016).
 pub const NPC_PLAN_TICKS: f64 = TICKS_PER_GAME_HOUR;
 
+/// Ticks between an NPC city's resident's decisions while an order of theirs is under way
+/// (`CONTEXT.md`: NPC city): their task's script runs then, and at once when the order ends, they are
+/// struck or the alarm sounds. Residents are staggered by their id. The scripts are the dearest part
+/// of a grown world's tick.
+pub const NPC_DECIDE_TICKS: f64 = 4.0;
+
 /// What each job of an NPC city is worth to a free adult (`CONTEXT.md`: NPC city; ADR 0029): each
 /// goes to the highest-scoring job with room. Only the order and the gaps mean anything: `short` runs
 /// up to `short` + `shortRange` by how much of a good it lacks, staying below `project`, and `surplus`

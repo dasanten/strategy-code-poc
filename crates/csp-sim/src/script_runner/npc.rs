@@ -10,7 +10,7 @@ use indexmap::IndexMap;
 
 use csp_lang::interpreter::run;
 use csp_lang::{parse, Program};
-use csp_shared::balance::SCRIPT_STEP_BUDGET;
+use csp_shared::balance::{NPC_DECIDE_TICKS, SCRIPT_STEP_BUDGET};
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{City, Resident, ResidentOrder, Task, WorldState};
 
@@ -19,6 +19,7 @@ use crate::default_scripts::default_script;
 use crate::order_sender::{npc_sender, ordered_resident};
 use crate::orders::{order_kinds, OrderKind, OrderKinds};
 use crate::queries::residents::is_down;
+use crate::random::hash_str;
 use crate::resting::changes::{self, By};
 use crate::script_bindings::{bind_script, ScriptContext};
 use crate::script_params::ParamWithValue;
@@ -139,6 +140,18 @@ pub(super) fn npc_order_kinds() -> &'static OrderKinds {
     KINDS.get_or_init(order_kinds)
 }
 
+/// Whether resident `i` of an NPC city decides this tick (`NPC_DECIDE_TICKS`): one whose order is
+/// under way goes on with it in between. One with nothing to do, just struck, on alarm or defending
+/// decides at once.
+fn decides(world: &WorldState, i: usize, task: Task) -> bool {
+    let r = &world.residents[i];
+    let every = NPC_DECIDE_TICKS as u64;
+    r.order.is_none()
+        || matches!(task, Task::Alarm | Task::Defend)
+        || r.struck.as_ref().is_some_and(|s| s.tick + NPC_DECIDE_TICKS >= world.tick as f64)
+        || (world.tick + u64::from(hash_str(&r.id))).is_multiple_of(every)
+}
+
 /// Runs one NPC city's residents' scripts; returns how many ran (`runCityScripts`).
 pub(super) fn run_city_scripts(
     world: &mut WorldState,
@@ -158,6 +171,9 @@ pub(super) fn run_city_scripts(
         if ordered_resident(world, &sender, Some(id)).is_none()
             || waiting.waits(&mut world.residents[i])
         {
+            continue;
+        }
+        if !decides(world, i, task) {
             continue;
         }
         // Struck on alarm, they fight back first, as Defend does, and it goes on after.

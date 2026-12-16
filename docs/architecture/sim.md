@@ -77,7 +77,7 @@ never told of another world and nothing has to be cleared on a restore. Ask them
 | A city's or a realm's residents                                   | `world_index::residents_of`                                                                                         |
 | What stands on, over or near a tile                               | `world_index::building_indices_on`, `building_indices_covering`, `building_indices_near`, `sight::buildings_around` |
 | Whose reach or area a tile is in                                  | `resting::reaches::kept`                                                                                            |
-| The nodes that yield a good                                       | `world_index::nodes_of_good`                                                                                        |
+| The nodes that yield a good, or the one on some tiles             | `world_index::nodes_of_good`, `node_on`                                                                             |
 | Who stands near a tile or a city, in a step in which nobody moves | `crowd::near`, `in_area`, after `crowd::hold`                                                                       |
 
 One added or removed shows by itself. **A step that changes one in place says so**, by the call in the
@@ -192,7 +192,8 @@ no blow has to wake the city with `Why::Changed` itself.**
 17. `step_punishments`: the Trade Organization punishes.
 18. `step_npc_cities`: every NPC city's planning pass and orders (`npc_behaviour`).
 19. `equipment::settle_all`: so scripts see the slots the cities filled.
-20. `run_npc_scripts`: the NPC residents' scripts.
+20. `run_npc_scripts`: the NPC residents' scripts; one whose order is under way decides every
+    `NPC_DECIDE_TICKS` ticks.
 21. `keep_down_still`: an order the cities gave someone Down ends.
 22. `step_moves_and_fights`: `FINE_STEPS` times (`fine_steps`, ADR 0049), everyone walks at most a
     tile (the Walking part; nobody moves without it) and then fights, the list below.

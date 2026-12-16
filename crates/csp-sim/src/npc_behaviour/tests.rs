@@ -296,3 +296,37 @@ fn bench_npc_runs() {
     }
     eprintln!("BENCH npc run {best:.2} us");
 }
+
+#[test]
+fn a_resident_with_an_order_under_way_decides_every_few_ticks_and_at_once_when_struck() {
+    let (mut world, terrain, city) = village();
+    let i = world.residents.iter().position(|r| r.city_id.as_deref() == Some(&city)).unwrap();
+    let farm = farm_of(&world, &city).id;
+    for (j, r) in world.residents.iter_mut().enumerate() {
+        r.script = (j == i).then(|| {
+            super::default_script(csp_shared::world::Task::Work, json!({ "workplaceId": farm }))
+        });
+    }
+    let runs = |struck: bool, busy: bool| -> usize {
+        let order = busy.then(|| {
+            ResidentOrder::WalkTo(
+                serde_json::from_value(json!({"target": {"x": 1, "y": 1}})).unwrap(),
+            )
+        });
+        (0..8)
+            .map(|t| {
+                let mut w = world.clone();
+                w.tick = 100 + t;
+                w.residents[i].order = order.clone();
+                w.residents[i].struck = struck.then(|| csp_shared::world::Struck {
+                    by: "nobody".into(),
+                    tick: w.tick as f64,
+                });
+                run_npc_scripts(&mut w, &terrain, &mut Scratch::default())
+            })
+            .sum()
+    };
+    assert_eq!(runs(false, true) as f64, 8.0 / csp_shared::balance::NPC_DECIDE_TICKS);
+    assert_eq!(runs(true, true), 8);
+    assert_eq!(runs(false, false), 8);
+}
