@@ -681,7 +681,7 @@ pub fn workplace_node<'a>(world: &'a WorldState, workplace: &Building) -> Option
     if workplace.kind == BuildingKind::Farm || processes(workplace.kind) {
         return None;
     }
-    crate::world_index::node_on(world, footprint_tiles(placed(workplace), MAP_SIZE))
+    crate::world_index::node_on(world, &footprint_tiles(placed(workplace), MAP_SIZE))
 }
 
 /// What a worker's output at a workplace is multiplied by (`CONTEXT.md`: Richness): its node's

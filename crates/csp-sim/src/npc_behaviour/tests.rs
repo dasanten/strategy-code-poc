@@ -135,7 +135,11 @@ fn sends_one_worker_by_the_work_default_to_pick_up_a_full_pile_leaving_food_for_
         y: farm.y,
         goods: Stock::from([(Good::Food, 100.0)]),
     });
-    scripts(&mut world, &terrain);
+    // Each decides once within these ticks (`NPC_DECIDE_TICKS`).
+    for _ in 0..csp_shared::balance::NPC_DECIDE_TICKS as usize {
+        scripts(&mut world, &terrain);
+        world.tick += 1;
+    }
     let picking: Vec<_> = world
         .residents
         .iter()
@@ -308,16 +312,14 @@ fn a_resident_with_an_order_under_way_decides_every_few_ticks_and_at_once_when_s
         });
     }
     let runs = |struck: bool, busy: bool| -> usize {
-        let order = busy.then(|| {
-            ResidentOrder::WalkTo(
-                serde_json::from_value(json!({"target": {"x": 1, "y": 1}})).unwrap(),
-            )
-        });
         (0..8)
             .map(|t| {
                 let mut w = world.clone();
                 w.tick = 100 + t;
-                w.residents[i].order = order.clone();
+                w.residents[i].order = None;
+                if busy {
+                    super::walk_to(&mut w.residents[i], (1.0, 1.0));
+                }
                 w.residents[i].struck = struck.then(|| csp_shared::world::Struck {
                     by: "nobody".into(),
                     tick: w.tick as f64,
