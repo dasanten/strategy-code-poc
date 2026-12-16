@@ -35,7 +35,7 @@
 - **Base value:** what a resident is born with. The only part children inherit.
 - **Trained bonus:** what training adds on top of the base value. Capped relative to the base,
   so birth still matters. Never inherited.
-- **Skill:** something learned by doing or training (Mining, Woodcutting, Smelting, Smithing, Construction, Farming, Combat, Driving, Seafaring, …). Starts at 0,
+- **Skill:** something learned by doing or training (Mining, Woodcutting, Smelting, Smithing, Construction, Farming, Combat, Driving, Seafaring, Scholarship, …). Starts at 0,
   never inherited. Not a stat. Work skills (Mining, Woodcutting, Smelting, Smithing, Farming)
   and Construction run from 0 to 100: each point adds 1 % to output or building work, so a
   skilled resident does at most twice what an unskilled one does; an average learner takes about

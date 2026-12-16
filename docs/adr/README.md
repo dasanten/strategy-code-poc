@@ -93,6 +93,9 @@ States: **in force**; **amended by** (a later ADR changes part of it, the rest s
 - [0047](0047-pixel-art-is-exported-and-picked-as-a-style.md) Pixel art is exported from Aseprite
   and picked as an art style: in force (numbered 0043 until T124.4).
 
+- [0050](0050-research-gates-what-a-realm-can-build.md) Research gates what a realm can build: in
+  force; sets 0006 aside once more.
+
 ## Process
 
 - [0007](0007-deploy-docker-ghcr-ssh-caddy.md) Deploy to Daniel's server: Docker image, GHCR, SSH,
