@@ -141,12 +141,13 @@ pub(super) fn npc_order_kinds() -> &'static OrderKinds {
 }
 
 /// Whether resident `i` of an NPC city decides this tick (`NPC_DECIDE_TICKS`): one whose order is
-/// under way goes on with it in between. One with nothing to do, just struck, on alarm or defending
-/// decides at once.
+/// under way goes on with it in between. One with nothing to do, just given a task, just struck, on
+/// alarm or defending decides at once.
 fn decides(world: &WorldState, i: usize, task: Task) -> bool {
     let r = &world.residents[i];
     let every = NPC_DECIDE_TICKS as u64;
     r.order.is_none()
+        || r.script.as_ref().is_some_and(|s| s.last_run.is_none())
         || matches!(task, Task::Alarm | Task::Defend)
         || r.struck.as_ref().is_some_and(|s| s.tick + NPC_DECIDE_TICKS >= world.tick as f64)
         || (world.tick + u64::from(hash_str(&r.id))).is_multiple_of(every)

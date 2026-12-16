@@ -311,11 +311,16 @@ fn a_resident_with_an_order_under_way_decides_every_few_ticks_and_at_once_when_s
             super::default_script(csp_shared::world::Task::Work, json!({ "workplaceId": farm }))
         });
     }
-    let runs = |struck: bool, busy: bool| -> usize {
+    let runs = |struck: bool, busy: bool, fresh: bool| -> usize {
         (0..8)
             .map(|t| {
                 let mut w = world.clone();
                 w.tick = 100 + t;
+                w.residents[i].script.as_mut().unwrap().last_run =
+                    (!fresh).then_some(csp_shared::world::ScriptRunSteps {
+                        steps: 1.0,
+                        out_of_steps: None,
+                    });
                 w.residents[i].order = None;
                 if busy {
                     super::walk_to(&mut w.residents[i], (1.0, 1.0));
@@ -328,7 +333,9 @@ fn a_resident_with_an_order_under_way_decides_every_few_ticks_and_at_once_when_s
             })
             .sum()
     };
-    assert_eq!(runs(false, true) as f64, 8.0 / csp_shared::balance::NPC_DECIDE_TICKS);
-    assert_eq!(runs(true, true), 8);
-    assert_eq!(runs(false, false), 8);
+    assert_eq!(runs(false, true, false) as f64, 8.0 / csp_shared::balance::NPC_DECIDE_TICKS);
+    assert_eq!(runs(true, true, false), 8);
+    assert_eq!(runs(false, false, false), 8);
+    // Just given its task, with the order of the one before still under way.
+    assert_eq!(runs(false, true, true), 8);
 }

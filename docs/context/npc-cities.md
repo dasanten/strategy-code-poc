@@ -35,8 +35,8 @@
   and towns, on Plains, far from every starting city and from each other, and out of every
   Player's sight.
 - **Deciding (NPC city):** a resident of an NPC city whose order is under way decides anew what to do
-  every few ticks (a balance number), not every tick; at once when the order ends, they are struck,
-  defend or answer an alarm. A Player's residents run their scripts every tick as before. (Daniel,
+  every few ticks (a balance number), not every tick; at once when the order ends, they are given
+  another task, are struck, defend or answer an alarm. A Player's residents run their scripts every tick as before. (Daniel,
   2026-12-16.)
 - **NPC reserve:** what an NPC city keeps of each good it can use, and never sells: Food for
   some game days for all its residents, and what its stable lacks for its horses (Feeding the
