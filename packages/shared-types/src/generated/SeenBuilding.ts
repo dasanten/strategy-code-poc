@@ -5,6 +5,7 @@ import type { Good } from "./Good.js";
 import type { KeptBreeding } from "./KeptBreeding.js";
 import type { SeenOffer } from "./SeenOffer.js";
 import type { ShownWarehousePrice } from "./ShownWarehousePrice.js";
+import type { Topic } from "./Topic.js";
 import type { WallMaterial } from "./WallMaterial.js";
 
 /**
@@ -39,4 +40,9 @@ ruinedAt?: number,
  * What a wall, gate or tower, or its site, is of; none is wood (`CONTEXT.md`: Wall / Gate,
  * Wood or stone, Tower). Only walls, gates and towers have one.
  */
-material?: WallMaterial, };
+material?: WallMaterial, 
+/**
+ * The topic an Academy's scholars research (`docs/context/research.md`: One topic per
+ * Academy); none until one is picked, and for any other building.
+ */
+topic?: Topic, };

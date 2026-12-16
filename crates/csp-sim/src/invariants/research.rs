@@ -1,0 +1,66 @@
+//! Research (`docs/context/research.md`): what realms know and how far they have come, and the
+//! Academies' topics.
+
+use csp_shared::terrain::TerrainMap;
+use csp_shared::world::{BuildingKind, WorldState};
+
+use super::shared::Out;
+use super::{invariant, violation, Invariant};
+use crate::queries::names::held;
+use crate::research::{goods_due, level_cost, level_of};
+
+pub(super) const INVARIANTS: &[Invariant] = &[
+    invariant("research-progress-sound", research_progress_sound),
+    invariant("topics-only-at-academies", topics_only_at_academies),
+];
+
+/// Progress never passes the cost of its level; an unlocking topic the realm knows has no progress
+/// left over; and the goods used up on a level are, of each, the whole units its share of the work
+/// put in has reached (goods used equal progress made).
+pub fn research_progress_sound(world: &WorldState, _: &TerrainMap) -> Out {
+    let name = "research-progress-sound";
+    let mut out = Vec::new();
+    for (knower, research) in &world.research {
+        for (&topic, p) in &research.progress {
+            let level = level_of(world, knower, topic) + 1;
+            let (total, goods) = level_cost(topic, level);
+            let mut problems = Vec::new();
+            if !(p.work >= 0.0 && p.work < total) {
+                problems.push(format!("has {} work of {total}", p.work));
+            }
+            // Every topic is an unlocking one until improvement topics have levels (T135.2).
+            if level > 1 {
+                problems.push("is known already".to_string());
+            }
+            for (&g, &n) in &goods {
+                let want = goods_due(n, p.work, total);
+                if held(&p.used, g) != want {
+                    problems.push(format!("used {} {g:?}, its work takes {want}", held(&p.used, g)));
+                }
+            }
+            if p.used.keys().any(|g| !goods.contains_key(g)) {
+                problems.push("used a good it takes none of".to_string());
+            }
+            for problem in problems {
+                out.push(violation(
+                    name,
+                    format!("{knower}'s progress on {} {problem}", topic.name()),
+                    &[knower],
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// Only an Academy has a topic (`docs/context/research.md`: One topic per Academy).
+pub fn topics_only_at_academies(world: &WorldState, _: &TerrainMap) -> Out {
+    let name = "topics-only-at-academies";
+    // all: every building's topic.
+    world
+        .buildings
+        .iter()
+        .filter(|b| b.topic.is_some() && b.kind != BuildingKind::Academy)
+        .map(|b| violation(name, format!("the {} {} has a topic", b.kind.name(), b.id), &[&b.id]))
+        .collect()
+}

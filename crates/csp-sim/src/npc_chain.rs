@@ -118,7 +118,8 @@ pub fn chain_good(world: &WorldState, b: &Building) -> Option<Good> {
         | BuildingKind::Boat
         | BuildingKind::Ship
         | BuildingKind::Ram
-        | BuildingKind::Catapult => workplace_good(world, b, None),
+        | BuildingKind::Catapult
+        | BuildingKind::Academy => workplace_good(world, b, None),
     }
 }
 

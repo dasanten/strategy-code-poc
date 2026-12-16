@@ -195,6 +195,21 @@ pub(super) const WORK: &[(&str, Make)] = &[
     }),
     ("teach", |g| training(g, true)),
     ("train", |g| training(g, false)),
+    ("research", |g| {
+        // By someone standing on an Academy, now and then naming a topic.
+        let academies: Vec<&Building> = g
+            .world
+            .buildings
+            .iter()
+            .filter(|b| b.kind == BuildingKind::Academy && b.site.is_none())
+            .collect();
+        let (r, _) = g.on_one_of(&academies);
+        let mut fields = json!({});
+        if g.chance(0.5) {
+            fields["topic"] = json!(g.pick(&["mining"]));
+        }
+        g.for_r(r, fields)
+    }),
     ("breed", |g| {
         let w = g.world;
         let realm = g.realm;

@@ -414,7 +414,8 @@ pub fn resolve_trades(world: &mut WorldState, size: i32, ledger: &mut TradeLedge
             | ResidentOrder::Ram(_)
             | ResidentOrder::Throw(_)
             | ResidentOrder::Gather(_)
-            | ResidentOrder::Rally(_) => continue,
+            | ResidentOrder::Rally(_)
+            | ResidentOrder::Research(_) => continue,
         }
         world.residents[ri].order = None;
         let (x, y) = (world.residents[ri].x, world.residents[ri].y);

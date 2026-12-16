@@ -879,6 +879,11 @@ export interface Balance {
       stone: number
       [key: string]: number
     }
+    academy: {
+      wood: number
+      stone: number
+      [key: string]: number
+    }
     [key: string]: {
       wood: number
       stone: number
@@ -936,6 +941,7 @@ export interface Balance {
     ship: number
     ram: number
     catapult: number
+    academy: number
     [key: string]: number
   }
   readonly STONE_BUILD_MATERIALS: {
@@ -1551,6 +1557,7 @@ export interface Balance {
     trainingGround: number
     road: number
     haven: number
+    academy: number
     [key: string]: number
   }
   readonly DECAY_WORN: number
@@ -1624,6 +1631,7 @@ export interface Balance {
     combat: number
     driving: number
     seafaring: number
+    scholarship: number
     [key: string]: number
   }
   readonly SKILL_PER_DAY: {
@@ -1636,7 +1644,49 @@ export interface Balance {
     combat: number
     driving: number
     seafaring: number
+    scholarship: number
     [key: string]: number
+  }
+  readonly ACADEMY_MAX_SCHOLARS: number
+  readonly SCHOLARSHIP_EFFECT: number
+  readonly SCHOLARSHIP_LIMIT: number
+  readonly TOPIC_SPECS: {
+    mining: {
+      label: string
+      gives: string
+      needs: never[]
+      goods: {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      }
+      work: number
+      [key: string]: string | never[] | {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      } | number
+    }
+    [key: string]: {
+      label: string
+      gives: string
+      needs: never[]
+      goods: {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      }
+      work: number
+      [key: string]: string | never[] | {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      } | number
+    }
   }
   readonly ARMY_SPREAD: number
   readonly CONTRACT_MAX_DAYS: number
@@ -1760,6 +1810,7 @@ export interface Balance {
     ship: number
     ram: number
     catapult: number
+    academy: number
     [key: string]: number
   }
 }

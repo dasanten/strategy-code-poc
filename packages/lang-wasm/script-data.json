@@ -1021,7 +1021,7 @@
         {
           "name": "kind",
           "type": "string",
-          "description": "What it is: \"townHall\", \"house\", \"storage\", \"warehouse\", \"wall\", \"gate\", \"farm\", \"stable\", \"mine\", \"quarry\", \"lumberCamp\", \"smelter\", \"mint\", \"smithy\", \"trainingGround\" or \"road\"."
+          "description": "What it is: \"townHall\", \"house\", \"storage\", \"warehouse\", \"wall\", \"gate\", \"farm\", \"stable\", \"mine\", \"quarry\", \"lumberCamp\", \"smelter\", \"mint\", \"smithy\", \"trainingGround\", \"academy\" or \"road\"."
         },
         {
           "name": "cityId",
@@ -1124,6 +1124,26 @@
           },
           "description": "The residents training at a training ground; empty while nobody trains there.",
           "nullWhen": "for any other building"
+        },
+        {
+          "name": "topic",
+          "type": "string",
+          "description": "The topic an Academy’s scholars research, like \"mining\".",
+          "nullWhen": "for any other building, and while it has none"
+        },
+        {
+          "name": "scholars",
+          "type": {
+            "list": "string"
+          },
+          "description": "The residents researching at an Academy; empty while nobody does.",
+          "nullWhen": "for any other building"
+        },
+        {
+          "name": "progress",
+          "type": "number",
+          "description": "How far my realm has come on the next level of an Academy’s topic, from 0 to 1.",
+          "nullWhen": "for any other building, another realm’s Academy, and while it has no topic"
         },
         {
           "name": "workSettings",
@@ -2320,6 +2340,21 @@
         }
       ]
     },
+    "knownTopic": {
+      "description": "A topic my realm knows (`knownTopics`).",
+      "fields": [
+        {
+          "name": "topic",
+          "type": "string",
+          "description": "The topic, like \"mining\"."
+        },
+        {
+          "name": "level",
+          "type": "number",
+          "description": "The level my realm knows it at: 1 for a topic researched once."
+        }
+      ]
+    },
     "demand": {
       "description": "A demand my realm sent or was sent, waiting for an answer (`sendDemand`, `acceptDemand`, `declineDemand`).",
       "fields": [
@@ -2631,6 +2666,18 @@
       }
     },
     {
+      "name": "knownTopics",
+      "is": "query",
+      "params": [],
+      "cost": 1,
+      "description": "The topics my realm knows (an NPC city’s resident: my city), each with the level it knows it at, as a list like [{topic: \"mining\", level: 1}].",
+      "returns": {
+        "list": {
+          "view": "knownTopic"
+        }
+      }
+    },
+    {
       "name": "demands",
       "is": "query",
       "params": [],
@@ -2861,7 +2908,7 @@
         "makes?"
       ],
       "cost": 1,
-      "description": "At a smelter, mint or smithy I see, the goods it lacks for a batch of its recipe (the one making `makes`, else its only one; at a smithy with `makes` \"mend\", what mending its most worn piece takes) in its pile and its workers’ hands: of each, as many batches’ worth as fit in my hands, as a list like [{good: \"ironOre\", units: 24}]; empty while it has a batch’s, when none fits, and for any other building.",
+      "description": "At a smelter, mint or smithy I see, the goods it lacks for a batch of its recipe (the one making `makes`, else its only one; at a smithy with `makes` \"mend\", what mending its most worn piece takes) in its pile and its workers’ hands: of each, as many batches’ worth as fit in my hands, as a list like [{good: \"ironOre\", units: 24}]; empty while it has a batch’s, when none fits, and for any other building. At an Academy, the goods its topic still uses of which it holds less than a unit, each up to what the topic still uses, as much as fits in my hands.",
       "returns": {
         "list": {
           "view": "material"
@@ -3306,6 +3353,16 @@
       "params": [],
       "cost": 10,
       "description": "Train at the training ground on my tile, while I stand there: I learn its subject while a teacher is there, never past the teacher. Room for 6 trainees per ground.",
+      "returns": "string"
+    },
+    {
+      "name": "research",
+      "is": "action",
+      "params": [
+        "topic?"
+      ],
+      "cost": 10,
+      "description": "Research at the Academy of my realm on my tile, as one of its scholars (room for 6); naming a topic, like \"mining\", makes it the Academy's. Its scholars research the Academy's topic while its goods are in their hands or on its pile, and wait while it has none.",
       "returns": "string"
     },
     {
@@ -4504,6 +4561,13 @@
       "queueStep": false,
       "stepGroup": null,
       "neverEnds": false,
+      "goesOnUntilStopped": true
+    },
+    {
+      "kind": "research",
+      "queueStep": true,
+      "stepGroup": "work",
+      "neverEnds": true,
       "goesOnUntilStopped": true
     },
     {

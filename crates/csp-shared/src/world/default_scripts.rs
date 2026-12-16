@@ -21,4 +21,6 @@ pub enum Task {
     Alarm,
     /// Gathering by hand (`CONTEXT.md`: Gather).
     Gather,
+    /// Researching at an Academy (`docs/context/research.md`: Scholar).
+    Research,
 }

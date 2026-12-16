@@ -185,6 +185,7 @@ struct Client {
     /// The goods on the way the Player was last told of (`CONTEXT.md`: Goods in the top bar), as
     /// JSON.
     last_on_the_way: String,
+    last_research: String,
     /// The veins the Player was last sent (`CONTEXT.md`: Running dry), as JSON.
     last_veins: String,
     last_waypoints: String,
@@ -456,6 +457,7 @@ fn build_welcome(
         last_veins: String::new(),
         last_drifters: String::new(),
         last_on_the_way: String::new(),
+        last_research: String::new(),
         last_waypoints: json_of(
             &world.waypoints.get(&(user_id as u64)).cloned().unwrap_or_default(),
         ),
@@ -502,6 +504,8 @@ fn build_welcome(
     client.last_drifters = json_of(&drifters);
     let on_the_way = json!(goods_on_the_way(world, &realm.id));
     client.last_on_the_way = json_of(&on_the_way);
+    let research = json!(csp_sim::research::card::research_card(world, &realm.id));
+    client.last_research = json_of(&research);
     let mut cache = None;
     if let Some(territory) = view.territory {
         RegionCache::update(&mut cache, world, territory, size);
@@ -539,6 +543,7 @@ fn build_welcome(
         "veins": veins,
         "drifters": drifters,
         "onTheWay": on_the_way,
+        "research": research,
     });
     let mut message = message;
     // Explored terrain: the chunks with their counts, or the plain list for an older client.
@@ -1118,6 +1123,10 @@ impl Realtime {
                 // The goods on the way, only when they changed (`CONTEXT.md`: Goods in the top bar).
                 let on_the_way = json!(goods_on_the_way(world, &client.realm_id));
                 if_changed(&mut tick, "onTheWay", &mut client.last_on_the_way, on_the_way);
+                // The realm's research, only when it changed (`docs/context/research.md`).
+                let research =
+                    json!(csp_sim::research::card::research_card(world, &client.realm_id));
+                if_changed(&mut tick, "research", &mut client.last_research, research);
                 // Only the Player's own waypoints, only when they changed (`CONTEXT.md`: Waypoint).
                 let waypoints =
                     world.waypoints.get(&(client.user_id as u64)).cloned().unwrap_or_default();

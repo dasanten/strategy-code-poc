@@ -293,7 +293,8 @@ pub fn construction_index_at(
         | BuildingKind::Boat
         | BuildingKind::Ship
         | BuildingKind::Ram
-        | BuildingKind::Catapult => building_index_at(world, x, y, MAP_SIZE),
+        | BuildingKind::Catapult
+        | BuildingKind::Academy => building_index_at(world, x, y, MAP_SIZE),
     }
 }
 
@@ -994,7 +995,8 @@ pub fn line_building(o: &ResidentOrder) -> Option<BuildingKind> {
         | ResidentOrder::Ram(_)
         | ResidentOrder::Throw(_)
         | ResidentOrder::Gather(_)
-        | ResidentOrder::Rally(_) => None,
+        | ResidentOrder::Rally(_)
+        | ResidentOrder::Research(_) => None,
     }
 }
 

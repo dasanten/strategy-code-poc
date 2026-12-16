@@ -16,7 +16,7 @@ pub(super) const BUILDINGS: &[ScriptView] = &[
             ScriptField {
                 name: "kind",
                 r#type: ScriptType::String,
-                description: "What it is: \"townHall\", \"house\", \"storage\", \"warehouse\", \"wall\", \"gate\", \"farm\", \"stable\", \"mine\", \"quarry\", \"lumberCamp\", \"smelter\", \"mint\", \"smithy\", \"trainingGround\" or \"road\".",
+                description: "What it is: \"townHall\", \"house\", \"storage\", \"warehouse\", \"wall\", \"gate\", \"farm\", \"stable\", \"mine\", \"quarry\", \"lumberCamp\", \"smelter\", \"mint\", \"smithy\", \"trainingGround\", \"academy\" or \"road\".",
                 null_when: None,
             },
             ScriptField {
@@ -108,6 +108,24 @@ pub(super) const BUILDINGS: &[ScriptView] = &[
                 r#type: ScriptType::List(&ScriptType::String),
                 description: "The residents training at a training ground; empty while nobody trains there.",
                 null_when: Some("for any other building"),
+            },
+            ScriptField {
+                name: "topic",
+                r#type: ScriptType::String,
+                description: "The topic an Academy’s scholars research, like \"mining\".",
+                null_when: Some("for any other building, and while it has none"),
+            },
+            ScriptField {
+                name: "scholars",
+                r#type: ScriptType::List(&ScriptType::String),
+                description: "The residents researching at an Academy; empty while nobody does.",
+                null_when: Some("for any other building"),
+            },
+            ScriptField {
+                name: "progress",
+                r#type: ScriptType::Number,
+                description: "How far my realm has come on the next level of an Academy’s topic, from 0 to 1.",
+                null_when: Some("for any other building, another realm’s Academy, and while it has no topic"),
             },
             ScriptField {
                 name: "workSettings",

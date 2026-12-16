@@ -549,6 +549,17 @@ pub enum ResidentOrder {
     /// The Leader rallying the crew of the workplace or site they are at (`CONTEXT.md`: Rallying
     /// the crew). Given by the Player by hand only (ADR 0042).
     Rally(RallyOrder),
+    /// Researching the topic of the Academy they stand on, as one of its scholars
+    /// (`docs/context/research.md`: Scholar).
+    Research(ResearchOrder),
+}
+
+/// Researching at an Academy (`docs/context/research.md`: Scholar): the topic is the Academy's.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ResearchOrder {
+    pub building_id: String,
+    pub at: Tile,
 }
 
 /// Rallying the crew of a workplace or construction site (`CONTEXT.md`: Rallying the crew).

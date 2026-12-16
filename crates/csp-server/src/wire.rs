@@ -5,7 +5,7 @@
 //! are not what it serialises through, so a change to a message there needs the matching change
 //! here (the generated package is checked against these, not against `realtime.rs`).
 
-use csp_shared::protocol::{DrifterCard, OnTheWay, SeenEntity};
+use csp_shared::protocol::{DrifterCard, OnTheWay, ResearchCard, SeenEntity};
 use csp_shared::views::{MapInfo, ScriptRunSeen, TraderVisit};
 use csp_shared::world::{
     OrderRequest, RealmEvent, Remembered, ScriptLogLine, ScriptMemory, VeinWord, Waypoint,
@@ -97,6 +97,8 @@ pub enum ServerMessage {
         drifters: Option<DrifterCard>,
         /// The goods on their way to the realm's storages (`CONTEXT.md`: Goods in the top bar).
         on_the_way: OnTheWay,
+        /// The realm's research (`docs/context/research.md`): only its own.
+        research: ResearchCard,
     },
     /// Every tick: what changed in sight, and what else changed for the Player.
     Tick {
@@ -139,6 +141,9 @@ pub enum ServerMessage {
         /// The goods on the way, once they changed.
         #[ts(optional)]
         on_the_way: Option<OnTheWay>,
+        /// The realm's research, once it changed.
+        #[ts(optional)]
+        research: Option<ResearchCard>,
         #[ts(optional)]
         waypoints: Option<Vec<Waypoint>>,
         #[ts(optional)]

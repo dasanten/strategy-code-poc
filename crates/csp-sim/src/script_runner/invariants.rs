@@ -203,7 +203,8 @@ pub(super) fn target_known(
         | Task::Train
         | Task::Explore
         | Task::Alarm
-        | Task::Gather => return None,
+        | Task::Gather
+        | Task::Research => return None,
     })
 }
 

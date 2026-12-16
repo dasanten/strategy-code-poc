@@ -89,7 +89,8 @@ fn storage_realm(world: &WorldState, storage_id: Option<&str>) -> Option<String>
         | BuildingKind::Boat
         | BuildingKind::Ship
         | BuildingKind::Ram
-        | BuildingKind::Catapult => None,
+        | BuildingKind::Catapult
+        | BuildingKind::Academy => None,
     }
 }
 

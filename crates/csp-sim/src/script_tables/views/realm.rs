@@ -184,6 +184,24 @@ pub(super) const REALM: &[ScriptView] = &[
         ],
     },
     ScriptView {
+        name: "knownTopic",
+        description: "A topic my realm knows (`knownTopics`).",
+        fields: &[
+            ScriptField {
+                name: "topic",
+                r#type: ScriptType::String,
+                description: "The topic, like \"mining\".",
+                null_when: None,
+            },
+            ScriptField {
+                name: "level",
+                r#type: ScriptType::Number,
+                description: "The level my realm knows it at: 1 for a topic researched once.",
+                null_when: None,
+            },
+        ],
+    },
+    ScriptView {
         name: "demand",
         description: "A demand my realm sent or was sent, waiting for an answer (`sendDemand`, `acceptDemand`, `declineDemand`).",
         fields: &[

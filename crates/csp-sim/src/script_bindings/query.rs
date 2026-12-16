@@ -351,6 +351,18 @@ impl<'a> ScriptBindings<'a> {
                     None => none,
                 }
             }
+            "knownTopics" => {
+                // My realm's, or my NPC city's (`docs/context/research.md`: Knowing a topic).
+                let knower = self.side.as_deref();
+                let known = knower.map(|k| crate::research::knowledge::known_topics(world, k));
+                Json::Array(
+                    known
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|(t, level)| json!({ "topic": t.name(), "level": level }))
+                        .collect(),
+                )
+            }
             "waypoints" => {
                 if self.npc() {
                     Json::Array(vec![])

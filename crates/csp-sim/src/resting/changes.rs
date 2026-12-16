@@ -56,7 +56,7 @@ pub fn changes_of(kind: &str) -> Option<Changes> {
         | "row" | "sail" | "crew" | "push" | "ram" | "throw" | "haul" | "stop" | "pickUp"
         | "drop" | "store" | "fetch" | "build" | "tearDown" | "repair" | "workAt" | "gather"
         | "teach" | "train" | "breed" | "attack" | "feed" | "equip" | "takeOff" | "climb"
-        | "roadLine" | "wallLine" | "rally" => ONE,
+        | "roadLine" | "wallLine" | "rally" | "research" => ONE,
         "pay" | "buyCity" | "buy" | "sell" | "swap" | "buyHorse" | "sellHorse" | "handIn"
         | "acceptOffer" | "buyOff" | "payDebt" => ONE,
         "queue" | "editQueue" | "runScript" | "setDefenceScript" | "setAlarmScript" | "task"

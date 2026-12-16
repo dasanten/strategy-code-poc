@@ -125,7 +125,8 @@ pub fn building_part(o: Option<&ResidentOrder>) -> Option<BuildingPart> {
         | ResidentOrder::Ram(_)
         | ResidentOrder::Throw(_)
         | ResidentOrder::Gather(_)
-        | ResidentOrder::Rally(_) => None,
+        | ResidentOrder::Rally(_)
+        | ResidentOrder::Research(_) => None,
     }
 }
 
@@ -476,6 +477,7 @@ pub fn lay_out_site(
         repair: None,
         // Only stone is written down: none is wood.
         material: is_stone(kind, material).then_some(WallMaterial::Stone),
+        topic: None,
     };
     world.buildings.push(site.clone());
     gather_pile(world, &site, size);

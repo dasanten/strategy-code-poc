@@ -48,7 +48,10 @@ impl<'a> ScriptBindings<'a> {
                     return Ok(Json::Array(vec![]));
                 }
                 let makes = arg(1).and_then(Value::as_str);
-                let load = if makes == Some(crate::mending::MEND) {
+                let load = if b.kind == BuildingKind::Academy {
+                    // What its topic lacks (`docs/context/research.md`: Fetching for an Academy).
+                    crate::research::input_to_fetch(world, b, r)
+                } else if makes == Some(crate::mending::MEND) {
                     crate::mending::mend_input_to_fetch(world, b)
                 } else {
                     let Some(recipe) = recipe_for(b.kind, makes) else {

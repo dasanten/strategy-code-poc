@@ -504,6 +504,9 @@ pub fn end_realm(world: &mut WorldState, realm_id: &str, size: i32) {
     let became = self_managed_cities(world, &cities);
     record_event(world, Some(realm_id), RealmEventWhat::SelfManaged { cities: became });
     world.realms.retain(|x| x.id != realm_id);
+    // What it knew goes with it: a realm new after a Leader death knows the starting set only
+    // (`docs/context/research.md`: Knowing a topic).
+    world.research.shift_remove(realm_id);
 }
 
 // The NPC behaviour module's; `npc_home` is still reached from here too.

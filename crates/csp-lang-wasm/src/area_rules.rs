@@ -73,6 +73,7 @@ fn building(
         repair: None,
         ruined_at: None,
         material: None,
+        topic: None,
     }
 }
 

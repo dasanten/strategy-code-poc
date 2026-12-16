@@ -199,6 +199,7 @@ fn building(id: String, kind: BuildingKind, city_id: &str, x: i32, y: i32) -> Bu
         ruined_at: None,
         repair: None,
         material: None,
+        topic: None,
     }
 }
 

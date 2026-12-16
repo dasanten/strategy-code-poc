@@ -9,7 +9,7 @@ use super::{
     DeathCause, DebtWhat, DeliveryKind, DemandHandedOver, DemandOtherIs, DemandSide, DemandTerms,
     DemandWhat, DirectOfferWhat, DroppedFieldScript, EndedWithHq, Good, HeirLapse, HorsesWhere,
     OfferEnd, PricedGood, PunishedWhat, PunishedWhere, PunishmentEnd, RallyEnded, ResourceKind,
-    SelfManagedCity, StandingMove, Stock, SwapPlace, TradeSide, TransferStuckWhy, VeinWord,
+    SelfManagedCity, StandingMove, Stock, SwapPlace, Topic, TradeSide, TransferStuckWhy, VeinWord,
 };
 
 /// What happened, by kind (`RealmEventWhat`); the rest of a `RealmEvent` says when and for whom.
@@ -796,5 +796,15 @@ pub enum RealmEventWhat {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         handed_over: Option<DemandHandedOver>,
+    },
+    /// The realm finished a topic, or a level of one, at an Academy (`docs/context/research.md`:
+    /// Knowing a topic): said once.
+    TopicLearned {
+        topic: Topic,
+        /// The level now known: 1 for an unlocking topic.
+        level: u32,
+        building_id: String,
+        x: f64,
+        y: f64,
     },
 }
