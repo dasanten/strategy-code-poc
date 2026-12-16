@@ -123,7 +123,8 @@ pub const NPC_PLAN_TICKS: f64 = TICKS_PER_GAME_HOUR;
 
 /// Ticks between an NPC city's resident's decisions while an order of theirs is under way
 /// (`CONTEXT.md`: NPC city): their task's script runs then, and at once when the order ends, they get
-/// another task, are struck or the alarm sounds. Residents are staggered by their id. The scripts are the dearest part
+/// another task, are struck or the alarm sounds. A city's people decide together, the cities
+/// staggered by their id. The scripts are the dearest part
 /// of a grown world's tick.
 pub const NPC_DECIDE_TICKS: f64 = 4.0;
 

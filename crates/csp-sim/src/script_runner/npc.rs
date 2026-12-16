@@ -12,7 +12,7 @@ use csp_lang::interpreter::run;
 use csp_lang::{parse, Program};
 use csp_shared::balance::{NPC_DECIDE_TICKS, SCRIPT_STEP_BUDGET};
 use csp_shared::terrain::TerrainMap;
-use csp_shared::world::{City, Resident, ResidentOrder, Task, WorldState};
+use csp_shared::world::{City, Resident, ResidentOrder, ScriptRunSteps, Task, WorldState};
 
 use crate::awake;
 use crate::default_scripts::default_script;
@@ -143,14 +143,13 @@ pub(super) fn npc_order_kinds() -> &'static OrderKinds {
 /// Whether resident `i` of an NPC city decides this tick (`NPC_DECIDE_TICKS`): one whose order is
 /// under way goes on with it in between. One with nothing to do, just given a task, just struck, on
 /// alarm or defending decides at once.
-fn decides(world: &WorldState, i: usize, task: Task) -> bool {
+fn decides(world: &WorldState, i: usize, task: Task, city_turn: bool) -> bool {
     let r = &world.residents[i];
-    let every = NPC_DECIDE_TICKS as u64;
     r.order.is_none()
         || r.script.as_ref().is_some_and(|s| s.last_run.is_none())
         || matches!(task, Task::Alarm | Task::Defend)
         || r.struck.as_ref().is_some_and(|s| s.tick + NPC_DECIDE_TICKS >= world.tick as f64)
-        || (world.tick + u64::from(hash_str(&r.id))).is_multiple_of(every)
+        || city_turn
 }
 
 /// Runs one NPC city's residents' scripts; returns how many ran (`runCityScripts`).
@@ -164,6 +163,10 @@ pub(super) fn run_city_scripts(
     kinds: &OrderKinds,
 ) -> usize {
     let sender = npc_sender(city);
+    // A city's people take their turn together: a crew's scripts each pick the same one of them at
+    // random, who then goes (`build.script`, `pickFetcher`), and that one has to be deciding too.
+    let city_turn =
+        (world.tick + u64::from(hash_str(&city.id))).is_multiple_of(NPC_DECIDE_TICKS as u64);
     let mut runs = 0;
     for id in people {
         let Some(i) = resident_index(world, id) else { continue };
@@ -174,7 +177,7 @@ pub(super) fn run_city_scripts(
         {
             continue;
         }
-        if !decides(world, i, task) {
+        if !decides(world, i, task, city_turn) {
             continue;
         }
         // Struck on alarm, they fight back first, as Defend does, and it goes on after.
@@ -231,14 +234,15 @@ pub(super) fn run_city_scripts(
                 params: Some(&default.params),
             };
             let outcome = bind_script(ctx).ok().map(|mut bound| {
-                let _ = run(&default.program, &mut bound, &options(SCRIPT_STEP_BUDGET as u64));
-                (bound.requests, bound.ended, bound.end_reason, bound.waited)
+                let ran = run(&default.program, &mut bound, &options(SCRIPT_STEP_BUDGET as u64));
+                let steps = ran.map_or(0.0, |r| r.steps() as f64);
+                (bound.requests, bound.ended, bound.end_reason, bound.waited, steps)
             });
             scratch.sight = sight.into_inner();
             outcome
         };
         scratch.index = slot;
-        let Some((requests, ended, end_reason, waited)) = outcome else { continue };
+        let Some((requests, ended, end_reason, waited, steps)) = outcome else { continue };
         // What it logs is dropped: no Player owns an NPC city's residents to read their script log.
         for order in &requests {
             if let Some(kind) = kinds.get(&order.kind) {
@@ -269,6 +273,8 @@ pub(super) fn run_city_scripts(
         if let (Ok(kept), true) = (keep_memory(&memory), still) {
             if let Some(s) = resident_mut(world, id).and_then(|r| r.script.as_mut()) {
                 s.memory = kept;
+                // Says that it has begun its task (`decides`).
+                s.last_run = Some(ScriptRunSteps { steps, out_of_steps: None });
             }
         }
     }
