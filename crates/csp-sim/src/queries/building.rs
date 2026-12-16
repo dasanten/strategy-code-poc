@@ -1,5 +1,6 @@
 //! Building queries: what stands on a tile, the finished roads, recipes.
 
+pub use super::workers::{worker_indices, workers_of};
 use std::collections::HashSet;
 
 use csp_shared::balance::{
@@ -680,7 +681,7 @@ pub fn workplace_node<'a>(world: &'a WorldState, workplace: &Building) -> Option
     if workplace.kind == BuildingKind::Farm || processes(workplace.kind) {
         return None;
     }
-    world.nodes.iter().find(|n| covers(placed(workplace), n.x as i32, n.y as i32, MAP_SIZE))
+    crate::world_index::node_on(world, &footprint_tiles(placed(workplace), MAP_SIZE))
 }
 
 /// What a worker's output at a workplace is multiplied by (`CONTEXT.md`: Richness): its node's
@@ -704,22 +705,6 @@ pub fn recipe_input(recipe: &Recipe) -> Vec<(Good, f64)> {
 /// The goods a recipe's batch makes, in its order.
 pub fn recipe_output(recipe: &Recipe) -> Vec<(Good, f64)> {
     recipe.output.0.iter().filter_map(|(g, n)| good_of(g).map(|g| (g, *n))).collect()
-}
-
-/// Whether a resident works a workplace: holds a work-at order for it and stands at it.
-fn works(r: &Resident, workplace: &Building) -> bool {
-    matches!(&r.order, Some(ResidentOrder::WorkAt(o)) if o.building_id == workplace.id)
-        && is_at((r.x as i32, r.y as i32), placed(workplace), MAP_SIZE)
-}
-
-/// The residents working a workplace (`workersOf`), in the world's order.
-pub fn workers_of<'w>(world: &'w WorldState, workplace: &Building) -> Vec<&'w Resident> {
-    world.residents.iter().filter(|r| works(r, workplace)).collect()
-}
-
-/// Where in `world.residents` the workers of a workplace are (`workersOf`).
-pub fn worker_indices(world: &WorldState, workplace: &Building) -> Vec<usize> {
-    (0..world.residents.len()).filter(|&i| works(&world.residents[i], workplace)).collect()
 }
 
 /// The goods a processing workplace can use up for its next batches (`inputAt`), in the order

@@ -103,7 +103,8 @@ pub fn steer_menders(world: &mut WorldState, city: &City) {
         let menders: Vec<usize> = workers.iter().copied().filter(|&i| mends(world, i)).collect();
         let wanted = piece_to_mend_for(world, &smithy, Some(&city.id)).is_some();
         // One sent to mend here still on their way.
-        let coming = world.residents.iter().any(|r| {
+        let coming = crate::world_index::residents_of(world, &city.id).iter().any(|&i| {
+            let r = &world.residents[i as usize];
             r.script.as_ref().is_some_and(|s| {
                 s.memory.get("workplaceId").and_then(|v| v.as_str()) == Some(smithy.id.as_str())
                     && s.memory.get("makes").and_then(|v| v.as_str()) == Some(MEND)
@@ -189,7 +190,8 @@ fn spare_hand(world: &WorldState, city: &City, smithy_id: &str) -> Option<usize>
 /// Whether any of the city's soldiers has gear that wants mending: its smith keeps mending while
 /// they are on their way, or stepped off the smithy for a moment.
 fn soldiers_waiting(world: &WorldState, city: &City) -> bool {
-    (0..world.residents.len()).any(|i| {
+    crate::world_index::residents_of(world, &city.id).iter().any(|&i| {
+        let i = i as usize;
         let r = &world.residents[i];
         r.owner.is_none()
             && r.city_id.as_deref() == Some(city.id.as_str())
