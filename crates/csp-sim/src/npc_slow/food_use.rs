@@ -132,7 +132,7 @@ impl Books {
         format!(
             "{name}: {} days, residents {} -> {}\n  Food held {:.0} -> {:.0}; made {made:.0} \
              ({:.1}/day), eaten {:.0} ({:.0}%), spoiled {:.0} ({:.0}%), researched {:.0} ({:.0}%), \
-             left over {:.0} ({:.0}%)\n  adults idle {:.1}%, researching {:.1}%; mine hands {:.1} \
+             left over {:.0} ({:.0}%)\n  adults idle {:.1}%, researching {:.1}% ({:.1} of {:.1} a day); mine hands {:.1} \
              on {} days; research from {}, smelter {}, smithy {}; Iron {:.0}, iron ore {:.0} held at the end\n  \
              learned: {}\n",
             self.days,
@@ -151,6 +151,8 @@ impl Books {
             100.0 * (self.held_after - self.held_before) / made,
             share(self.idle_days),
             share(self.scholar_days),
+            per_day(self.scholar_days),
+            per_day(self.adult_days),
             self.mine_hands / self.mine_days.max(1.0),
             self.mine_days,
             day(self.research_from),
