@@ -68,9 +68,14 @@ impl Village {
 /// at (34, 34), `WALL` tiles from its wall, with a forest node east of it (`village`). It follows
 /// `layout` from here on, if given.
 pub fn village(layout: Option<CityLayout>) -> Village {
+    village_by(7.0, layout)
+}
+
+/// The village its founding with `seed` makes: who lives there, and so how its days go.
+pub fn village_by(seed: f64, layout: Option<CityLayout>) -> Village {
     let mut terrain = plains(200);
     let mut world = create_world(&terrain, 1);
-    let mut m = Mulberry32::new(7.0);
+    let mut m = Mulberry32::new(seed);
     let city = found_npc_city(&mut world, &terrain, &NPC_VILLAGE, 20, 20, &mut || m.next(), None);
     if let Some(layout) = layout {
         world.cities.iter_mut().find(|c| c.id == city).expect("the village").layout = Some(layout);
@@ -86,6 +91,12 @@ pub fn village(layout: Option<CityLayout>) -> Village {
     terrain.tiles[tile_index(terrain.size, FOREST.0, FOREST.1)] = Terrain::Forest as u8;
     let home = npc_home(&world, &city).expect("a home").clone();
     Village { world, terrain, city, home }
+}
+
+/// A village that rests early: at day 3 for two days, its crews gathering Food and Wood. When a village
+/// first rests is chance, most at day 4 for one: a test that needs one at rest begins with this.
+pub fn village_that_rests() -> Village {
+    village_by(1.0, None)
 }
 
 /// The ring round the home that the nearest tile of a footprint lies on (`nearRing`).
