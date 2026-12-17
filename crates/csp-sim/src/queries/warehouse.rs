@@ -21,6 +21,13 @@ use crate::world_index::{buildings_of_kinds, city_by_id, city_index};
 /// (`HQ_COIN_WAREHOUSE`).
 pub const HQ_COIN_WAREHOUSE: (f64, f64) = (4.0, -4.0);
 
+/// The goods caravans even out between the Trade Org's warehouses (`CARRIED`): not Food, which
+/// lives in the storages, nor coins; and its Books, which a post gets no other way (T135.8).
+pub fn caravan_goods() -> Vec<Good> {
+    let plain = ALL_GOODS.into_iter().filter(|g| *g != Good::Food && *g != Good::Coins);
+    plain.chain(unlocking_books()).collect()
+}
+
 /// The goods a finished Trade Org warehouse keeps (`warehouseKeeps`): a post's every good, the
 /// HQ's coin warehouse its coins and its other warehouse every other good; none otherwise.
 pub fn warehouse_keeps(world: &WorldState, b: &Building) -> Vec<Good> {

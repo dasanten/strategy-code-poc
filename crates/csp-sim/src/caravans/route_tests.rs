@@ -106,3 +106,51 @@ fn carry_stock_from_the_hq_to_the_post_and_back_evening_out_with_the_escort_alon
     assert!(world.cities.iter().any(|c| c.id == post));
     assert_eq!(check_all(&world, &terrain), []);
 }
+
+#[test]
+fn bring_books_from_the_hq_to_a_post_that_has_none() {
+    // T135.8: a post gets its Books only by caravan. The HQ holds its floor of every unlocking
+    // topic's Book, counted written; the post holds its floor of every other good and no Book.
+    let terrain = plains(512);
+    let mut world = create_world(&terrain, 1);
+    let mut m = Mulberry32::new(5.0);
+    found_trade_org_hq(&mut world, &terrain, 128, 128, &mut || m.next());
+    let post = found_trading_post(&mut world, &terrain, 320, 320, None, &mut || m.next());
+    place_caravans(&mut world);
+    let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
+    let mut scratch = Scratch::default();
+    let post_wh = route_end(&world, &post, Heading::Post).warehouse.unwrap();
+    let hq_wh = route_end(&world, &post, Heading::Hq).warehouse.unwrap();
+    let floor = stock_floor(&world, &world.buildings[hq_wh]);
+    let books: Vec<Good> = floor.keys().copied().filter(|g| g.book().is_some()).collect();
+    assert!(!books.is_empty());
+    let mut at_post: Stock =
+        floor.iter().filter(|(g, _)| g.book().is_none()).map(|(&g, &n)| (g, n)).collect();
+    at_post.insert(Good::Coins, 2_000.0);
+    world.buildings[post_wh].stock = Some(at_post);
+    world.buildings[hq_wh].stock = Some(floor.clone());
+    for g in &books {
+        *world.books_written.entry(*g).or_insert(0) += held(&floor, *g).ceil() as u32;
+    }
+    let book_at_post = |w: &WorldState| {
+        let s = w.buildings[post_wh].stock.as_ref();
+        books.iter().all(|&g| s.is_some_and(|s| held(s, g) >= 1.0))
+    };
+    let mut t = 0;
+    while t < 12_000 && !book_at_post(&world) {
+        step_world(&mut world, &terrain, &mut scratch, Some(&mut walking), None);
+        if t % 500 == 0 {
+            assert_eq!(check_all(&world, &terrain), []);
+        }
+        t += 1;
+    }
+    assert!(book_at_post(&world), "no Book of every unlocking topic at the post after {t} ticks");
+    // About one round: a game day or so (the HQ is 192 tiles off).
+    assert!(t < 3_000, "{t} ticks");
+    // None made or lost on the way: every one the world holds was written (the HQ tops up behind).
+    for &g in &books {
+        assert_eq!(total(&world, g), world.books_written[&g] as f64, "{g:?}");
+    }
+    assert_eq!(world.crimes, vec![]);
+    assert_eq!(check_all(&world, &terrain), []);
+}

@@ -951,3 +951,16 @@ fn belongs_to_the_hq_so_robbing_it_is_a_crime_against_the_trade_organization() {
     let k = s.world.carriages.last().unwrap();
     assert_eq!(crate::crimes::carriage_organization(k), Some(hq.id.as_str()));
 }
+
+#[test]
+fn a_stolen_book_is_a_loss_of_its_base_price_and_taken_before_cheaper_goods() {
+    // T135.8: a Book stolen from a Trade Org warehouse costs it what the Book is worth.
+    let book = Good::parse("book:mining:1").unwrap();
+    let price = book.base_price().unwrap();
+    let mut s = default_setup();
+    let hq = s.hq.clone();
+    let i = theft(&mut s.world, &hq, stock(&[(book, 1.0), (Good::Wood, 2.0)]));
+    let wood = Good::Wood.base_price().unwrap();
+    assert_eq!(loss_of(&s.world.crimes[i]), price + 2.0 * wood);
+    assert!(base_price(book) > base_price(Good::Iron));
+}
