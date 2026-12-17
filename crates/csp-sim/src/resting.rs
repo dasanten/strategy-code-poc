@@ -25,6 +25,7 @@ pub mod home;
 pub mod loads;
 pub mod measure;
 pub mod reaches;
+pub mod research;
 mod sells;
 #[cfg(test)]
 pub mod shortcut;
@@ -524,6 +525,8 @@ fn begin(tick: u64, start: CityCount) -> Measuring {
 
 #[cfg(test)]
 mod goings_tests;
+#[cfg(test)]
+mod research_tests;
 #[cfg(test)]
 mod rest_tests;
 #[cfg(test)]
