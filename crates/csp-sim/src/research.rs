@@ -114,6 +114,13 @@ pub fn validate_research(
             return Some(format!("another Academy of the realm researches {label}"));
         }
     }
+    // Without a topic named they take up the Academy's, which may be worked elsewhere by now.
+    if let (None, Some(t), Some(knower)) = (topic, academy.topic, knower.as_deref()) {
+        if researched_elsewhere(world, knower, t, &academy.id) {
+            let label = t.spec().label;
+            return Some(format!("another Academy of the realm researches {label}"));
+        }
+    }
     let already =
         matches!(&r.order, Some(ResidentOrder::Research(o)) if o.building_id == academy.id);
     if already && (topic.is_none() || topic == academy.topic) {
@@ -226,6 +233,11 @@ fn forget_ended_realms(world: &mut WorldState) {
     for knower in gone {
         world.research.shift_remove(&knower);
     }
+    let mut research = std::mem::take(&mut world.research);
+    for r in research.values_mut() {
+        r.researched.retain(|id, _| building_index(world, id).is_some());
+    }
+    world.research = research;
 }
 
 /// Research, each tick (`docs/context/research.md`: Progress, Fetching for an Academy). A scholar
@@ -264,8 +276,10 @@ pub fn step_research(world: &mut WorldState) {
             None => crews.push((b, vec![i])),
         }
     }
-    // A realm's topics worked on this tick: one Academy each, the first (One topic per Academy).
-    let mut worked: HashSet<(String, Topic)> = HashSet::new();
+    // A realm's topics worked on this tick: one Academy each, a resting city's first, then the
+    // first awake (One topic per Academy).
+    let mut worked: HashSet<(String, Topic)> =
+        crate::resting::research::worked_at_rest(world).into_iter().collect();
     for (b, scholars) in crews {
         research_at(world, b, &scholars, tick, &mut worked);
     }
@@ -312,6 +326,7 @@ fn research_at(
         world.residents[i].skills.insert(SkillName::Scholarship, had + learned);
     }
     let entry = world.research.entry(knower.clone()).or_default();
+    *entry.researched.entry(academy.id.clone()).or_default() += work;
     let p = entry.progress.entry(topic).or_default();
     p.work = (p.work + work).min(total);
     for (g, n) in need {

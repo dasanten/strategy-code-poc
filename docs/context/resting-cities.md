@@ -21,7 +21,7 @@ the game works out each tick: it works out only what is awake.
   keeps it awake only while somebody is on the way to revive them. (Daniel, 2026-12-10, #1826,
   #1832.)
 - **Home routine:** what the residents of a city do who never leave its reach in a day: working
-  its workplaces, carrying inside it, building, eating, training, pairing. Whoever is sent out is
+  its workplaces, carrying inside it, building, eating, training, researching, pairing. Whoever is sent out is
   no part of it until they are home again. Only the home routine rests.
 - **Reach:** the City area and the city's workplaces a short walk beyond it (a balance number).
   A workplace further out is not in reach: whoever works it is a traveller. Around such a

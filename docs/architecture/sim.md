@@ -123,6 +123,8 @@ home, and noted in `MeasuredDay::loads`: as the days are added, `resting::loads`
 until it is a full load, and brings home what was in somebody's hands, as played in full (#1837). `Scratch::reaches`
 keeps the cities' reaches: a step that changes in place what a building is to them (finished, ruined,
 rebuilt, on a city's books) calls `resting::reaches::places_changed`. Debug builds check that.
+`resting::research` counts the work its Academies' scholars put in (`CityCount::research`), adds it
+by the day and ends the rest the day before a level would be finished.
 
 A day that nothing was otherwise in (`measure::otherwise`) sends its city to rest: `rest` is the one way in, and
 **`resting::wake(world, scratch, city, why)` the one way out**, whatever the cause (`Why`). A cause

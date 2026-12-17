@@ -54,7 +54,9 @@ people off the farms and uses up what they make too much of. It ships with a res
   most number of scholars (a balance number). A realm researches as many topics at once as it has
   Academies at work, but never one topic in two of them.
 - **Progress** on a topic is the realm's and is kept: an Academy can switch to another topic and come
-  back. Goods used up stay used up.
+  back. Goods used up stay used up. Scholars at home are part of their city's home routine: a
+  resting city's measured day counts their progress, and a level is finished in full play, about
+  when it would have been (T135.4).
 - **Scholarship:** the skill scholars use and learn, also taught at a training ground. With Intellect
   it sets the pace of research.
 - **Fetching for an Academy:** when it lacks a good its topic uses, the research stops and one of its
