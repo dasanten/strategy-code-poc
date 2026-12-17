@@ -264,19 +264,23 @@ pub fn plan_scholars(
             j.kind == CityJobKind::Research && j.building_id.as_deref() == Some(&academy.id)
         })
     };
+    let scouts = world.city_plans.get(&city.id).and_then(|p| p.scouts.as_ref());
     let free = |i: usize| {
         let r = &world.residents[i];
         r.carrying.is_none()
+            && !scouts.is_some_and(|s| s.contains_key(&r.id))
             && jobs.get(&r.id).is_none_or(|j| {
                 matches!(j.kind, CityJobKind::Idle | CityJobKind::Work | CityJobKind::Research)
+                    && !crate::npc_founding::called_home(j)
             })
     };
     let new_ones = !crate::npc_growth::food_below_reserve(world, city);
     let idle =
         |i: usize| jobs.get(&world.residents[i].id).is_none_or(|j| j.kind != CityJobKind::Work);
-    // Its scholars go on, and the idle join them; of those at surplus work, half at most, rounded
-    // up, and none working for a good still below its reserve (Tools for its workers): the others
-    // go on with it (decided overnight, T135.9).
+    // Those called home for its founding party and its scouts out or on their way home aside, its
+    // scholars go on, and the idle join them; of those at surplus work, half at most, rounded up,
+    // and none working for a good still below its reserve (Tools for its workers): the others go on
+    // with it (decided overnight, T135.9).
     let mut picked: Vec<usize> = spare.iter().copied().filter(|&i| free(i) && was(i)).collect();
     if new_ones {
         picked.extend(spare.iter().copied().filter(|&i| free(i) && !was(i) && idle(i)));
@@ -416,12 +420,13 @@ pub fn inherit_knowledge(world: &mut WorldState, from: &str, to: &str) {
 #[cfg(test)]
 mod tests;
 
-/// For tests of other rules: the city knows every unlocking topic, as a city with its buildings
-/// will once they are locked (T135.10), so research is no way to what it is short of.
+/// For tests of other rules: the city knows every topic that makes a good, as a city with its
+/// buildings will once they are locked (T135.10), so research is no way to what it is short of;
+/// none with an effect of its own (Crop rotation), which would change the staging.
 #[cfg(test)]
 pub fn know_unlocking(world: &mut WorldState, city_id: &str) {
     let known = &mut world.research.entry(city_id.to_string()).or_default().known;
-    for t in Topic::ALL.iter().filter(|t| !t.spec().improvement()) {
+    for t in Topic::ALL.iter().filter(|t| !t.spec().makes.is_empty()) {
         known.insert(*t, 1);
     }
 }

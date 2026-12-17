@@ -357,8 +357,6 @@ pub fn plan_city(
                     .is_some_and(|j| j.kind == CityJobKind::Trade || j.kind == CityJobKind::Feed)
             })
             .collect();
-        // Scholars come from those spare hands (`npc_research`); they stay spare to its founding.
-        crate::npc_research::plan_scholars(world, &city, &left, &mut jobs, &old_jobs, short);
         let city_now = city_by_id(world, city_id).cloned().unwrap_or(city.clone());
         plan_founding(
             world,
@@ -369,6 +367,8 @@ pub fn plan_city(
             terrain,
         );
         plan_training(world, &city_now, &adults, &mut jobs, size);
+        // Scholars come from the spare hands its founding party left (`npc_research`).
+        crate::npc_research::plan_scholars(world, &city, &left, &mut jobs, &old_jobs, short);
     }
     world.city_plans.get_mut(city_id).expect("a plan").jobs = jobs;
 }
