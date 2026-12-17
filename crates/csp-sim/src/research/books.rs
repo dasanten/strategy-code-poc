@@ -16,6 +16,7 @@ use super::{
     next_level, scholars_of,
 };
 use crate::queries::building::building_pile_index;
+use crate::queries::offers::free_stock;
 use crate::survival::drop_goods;
 use crate::world_index::building_index;
 
@@ -154,8 +155,8 @@ pub fn waiting_book(world: &WorldState, knower: &str, academy: &Building) -> Opt
 }
 
 /// The Book a scholar fetches for their Academy (`docs/context/research.md`: Book): with none there
-/// that helps with the level it researches, the lowest that helps of those in `knower`'s storages;
-/// None with one there already, or none in a storage.
+/// that helps with the level it researches, the lowest that helps of those in `knower`'s storages
+/// and not set aside for an offer; None with one there already, or none in a storage.
 pub fn book_to_fetch(
     world: &WorldState,
     knower: &str,
@@ -170,14 +171,21 @@ pub fn book_to_fetch(
     let mut found: Vec<Good> = world
         .buildings
         .iter()
-        .filter(|b| b.kind == BuildingKind::Storage)
+        .filter(|b| b.kind == BuildingKind::Storage && b.site.is_none())
+        .filter(|b| b.stock.as_ref().is_some_and(|s| s.keys().any(|&g| helps(g, topic, level))))
         .filter(|b| knower_of_building(world, b).as_deref() == Some(knower))
-        .filter_map(|b| b.stock.as_ref())
-        .flat_map(|s| s.iter().filter(|(g, n)| helps(**g, topic, level) && **n >= 1.0))
-        .map(|(g, _)| *g)
+        .flat_map(|b| free_stock(world, &b.id, b.stock.as_ref()))
+        .filter(|&(g, n)| helps(g, topic, level) && n >= 1.0)
+        .map(|(g, _)| g)
         .collect();
     found.sort();
     found.into_iter().next()
+}
+
+/// Whether any Book is among the goods: asked before whose they are, as the research card goes
+/// through every building and resident each tick.
+fn has_book(stock: &Stock) -> bool {
+    stock.keys().any(|g| g.book().is_some())
 }
 
 /// The Books `knower` holds, by topic, the highest level of each: in their storages, on their
@@ -197,7 +205,7 @@ pub fn books_of(world: &WorldState, knower: &str) -> IndexMap<Topic, u32> {
             if let Some(p) = pile.filter(|_| academy_holder(world, b).as_deref() == Some(knower)) {
                 add(&world.piles[p].goods);
             }
-        } else if let Some(s) = b.stock.as_ref() {
+        } else if let Some(s) = b.stock.as_ref().filter(|s| has_book(s)) {
             if knower_of_building(world, b).as_deref() == Some(knower) {
                 add(s);
             }
@@ -205,7 +213,7 @@ pub fn books_of(world: &WorldState, knower: &str) -> IndexMap<Topic, u32> {
     }
     // all: the realm's residents, resting or not.
     for r in &world.residents {
-        if knower_of_resident(r).as_deref() == Some(knower) {
+        if has_book(&r.carried) && knower_of_resident(r).as_deref() == Some(knower) {
             add(&r.carried);
         }
     }

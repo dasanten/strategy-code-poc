@@ -5,14 +5,14 @@
 use std::sync::Arc;
 
 use csp_shared::balance::{BOOK_COST_SHARE, MAX_HUNGER};
-use csp_shared::world::{BookOf, Building, Good, Topic, WorldState};
+use csp_shared::world::{BookOf, Building, Good, Offer, Topic, WorldState};
 use serde_json::json;
 
 use csp_sim::invariants::check_all;
 use csp_sim::orders::order_kinds;
 use csp_sim::research::books::{book, book_cost, books_of, cost_at};
 use csp_sim::research::card::{academy_card, research_card};
-use csp_sim::research::{knows, level_cost};
+use csp_sim::research::{input_to_fetch, knows, level_cost, progress_share};
 use csp_sim::script_runner::ScriptRunner;
 use csp_sim::tick::Scratch;
 use csp_sim::walking::Walking;
@@ -114,6 +114,10 @@ fn progress_already_made_counts() {
     let i = world.piles.iter().position(|p| p.x == 6.0 && p.y == 6.0).unwrap();
     world.piles[i].goods.insert(MINING, 1.0);
     came(&mut world, MINING);
+    // Until then the card and the scripts say all of it is done, never more.
+    assert!(had.work > book_cost(Topic::Mining, 1).0, "{had:?}");
+    assert_eq!(research_card(&world, "r1").progress[&Topic::Mining], 1.0);
+    assert_eq!(progress_share(&world, "r1", Topic::Mining), Some(1.0));
     let wood = on_pile(&world, Good::Wood);
     run(&mut world, &terrain, 1);
     assert!(knows(&world, "r1", Topic::Mining), "{had:?}");
@@ -173,4 +177,36 @@ fn a_book_taken_away_partway_leaves_the_rest_at_full_cost_and_the_goods_in_step(
     assert!(!knows(&world, "r1", Topic::Mining));
     let (full, _) = level_cost(Topic::Mining, 1);
     assert_eq!(cost_at(&world, academy(&world), Topic::Mining, 1).0, full);
+}
+
+#[test]
+fn a_book_set_aside_for_an_offer_is_not_fetched() {
+    let (mut world, terrain) = storage_world();
+    let st = world.buildings.iter_mut().find(|b| b.id == "st").unwrap();
+    st.stock.as_mut().unwrap().insert(MINING, 1.0);
+    came(&mut world, MINING);
+    pile(&mut world, json!({ "food": 40, "wood": 30, "stone": 30 }));
+    let mut q = Queue::new(&terrain);
+    add(&mut world, "s1", 6.0, 6.0);
+    assert_eq!(q.send(&mut world, research("s1", Some("mining"))), "ack");
+    let wanted = |world: &WorldState| {
+        let s1 = world.residents.iter().find(|r| r.id == "s1").unwrap();
+        input_to_fetch(world, academy(world), s1).contains_key(&MINING)
+    };
+    assert!(wanted(&world));
+    world.offers.push(Offer {
+        id: "o1".into(),
+        realm_id: "r1".into(),
+        storage_id: "st".into(),
+        x: 0.0,
+        y: 0.0,
+        gives: MINING,
+        gives_units: 1.0,
+        wants: Good::Coins,
+        wants_units: 1.0,
+        times: 1.0,
+        direct: None,
+    });
+    // No storage has it free, so scholars at work don't say they lack it.
+    assert!(!wanted(&world));
 }

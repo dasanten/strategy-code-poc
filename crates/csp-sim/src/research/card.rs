@@ -19,7 +19,7 @@ pub fn research_card(world: &WorldState, knower: &str) -> ResearchCard {
         card.known = research.known.clone();
         for (&topic, p) in &research.progress {
             let (total, _) = topic_cost(world, knower, topic);
-            card.progress.insert(topic, round_to(p.work / total, 1000.0));
+            card.progress.insert(topic, round_to((p.work / total).min(1.0), 1000.0));
         }
     }
     card.books = books_of(world, knower);

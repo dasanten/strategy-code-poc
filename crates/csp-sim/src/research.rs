@@ -474,7 +474,8 @@ pub fn input_to_fetch(world: &WorldState, academy: &Building, resident: &Residen
 }
 
 /// How far `knower` has come on the next level of `topic`, as a share from 0 to 1; None for an
-/// unlocking topic it knows.
+/// unlocking topic it knows. A Book that comes late can make the level cost less than the work
+/// already put in: that is all of it, 1.
 pub fn progress_share(world: &WorldState, knower: &str, topic: Topic) -> Option<f64> {
     if topic_problem(world, knower, topic).is_some() {
         return None;
@@ -482,5 +483,5 @@ pub fn progress_share(world: &WorldState, knower: &str, topic: Topic) -> Option<
     let (total, _) = books::topic_cost(world, knower, topic);
     let work =
         world.research.get(knower).and_then(|r| r.progress.get(&topic)).map_or(0.0, |p| p.work);
-    Some(work / total)
+    Some((work / total).min(1.0))
 }
