@@ -470,3 +470,19 @@ fn a_book_in_a_swap_is_worth_its_base_price_by_its_topic() {
     assert!(price > 0.0);
     assert_eq!(worth_of(&[(book, 2.0), (Good::Wood, 0.0)]), 2.0 * price);
 }
+
+#[test]
+fn an_offer_gives_a_book_the_storage_holds_or_wants_one_by_its_title() {
+    // T135.8: the Offers form names a Book on either side.
+    let mut s = setup();
+    let mining = Good::parse("book:mining:1").unwrap();
+    s.storage().stock.as_mut().unwrap().insert(mining, 1.0);
+    s.world.books_written.insert(mining, 1);
+    let id = s.posted(json!({ "gives": "book:mining:1", "givesUnits": 1, "wants": "coins",
+        "wantsUnits": 300, "times": 1 }));
+    assert_eq!(s.offer(&id).unwrap().gives, mining);
+    assert_eq!(s.free().get(&mining), None);
+    let id = s.posted(json!({ "wants": "book:smelting:1", "wantsUnits": 1, "times": 1 }));
+    assert_eq!(s.offer(&id).unwrap().wants, Good::parse("book:smelting:1").unwrap());
+    assert_eq!(check_invariants(&s.world, &s.terrain, &world_invariants()), vec![]);
+}
