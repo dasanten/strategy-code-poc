@@ -49,7 +49,7 @@ export function ResearchTab(props: ResearchTabProps) {
   const { card, onSend } = props
   const places = academyPlaces(
     card,
-    [...props.buildings, ...props.lastSeen],
+    { buildings: props.buildings, lastSeen: props.lastSeen },
     props.cities,
     props.realmId,
   )

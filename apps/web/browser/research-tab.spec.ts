@@ -100,7 +100,7 @@ test('the Research tab: the tree, an Academy, scholars sent to Drill', async ({ 
     await openTab(page, 'Research')
     return (
       (await row('Drill')
-        .getByText(/^Researching [1-9]\d*% at Academy in /)
+        .getByText(/^Researching [1-9]\d*% at Academy /)
         .count()) > 0
     )
   }

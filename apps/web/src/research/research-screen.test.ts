@@ -25,6 +25,7 @@ const buildings = [
   { id: 'a1', kind: 'academy', cityId: 'c1', x: 4, y: 5 },
   { id: 'a2', kind: 'academy', cityId: 'c1', x: 9, y: 5 },
 ] as Building[]
+const seen = (b: Building[], lastSeen: Building[] = []) => ({ buildings: b, lastSeen })
 
 describe('the topic tree (T135.3)', () => {
   it('starts with the topics that need nothing and puts each after what it needs', () => {
@@ -45,7 +46,7 @@ describe('the topic tree (T135.3)', () => {
       progress: { smelting: 0.42, masonry: 0.1 },
       academies: { a1: { ...academy, topic: 'smelting', scholars: 3 } },
     })
-    const places = academyPlaces(c, buildings.slice(0, 1), cities, 'r1')
+    const places = academyPlaces(c, seen(buildings.slice(0, 1)), cities, 'r1')
     const row = (t: Parameters<typeof topicRow>[2]) => rowStatus(topicRow(c, places, t))
     expect(row('mining')).toBe('Known')
     expect(row('smelting')).toBe('Researching 42% at Academy in Ashford')
@@ -58,13 +59,17 @@ describe('the topic tree (T135.3)', () => {
 
   it('names an Academy by its city, and by its tile where the city has two', () => {
     const c = card({ academies: { a1: academy, a2: academy } })
-    expect(academyPlaces(c, buildings, cities, 'r1').map((p) => p.name)).toEqual([
+    expect(academyPlaces(c, seen(buildings), cities, 'r1').map((p) => p.name)).toEqual([
       'Academy in Ashford (4, 5)',
       'Academy in Ashford (9, 5)',
     ])
     expect(
-      academyPlaces(card({ academies: { a1: academy } }), buildings.slice(0, 1), cities, 'r1')[0]!
-        .name,
+      academyPlaces(
+        card({ academies: { a1: academy } }),
+        seen(buildings.slice(0, 1)),
+        cities,
+        'r1',
+      )[0]!.name,
     ).toBe('Academy in Ashford')
   })
 })
@@ -77,8 +82,20 @@ describe('the realm’s Academies', () => {
       { id: 'a4', kind: 'academy', cityId: 'c1', x: 2, y: 2, site: { work: 0 } },
     ] as Building[]
     const all = [...cities, { id: 'c2', name: 'Elsewhere', realmId: 'r2' }]
-    const ids = academyPlaces(card({}), more, all, 'r1').map((p) => p.id)
+    const ids = academyPlaces(card({}), seen(more), all, 'r1').map((p) => p.id)
     expect(ids).toEqual(['a1', 'a2'])
+  })
+
+  it('count one of no city in sight, and one its scholars hold that is out of sight', () => {
+    const free = { id: 'a5', kind: 'academy', cityId: null, x: 30, y: 7 } as Building
+    const held = { id: 'a6', kind: 'academy', cityId: 'c9', x: 50, y: 8 } as Building
+    const gone = { id: 'a7', kind: 'academy', cityId: null, x: 60, y: 9 } as Building
+    const c = card({ academies: { a6: academy } })
+    const places = academyPlaces(c, seen([free], [held, gone]), cities, 'r1')
+    expect(places.map((p) => [p.id, p.name])).toEqual([
+      ['a5', 'Academy at (30, 7)'],
+      ['a6', 'Academy at (50, 8)'],
+    ])
   })
 })
 
@@ -125,7 +142,7 @@ describe('sending scholars from the card', () => {
     known: { mining: 1 },
     academies: { a1: { ...academy, topic: 'smelting' }, a2: academy },
   })
-  const places = academyPlaces(c, buildings, cities, 'r1')
+  const places = academyPlaces(c, seen(buildings), cities, 'r1')
 
   it('offers the Academy on the topic first, else a free one', () => {
     expect(academyFor(c, places, 'smelting')!.id).toBe('a1')

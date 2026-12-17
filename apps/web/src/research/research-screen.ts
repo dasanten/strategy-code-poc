@@ -4,6 +4,7 @@
 import { topicLevel } from '@csp/lang-wasm'
 import type { Building, City, Good, ResearchCard, Stock, Topic } from '@csp/shared-types'
 import { buildingRealm } from '../city/city.js'
+import { isRuin } from '../building/decay.js'
 import {
   TOPICS,
   TOPIC_NAMES,
@@ -56,22 +57,33 @@ function depth(t: Topic): number {
   return needs.length === 0 ? 0 : 1 + Math.max(...needs.map(depth))
 }
 
+/** A building as the Academy list reads it. */
+type AcademyBuilding = Pick<
+  Building,
+  'id' | 'kind' | 'x' | 'y' | 'cityId' | 'realmId' | 'site' | 'ruinedAt'
+>
+
 /**
- * The realm's finished Academies, named: those its scholars hold (its research card), and those
- * standing in its cities that nobody holds yet, which the card leaves out.
+ * The realm's Academies, named: those its scholars hold (its research card, in sight or last
+ * seen), and those in sight that nobody of it holds yet, finished and standing, in one of its
+ * cities or of no city (like a workplace an Academy has no owner; its card offers Research too).
  */
 export function academyPlaces(
   card: ResearchCard,
-  buildings: readonly Pick<Building, 'id' | 'kind' | 'x' | 'y' | 'cityId' | 'realmId' | 'site'>[],
+  seen: { buildings: readonly AcademyBuilding[]; lastSeen: readonly AcademyBuilding[] },
   cities: readonly Pick<City, 'id' | 'name' | 'realmId'>[],
   realmId: string,
 ): AcademyPlace[] {
-  const ours = (b: (typeof buildings)[number]) =>
-    card.academies[b.id] !== undefined ||
-    (b.kind === 'academy' && !b.site && buildingRealm({ cities }, b) === realmId)
-  const known = buildings.filter(
-    (b, i) => ours(b) && buildings.findIndex((o) => o.id === b.id) === i,
-  )
+  const free = (b: AcademyBuilding) =>
+    b.kind === 'academy' &&
+    !b.site &&
+    !isRuin(b) &&
+    (b.cityId === null || buildingRealm({ cities }, b) === realmId)
+  const inSight = new Set(seen.buildings.map((b) => b.id))
+  const known = [
+    ...seen.buildings.filter((b) => card.academies[b.id] !== undefined || free(b)),
+    ...seen.lastSeen.filter((b) => !inSight.has(b.id) && card.academies[b.id] !== undefined),
+  ]
   return known.map((b) => {
     const city = cities.find((c) => c.id === b.cityId)?.name
     const twins = known.filter((o) => o.cityId === b.cityId).length > 1
