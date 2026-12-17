@@ -1,9 +1,8 @@
 import { CARRYING_A_CHILD, NO_FOOD_TO_FEED } from '@csp/shared-types'
 import { GOODS } from '../world/world.js'
-import { boarderProblem, canHandle, canWork, inContact } from '@csp/lang-wasm'
-import { besideVessel } from '../transport/vessels.js'
+import { boarderProblem, canHandle, canWork } from '@csp/lang-wasm'
 import { boardVesselProblems } from '../world/world-rules.js'
-import { covers, isAt } from '../building/footprint.js'
+import { isAt } from '../building/footprint.js'
 import { wrap, wrapDelta } from '../world/terrain.js'
 import { groupSwapChoices, slotOf } from './equipment-view.js'
 import type {
