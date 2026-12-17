@@ -398,16 +398,17 @@ Other sessions built meanwhile, so a time is good to about a third: a tick costs
 - **What it brings**, over a game year on the old land from the same day 30, with and without it on
   otherwise the same code (share of city-days at rest):
 
-  | | #1827 | #1838 | #1832 | without #1849 | with #1849 |
-  |---|---|---|---|---|---|
-  | Player's HQ | 41 % | 56 % | 58 % | 59 % | 60 % |
-  | trading posts | 51 % | 49 % | 50 % | 46 % | 49 % |
-  | NPC villages | 12 % | 15 % | 15 % | 13 % | 18 % |
-  | NPC towns | 3 % | 8 % | 5 % | 4 % | 9 % |
-  | big NPC towns | 0 % | 1 % | 2 % | 2 % | 2 % |
-  | all | 19 % | 21 % | 21 % | 20 % | 23 % |
+  |               | #1827 | #1838 | #1832 | without #1849 | with #1849 |
+  | ------------- | ----- | ----- | ----- | ------------- | ---------- |
+  | Player's HQ   | 41 %  | 56 %  | 58 %  | 59 %          | 60 %       |
+  | trading posts | 51 %  | 49 %  | 50 %  | 46 %          | 49 %       |
+  | NPC villages  | 12 %  | 15 %  | 15 %  | 13 %          | 18 %       |
+  | NPC towns     | 3 %   | 8 %   | 5 %   | 4 %           | 9 %        |
+  | big NPC towns | 0 %   | 1 %   | 2 %   | 2 %           | 2 %        |
+  | all           | 19 %  | 21 %  | 21 %  | 20 %          | 23 %       |
 
   Two runs of a year part early and grow other cities, so a few points between two columns are chance.
+
 - **Big towns still don't rest.** Goods taken or brought end 436 of their 1,516 days instead of 817 of
   1,423, but most of the days won end for another reason: somebody Down 193, a building finished or
   fallen 164, plans otherwise 140, a stock, node or site that runs out 129, somebody born, dead or
@@ -603,7 +604,7 @@ The commit of T134.8 and `dev` with the whole epic, every city awake (`large-*`,
 the same saved worlds (those of T134.8), the machine nearly idle. To compare with are the 263 and 612 ms
 of "every city awake" above; the 132 ms in the table there is the world at rest.
 
-| ms a tick, mean (p95), mean of the runs | T134.8    | `dev`     | with the fix |
+| ms a tick, mean (p95), mean of the runs |    T134.8 |     `dev` | with the fix |
 | --------------------------------------- | --------: | --------: | -----------: |
 | 1,000 cities, the whole tick (4 runs)   | 264 (317) | 280 (330) |    265 (304) |
 | 1,000 cities, npc                       | 179 (209) | 193 (230) |    180 (211) |
@@ -705,6 +706,43 @@ tick, every invariant was checked, and whoever died of hunger was counted.
   average over the year, p95 250) and the NPCs (71, p95 158) take most of it.
 - 11 residents starved in 4 cities, `npc-soldiers-stand-down` failed on 3 of the 420 days, and 8 towns
   were for a while without anybody holding or going to their town hall (#1892).
+
+### A year-old world, with fewer scans (2026-12-17)
+
+The live world, two days after the release, had 6,900 residents and a median tick of 774 ms. Six questions still went through
+every resident, building or node of the world each time they were asked: who works a workplace, its
+node, who threatens a caravan, whose gear to mend, the storage at home, whose reach a tile is in. They now
+go by what is kept between ticks (`docs/architecture/sim.md`). Two saved worlds of game day 420,
+`bench-sim save` (600 ticks, invariants off), two runs each in turns with `dev` d27e3b8a:
+
+| ms a tick, mean of the runs' means | `dev` | fewer scans |
+| ---------------------------------- | ----: | ----------: |
+| 4,671 residents, the whole tick    |   176 |         131 |
+| 4,671 residents, npc               |   110 |          80 |
+| 4,671 residents, rest              |    32 |          18 |
+| 4,606 residents, the whole tick    |   168 |         121 |
+| 4,606 residents, npc               |   102 |          71 |
+| 4,606 residents, rest              |    30 |          16 |
+
+Played on for 20 game days, the cities fare as before: 5,006 residents against 5,005 and 4,970 against 4,962, 9 and 0
+starved both ways, and about as many cities at rest.
+
+### NPC scripts decide every 4th tick (2026-12-17)
+
+A resident of an NPC city whose order is under way runs their script every `NPC_DECIDE_TICKS` (4)
+ticks instead of every tick (`docs/context/npc-cities.md`, Deciding). On the two worlds above
+a tick goes from 140 to 113 ms and from 136 to 100 ms (the means of two or three runs each, in turns).
+
+- **A city decides on one tick together,** the cities staggered by their id. A crew's scripts each
+  pick the same one of them at random to fetch; staggered by resident, nobody went.
+- **At once** decides who has no order, has just been given a task, was struck, defends or answers an alarm.
+- **No city rests less for it.** 64 villages and 64 towns founded with different seeds, each alone
+  for 120 days, every tick against every 4th: villages rested 52.0 days both ways (the difference
+  0.0 ± 0.6), towns 2.5 against 2.3 (−0.2 ± 0.4), with as many residents and buildings.
+- **How much one city rests says nothing about a rule.** A first try looked as if villages rested half
+  as much: one test's village lost a day, and with it 22 tests that began with its rest. Of 30 villages
+  it was the only one whose first rest moved. The tests now begin with one that rests early
+  either way (`village_that_rests`), and `villages_rest_a_share_of_their_month` asks many.
 
 ## Alternatives
 

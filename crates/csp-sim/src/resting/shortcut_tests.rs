@@ -11,7 +11,7 @@ use super::shortcut::{
 use super::*;
 use crate::npc_cities::found_npc_city;
 use crate::npc_slow::room_for_daughters_at;
-use crate::npc_test_world::{plains, village};
+use crate::npc_test_world::{plains, village, village_by, village_that_rests};
 use crate::random::Mulberry32;
 use crate::test_support::world_with_city;
 use crate::world::create_world;
@@ -19,9 +19,14 @@ use crate::world::create_world;
 /// A generated NPC town with a forest, stone and iron 60 tiles away, and no room for a daughter: it
 /// stays the only city.
 fn town() -> (WorldState, TerrainMap) {
+    town_by(5.0)
+}
+
+/// The town its founding with `seed` makes.
+fn town_by(seed: f64) -> (WorldState, TerrainMap) {
     let mut terrain = plains(400);
     let mut world = create_world(&terrain, 1);
-    let mut m = Mulberry32::new(5.0);
+    let mut m = Mulberry32::new(seed);
     let city = found_npc_city(&mut world, &terrain, &NPC_TOWN, 140, 140, &mut || m.next(), None);
     let home = crate::npc_behaviour::npc_home(&world, &city).expect("a home");
     let (hx, hy) = (home.x, home.y);
@@ -144,8 +149,29 @@ fn compare_each_rest(world: WorldState, terrain: &TerrainMap, warm: u64, days: u
 
 #[test]
 fn a_rested_village_fares_as_one_played_in_full() {
-    let v = village(None);
+    let v = village_that_rests();
     assert!(compare(v.world, &v.terrain, 0, &[1, 5], FEW) >= 1.9);
+}
+
+/// How many days one village rests is chance: a Food more or less, or the tick its people decide on
+/// (`NPC_DECIDE_TICKS`), and it rests 3 of 30 days or 12. The mean of many is not.
+#[test]
+#[ignore = "12 s alone; see #1789"]
+fn villages_rest_a_share_of_their_month() {
+    let rested = |seed: i32| {
+        let v = village_by(f64::from(seed), None);
+        let mut play = Play::new(v.world, &v.terrain, None, false);
+        let mut ticks = 0;
+        for _ in 0..30 * DAY {
+            play.tick();
+            ticks += u64::from(play.rests());
+        }
+        ticks as f64 / TICKS_PER_GAME_DAY
+    };
+    let days: Vec<f64> = (1..=12).map(rested).collect();
+    let mean = days.iter().sum::<f64>() / days.len() as f64;
+    eprintln!("rested {mean:.1} of 30 days: {days:.1?}");
+    assert!(mean >= 7.0, "villages rest {mean:.1} of 30 days: {days:.1?}");
 }
 
 #[test]
@@ -158,9 +184,9 @@ fn a_rested_players_city_fares_as_one_played_in_full() {
 #[ignore = "51 s alone; see #1789"]
 fn a_village_rested_for_a_month_fares_as_one_played_in_full() {
     // Of 20 starts a unit of Food apart each rests 15 to 35 of 60 days: how many is chance.
-    let v = village(None);
+    let v = village_that_rests();
     assert!(compare(v.world, &v.terrain, 0, &[1, 5, 30], &FOOD) >= 9.0);
-    let v = village(None);
+    let v = village_that_rests();
     assert!(compare(v.world, &v.terrain, 40, &[1, 5, 30], &FOOD) >= 9.0);
 }
 
@@ -175,8 +201,9 @@ fn a_players_city_rested_for_a_month_fares_as_one_played_in_full() {
 #[test]
 #[ignore = "180 s alone; see #1789"]
 fn a_town_rested_for_a_month_fares_as_one_played_in_full() {
-    for (warm, least) in [(6, 1.0), (50, 3.0)] {
-        let (world, terrain) = town();
+    // Many a town never rests in months (of 64, 13 in 120 days): these are two that do.
+    for (seed, warm, least) in [(16.0, 6, 1.0), (13.0, 50, 3.0)] {
+        let (world, terrain) = town_by(seed);
         assert!(compare_each_rest(world, &terrain, warm, 30) >= least);
     }
 }

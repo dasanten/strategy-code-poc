@@ -218,7 +218,8 @@ pub fn wait_for_escort(world: &mut WorldState, city_id: &str, trader: usize, siz
 /// Who goes for those a city guards (`guarded`, by index) near `at`: alive, none of `crew`,
 /// attacking one of them without being hit first, or robbing one who is Down.
 fn threats(world: &WorldState, crew: &HashSet<&str>, at: (f64, f64), size: i32) -> Vec<usize> {
-    (0..world.residents.len())
+    crate::crowd::near(world, (at.0 as i32, at.1 as i32), CARAVAN_GUARD_RANGE as i32, size)
+        .into_iter()
         .filter(|&i| {
             let r = &world.residents[i];
             if r.health <= 0.0 || crew.contains(r.id.as_str()) {

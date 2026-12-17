@@ -301,6 +301,7 @@ export interface Balance {
   readonly PAIRING_WAIT_DAYS: number
   readonly PAIRING_WAIT_TICKS: number
   readonly NPC_PLAN_TICKS: number
+  readonly NPC_DECIDE_TICKS: number
   readonly NPC_JOB_SCORE: {
     farmFoodShort: number
     farm: number
