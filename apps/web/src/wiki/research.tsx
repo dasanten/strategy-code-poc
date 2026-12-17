@@ -10,6 +10,7 @@ import {
   IRON_PLOUGHS_FOOD_GAIN,
   LEVEL_COST_GROWTH,
   LEVEL_GAIN_SHRINK,
+  NPC_SCHOLAR_SHARE,
   SCHOLARSHIP_LIMIT,
   SKILL_MAX,
 } from '@csp/balance'
@@ -187,6 +188,10 @@ export function ResearchSection() {
       <p>
         <b>NPC cities</b> research too, each a realm of its own. Once its Food is above its reserve
         it builds an Academy and puts spare hands in it as scholars, never while its Food runs short.
+        While its Food is well above its reserve it keeps one scholar for every{' '}
+        {num(1 / NPC_SCHOLAR_SHARE)} grown residents at most, as many as its Academy has room for:
+        past its spare hands, from its farmers beyond those that feed it, fewer when they can spare no
+        more. They stop as soon as its Food falls below its reserve.
         It picks first the way to a good it is short of and can't make, then what suits its
         stance and temperament, then improvement levels. A daughter city knows what its mother knew
         at its founding; a city that becomes self-managed knows what its realm knew. The Trade

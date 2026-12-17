@@ -1540,6 +1540,8 @@
       "gain": 0.1
     }
   },
+  "NPC_SCHOLAR_SHARE": 0.2,
+  "NPC_SCHOLAR_START_DAYS": 3.0,
   "ARMY_SPREAD": 4.0,
   "CONTRACT_MAX_DAYS": 480.0,
   "TRADE_ORG_ARMY": {

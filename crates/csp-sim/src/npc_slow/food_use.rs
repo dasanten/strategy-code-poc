@@ -132,7 +132,7 @@ impl Books {
         format!(
             "{name}: {} days, residents {} -> {}\n  Food held {:.0} -> {:.0}; made {made:.0} \
              ({:.1}/day), eaten {:.0} ({:.0}%), spoiled {:.0} ({:.0}%), researched {:.0} ({:.0}%), \
-             left over {:.0} ({:.0}%)\n  adults idle {:.1}%, researching {:.1}%; mine hands {:.1} \
+             left over {:.0} ({:.0}%)\n  adults idle {:.1}%, researching {:.1}% ({:.1} of {:.1} a day); mine hands {:.1} \
              on {} days; research from {}, smelter {}, smithy {}; Iron {:.0}, iron ore {:.0} held at the end\n  \
              learned: {}\n",
             self.days,
@@ -151,6 +151,8 @@ impl Books {
             100.0 * (self.held_after - self.held_before) / made,
             share(self.idle_days),
             share(self.scholar_days),
+            per_day(self.scholar_days),
+            per_day(self.adult_days),
             self.mine_hands / self.mine_days.max(1.0),
             self.mine_days,
             day(self.research_from),
@@ -237,9 +239,11 @@ fn trace(world: &WorldState, city: &str, plan: &csp_shared::world::CityPlan) {
         .map(|b| format!("{:?}{}", b.kind, if b.site.is_some() { "(site)" } else { "" }))
         .collect();
     eprintln!(
-        "day {:.0}: Food {:.0} short {} below reserve {}; plan topic {:?}; academy {state}; jobs {kinds:?}; built {built:?}",
+        "day {:.0}: Food {:.0} (stored {:.0}, reserve {:.0}) short {} below reserve {}; plan topic {:?}; academy {state}; jobs {kinds:?}; built {built:?}",
         world.tick as f64 / TICKS_PER_GAME_DAY,
         held_by(world, city, Good::Food),
+        crate::queries::names::held(&crate::queries::npc_trade::npc_city_stock(world, c), Good::Food),
+        crate::queries::names::held(&crate::queries::npc_trade::npc_reserve(world, c), Good::Food),
         food_short(world, c),
         food_below_reserve(world, c),
         plan.research,

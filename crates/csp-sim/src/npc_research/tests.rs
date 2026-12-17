@@ -6,7 +6,8 @@
 use csp_shared::balance::NPC_VILLAGE;
 use csp_shared::terrain::{tile_index, TerrainMap};
 use csp_shared::world::{
-    BuildingKind, CityJobKind, Good, ResourceKind, ResourceNode, Topic, TradeOrgCity, WorldState,
+    BuildingKind, CityJob, CityJobKind, Good, ResourceKind, ResourceNode, Topic, TradeOrgCity,
+    WorldState,
 };
 use indexmap::IndexMap;
 
@@ -179,4 +180,169 @@ fn it_learns_from_a_book_it_holds_before_its_stance_and_temperament() {
 
 fn empty_plan() -> csp_shared::world::CityPlan {
     serde_json::from_value(serde_json::json!({ "plannedAt": 0.0, "jobs": {} })).expect("a plan")
+}
+
+/// A village of `grown` grown residents, all at its farm, with a finished Academy researching
+/// Mining (T135.12: one scholar in five).
+fn scholar_village(grown: usize) -> (WorldState, String) {
+    use ResourceKind::{Forest, IronOre, Stone};
+    let (mut world, _terrain, id) = village_with(&[Forest, Stone, IronOre]);
+    add_academy(&mut world, &id);
+    world.city_plans.entry(id.clone()).or_insert_with(empty_plan).research = Some(Topic::Mining);
+    let living = crate::queries::city::living_in(&world, &id);
+    for n in living.len()..grown {
+        let mut r = world.residents[living[0]].clone();
+        r.id = format!("x{n}");
+        world.residents.push(r);
+    }
+    let tick = world.tick as f64;
+    let grown_now = crate::queries::city::city_residents(&world, &id)
+        .iter()
+        .filter(|r| crate::queries::residents::can_work(r.born_at, tick))
+        .count();
+    assert_eq!(grown_now, grown, "its grown residents");
+    (world, id)
+}
+
+/// Its Food `past` its reserve (below it when negative), all in its storage.
+fn food_past_reserve(world: &mut WorldState, id: &str, past: f64) {
+    use crate::queries::npc_trade::npc_city_stock;
+    let c = city(world, id);
+    let target = held(&npc_reserve(world, &c), Good::Food) + past;
+    let now = held(&npc_city_stock(world, &c), Good::Food);
+    let s = crate::npc_test_world::storage_of(world, id);
+    let stock = world.buildings[s].stock.get_or_insert_with(IndexMap::new);
+    let had = stock.get(&Good::Food).copied().unwrap_or(0.0);
+    stock.insert(Good::Food, had + target - now);
+    assert!((held(&npc_city_stock(world, &c), Good::Food) - target).abs() < 1e-6);
+}
+
+fn job(kind: CityJobKind, at: Option<&str>) -> CityJob {
+    CityJob {
+        kind,
+        building_id: at.map(str::to_string),
+        target_id: None,
+        stable_id: None,
+        ground_id: None,
+        subject: None,
+    }
+}
+
+/// Every grown resident at its farm; returns their places in `world.residents`.
+fn all_farming(world: &WorldState, id: &str) -> (Vec<usize>, Jobs) {
+    let farm = world
+        .buildings
+        .iter()
+        .find(|b| b.kind == BuildingKind::Farm && b.city_id.as_deref() == Some(id))
+        .expect("its farm")
+        .id
+        .clone();
+    let living = crate::queries::city::living_in(world, id);
+    let jobs = living
+        .iter()
+        .map(|&i| (world.residents[i].id.clone(), job(CityJobKind::Farm, Some(&farm))))
+        .collect();
+    (living, jobs)
+}
+
+fn plan(world: &WorldState, id: &str, spare: &[usize], jobs: &mut Jobs, old: &Jobs) -> Vec<usize> {
+    plan_scholars(world, &city(world, id), spare, jobs, old, false)
+}
+
+#[test]
+fn well_above_its_reserve_one_in_five_of_its_grown_residents_research() {
+    for (grown, scholars) in [(15, 3), (9, 1), (10, 2)] {
+        let (mut world, id) = scholar_village(grown);
+        food_past_reserve(&mut world, &id, 500.0);
+        let (living, mut jobs) = all_farming(&world, &id);
+        // Its farmers past those that feed it are its spare hands, at the farm for surplus Food.
+        let spare = &living[..6.min(grown)];
+        let picked = plan(&world, &id, spare, &mut jobs, &Jobs::new());
+        assert_eq!(picked.len(), scholars, "{grown} grown");
+        assert!(picked.iter().all(|i| spare.contains(i)));
+        let research = jobs.values().filter(|j| j.kind == CityJobKind::Research).count();
+        assert_eq!(research, scholars);
+    }
+}
+
+#[test]
+fn no_more_scholars_than_its_academy_has_room_for() {
+    let (mut world, id) = scholar_village(40);
+    food_past_reserve(&mut world, &id, 2000.0);
+    let (living, mut jobs) = all_farming(&world, &id);
+    let picked = plan(&world, &id, &living[..12], &mut jobs, &Jobs::new());
+    assert_eq!(picked.len(), ACADEMY_MAX_SCHOLARS as usize);
+}
+
+#[test]
+fn spare_hands_first_then_farmers_past_its_feeders_and_no_other_workers() {
+    let (mut world, id) = scholar_village(25);
+    let home = npc_home(&world, &id).expect("a home").clone();
+    let camp = building("camp", BuildingKind::LumberCamp, None, home.x + 30.0, home.y);
+    let quarry = building("quarry", BuildingKind::Quarry, None, home.x, home.y + 30.0);
+    world.buildings.extend([camp, quarry]);
+    let c = city(&world, &id);
+    let reserve = npc_reserve(&world, &c);
+    let s = crate::npc_test_world::storage_of(&world, &id);
+    let stock = world.buildings[s].stock.get_or_insert_with(IndexMap::new);
+    stock.insert(Good::Wood, held(&reserve, Good::Wood) + 100.0);
+    stock.insert(Good::Stone, held(&reserve, Good::Stone) + 10.0);
+    food_past_reserve(&mut world, &id, 500.0);
+    let (living, mut jobs) = all_farming(&world, &id);
+    let r = |i: usize| world.residents[living[i]].id.clone();
+    // Two at the quarry, two at the lumber camp, two farming for surplus Food, one idle.
+    for (i, j) in [
+        (0, job(CityJobKind::Work, Some("quarry"))),
+        (1, job(CityJobKind::Work, Some("quarry"))),
+        (2, job(CityJobKind::Work, Some("camp"))),
+        (3, job(CityJobKind::Work, Some("camp"))),
+        (6, job(CityJobKind::Idle, None)),
+    ] {
+        jobs.insert(r(i), j);
+    }
+    let spare: Vec<usize> = (0..7).map(|i| living[i]).collect();
+    let picked = plan(&world, &id, &spare, &mut jobs, &Jobs::new());
+    // The idle one and, of those at surplus work, half less those taken: one at the lumber camp
+    // (it holds most Wood past its reserve). Then, toward five, its two farmers, and no more:
+    // nobody else working for a good is taken for one in five.
+    let want = [living[6], living[2], living[4], living[5]];
+    assert_eq!(picked, want);
+}
+
+#[test]
+fn they_stop_at_once_below_its_reserve_and_stay_while_just_above_it() {
+    let (mut world, id) = scholar_village(15);
+    let (living, farming) = all_farming(&world, &id);
+    let spare = &living[..6];
+    let scholars = |jobs: &Jobs| jobs.values().filter(|j| j.kind == CityJobKind::Research).count();
+    // Well above: three of its farmers research.
+    food_past_reserve(&mut world, &id, 500.0);
+    let mut jobs = farming.clone();
+    plan(&world, &id, spare, &mut jobs, &Jobs::new());
+    assert_eq!(scholars(&jobs), 3);
+    let old = jobs;
+    // Just above its reserve: they stay, back from the farm where the pass put them first.
+    food_past_reserve(&mut world, &id, 1.0);
+    let mut jobs = farming.clone();
+    plan(&world, &id, spare, &mut jobs, &old);
+    assert_eq!(scholars(&jobs), 3);
+    // Below it: they stop at once.
+    food_past_reserve(&mut world, &id, -1.0);
+    let mut jobs = farming.clone();
+    assert!(plan(&world, &id, spare, &mut jobs, &old).is_empty());
+    assert_eq!(scholars(&jobs), 0);
+    // Just above it again with none researching: no new one until it is well above.
+    food_past_reserve(&mut world, &id, 1.0);
+    let mut jobs = farming.clone();
+    assert!(plan(&world, &id, spare, &mut jobs, &Jobs::new()).is_empty());
+}
+
+#[test]
+fn no_scholar_while_it_has_no_topic_to_research() {
+    let (mut world, id) = scholar_village(15);
+    food_past_reserve(&mut world, &id, 2000.0);
+    world.city_plans.get_mut(&id).unwrap().research = None;
+    let (living, mut jobs) = all_farming(&world, &id);
+    assert!(plan(&world, &id, &living[..6], &mut jobs, &Jobs::new()).is_empty());
+    assert!(jobs.values().all(|j| j.kind == CityJobKind::Farm));
 }

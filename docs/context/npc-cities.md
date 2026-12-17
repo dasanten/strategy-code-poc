@@ -91,8 +91,14 @@
   of those working for surplus half at most, never one working for a good still below its reserve;
   they are picked after its founding party, and never one called home for it or a scout still out.
   With none, while research is the way to a short good it can't make, one worker from a workplace
-  other than a farm still researches (Daniel to confirm). It takes no new scholar with its Food below
-  its reserve, and none researches while its Food runs short. It keeps its topic's goods for the
+  other than a farm still researches (Daniel to confirm). **One in five** (Daniel, 2026-12-17): while
+  its Food is above its reserve and it has a topic, it keeps one scholar per five grown residents
+  (`NPC_SCHOLAR_SHARE`, rounded down), up to the room in its Academy: past its spare hands, from its
+  farmers beyond those that feed it, never from those working for other goods: one in five is the
+  most it aims for, fewer when its farms can spare no more. It takes those past its spare hands only once its Food is `NPC_SCHOLAR_START_DAYS` of its
+  eating above its reserve, and keeps them until it falls below it (decided overnight, T135.12), so
+  they don't swap back and forth. It takes no new scholar with its Food below its reserve, and keeps
+  none past what its spare hands give; none researches while its Food runs short. It keeps its topic's goods for the
   level at hand in reserve. A daughter knows what its mother knew at the founding. A city that
   becomes self-managed (its realm gone, or one its heir did not keep) knows what the realm knew. Trade Org
   cities know every unlocking topic and research nothing. **Its locks** (T135.10): its planner wants
