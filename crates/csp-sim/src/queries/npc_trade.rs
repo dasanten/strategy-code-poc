@@ -12,7 +12,7 @@ use csp_shared::balance::{
     BUILD_MATERIALS, CITY_PRICE_STANDING_SWING, HORSE_FOOD_PER_DAY, MAP_SIZE, NPC_ARCHER_ARROWS,
     NPC_ARCHER_SHARE, NPC_HORSES_BASE, NPC_RESIDENTS_PER_HORSE, NPC_RESIDENTS_PER_NEEDS_STEP,
     NPC_SOLDIER_SHARE, NPC_STEEL_KIT, NPC_TOOLS_SPARE, NPC_TRADE, NPC_WAR_CHEST_PER_RESIDENT,
-    STABLE_CAPACITY, STABLE_FEED_DAYS, STANDING_RANGE, WAREHOUSE_FLOOR,
+    STABLE_CAPACITY, STABLE_FEED_DAYS, STANDING_RANGE,
 };
 use csp_shared::goods::WEAPONS;
 use csp_shared::world::npc_trade::ShownNpcCityPrice;
@@ -28,7 +28,7 @@ use super::names::{good_name, good_of, held, held_in, PRICED_GOODS};
 use super::persuasion::respect_seen_by;
 use super::residents::{can_work, is_armed};
 use super::standing::standing_of;
-use super::warehouse::{price_for, Price};
+use super::warehouse::{has_price, price_for, Price, NO_PRICE};
 use crate::npc_behaviour::npc_home;
 use crate::npc_chain::{chain_good, reserve_lacks};
 use crate::npc_scouts::knows_node_of;
@@ -391,7 +391,7 @@ pub fn npc_reserve(world: &WorldState, city: &City) -> Stock {
 /// The floor an NPC city prices a good from (`priceFloor`): its reserve of it, or a trading
 /// post's floor when that is more.
 fn price_floor(good: Good, reserve: &Stock) -> f64 {
-    let floor = WAREHOUSE_FLOOR.get(good_name(good)).expect("a floor for every priced good");
+    let floor = good.spec().warehouse_floor;
     floor.max(held(reserve, good))
 }
 
@@ -407,6 +407,9 @@ pub fn standing_swing(world: &WorldState, city: &City, trader_id: Option<&str>) 
 /// An NPC city's price for one unit of a good with `stock` of it in its storages
 /// (`npcPriceFor`): a warehouse's price from that stock and its floor, moved by standing.
 pub fn npc_price_for(good: Good, stock: f64, reserve: &Stock, swing: f64) -> Price {
+    if !has_price(good) {
+        return NO_PRICE; // a Book, until Books are priced (T135.8)
+    }
     let base = price_for(good, stock, price_floor(good, reserve));
     let sell = 2f64.max(js_round(base.sell * (1.0 - swing)));
     let buy = 1f64.max((sell - 1.0).min(js_round(base.buy * (1.0 + swing))));

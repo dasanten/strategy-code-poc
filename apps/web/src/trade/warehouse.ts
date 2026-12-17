@@ -4,7 +4,7 @@
 
 import { townHallOf } from '../city/city.js'
 import { GOOD_WEIGHT, WAREHOUSE_FLOOR } from '../world/narrowed.js'
-import { GOODS } from '../world/world.js'
+import { GOODS, type PlainGood } from '../world/world.js'
 import { DELIVERY_LOAD, HQ_FLOOR_FACTOR, HQ_FOOD_FLOOR_FACTOR } from '@csp/balance'
 import type {
   Building,
@@ -28,7 +28,7 @@ export const NO_TRADE_IN_THE_INNER_RING =
   'No trade here: the HQ’s warehouses stand inside its inner ring, which its soldiers keep everyone out of. Trade at a trading post.'
 
 /** Goods other than coins: what a warehouse puts a price on. */
-export const PRICED_GOODS = GOODS.filter((g): g is Exclude<Good, 'coins'> => g !== 'coins')
+export const PRICED_GOODS = GOODS.filter((g): g is Exclude<PlainGood, 'coins'> => g !== 'coins')
 
 /**
  * The goods a finished Trade Org warehouse keeps (`CONTEXT.md`: Warehouse, Stock floor): a
@@ -39,7 +39,7 @@ export const PRICED_GOODS = GOODS.filter((g): g is Exclude<Good, 'coins'> => g !
 export function warehouseKeeps(
   world: Pick<WorldState, 'cities' | 'buildings'>,
   b: Building,
-): readonly Good[] {
+): readonly PlainGood[] {
   if (b.kind !== 'warehouse' || b.site || b.cityId === null) return []
   const city = world.cities.find((c) => c.id === b.cityId)
   if (city?.tradeOrg === 'post') return GOODS

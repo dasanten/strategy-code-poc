@@ -40,3 +40,9 @@ can be built from the first day, so nothing is left to work towards.
 - The planner must reach iron by itself: a city short of a good it can't make yet researches the way
   to it first.
 - The locks go in after NPC cities can research, or every city on the epic branch would stand still.
+- A Book keeps its topic and level in the good itself (T135.6): `Good::Book { topic, level }`,
+  named `book:<topic>:<level>` in saves, on the wire and in scripts. Every stock, pile, load, loot
+  and theft carries Books by title without a table of its own. `Good::ALL` and the per-good tables
+  list the plain goods only, as levels never run out: every Book shares one spec block, and the
+  script view of goods lists them under `books`. A side table like the one Wear keeps was
+  rejected: Wear may be dropped where goods move by count alone; a Book's title may not.

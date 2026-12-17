@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { FOOD_LOW_DAYS } from '@csp/balance'
 import { foodDaysLine } from './selection/building-lines.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel } from '../ui/goods-grid.js'
 import {
   KEY_GOODS,
   goodsLabel,
@@ -93,14 +93,14 @@ export function Goods({ goods, className }: { goods: GoodsShown; className: stri
         const mark = way && onTheWayMark(way[g])
         return (
           <Fragment key={g}>
-            <span className="hud-good mono" title={GOOD_LABELS[g]}>
+            <span className="hud-good mono" title={goodLabel(g)}>
               <GoodIcon good={g} /> {Math.floor(goods.totals[g])}
               {way && mark && (
                 <button
                   type="button"
                   className="hud-good-way"
-                  title={onTheWaySplit(GOOD_LABELS[g], way[g])}
-                  aria-label={onTheWaySplit(GOOD_LABELS[g], way[g])}
+                  title={onTheWaySplit(goodLabel(g), way[g])}
+                  aria-label={onTheWaySplit(goodLabel(g), way[g])}
                   aria-expanded={split}
                   onClick={() => setSplit((s) => !s)}
                 >
@@ -115,7 +115,7 @@ export function Goods({ goods, className }: { goods: GoodsShown; className: stri
       {split && way && coming.length > 0 && (
         <ul className="hud-goods-way-split">
           {coming.map((g) => (
-            <li key={g}>{onTheWaySplit(GOOD_LABELS[g], way[g])}</li>
+            <li key={g}>{onTheWaySplit(goodLabel(g), way[g])}</li>
           ))}
         </ul>
       )}

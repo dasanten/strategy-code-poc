@@ -64,6 +64,12 @@ people off the farms and uses up what they make too much of. It ships with a res
   it sets the pace of research.
 - **Fetching for an Academy:** when it lacks a good its topic uses, the research stops and one of its
   scholars fetches a load, as at a smelter (Fetching inputs).
+- **Research tab:** a tab of the sidebar (Realm; Sidebar in `screen.md`): the whole topic tree, each
+  topic known, being researched (where, how far), open or not open yet, and a topic's card: what it
+  gives and needs, what its next level takes and how much of that the realm's storages hold, its
+  level and next gain. From the card the Player sends scholars to one of the realm's Academies, on
+  through the who-list (a realm order); with no Academy it offers to build one. Only the Player's
+  own research shows.
 
 ## Topics
 

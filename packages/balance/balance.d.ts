@@ -1647,6 +1647,8 @@ export interface Balance {
     scholarship: number
     [key: string]: number
   }
+  readonly BOOK_WEIGHT: number
+  readonly BOOK_COST_SHARE: number
   readonly ACADEMY_MAX_SCHOLARS: number
   readonly SCHOLARSHIP_EFFECT: number
   readonly SCHOLARSHIP_LIMIT: number

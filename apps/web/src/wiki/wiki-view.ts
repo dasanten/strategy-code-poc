@@ -290,7 +290,7 @@ function jobDay(job: string, makes: Stock, uses: Stock = {}): JobDay {
 }
 
 const scale = (stock: Stock, times: number): Stock =>
-  Object.fromEntries(Object.entries(stock).map(([g, n]) => [g, n * times]))
+  Object.fromEntries(Object.entries(stock).map(([g, n]) => [g, (n ?? 0) * times]))
 
 function processing(job: string, kind: BuildingKind, recipe = 0): JobDay {
   const r = RECIPES[kind]![recipe]!

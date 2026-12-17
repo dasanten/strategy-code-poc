@@ -22,7 +22,7 @@ import { carryCapacity } from '@csp/balance'
 import { pct, meterClass } from './resident-labels.js'
 
 // What other parts of the client import from here, kept where it was before the split (T129.2).
-export { GOOD_LABELS } from '../ui/goods-grid.js'
+export { GOOD_LABELS, goodLabel } from '../ui/goods-grid.js'
 export { orderDoing } from './order-doing.js'
 export { RunScript } from './script-blocks.js'
 export { SKILL_LABELS, STAT_LABELS, subjectLabel } from './resident-labels.js'

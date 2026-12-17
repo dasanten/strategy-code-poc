@@ -46,7 +46,7 @@ import { PanelFoot, type OrderPanelSpec, CommandBar, OrderGrid } from '../screen
 import { groupSwapChoices } from './equipment-view.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
 import { GOODS } from '../world/world.js'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel } from '../ui/goods-grid.js'
 import { GroupRelocateBlock } from './resident-blocks.js'
 import { HaulBlock } from './HaulBlock.js'
 import { SubjectPicker } from './SubjectPicker.js'
@@ -376,7 +376,7 @@ export function GroupCard({
             >
               {GOODS.map((g) => (
                 <option key={g} value={g}>
-                  {GOOD_LABELS[g]}
+                  {goodLabel(g)}
                 </option>
               ))}
             </select>

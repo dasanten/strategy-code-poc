@@ -15,7 +15,7 @@ use std::{
 
 use csp_shared::terrain::TerrainMap;
 use csp_shared::time::{TICKS_PER_GAME_DAY, TICKS_PER_GAME_HOUR, TICKS_PER_GAME_YEAR};
-use csp_shared::world::{Good, HorseStats, SkillName, StatRecord, WorldState};
+use csp_shared::world::{Good, HorseStats, SkillName, StatRecord, Topic, WorldState};
 use csp_sim::creative;
 use csp_sim::resting::changes::{changed, put_at};
 use csp_sim::tick::Scratch;
@@ -295,6 +295,9 @@ pub enum CreativeAction {
     /// Moves a Resident, or each of a group, to a tile at once: their way and work dropped,
     /// what they carry kept.
     MoveResidents { resident_ids: Vec<String>, x: f64, y: f64 },
+    /// A realm (or an NPC city, by its id) knows a topic now, with the topics it needs
+    /// (`docs/context/research.md`: Knowing a topic); an improvement topic its next level.
+    KnowTopic { knower: String, topic: Topic },
 }
 
 impl CreativeAction {
@@ -310,6 +313,7 @@ impl CreativeAction {
             CreativeAction::GrowUp { .. } => "growUp",
             CreativeAction::Kill { .. } => "kill",
             CreativeAction::MoveResidents { .. } => "moveResidents",
+            CreativeAction::KnowTopic { .. } => "knowTopic",
         }
     }
 
@@ -327,6 +331,8 @@ impl CreativeAction {
             CreativeAction::MoveResidents { resident_ids, .. } => {
                 resident_ids.iter().map(String::as_str).collect()
             }
+            // A realm names no city here: `know_topic` wakes its cities itself.
+            CreativeAction::KnowTopic { knower, .. } => vec![knower],
         }
     }
 
@@ -341,7 +347,8 @@ impl CreativeAction {
             | CreativeAction::FinishNow { .. }
             | CreativeAction::Heal { .. }
             | CreativeAction::GrowUp { .. }
-            | CreativeAction::Kill { .. } => None,
+            | CreativeAction::Kill { .. }
+            | CreativeAction::KnowTopic { .. } => None,
         }
     }
 
@@ -357,11 +364,16 @@ impl CreativeAction {
         if let Some(at) = self.put_at() {
             put_at(world, scratch, terrain.size, at);
         }
-        self.apply(world, terrain)
+        self.apply(world, scratch, terrain)
     }
 
     /// Does the action on the world: what was done, for the admin, or why not.
-    fn apply(self, world: &mut WorldState, terrain: &TerrainMap) -> Result<String, String> {
+    fn apply(
+        self,
+        world: &mut WorldState,
+        scratch: &mut Scratch,
+        terrain: &TerrainMap,
+    ) -> Result<String, String> {
         let units = |n: f64| if n == 1.0 { "1 unit".to_string() } else { format!("{n} units") };
         match self {
             CreativeAction::GiveGoods { holder_id, good, amount } => {
@@ -393,6 +405,9 @@ impl CreativeAction {
             }
             CreativeAction::MoveResidents { resident_ids, x, y } => {
                 creative::move_residents(world, terrain, &resident_ids, (x, y))
+            }
+            CreativeAction::KnowTopic { knower, topic } => {
+                creative::know_topic(world, scratch, &knower, topic)
             }
         }
     }

@@ -31,6 +31,7 @@ impl Good {
             Good::Bow => &BOW,
             Good::Crossbow => &CROSSBOW,
             Good::Arrows => &ARROWS,
+            Good::Book(_) => &BOOK,
         }
     }
 }
@@ -251,6 +252,18 @@ const ARROWS: GoodSpec = GoodSpec {
     weight: 0.1,
     warehouse_floor: 40.0,
     base_price: Some(1.0),
+    gear: None,
+    wear_blows: None,
+};
+
+/// A Book (`docs/context/research.md`: Book), weighing `BOOK_WEIGHT`. Every Book
+/// shares this block whatever its topic. No price yet: buying and selling Books is T135.8.
+const BOOK: GoodSpec = GoodSpec {
+    label: "Book",
+    script_text: "A Book of a topic: book:<topic>:<level>.",
+    weight: super::research::BOOK_WEIGHT,
+    warehouse_floor: 0.0,
+    base_price: None,
     gear: None,
     wear_blows: None,
 };

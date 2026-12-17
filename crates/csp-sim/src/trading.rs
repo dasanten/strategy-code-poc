@@ -4,7 +4,7 @@
 
 use crate::world_index::{city_index, horse_index, resident_index};
 use csp_shared::balance::{
-    DELIVERY_LOAD, GOOD_WEIGHT, MAP_SIZE, NPC_HORSES_KEPT, STANDING_TRADE_COINS_PER_POINT,
+    DELIVERY_LOAD, MAP_SIZE, NPC_HORSES_KEPT, STANDING_TRADE_COINS_PER_POINT,
 };
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::wrap_distance;
@@ -1073,7 +1073,7 @@ fn order_delivery(
             quote_pick_up(world, wb, o.good, o.units, free, tiles, budget)
         }
     };
-    let weight = GOOD_WEIGHT.get(good_name(o.good)).expect("a weight for every good");
+    let weight = o.good.spec().weight;
     let units = if o.side == TradeSide::Buy || q.units == 0.0 {
         q.units
     } else {

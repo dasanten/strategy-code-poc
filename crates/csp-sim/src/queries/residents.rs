@@ -3,14 +3,14 @@
 use csp_shared::balance::{
     ADULT_AGE, AGILITY_AVERAGE, AGILITY_LIMIT, AGILITY_SPEED_EFFECT, AGILITY_TERRAIN_EFFECT,
     CARRIAGE_CAPACITY, CARRY_BASE, CARRY_PER_STRENGTH, CHILD_YEAR_DAYS, DECLINE_AGE, DECLINE_FLOOR,
-    DECLINE_PER_YEAR, ENDURANCE_TERRAIN_EFFECT, GOOD_WEIGHT, HORSE_STAT_AVERAGE,
-    HORSE_STRENGTH_EFFECT, HORSE_STRENGTH_LIMIT, HUNGER_ENDURANCE_AVERAGE, HUNGER_ENDURANCE_EFFECT,
+    DECLINE_PER_YEAR, ENDURANCE_TERRAIN_EFFECT, HORSE_STAT_AVERAGE, HORSE_STRENGTH_EFFECT,
+    HORSE_STRENGTH_LIMIT, HUNGER_ENDURANCE_AVERAGE, HUNGER_ENDURANCE_EFFECT,
     HUNGER_ENDURANCE_LIMIT, TERRAIN_FOOD, TERRAIN_SPEED, WALK_TICKS_PER_TILE, WEAPON_ATTACK,
 };
 use csp_shared::time::{TICKS_PER_GAME_DAY, TICKS_PER_GAME_YEAR};
 use csp_shared::world::{Good, Horse, HorseStats, Resident, StatName, Stock};
 
-use super::names::{good_name, good_of, held};
+use super::names::{good_of, held};
 use crate::equipment::{equipped, Slot};
 
 const CHILDHOOD_TICKS: f64 = ADULT_AGE * CHILD_YEAR_DAYS * TICKS_PER_GAME_DAY;
@@ -84,7 +84,7 @@ pub fn stock_weight(stock: &Stock) -> f64 {
 
 /// What one unit of a good weighs, in kg (`GOOD_WEIGHT[good]`).
 pub fn good_weight(g: Good) -> f64 {
-    GOOD_WEIGHT.get(good_name(g)).expect("every good has a weight")
+    g.spec().weight
 }
 
 /// Whether a resident or horse lies Down (`isDown`): `downUntil` set, or seen as `down`.

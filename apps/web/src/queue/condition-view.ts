@@ -10,7 +10,7 @@ import type {
   Side,
 } from '@csp/shared-types'
 import { BUILDING_NAMES } from '../city/city-view.js'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel } from '../ui/goods-grid.js'
 
 /**
  * Conditions as the planner shows and edits them (`CONTEXT.md`: Condition, Wait until): a label
@@ -104,7 +104,7 @@ export interface ConditionNames {
 }
 
 const amountOf = (compare: Compare, amount: number, good: Good) =>
-  `${compare === 'atLeast' ? 'at least' : 'less than'} ${amount} ${GOOD_LABELS[good].toLowerCase()}`
+  `${compare === 'atLeast' ? 'at least' : 'less than'} ${amount} ${goodLabel(good).toLowerCase()}`
 
 const hourOf = (hour: number) => `${String(hour).padStart(2, '0')}:00`
 

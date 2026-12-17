@@ -2,7 +2,7 @@
 // answered by `csp-sim`'s own `research::effects` in the module
 // (`crates/csp-lang-wasm/src/value_rules.rs`), as the rules in `rules.ts` are.
 
-import type { Topic } from '@csp/shared-types'
+import type { Stock, Topic } from '@csp/shared-types'
 import * as wasm from '../generated/csp_lang_wasm.js'
 
 /** Calls the value rule `name` with `args` as JSON, as `rules.ts` does. */
@@ -43,4 +43,17 @@ export function researchFactors(known: Partial<Record<Topic, number>>): Research
  */
 export function topicGain(topic: Topic, level: number): number {
   return rule('topicGain', topic, level)
+}
+
+/** What one level of a topic costs (`docs/context/research.md`: Cost of a topic, T135.3). */
+export interface TopicLevel {
+  /** The scholars' work it takes: one scholar of average Intellect puts in 1 a tick. */
+  work: number
+  /** The goods it uses up, in whole units. */
+  goods: Stock
+}
+
+/** What level `level` of `topic` costs: an improvement topic's each level dearer. */
+export function topicLevel(topic: Topic, level: number): TopicLevel {
+  return rule('topicLevel', topic, level)
 }

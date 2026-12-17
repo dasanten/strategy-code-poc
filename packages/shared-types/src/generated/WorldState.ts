@@ -148,6 +148,12 @@ cityRests?: { [key in string]: CityRest },
  */
 research?: { [key in string]: Research }, 
 /**
+ * How many Books of each topic and level have been written (`docs/context/research.md`:
+ * Book), by the Book: the world never holds more of one, as Books are only made by finishing
+ * a topic and never change their topic or level. Left out of a save while none is written.
+ */
+booksWritten?: { [key in Good]?: number }, 
+/**
  * Goes up each time a city goes to rest or wakes, so what is awake is looked up again.
  */
 restChanges?: number, };

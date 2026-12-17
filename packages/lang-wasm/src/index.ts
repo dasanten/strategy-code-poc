@@ -11,6 +11,7 @@ export * from './script-data.js'
 export * from './rules.js'
 export * from './research.js'
 export * from './areas.js'
+export * from './research.js'
 
 /** A finding at a place in a script. */
 export interface Diagnostic {

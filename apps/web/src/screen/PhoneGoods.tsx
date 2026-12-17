@@ -1,4 +1,4 @@
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel } from '../ui/goods-grid.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
 import type { GoodsShown } from './HudGoods.js'
 import { phoneGoods } from './phone-goods.js'
@@ -9,11 +9,11 @@ import { phoneGoods } from './phone-goods.js'
  */
 export function PhoneGoods({ goods }: { goods: GoodsShown }) {
   const shown = phoneGoods(goods.totals)
-  const label = `${shown.map((g) => `${GOOD_LABELS[g]} ${Math.floor(goods.totals[g])}`).join(', ')}${goods.oldText ? `, ${goods.oldText}` : ''}`
+  const label = `${shown.map((g) => `${goodLabel(g)} ${Math.floor(goods.totals[g])}`).join(', ')}${goods.oldText ? `, ${goods.oldText}` : ''}`
   return (
     <span className="hud-phone-goods" role="group" aria-label={`Goods: ${label}`}>
       {shown.map((g) => (
-        <span key={g} className="hud-good mono" title={GOOD_LABELS[g]} aria-hidden="true">
+        <span key={g} className="hud-good mono" title={goodLabel(g)} aria-hidden="true">
           <GoodIcon good={g} />
           {Math.floor(goods.totals[g])}
         </span>

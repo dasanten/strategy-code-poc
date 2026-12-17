@@ -1,5 +1,7 @@
 import {
   ACADEMY_MAX_SCHOLARS,
+  BOOK_COST_SHARE,
+  BOOK_WEIGHT,
   CROP_ROTATION_FOOD_GAIN,
   FOOTPRINT,
   IRON_PLOUGHS_FOOD_GAIN,
@@ -70,11 +72,38 @@ export function ResearchSection() {
         switch to another topic and come back. Goods used stay used.
       </p>
       <p>
+        <b>Books:</b> scholars who finish a topic write a <b>Book</b> of it, of an improvement topic
+        about the level they finished. It is left on the Academy's pile, and one of them carries it
+        to the realm's nearest storage as other output is. A Book is a good like any other, weighing{' '}
+        {num(BOOK_WEIGHT)} kg: it lies in piles and storages, is loaded, dropped where its carrier
+        dies, looted and stolen, and every card names it by its topic and level, as{' '}
+        <i>Book of Mining</i>. Losing a Book never takes away what the realm knows. A script sees a
+        stock's Books under <code>books</code>, and names one in orders as{' '}
+        <code>"book:mining:1"</code>.
+      </p>
+      <p>
+        <b>Learning from a Book:</b> a Book of a topic the realm doesn't know yet, at its Academy (on
+        the pile or in a scholar's hands), makes that topic cost {pct(BOOK_COST_SHARE)} of its work
+        and goods. The Book stays, and lacking one there, a scholar fetches it from the realm's
+        nearest storage that holds it. What the topic needs must still be known first: the
+        Academy's card says why a Book there helps nothing yet. A Book of an improvement level helps
+        with every level up to its own, and progress already made counts.
+      </p>
+      <p>
         <b>Pace:</b> Intellect and the skill <b>Scholarship</b> set it: twice the Intellect, twice
         as fast, and Scholarship adds up to {pct(SCHOLARSHIP_LIMIT)} more at its most, at{' '}
         {num(SKILL_MAX.scholarship)} points. Researching teaches Scholarship as working teaches a
         work skill, and a training ground teaches it too. More scholars finish sooner: the card says
         about how long the topic takes at their pace.
+      </p>
+      <p>
+        <b>The Research tab</b> in the sidebar (Realm) shows the whole tree, step by step: each
+        topic known, being researched (at which Academy, how far), open or not open yet. Tapping a
+        topic opens its card: what it gives and needs, what its next level takes of each good and
+        how much of it the realm's storages hold, and for an improvement topic its level and next
+        gain. <i>Send scholars</i> picks one of the realm's Academies and goes on to the who-list,
+        as Research on the Academy's card does; with no Academy the tab offers to build one. It
+        shows only the realm's own research.
       </p>
       <Table>
         <thead>

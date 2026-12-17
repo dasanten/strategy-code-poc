@@ -29,6 +29,10 @@ import {
 } from './game-wiring.js'
 import { DiplomacyTab } from '../diplomacy/DiplomacyTab.js'
 import { CitiesTab } from '../city/CitiesTab.js'
+import { ResearchTab } from '../research/ResearchTab.js'
+import { buildingOrder } from '../building/building-orders.js'
+import type { ControlMode } from '../realm/control-mode.js'
+import type { RealmOrderState } from './game-wiring.js'
 
 interface GameSidebarProps {
   /** What the Player sees, once the world came. */
@@ -52,6 +56,11 @@ interface GameSidebarProps {
   city: OpenCity
   cityView: CityView
   mapFocus: ReturnType<typeof useMapFocus>
+  /** The Research tab's sending: a realm order, so realm control mode first. */
+  realm: RealmOrderState
+  switchControlMode: (mode: ControlMode) => void
+  /** An admin on a creative server (ADR 0043). */
+  creative: boolean
 }
 
 /** The sidebar and its tabs (ADR 0044: one open at a time). */
@@ -229,6 +238,35 @@ export function GameSidebar(props: GameSidebarProps) {
               show={props.mapFocus.show}
             />
           ),
+        )}
+      {world &&
+        sideTab(
+          'research',
+          <ResearchTab
+            card={world.research}
+            realmId={world.home.realmId}
+            buildings={world.buildings}
+            lastSeen={world.lastSeen.buildings}
+            cities={knownCities}
+            creative={props.creative}
+            onSend={(academyId, topic) => {
+              // Research is a realm order: its who-list shows in the dock (on a phone, the sheet).
+              const academy = world.buildings.find((b) => b.id === academyId)
+              const order = academy && buildingOrder('research', academy, 'academy', { topic })
+              if (!academy || !order) return
+              props.switchControlMode('realm')
+              if (phone) foldSidebar()
+              props.realm.startAbout(order, academy)
+            }}
+            onBuild={() => {
+              props.switchControlMode('realm')
+              if (phone) foldSidebar()
+              // The Build menu shows in the dock in place of an open tile card.
+              setSelectedTile(undefined)
+              props.realm.setRealmOrder({ step: 'menu' })
+            }}
+            onShow={(p) => showOnMap(p.x, p.y)}
+          />,
         )}
       {world &&
         sideTab(

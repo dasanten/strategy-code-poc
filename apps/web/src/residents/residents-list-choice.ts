@@ -4,7 +4,7 @@ import { WEAPONS } from '../world/world.js'
 import { ageInYears, stockWeight } from '@csp/lang-wasm'
 import { bestWeapon, isArmed } from './stats.js'
 import type { Resident, SkillName, Weapon } from '@csp/shared-types'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel } from '../ui/goods-grid.js'
 import { SKILL_LABELS, STAT_LABELS } from './resident-labels.js'
 import { gearLine, learnedSkills, type ListedResident } from './residents-list-view.js'
 import { isIdle, type ResidentGroup } from './residents-view.js'
@@ -77,7 +77,7 @@ export const WEAPON_OPTIONS: readonly { value: WeaponFilter; label: string }[] =
   { value: 'any', label: 'Anyone' },
   { value: 'armed', label: 'Has weapons' },
   { value: 'unarmed', label: 'No weapons' },
-  ...WEAPONS.map((value) => ({ value, label: GOOD_LABELS[value] })),
+  ...WEAPONS.map((value) => ({ value, label: goodLabel(value) })),
 ]
 export const DOING_OPTIONS: readonly { value: DoingFilter; label: string }[] = [
   { value: 'any', label: 'Anyone' },

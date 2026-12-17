@@ -7,7 +7,7 @@ import type {
   ScriptSummary,
 } from '@csp/shared-types'
 import { GOODS } from '../world/world.js'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel } from '../ui/goods-grid.js'
 import { STAT_BASE_MAX, TRAINED_CAP_SHARE } from '@csp/balance'
 import { bornIn } from './estimates.js'
 
@@ -21,7 +21,7 @@ export const goodsIn = (stock: Stock | undefined) =>
 /** Some goods in words, each times `times`: "4 iron ore". */
 export const stockText = (stock: Stock, times = 1) =>
   goodsIn(stock)
-    .map(([g, n]) => `${n * times} ${GOOD_LABELS[g].toLowerCase()}`)
+    .map(([g, n]) => `${n * times} ${goodLabel(g).toLowerCase()}`)
     .join(', ')
 
 export const STAT_LABELS: Record<StatName, string> = {

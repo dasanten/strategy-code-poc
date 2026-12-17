@@ -18,7 +18,7 @@ import type {
 import type { JumpEntry, JumpKind } from './admin-jump.js'
 import { buildingCount } from '../city/city-view.js'
 import { BUILDING_NAMES } from '../map/palette.js'
-import { GOOD_LABELS, orderDoing } from '../residents/Residents.js'
+import { goodLabel, orderDoing } from '../residents/Residents.js'
 import { horseAgeText } from '../screen/selection-view.js'
 
 /*
@@ -94,7 +94,7 @@ export interface InspectorCard {
 /** Goods in words: "4 iron ore, 2 wood", or "nothing". */
 function goodsText(stock: Stock | undefined): string {
   const parts = GOODS.filter((g) => (stock?.[g] ?? 0) > 0).map(
-    (g) => `${stock![g]} ${GOOD_LABELS[g].toLowerCase()}`,
+    (g) => `${stock![g]} ${goodLabel(g).toLowerCase()}`,
   )
   return parts.length > 0 ? parts.join(', ') : 'nothing'
 }
