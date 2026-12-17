@@ -4,7 +4,7 @@
 import { CHILD_GOODS, RECIPES, WORKPLACE_SKILL } from '../../world/narrowed.js'
 import { BUILDABLE, MAX_WORKERS } from '../../building/building.js'
 import { NODE_GOOD, CARRYING_A_CHILD, NO_CHILD_FEEDS, NO_FOOD_TO_FEED } from '@csp/shared-types'
-import { GOODS } from '../../world/world.js'
+import { goodsIn } from '../../ui/goods-grid.js'
 import type { Building, Carriage, KnownNode, Pile, Stock, Diplomacy, Good } from '@csp/shared-types'
 import { BUILDING_NAMES } from '../../map/palette.js'
 import { handOverProblem, heirProblem, type Serving } from '../../world/world-rules.js'
@@ -412,7 +412,7 @@ function ordersOffered(h: ResidentHere): {
     for (const id of ['build', 'roadTo', 'wallTo', 'tearDown'] as const) miss(id, unfit('build'))
     miss('breed', unfit('breed horses'))
   }
-  if (h.carries || goodsOnTile(h, h.adult ? GOODS : CHILD_GOODS)) {
+  if (h.carries || goodsOnTile(h, h.adult ? undefined : CHILD_GOODS)) {
     add(row('goods', 'Goods…', { opens: true }))
   } else miss('goods', 'nothing carried or here to pick up')
   // From a storage of the realm, as an errand (`CONTEXT.md`: Errand).
@@ -563,11 +563,11 @@ export function residentRows(h: ResidentHere): {
 }
 
 /**
- * Whether there are some of `goods` on a resident's tile to pick up: on the ground, stored, at a
- * site, on a carriage or carried by someone Down there.
+ * Whether there are some of `goods` (by default any) on a resident's tile to pick up: on the
+ * ground, stored, at a site, on a carriage or carried by someone Down there.
  */
-function goodsOnTile(h: ResidentHere, goods: readonly Good[]): boolean {
-  const some = (stock: Stock | undefined) => !!stock && goods.some((g) => (stock[g] ?? 0) > 0)
+function goodsOnTile(h: ResidentHere, goods?: readonly Good[]): boolean {
+  const some = (stock: Stock | undefined) => goodsIn(stock).some((g) => !goods || goods.includes(g))
   return (
     some(h.pile?.goods) ||
     some(h.storage?.stock) ||

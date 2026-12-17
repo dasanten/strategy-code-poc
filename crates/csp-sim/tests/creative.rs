@@ -74,6 +74,18 @@ fn goods_given_and_taken_land_in_a_storage_and_never_go_below_none() {
 }
 
 #[test]
+fn a_book_given_counts_as_written() {
+    let (mut world, terrain, _) = city_world(4.0, 4.0);
+    let mut storage = building("s1", BuildingKind::Storage, 14.0, 10.0);
+    storage.city_id = Some("c1".into());
+    world.buildings.push(storage);
+    let mining = csp_sim::research::books::book(csp_shared::world::Topic::Mining, 1);
+    assert_eq!(give_goods(&mut world, "s1", mining, 2.0), Ok(2.0));
+    assert_eq!(world.books_written.get(&mining), Some(&2));
+    assert_sound(&world, &terrain);
+}
+
+#[test]
 fn goods_given_and_taken_land_in_a_carriage_up_to_what_it_holds() {
     let (mut world, terrain, _) = city_world(4.0, 4.0);
     world.carriages.push(Carriage {

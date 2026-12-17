@@ -22,7 +22,9 @@ describe('the locks', () => {
     expect(makeLock('sword', 'smithy', {})).toBe('needs Arms: research it on the Research tab')
     const smiths = { mining: 1, smelting: 1, smithing: 1 }
     expect(makeLock('sword', 'smithy', smiths)).toBe('needs Arms: research it on the Research tab')
-    expect(makeLock('steel', 'smelter', smiths)).toBe('needs Steel: research it on the Research tab')
+    expect(makeLock('steel', 'smelter', smiths)).toBe(
+      'needs Steel: research it on the Research tab',
+    )
     expect(makeLock('iron', 'smelter', smiths)).toBeUndefined()
   })
 })

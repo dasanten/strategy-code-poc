@@ -89,7 +89,8 @@ fn holder(world: &WorldState, id: &str) -> Result<Holder, String> {
 }
 
 /// Gives `amount` units of `good` to the storage or carriage `id`, from nothing. A carriage takes
-/// no more than it holds. Answers the units given.
+/// no more than it holds. A Book given counts as written, as the stock floor's do. Answers the
+/// units given.
 pub fn give_goods(
     world: &mut WorldState,
     id: &str,
@@ -113,6 +114,9 @@ pub fn give_goods(
         }
     };
     *stock.entry(good).or_insert(0.0) += units;
+    if good.book().is_some() {
+        *world.books_written.entry(good).or_insert(0) += units as u32;
+    }
     Ok(units)
 }
 

@@ -123,6 +123,22 @@ fn a_city_knows_from_another_what_that_one_knew_then_at_the_higher_level() {
 }
 
 #[test]
+fn a_city_drops_its_progress_on_a_level_it_knows_from_another() {
+    let mut world = create_world(&plains(50), 1);
+    learn(&mut world, "realm", Topic::Mining);
+    world.research.get_mut("realm").unwrap().known.insert(Topic::Forestry, 2);
+    let begun = csp_shared::world::TopicProgress { work: 5.0, ..Default::default() };
+    let city = world.research.entry("city".into()).or_default();
+    for t in [Topic::Mining, Topic::Forestry, Topic::Masonry] {
+        city.progress.insert(t, begun.clone());
+    }
+    inherit_knowledge(&mut world, "realm", "city");
+    // What it had begun of a topic the realm didn't know goes on.
+    let left: Vec<Topic> = world.research["city"].progress.keys().copied().collect();
+    assert_eq!(left, vec![Topic::Masonry]);
+}
+
+#[test]
 fn its_academys_topic_is_in_its_reserve_less_what_lies_there() {
     use ResourceKind::{Forest, IronOre, Stone};
     let (mut world, _terrain, id) = village_with(&[Forest, Stone, IronOre]);

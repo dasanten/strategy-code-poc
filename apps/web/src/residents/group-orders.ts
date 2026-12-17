@@ -1,5 +1,5 @@
 import { CARRYING_A_CHILD, NO_FOOD_TO_FEED } from '@csp/shared-types'
-import { GOODS } from '../world/world.js'
+import { goodsIn } from '../ui/goods-grid.js'
 import { boarderProblem, canHandle, canWork } from '@csp/lang-wasm'
 import { boardVesselProblems } from '../world/world-rules.js'
 import { isAt } from '../building/footprint.js'
@@ -261,8 +261,8 @@ export type GroupResident = Pick<
     Pick<Resident, 'carrying' | 'order' | 'script' | 'queue' | 'aboard' | 'riding' | 'equipped'>
   >
 
-/** The goods carried, at least one unit of each. */
-const carriedGoods = (stock: Stock): Good[] => GOODS.filter((g) => (stock[g] ?? 0) > 0)
+/** The goods carried, Books too, at least one unit of each. */
+const carriedGoods = (stock: Stock): Good[] => goodsIn(stock)
 
 /**
  * Orders a child can't take (`CONTEXT.md`: Child): working, building, driving. Goods they handle

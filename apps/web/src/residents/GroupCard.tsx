@@ -45,7 +45,7 @@ import { isAt } from '../building/footprint.js'
 import { PanelFoot, type OrderPanelSpec, CommandBar, OrderGrid } from '../screen/CommandBar.js'
 import { groupSwapChoices } from './equipment-view.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
-import { GOODS } from '../world/world.js'
+import { orderableGoods } from '../research/own-research.js'
 import { goodLabel } from '../ui/goods-grid.js'
 import { GroupRelocateBlock } from './resident-blocks.js'
 import { HaulBlock } from './HaulBlock.js'
@@ -374,7 +374,7 @@ export function GroupCard({
               value={good}
               onChange={(e) => setGood(e.target.value as Good)}
             >
-              {GOODS.map((g) => (
+              {orderableGoods().map((g) => (
                 <option key={g} value={g}>
                   {goodLabel(g)}
                 </option>

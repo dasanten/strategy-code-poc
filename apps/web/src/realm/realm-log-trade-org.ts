@@ -4,6 +4,7 @@
  */
 import type { DeliveryView, PunishmentEnd, RealmEvent } from '@csp/shared-types'
 import type { EventLine } from './realm-log.js'
+import { goodText } from './realm-log-goods.js'
 
 /** Why the army headed home, to end a sentence about `city`; nothing if it got what it came for. */
 function punishmentEnd(why: PunishmentEnd | undefined, city: string): string {
@@ -134,7 +135,7 @@ export function punishedLine(e: Extract<RealmEvent, { kind: 'punished' }>): Even
  * the realm log.
  */
 export function describeDelivery(d: DeliveryView): string {
-  const what = `${d.units} ${d.good.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`)}`
+  const what = `${d.units} ${goodText(d.good)}`
   const job = d.kind === 'delivery' ? `${what} to ${d.city}` : `up to ${what} from ${d.city}`
   const state = d.underway ? 'a caravan is on it' : 'waiting for a caravan at the warehouse'
   return `${d.kind === 'delivery' ? 'Delivery' : 'Pick-up'} of ${job}: ${state}.`

@@ -9,6 +9,7 @@ import { formatMove } from '../diplomacy/standing-view.js'
 import { debtLine, punishedLine } from './realm-log-trade-org.js'
 export { describeDelivery } from './realm-log-trade-org.js'
 import { heirLapsedText } from './heir-lines.js'
+import { goodText } from './realm-log-goods.js'
 import { researchLine } from './realm-log-research.js'
 
 /** How bad an event is, for its colour in the log. */
@@ -1022,14 +1023,9 @@ function cap(text: string): string {
   return text[0]!.toUpperCase() + text.slice(1)
 }
 
-/** A good's name in a sentence: `ironOre` is "iron ore". */
 /** How far a trade moved standing, as the end of its line (`CONTEXT.md`: Trade section). */
 function standingMoved(moved: StandingMove | undefined): string {
   return moved ? ` Standing with ${moved.name} ${formatMove(moved.by)}.` : ''
-}
-
-function goodText(good: string): string {
-  return good.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`)
 }
 
 /** Who holds a town hall or took a city, by the name the log has for them: most are a realm. */

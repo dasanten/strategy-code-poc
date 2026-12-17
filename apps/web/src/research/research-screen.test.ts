@@ -220,6 +220,25 @@ describe('a Book on the topic card (T135.7)', () => {
     )
   })
 
+  it('counts what a level still takes by the Book at the Academy on it, as its progress is', () => {
+    const full = topicLevel('mining', 1)
+    const on = { ...academy, topic: 'mining' as const, scholars: 1 }
+    const at = (book: 'book:mining:1' | null) =>
+      topicCard(
+        card({ academies: { a1: { ...on, book } }, progress: { mining: 0.5 } }),
+        [],
+        'mining',
+        {},
+        1440,
+      )
+    const food = (tc: ReturnType<typeof topicCard>) => tc.takes.find((t) => t.good === 'food')!
+    const helped = Math.ceil(full.goods.food! * 0.25)
+    expect(food(at(null)).takes).toBe(full.goods.food)
+    expect(food(at('book:mining:1')).takes).toBe(helped)
+    expect(food(at('book:mining:1')).left).toBe(Math.ceil(helped / 2))
+    expect(at('book:mining:1').scholarDays).toBeCloseTo(at(null).scholarDays! * 0.25)
+  })
+
   it('says what the realm must know first, and nothing for a Book of a level it knows', () => {
     const locked = topicCard(card({ books: { steel: 1 } }), [], 'steel', {}, 1440)
     expect(locked.book).toBe('Your realm has a Book of it: it helps once your realm knows Arms')

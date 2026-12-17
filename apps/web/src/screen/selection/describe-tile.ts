@@ -8,7 +8,7 @@ import { HOUSING_ROOM } from '../../world/narrowed.js'
 import { SHARES_A_TILE, MAX_WORKERS, isStone, isSiegeSite } from '../../building/building.js'
 import { NODE_GOOD, NODE_WORKPLACE } from '@csp/shared-types'
 import { unhitchProblem, repairable } from '@csp/lang-wasm'
-import { GOODS, isDown } from '../../world/world.js'
+import { isDown } from '../../world/world.js'
 import { MAP_SIZE, STABLE_CAPACITY } from '@csp/balance'
 import { carriagePulledBy } from '../../transport/carriages.js'
 import { riderOf } from '../../transport/horse-rules.js'
@@ -21,6 +21,7 @@ import { BUILDING_NAMES } from '../../map/palette.js'
 import { regionLine } from '../../map/land.js'
 import { lastSeenText } from '../../building/last-seen.js'
 import { describeOccupation } from '../../city/city-view.js'
+import { goodsIn } from '../../ui/goods-grid.js'
 import { academyLines } from '../../research/research-view.js'
 import { besideVessel } from '../../transport/vessels.js'
 import {
@@ -198,7 +199,7 @@ export function describeTile(t: TileThings, goodLabels: Record<string, string>):
       if (building.stock && stable) {
         stableFood = stableFoodMeter(building.stock.food ?? 0, horsesHere)
         const rest: Stock = { ...building.stock, food: 0 }
-        if (GOODS.some((g) => (rest[g] ?? 0) > 0)) lists.push(goodsList('Goods', rest, ''))
+        if (goodsIn(rest).length > 0) lists.push(goodsList('Goods', rest, ''))
       } else if (building.stock) lists.push(goodsList('Goods', building.stock, 'Nothing in it'))
       const coming = live?.stock && onTheWayList(live, t, goodLabels)
       if (coming) lists.push(coming)

@@ -31,6 +31,8 @@ import type {
   ScriptSummary,
   TrainingSubject,
 } from '@csp/shared-types'
+import { orderableGoods } from '../research/own-research.js'
+import { goodsIn } from '../ui/goods-grid.js'
 import { BUILDING_NAMES } from '../city/city-view.js'
 import { goodLabel, subjectLabel } from '../residents/Residents.js'
 import { gonePlace } from './saved-queues.js'
@@ -69,9 +71,16 @@ const TICKS_PER_GAME_MINUTE = TICKS_PER_GAME_HOUR / 60
 /** The Store order the card gives: everything carried, keeping their own Food. */
 export const STORE_ALL = { kind: 'store', goods: [...GOODS] as Good[] } satisfies OrderRequest
 
-/** `STORE_ALL` for this resident: a child stores only the goods children may (`CONTEXT.md`: Child). */
-export function storeAll(r: Pick<Resident, 'bornAt'>, tick: number): typeof STORE_ALL {
-  return canWork(r as Resident, tick) ? STORE_ALL : { kind: 'store', goods: [...CHILD_GOODS] }
+/**
+ * `STORE_ALL` for this resident, with the Books the realm holds and those they carry: a child
+ * stores only the goods children may (`CONTEXT.md`: Child).
+ */
+export function storeAll(
+  r: Pick<Resident, 'bornAt' | 'carried'>,
+  tick: number,
+): typeof STORE_ALL {
+  if (!canWork(r as Resident, tick)) return { kind: 'store', goods: [...CHILD_GOODS] }
+  return { kind: 'store', goods: [...new Set([...orderableGoods(), ...goodsIn(r.carried)])] }
 }
 
 /**

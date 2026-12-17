@@ -7,7 +7,7 @@ import { researchFactors, type ResearchFactors } from '@csp/lang-wasm'
 import { TOPIC_SPECS } from '@csp/balance'
 import type { Good, ResearchCard, Topic } from '@csp/shared-types'
 import { goodLabel } from '../ui/goods-grid.js'
-import { bookOf } from '../world/world.js'
+import { bookGood, bookOf, GOODS } from '../world/world.js'
 
 /** Every factor at 1: a realm that knows none of the topics. */
 const NO_FACTORS: ResearchFactors = {
@@ -21,16 +21,22 @@ const NO_FACTORS: ResearchFactors = {
   carry: 1,
 }
 
-let own: { realmId: string | null; factors: ResearchFactors; known: ResearchCard['known'] } = {
+let own: {
+  realmId: string | null
+  factors: ResearchFactors
+  known: ResearchCard['known']
+  books: ResearchCard['books']
+} = {
   realmId: null,
   factors: NO_FACTORS,
   known: {},
+  books: {},
 }
 
 /** Keeps what the realm `realmId` knows, from its research card. */
 export function setOwnResearch(realmId: string | null, card: ResearchCard | undefined): void {
   if (!card) return
-  own = { realmId, factors: researchFactors(card.known), known: card.known }
+  own = { realmId, factors: researchFactors(card.known), known: card.known, books: card.books }
 }
 
 /** Keeps what the same realm knows now, from a tick's research card; nothing without one. */
@@ -83,6 +89,15 @@ export const ownKnown = (): ResearchCard['known'] => own.known
 export function tradeLabel(good: Good): string {
   const note = bookNote(good)
   return note ? `${goodLabel(good)} (${note})` : goodLabel(good)
+}
+
+/**
+ * The goods an order can name with no one place to read them from (Fetch, Haul, Store): every
+ * plain good, and of each topic the realm holds a Book of its highest one (T135.7).
+ */
+export function orderableGoods(): Good[] {
+  const books = (Object.entries(own.books) as [Topic, number][]).map(([t, n]) => bookGood(t, n))
+  return [...GOODS, ...books]
 }
 
 /**

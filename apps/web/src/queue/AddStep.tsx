@@ -1,6 +1,6 @@
 import { Fragment, useContext, useState, type ReactNode } from 'react'
 import { FEED_UNITS, HAUL_KEEP_FOOD } from '@csp/balance'
-import { GOODS } from '../world/world.js'
+import { orderableGoods } from '../research/own-research.js'
 import { GEAR } from '../residents/equipment-view.js'
 import type {
   BuildingKind,
@@ -373,7 +373,7 @@ function GoodsAsk({ onAnswer }: { onAnswer: (goods: Stock) => void }) {
   const picked = Object.values(units).some((n) => (n ?? 0) > 0)
   return (
     <>
-      {GOODS.map((g) => (
+      {orderableGoods().map((g) => (
         <label className="goods-row small" key={g}>
           <span>{goodLabel(g)}</span>
           <input
@@ -504,7 +504,7 @@ function HaulAsk({
         <div key={String(back)}>
           <span className="small muted">{back ? 'Back from there' : 'To the other stop'}</span>
           <div className="chips">
-            {GOODS.map((g) => (
+            {orderableGoods().map((g) => (
               <label className="chip" key={g}>
                 <input
                   type="checkbox"

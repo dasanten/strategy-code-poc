@@ -1,5 +1,5 @@
 import { FEED_UNITS } from '@csp/balance'
-import { GOODS } from '../world/world.js'
+import { orderableGoods } from '../research/own-research.js'
 import { MAX_WORKERS, recipeGood } from '../building/building.js'
 import { RECIPES } from '../world/narrowed.js'
 import { nearCityAreaAll } from '@csp/lang-wasm'
@@ -795,7 +795,7 @@ export function planOrder(
     case 'research':
       return { order: { kind: 'task', task: 'research', academyId: p.id }, at }
     case 'store':
-      return { order: { kind: 'store', goods: [...GOODS], to: p.id } }
+      return { order: { kind: 'store', goods: orderableGoods(), to: p.id } }
     case 'fetch':
       return { order: { kind: 'fetch', goods: a?.ask === 'goods' ? a.goods : {}, from: p.id } }
     case 'pickUp':

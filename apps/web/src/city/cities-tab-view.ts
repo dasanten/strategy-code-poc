@@ -6,7 +6,7 @@ import { agoText } from '../building/last-seen.js'
 import { FAR_SCALE } from '../map/camera.js'
 import { cityRelationship, type Viewer } from '../map/tokens.js'
 import { housingRoom } from './city.js'
-import { GOODS } from '../world/world.js'
+import { goodsIn } from '../ui/goods-grid.js'
 import type { Relationship } from '../ui/theme.js'
 
 /** The Cities tab's lists, in this order (`CONTEXT.md`: Cities tab). */
@@ -104,7 +104,7 @@ export function cityStock(city: Pick<City, 'id'>, buildings: readonly Building[]
     for (const [good, n] of Object.entries(b.stock ?? {}) as [Good, number][])
       totals.set(good, (totals.get(good) ?? 0) + n)
   }
-  return GOODS.filter((g) => (totals.get(g) ?? 0) > 0).map((good) => ({
+  return goodsIn(Object.fromEntries(totals)).map((good) => ({
     good,
     amount: totals.get(good)!,
   }))

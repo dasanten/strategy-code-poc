@@ -1,10 +1,10 @@
 import { ROAD_LINE_MAX_TILES, statValue } from '@csp/balance'
 import { CARRYING_A_CHILD } from '@csp/shared-types'
-import { GOODS, isDown } from '../world/world.js'
+import { isDown } from '../world/world.js'
 import { putAwayUnits, unitsThatFit } from '@csp/lang-wasm'
 import { wrapDelta } from '../world/terrain.js'
 import type { Resident } from '@csp/shared-types'
-import { goodLabel } from '../ui/goods-grid.js'
+import { goodLabel, goodsIn } from '../ui/goods-grid.js'
 import { MAX_WORKERS, roadLine } from '../building/building.js'
 import { BUILDING_NAMES } from '../map/palette.js'
 import { groupSkip, type GroupOrder, type GroupSeen } from '../residents/group-orders.js'
@@ -238,7 +238,7 @@ export function whyNot(
     if (drivenCarriageId({ order: r.order ?? null })) return 'the driver can’t board'
   }
   // Their own Food stays in their hands (`CONTEXT.md`: Own food).
-  if (order.kind === 'store' && !GOODS.some((g) => putAwayUnits(g, r.carried[g] ?? 0) > 0))
+  if (order.kind === 'store' && !goodsIn(r.carried).some((g) => putAwayUnits(g, r.carried[g] ?? 0) > 0))
     return 'carries nothing to store'
   if (order.kind === 'relocate') {
     if (r.carrying) return CARRYING_A_CHILD

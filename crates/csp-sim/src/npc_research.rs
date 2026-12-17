@@ -497,7 +497,8 @@ pub fn start_research(world: &mut WorldState, city: &City, i: usize, job: &CityJ
 
 /// What `from` (a realm or an NPC city) knows, `to` (an NPC city) knows from now on too, each
 /// topic at the higher of their levels (`docs/context/research.md`: A daughter city; NPC cities
-/// research: a self-managed city goes on with its realm's knowledge). Progress stays with `from`.
+/// research: a self-managed city goes on with its realm's knowledge). Progress stays with `from`,
+/// and what `to` had begun of a level it knows now is over.
 pub fn inherit_knowledge(world: &mut WorldState, from: &str, to: &str) {
     let known: Vec<(Topic, u32)> = crate::research::knowledge::known_topics(world, from);
     if known.is_empty() {
@@ -508,6 +509,7 @@ pub fn inherit_knowledge(world: &mut WorldState, from: &str, to: &str) {
         let had = entry.known.get(&topic).copied().unwrap_or(0);
         if level > had {
             entry.known.insert(topic, level);
+            entry.progress.shift_remove(&topic);
         }
     }
 }

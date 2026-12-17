@@ -214,7 +214,14 @@ export function topicCard(
   const next = row.level + 1
   const cost = topicLevel(t, next)
   const done = row.share ?? 0
-  const takes = (Object.entries(cost.goods) as [Good, number][]).map(([good, n]) => ({
+  // With a Book at the Academy on it the level costs less, and its progress is of that cost, as
+  // the server counts it (`book_cost` in `crates/csp-sim/src/research/books.rs`).
+  const helped = Object.values(card.academies).some((a) => a.topic === t && a.book)
+  const part = helped ? BOOK_COST_SHARE : 1
+  const goods = (Object.entries(cost.goods) as [Good, number][]).map(
+    ([good, n]) => [good, helped ? Math.ceil(n * part - 1e-9) : n] as const,
+  )
+  const takes = goods.map(([good, n]) => ({
     good,
     takes: n,
     left: Math.max(0, Math.ceil(n * (1 - done) - 1e-9)),
@@ -226,7 +233,7 @@ export function topicCard(
     nextLevel: next,
     nextLabel: levelLabel(t, next),
     takes,
-    scholarDays: cost.work / ticksPerDay,
+    scholarDays: (cost.work * part) / ticksPerDay,
     ...bookLine(card, row, next),
     ...(isImprovement(t) ? { nextGain: topicGain(t, next) - gainNow, gainNow } : {}),
   }
