@@ -320,14 +320,20 @@ pub fn plan_scholars(
     // and none working for a good still below its reserve (Tools for its workers): the others go on
     // with it (decided overnight, T135.9).
     let hands: Vec<usize> = spare.iter().copied().filter(|&i| free(i)).collect();
-    let mut working: Vec<usize> = hands.iter().copied().filter(|&i| works(i)).collect();
+    let mut working: Vec<usize> = hands.iter().copied().filter(|&i| !was(i) && works(i)).collect();
     let half = working.len().div_ceil(2);
-    let mut picked: Vec<usize> = hands.iter().copied().filter(|&i| was(i)).collect();
+    // A scholar the pass put back at a farm farms there, but while one in five apply.
+    let mut picked: Vec<usize> = hands.iter().copied().filter(|&i| was(i) && !farms(i)).collect();
     if !new_ones {
         // Below its reserve those past what its spare hands give stop at once.
-        let given = hands.iter().filter(|&&i| idle(i)).count() + half;
+        let at_work = hands.iter().filter(|&&i| works(i)).count();
+        let given = hands.iter().filter(|&&i| idle(i)).count() + at_work.div_ceil(2);
         picked.truncate(given);
     } else {
+        let share = scholar_share(world, city);
+        let farmed: Vec<usize> = hands.iter().copied().filter(|&i| was(i) && farms(i)).collect();
+        let room = share.saturating_sub(picked.len()).min(farmed.len());
+        picked.extend(&farmed[..room]);
         picked.extend(hands.iter().copied().filter(|&i| !was(i) && idle(i)));
         // Those working for the good it holds most of past its reserve first.
         let stock = crate::queries::npc_trade::npc_city_stock(world, city);
@@ -350,7 +356,7 @@ pub fn plan_scholars(
         // Well above its reserve, one in five of its grown residents: its farmers past those
         // that feed it first, then those working for the good it holds most of.
         if food == ScholarFood::Above {
-            let wanted = scholar_share(world, city);
+            let wanted = share;
             let farmers = hands.iter().copied().filter(|&i| !was(i) && farms(i));
             let more: Vec<usize> = farmers.chain(working).collect();
             let room = wanted.saturating_sub(picked.len());
