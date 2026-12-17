@@ -272,8 +272,8 @@ pub fn plan_topic(world: &mut WorldState, city: &City, size: i32) {
 /// spare hands nothing short had a use for, those who were its scholars first, then the idle and
 /// those working for surplus; never its road crew or scouts. While its Food is above its reserve it
 /// keeps one scholar in five of its grown residents (`NPC_SCHOLAR_SHARE`, Daniel, 2026-12-17):
-/// past its spare hands, from its farmers beyond those that feed it, then from those working for
-/// the good it holds most of. Up to `ACADEMY_MAX_SCHOLARS`, none while its Food runs short, and
+/// past its spare hands, from its farmers beyond those that feed it, never from those working for
+/// other goods: one in five is the most it aims for, fewer when its farms spare no more. Up to `ACADEMY_MAX_SCHOLARS`, none while its Food runs short, and
 /// below its reserve no new one and none past what its spare hands give. Returns them.
 pub fn plan_scholars(
     world: &WorldState,
@@ -353,14 +353,12 @@ pub fn plan_scholars(
         working.sort_by(|&a, &b| past(b).total_cmp(&past(a)));
         let more = half.saturating_sub(picked.len()).min(working.len());
         picked.extend(working.drain(..more));
-        // Well above its reserve, one in five of its grown residents: its farmers past those
-        // that feed it first, then those working for the good it holds most of.
+        // Well above its reserve, up to one in five of its grown residents from its farmers past
+        // those that feed it.
         if food == ScholarFood::Above {
-            let wanted = share;
             let farmers = hands.iter().copied().filter(|&i| !was(i) && farms(i));
-            let more: Vec<usize> = farmers.chain(working).collect();
-            let room = wanted.saturating_sub(picked.len());
-            picked.extend(more.into_iter().take(room));
+            let room = share.saturating_sub(picked.len());
+            picked.extend(farmers.take(room));
         }
     }
     // With none, one scholar still while research is the way to a good it is short of and can't

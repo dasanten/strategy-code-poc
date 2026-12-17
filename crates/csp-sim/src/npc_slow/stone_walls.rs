@@ -34,12 +34,14 @@ const SEASON_DAYS: usize = (TICKS_PER_GAME_YEAR / TICKS_PER_GAME_DAY / 4.0) as u
 /// #1379).
 const GATE_BY_DAY: usize = 70;
 
-/// The share of its outer wall of stone at the end of the season (53% when measured once a town
+/// The share of its outer wall of stone at the end of the season (26% when measured with one
+/// scholar in five, T135.12: a topic's Stone, in its reserve while it researches, competes with
+/// its walls; 39% just before it, with research; 53% when measured once a town
 /// no longer begins a smithy it can't get the Iron for, #1487; 30% before it, with Hills past its
 /// land and the Stone it sets aside for its wall never short, Epic 113; 31% before that;
 /// 40% on open plains before #1379; 62% before its wooden walls decayed, Epic 97:
 /// once worn their repairs take a Wood a tile, Wood its quarry and upgrade then wait on).
-const SHARE_BY_SEASON: f64 = 0.3;
+const SHARE_BY_SEASON: f64 = 0.2;
 
 #[test]
 #[ignore = "57.8 s alone: runs a town for a game season"]

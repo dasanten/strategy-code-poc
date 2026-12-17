@@ -436,8 +436,8 @@ export TOPIC_SPECS = TopicSpecs;
 /// The share of its grown residents an NPC city keeps as scholars while its Food is above its
 /// reserve and it has a topic (`docs/context/npc-cities.md`: NPC research): one in five (Daniel,
 /// 2026-12-17), rounded down, up to the room in its Academy (`ACADEMY_MAX_SCHOLARS`). Those
-/// past its spare hands come from its farmers beyond those that feed it, then from those working
-/// for the good it holds most of, so its surplus Food goes into research.
+/// past its spare hands come from its farmers beyond those that feed it, so its surplus Food goes
+/// into research; fewer when its farms spare no more.
 pub const NPC_SCHOLAR_SHARE: f64 = 0.2;
 
 /// Game days of its residents' eating its Food must be above its reserve before an NPC city takes

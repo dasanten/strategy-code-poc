@@ -40,7 +40,7 @@ people off the farms and uses up what they make too much of. It ships with a res
   then improvement levels. Scholars come from its spare hands, after Food and what is short.
   While its Food is above its reserve and it has a topic (Daniel, 2026-12-17), it keeps one scholar
   per five grown residents, up to the room in its Academy: past its spare hands, from its farmers
-  beyond those that feed it, then from workers of the good it holds most of. They stop at once when
+  beyond those that feed it, fewer when its farms can spare no more. They stop at once when
   its Food falls below its reserve.
   How (T135.9, `npc-cities.md`: NPC research): its Academy doesn't wait for its founding party's
   Wood and Stone while research is the way to a short good it can't make, and then one worker

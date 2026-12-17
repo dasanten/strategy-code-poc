@@ -275,7 +275,7 @@ fn no_more_scholars_than_its_academy_has_room_for() {
 }
 
 #[test]
-fn spare_hands_first_then_farmers_past_its_feeders_then_workers_of_what_it_holds_most() {
+fn spare_hands_first_then_farmers_past_its_feeders_and_no_other_workers() {
     let (mut world, id) = scholar_village(25);
     let home = npc_home(&world, &id).expect("a home").clone();
     let camp = building("camp", BuildingKind::LumberCamp, None, home.x + 30.0, home.y);
@@ -303,9 +303,9 @@ fn spare_hands_first_then_farmers_past_its_feeders_then_workers_of_what_it_holds
     let spare: Vec<usize> = (0..7).map(|i| living[i]).collect();
     let picked = plan(&world, &id, &spare, &mut jobs, &Jobs::new());
     // The idle one and, of those at surplus work, half less those taken: one at the lumber camp
-    // (it holds most Wood past its reserve). Then, up to five, its two farmers and the other at
-    // the lumber camp. Nobody from the quarry.
-    let want = [living[6], living[2], living[4], living[5], living[3]];
+    // (it holds most Wood past its reserve). Then, toward five, its two farmers, and no more:
+    // nobody else working for a good is taken for one in five.
+    let want = [living[6], living[2], living[4], living[5]];
     assert_eq!(picked, want);
 }
 
