@@ -41,6 +41,7 @@ import { decodeExploredCounts } from '../map/chunk-codec.js'
 import { lastSeenByKind, type LastSeen } from '../building/last-seen.js'
 import { CityWatch, type WatchEnded } from './city-watch.js'
 import { feedMirror } from './world-mirror.js'
+import { setOwnResearch, updateOwnResearch } from '../research/own-research.js'
 
 /**
  * `throttled`: the server closed the socket for sending too much; it reconnects after a wait.
@@ -236,6 +237,7 @@ export function useWorld(onLoggedOut: () => void) {
               answer(undefined)
             }
           }
+          setOwnResearch(msg.home.realmId, msg.research)
           entities = new Map(msg.entities.map((e) => [e.id, e]))
           remembered = new Map(msg.lastSeen.map((e) => [e.id, e]))
           const exploredCounts = decodeExploredCounts(msg.exploredCounts ?? [])
@@ -289,6 +291,7 @@ export function useWorld(onLoggedOut: () => void) {
           answers.current.delete(msg.requestId)
           answer?.(msg.type === 'rejected' ? msg.reason : undefined)
         } else if (msg.type === 'tick') {
+          updateOwnResearch(msg.research)
           for (const e of msg.changed) entities.set(e.id, e)
           for (const id of msg.gone) entities.delete(id)
           const changed = msg.changed.length > 0 || msg.gone.length > 0

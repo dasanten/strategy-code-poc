@@ -655,10 +655,12 @@ pub fn resolve_strikes(
                 carried.shift_remove(&Good::Arrows);
             }
         }
-        let learned_a = combat_learned(&world.residents[ai], tf);
+        let learned_a = combat_learned(&world.residents[ai], tf)
+            * crate::research::effects::learn_factor(world, &world.residents[ai]);
         *world.residents[ai].skills.entry(csp_shared::world::SkillName::Combat).or_insert(0.0) +=
             learned_a;
-        let learned_t = combat_learned(&world.residents[ti], tf);
+        let learned_t = combat_learned(&world.residents[ti], tf)
+            * crate::research::effects::learn_factor(world, &world.residents[ti]);
         *world.residents[ti].skills.entry(csp_shared::world::SkillName::Combat).or_insert(0.0) +=
             learned_t;
         let roll = dodge_roll(world.seed, tick, attacker_id, *fine);
@@ -738,11 +740,14 @@ fn break_wall(
     made: &mut GoodsMade,
 ) -> Option<Building> {
     let tick = world.tick as f64;
-    let learned = combat_learned(&world.residents[ai], tick);
+    let learned = combat_learned(&world.residents[ai], tick)
+        * crate::research::effects::learn_factor(world, &world.residents[ai]);
     *world.residents[ai].skills.entry(csp_shared::world::SkillName::Combat).or_insert(0.0) +=
         learned;
     let power = attack_power(&world.residents[ai], tick);
     let bi = building_index(world, wall_id)?;
+    // Its holder's Fortification makes each blow do less (`docs/context/research.md`).
+    let power = power / crate::research::effects::wall_factor(world, &world.buildings[bi]);
     let b = &mut world.buildings[bi];
     b.damage = Some(wall_strength(b).min(b.damage.unwrap_or(0.0) + power));
     if wall_strength_left(b) > 0.0 {
@@ -777,7 +782,8 @@ fn break_machine(
     made: &mut GoodsMade,
 ) -> bool {
     let tick = world.tick as f64;
-    let learned = combat_learned(&world.residents[ai], tick);
+    let learned = combat_learned(&world.residents[ai], tick)
+        * crate::research::effects::learn_factor(world, &world.residents[ai]);
     *world.residents[ai].skills.entry(csp_shared::world::SkillName::Combat).or_insert(0.0) +=
         learned;
     let power = attack_power(&world.residents[ai], tick);

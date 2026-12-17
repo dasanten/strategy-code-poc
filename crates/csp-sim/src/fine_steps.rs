@@ -102,9 +102,10 @@ pub(crate) fn haul_on(
     done
 }
 
-/// A fine step of rowing or sailing teaches Seafaring.
-pub(crate) fn learn_seafaring(r: &mut Resident, tick: f64) {
-    let learned = seafaring_learned(r, tick) / FINE;
+/// A fine step of rowing or sailing teaches Seafaring, `taught` times the plain pace (Teaching:
+/// `research::effects::learn_factor`).
+pub(crate) fn learn_seafaring(r: &mut Resident, tick: f64, taught: f64) {
+    let learned = seafaring_learned(r, tick) * taught / FINE;
     *r.skills.entry(SkillName::Seafaring).or_insert(0.0) += learned;
 }
 

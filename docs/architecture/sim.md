@@ -349,7 +349,7 @@ contracts).
 
 **People and residents.** `leader`, `heir`, `zeal`, `rally` (ADR 0042), `residents`, `aging`,
 `survival`, `reviving`, `pairing`, `walk_home` (a carrier or builder left outside the city area
-walks back in, #1914), `drifters`, `teaching`, `training`, `research` (Academies, scholars and what a realm knows,
+walks back in, #1914), `drifters`, `teaching`, `training`, `research` (Academies, scholars and what a realm knows; `research::effects`, the factors known topics give the rules,
 `docs/context/research.md`), `explore_food` (an
 explorer's Food, put back once home), `creative` (creative mode's actions, ADR 0043).
 

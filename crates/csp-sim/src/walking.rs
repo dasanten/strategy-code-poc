@@ -642,12 +642,15 @@ impl Walking {
                         sail_speed(&crew.iter().map(|&c| &world.residents[c]).collect::<Vec<_>>())
                             / FINE;
                     for c in crew {
-                        learn_seafaring(&mut world.residents[c], tick);
+                        let taught =
+                            crate::research::effects::learn_factor(world, &world.residents[c]);
+                        learn_seafaring(&mut world.residents[c], tick, taught);
                     }
                     gain
                 } else {
                     let gain = row_speed(r, tick) / FINE;
-                    learn_seafaring(&mut world.residents[i], tick);
+                    let taught = crate::research::effects::learn_factor(world, &world.residents[i]);
+                    learn_seafaring(&mut world.residents[i], tick, taught);
                     gain
                 };
                 let r = &mut world.residents[i];
@@ -703,7 +706,8 @@ impl Walking {
                 match horse {
                     Some(h) if !is_down(h.down_until) => {
                         gain = drive_speed(r, &h.stats, ground);
-                        learned = driving_learned(r, tick);
+                        learned = driving_learned(r, tick)
+                            * crate::research::effects::learn_factor(world, r);
                     }
                     _ => {
                         steps.push(StepAction {
@@ -721,7 +725,8 @@ impl Walking {
             } else if let Some(h) = riding {
                 // The horse sets the pace, and riding trains Driving too (`CONTEXT.md`: Riding).
                 gain = ride_speed(r, h, ground);
-                learned = driving_learned(r, tick);
+                learned =
+                    driving_learned(r, tick) * crate::research::effects::learn_factor(world, r);
             } else {
                 gain = walk_speed(r, ground, tick);
             }

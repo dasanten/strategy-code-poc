@@ -8,6 +8,7 @@
 //! the Academy's card says is [`card`].
 
 pub mod card;
+pub mod effects;
 pub mod knowledge;
 pub mod tree;
 
@@ -24,7 +25,7 @@ use crate::awake;
 use crate::events::record_event;
 use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, OrderSender};
-use crate::queries::balance::{skill_of, work_learned};
+use crate::queries::balance::skill_of;
 use crate::queries::building::{building_at, building_pile_index, CARRYING_A_CHILD};
 use crate::queries::names::{held, placed};
 use crate::queries::residents::{can_work, stat_value};
@@ -305,7 +306,8 @@ fn research_at(
     let academy = academy.clone();
     use_up(world, &academy, &need);
     for &i in scholars {
-        let learned = work_learned(&world.residents[i], SkillName::Scholarship, tick);
+        let learned =
+            effects::work_taught(world, &world.residents[i], SkillName::Scholarship, tick);
         let had = skill_of(&world.residents[i], SkillName::Scholarship);
         world.residents[i].skills.insert(SkillName::Scholarship, had + learned);
     }

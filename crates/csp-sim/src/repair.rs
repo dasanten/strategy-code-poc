@@ -17,7 +17,7 @@ use csp_shared::world::{
 use crate::awake;
 use crate::order_meta::OrderMeta;
 use crate::order_sender::{commands, realm_of, OrderSender};
-use crate::queries::balance::{build_work, construction_learned, skill_of};
+use crate::queries::balance::skill_of;
 use crate::queries::building::{build_materials, build_work_of, site_work_of, CARRYING_A_CHILD};
 use crate::queries::names::{held, held_in, kind_name, placed};
 use crate::queries::residents::can_work;
@@ -347,8 +347,12 @@ pub fn resolve_repairing(
         if repair_work_needed(b) > 0.0 {
             let r = &world.residents[ri];
             let under = terrain.map(|t| terrain_at(t, b.x as i32, b.y as i32));
-            let work = site_work_of(build_work(r, tick), b.kind, under);
-            let learned = construction_learned(r, tick);
+            let work = site_work_of(
+                crate::research::effects::known_build_work(world, r, tick),
+                b.kind,
+                under,
+            );
+            let learned = crate::research::effects::construction_taught(world, r, tick);
             let had = skill_of(r, SkillName::Construction);
             let id = b.id.clone();
             let work = work * crate::rally::rallied_pace(world, ri, &id);

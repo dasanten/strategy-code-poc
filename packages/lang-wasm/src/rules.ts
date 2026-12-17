@@ -31,6 +31,7 @@ import type {
   StatName,
   SwapRate,
   Task,
+  Topic,
   Trader,
   Waypoint,
   SkillName,
@@ -524,6 +525,41 @@ export function madePerDay(
   tick: number,
 ): number {
   return rule('madePerDay', asResident(resident), kind, good, tick)
+}
+
+/**
+ * What a realm's known topics multiply by (`docs/context/research.md`: Improvement topic): each is 1
+ * for a realm that knows none of its topics (`research::effects::ResearchFactors`).
+ */
+export interface ResearchFactors {
+  /** A farmer's Food (Crop rotation, Iron ploughs). */
+  farm: number
+  /** A lumber camp's Wood (Forestry). */
+  lumberCamp: number
+  /** A quarry's Stone and a mine's ore (Deep mining). */
+  quarry: number
+  mine: number
+  /** Building, tearing down and repairing work (Building methods). */
+  build: number
+  /** Skills learned, by doing and by training (Teaching). */
+  learn: number
+  /** How many times the plain damage a wall, gate or tower takes before it falls (Fortification). */
+  wall: number
+  /** What a carriage holds (Wagon making). */
+  carry: number
+}
+
+/** The factors a realm's known topics, with their levels, give. */
+export function researchFactors(known: Partial<Record<Topic, number>>): ResearchFactors {
+  return rule('researchFactors', known)
+}
+
+/**
+ * What knowing `topic` at `level` gives, as a share more: all the levels of an improvement topic,
+ * the step of a Food topic; 0 for a topic not known or that only unlocks something.
+ */
+export function topicGain(topic: Topic, level: number): number {
+  return rule('topicGain', topic, level)
 }
 
 /** A resident's value in a stat or skill a training ground teaches. */

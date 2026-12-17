@@ -377,7 +377,8 @@ pub fn plan_city(
 /// there).
 pub fn farmers_wanted(world: &WorldState, city: &City) -> f64 {
     let more: f64 = if has_food_surplus(world, city) { 0.0 } else { 1.0 };
-    feeders(city_residents(world, &city.id).len()) + more.max(refill_farmers(world, city))
+    feeders(world, city, city_residents(world, &city.id).len())
+        + more.max(refill_farmers(world, city))
 }
 
 /// The farmers who feed all an NPC city's residents, and one more while it has no food surplus
@@ -385,7 +386,7 @@ pub fn farmers_wanted(world: &WorldState, city: &City) -> f64 {
 /// on its farms (`farmers_dont_fit`), not for those who only refill it.
 pub fn farmers_to_feed(world: &WorldState, city: &City) -> f64 {
     let more = if has_food_surplus(world, city) { 0.0 } else { 1.0 };
-    feeders(city_residents(world, &city.id).len()) + more
+    feeders(world, city, city_residents(world, &city.id).len()) + more
 }
 
 /// The farmers more an NPC city keeps to win back what its Food lacks of its reserve
@@ -409,13 +410,21 @@ fn refill_farmers(world: &WorldState, city: &City) -> f64 {
     };
     let lacks = held(&npc_reserve(world, city), Good::Food) + first
         - held(&npc_city_stock(world, city), Good::Food);
-    let per = WORK_OUTPUT_PER_DAY.get("food").unwrap_or(1.0) * NPC_FOOD_REFILL_DAYS;
+    let per = food_per_farmer(world, city) * NPC_FOOD_REFILL_DAYS;
     (lacks / per - 1e-9).ceil().max(0.0)
 }
 
-/// Farmers who feed `residents`, rounded up (`feeders`).
-fn feeders(residents: usize) -> f64 {
-    (residents as f64 * FOOD_PER_DAY / WORK_OUTPUT_PER_DAY.get("food").unwrap_or(1.0) - 1e-9).ceil()
+/// Farmers who feed `residents` of `city`, rounded up (`feeders`).
+fn feeders(world: &WorldState, city: &City, residents: usize) -> f64 {
+    (residents as f64 * FOOD_PER_DAY / food_per_farmer(world, city) - 1e-9).ceil()
+}
+
+/// The Food a plain farmer of `city` makes a game day: more for each Food topic its realm, or the
+/// NPC city itself, knows (`docs/context/research.md`: Crop rotation, Iron ploughs).
+fn food_per_farmer(world: &WorldState, city: &City) -> f64 {
+    let knower = city.realm_id.as_deref().unwrap_or(&city.id);
+    WORK_OUTPUT_PER_DAY.get("food").unwrap_or(1.0)
+        * crate::research::effects::farm_factor_of(world, knower)
 }
 
 /// The job of working a workplace (`workJob`): `farm` for a farm, `work` for the rest.

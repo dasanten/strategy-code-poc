@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ResearchCard } from '@csp/shared-types'
-import { academyLines, levelLabel, openTopics } from './research-view.js'
+import { academyLines, gainLine, levelLabel, openTopics } from './research-view.js'
 
 const card = (c: Partial<ResearchCard>): ResearchCard => ({
   known: {},
@@ -49,5 +49,18 @@ describe('a level as the card and the log name it', () => {
       academies: { a1: { ...academy, topic: 'forestry' } },
     })
     expect(academyLines(c, 'a1', {})[0]).toBe('Researching Forestry level 2: 25%')
+  })
+})
+
+describe('what an improvement gives on the Academy’s card (T135.5)', () => {
+  it('says what the known levels give and what the next adds, from the balance data', () => {
+    expect(gainLine('forestry', 0)).toBe('Now 0% more, level 1 adds 10% more')
+    expect(gainLine('forestry', 1)).toBe('Now 10% more, level 2 adds 8% more')
+    expect(gainLine('mining', 1)).toBeUndefined()
+  })
+
+  it('is the card’s second line while it researches an improvement', () => {
+    const c = card({ known: { forestry: 1 }, academies: { a1: { ...academy, topic: 'forestry' } } })
+    expect(academyLines(c, 'a1', {})[1]).toBe('Now 10% more, level 2 adds 8% more')
   })
 })

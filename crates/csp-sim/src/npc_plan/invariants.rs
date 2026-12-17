@@ -97,7 +97,7 @@ pub fn npc_farmers_kept(world: &WorldState) -> Vec<InvariantViolation> {
             continue;
         }
         let born = city_residents(world, &city.id).iter().filter(|r| r.born_at < tick).count();
-        let wanted = feeders(born);
+        let wanted = feeders(world, city, born);
         let farmers = plan.jobs.values().filter(|j| j.kind == CityJobKind::Farm).count();
         if farmers as f64 >= wanted {
             continue;
