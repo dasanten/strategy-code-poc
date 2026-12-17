@@ -67,12 +67,6 @@ export function academyLines(
   return lines
 }
 
-/** The realm's known topics in words: "Knows Mining", or "Knows no topics yet". */
-export function knownLine(card: Pick<ResearchCard, 'known'> | null | undefined): string {
-  const known = TOPIC_NAMES.filter((t) => card?.known[t] !== undefined)
-  return known.length === 0 ? 'Knows no topics yet' : `Knows ${known.map(topicLabel).join(', ')}`
-}
-
 function daysText(days: number): string {
   if (days < 1) return 'less than a game day'
   const n = Math.round(days)
