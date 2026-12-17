@@ -116,8 +116,7 @@ export function ResearchSection() {
         how much of it the realm's storages hold, and for an improvement topic its level and next
         gain. <i>Send scholars</i> picks one of the realm's Academies and goes on to the who-list,
         as Research on the Academy's card does, the highest Intellect first, as it sets a scholar's
-        pace; with no Academy the tab offers to build one. It
-        shows only the realm's own research.
+        pace; with no Academy the tab offers to build one. It shows only the realm's own research.
       </p>
       <Table>
         <thead>
