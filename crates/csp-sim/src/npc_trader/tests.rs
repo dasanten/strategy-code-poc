@@ -124,6 +124,8 @@ fn village_and_post(iron_short: bool) -> Fixture {
     let mut world = create_world(&terrain, 1);
     let mut m = Mulberry32::new(7.0);
     let city = found_npc_city(&mut world, &terrain, &NPC_VILLAGE, 20, 20, &mut || m.next(), None);
+    // Nothing locked yet: research is no way to its Iron (`docs/context/research.md`).
+    crate::npc_research::know_unlocking(&mut world, &city);
     let home = npc_home(&world, &city).expect("a storage").clone();
     let warehouse = post_east(&mut world, &terrain, home.x, 20);
     let mut f = Fixture { world, terrain, city, storage: home.id, warehouse };

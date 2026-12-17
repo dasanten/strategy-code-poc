@@ -91,6 +91,7 @@ pub mod npc_piles;
 pub mod npc_plan;
 pub mod npc_posts;
 pub mod npc_repair;
+pub mod npc_research;
 pub mod npc_retaliate;
 pub mod npc_revive;
 pub mod npc_roads;

@@ -378,6 +378,10 @@ pub fn npc_reserve(world: &WorldState, city: &City) -> Stock {
             add(&mut reserve, recipe.input.0.iter().copied(), (forge / batch).ceil());
         }
     }
+    // What its Academy's topic still takes (`docs/context/research.md`: NPC cities research).
+    for (good, n) in crate::npc_research::topic_goods(world, city) {
+        *reserve.entry(good).or_insert(0.0) += n;
+    }
     if !residents.is_empty() {
         reserve.insert(Good::Coins, residents.len() as f64 * NPC_WAR_CHEST_PER_RESIDENT);
     }
@@ -489,7 +493,7 @@ pub fn npc_hire_price(world: &WorldState, city: &City, hirer_id: &str) -> f64 {
 fn spare_hand(job: Option<&CityJob>, workplace_short: impl Fn(&str) -> bool) -> bool {
     let Some(job) = job else { return true };
     match job.kind {
-        CityJobKind::Idle | CityJobKind::Road | CityJobKind::Scout => true,
+        CityJobKind::Idle | CityJobKind::Road | CityJobKind::Scout | CityJobKind::Research => true,
         CityJobKind::Work => job.building_id.as_deref().is_some_and(|b| !workplace_short(b)),
         CityJobKind::Soldier
         | CityJobKind::Teach

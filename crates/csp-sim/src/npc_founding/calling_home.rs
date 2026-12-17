@@ -70,6 +70,7 @@ pub(super) fn call_home(
             | CityJobKind::Found
             | CityJobKind::Revive
             | CityJobKind::Feed
+            | CityJobKind::Research
             | CityJobKind::Idle => None,
         };
         if from.is_some() {
