@@ -218,14 +218,31 @@ pub fn held_at(world: &WorldState, academy: &Building, good: Good) -> f64 {
     pile + scholars_of(world, academy).iter().map(|r| held(&r.carried, good)).sum::<f64>()
 }
 
+/// What a realm knew and its progress go with the realm when it ends: one new after a Leader death
+/// with no heir has another id and knows the starting set only (`docs/context/research.md`:
+/// Knowing a topic). An NPC city's stay while the city stands.
+fn forget_ended_realms(world: &mut WorldState) {
+    let gone: Vec<String> = world
+        .research
+        .keys()
+        .filter(|k| !world.realms.iter().any(|r| &r.id == *k))
+        .filter(|k| crate::world_index::city_by_id(world, k).is_none())
+        .cloned()
+        .collect();
+    for knower in gone {
+        world.research.shift_remove(&knower);
+    }
+}
+
 /// Research, each tick (`docs/context/research.md`: Progress, Fetching for an Academy). A scholar
 /// who has left the Academy, whose Academy is gone, not finished, a ruin or another realm's now,
 /// or who would be one scholar too many there stops. The others research the Academy's topic: their
 /// work goes into the realm's progress on its next level and uses up the goods that go with it,
 /// from the Academy's pile and then the scholars' hands. Lacking any of them the research stops,
 /// nothing is used and nothing learned; the default script fetches a load. A finished level goes
-/// through [`topic_finished`].
+/// through [`topic_finished`]. First, what a realm that ended knew goes with it.
 pub fn step_research(world: &mut WorldState) {
+    forget_ended_realms(world);
     let tick = world.tick as f64;
     let mut crews: Vec<(usize, Vec<usize>)> = Vec::new();
     let mut counts: HashMap<String, usize> = HashMap::new();

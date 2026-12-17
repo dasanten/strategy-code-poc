@@ -16,11 +16,10 @@ export function ResearchSection() {
       </p>
       <p>
         Scholars research at an <b>Academy</b>, a {num(FOOTPRINT.academy)} ×{' '}
-        {num(FOOTPRINT.academy)} building off resource nodes, built from{' '}
-        {goods(academy.materials)} and {duration(academy.buildTicks)} of one average resident's
-        work. An Academy works on one topic at a time, with at most {num(ACADEMY_MAX_SCHOLARS)}{' '}
-        scholars; a realm researches as many topics at once as it has Academies at work, but never
-        one topic in two of them.
+        {num(FOOTPRINT.academy)} building off resource nodes, built from {goods(academy.materials)}{' '}
+        and {duration(academy.buildTicks)} of one average resident's work. An Academy works on one
+        topic at a time, with at most {num(ACADEMY_MAX_SCHOLARS)} scholars; a realm researches as
+        many topics at once as it has Academies at work, but never one topic in two of them.
       </p>
       <p>
         <b>Research:</b> a grown resident standing on a finished Academy of their realm researches
@@ -30,18 +29,18 @@ export function ResearchSection() {
         wait and say so. A scholar makes no goods meanwhile.
       </p>
       <p>
-        <b>Cost:</b> a topic takes scholars' time and goods, used up as a smelter uses ore: one
-        unit at a time from the Academy's pile and its scholars' hands, as the work goes on. When
-        a good runs out the research stands still, the card names what is missing, and one of the
-        scholars fetches a load from the realm's storage. Progress is the realm's and is kept: an
-        Academy can switch to another topic and come back. Goods used stay used.
+        <b>Cost:</b> a topic takes scholars' time and goods, used up as a smelter uses ore: one unit
+        at a time from the Academy's pile and its scholars' hands, as the work goes on. When a good
+        runs out the research stands still, the card names what is missing, and one of the scholars
+        fetches a load from the realm's storage. Progress is the realm's and is kept: an Academy can
+        switch to another topic and come back. Goods used stay used.
       </p>
       <p>
         <b>Pace:</b> Intellect and the skill <b>Scholarship</b> set it: twice the Intellect, twice
         as fast, and Scholarship adds up to {pct(SCHOLARSHIP_LIMIT)} more at its most, at{' '}
         {num(SKILL_MAX.scholarship)} points. Researching teaches Scholarship as working teaches a
-        work skill, and a training ground teaches it too. More scholars finish sooner: the card
-        says about how long the topic takes at their pace.
+        work skill, and a training ground teaches it too. More scholars finish sooner: the card says
+        about how long the topic takes at their pace.
       </p>
       <Table>
         <thead>

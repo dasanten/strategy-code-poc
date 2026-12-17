@@ -22,7 +22,7 @@ use csp_sim::orders::{order_kinds, OrderQueue, OrderReply};
 use csp_sim::queries::balance::skill_of;
 use csp_sim::random::Mulberry32;
 use csp_sim::research::card::research_card;
-use csp_sim::research::{knows, level_cost, level_of, research_work};
+use csp_sim::research::{knows, level_cost, level_of, research_work, step_research};
 use csp_sim::residents::{new_resident, NewResident};
 use csp_sim::script_runner::{ScriptHost, ScriptRunner};
 use csp_sim::scripts::RunnableScript;
@@ -292,6 +292,10 @@ fn progress_stays_the_realms_when_its_scholars_stop_and_a_realm_new_after_a_lead
     world.research.get_mut("r1").unwrap().progress.clear();
     assert!(knows(&world, "r1", Topic::Mining));
     assert!(!knows(&world, "r9", Topic::Mining));
+    // Once the realm ends, what it knew goes with it.
+    world.realms.clear();
+    step_research(&mut world);
+    assert!(world.research.get("r1").is_none());
 }
 
 #[test]

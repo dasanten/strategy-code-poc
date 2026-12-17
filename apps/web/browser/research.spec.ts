@@ -41,9 +41,10 @@ test('scholars at a new Academy research Mining', async ({ page }) => {
   const finished = async () => {
     await clickTile(page, spot.tile)
     return (
+      (await dockCard(page).getByRole('button', { name: 'Research', exact: true }).count()) > 0 &&
       (await dockCard(page)
-        .getByRole('button', { name: 'Research', exact: true })
-        .count()) > 0 && (await dockCard(page).getByText(/^No topic yet/).count()) > 0
+        .getByText(/^No topic yet/)
+        .count()) > 0
     )
   }
   await skipAhead(page, 2, 'days')
@@ -65,7 +66,11 @@ test('scholars at a new Academy research Mining', async ({ page }) => {
   // The card: Mining and how far along, the scholars at work.
   const researching = async () => {
     await clickTile(page, spot.tile)
-    return (await dockCard(page).getByText(/^Researching Mining: [1-9]\d*%/).count()) > 0
+    return (
+      (await dockCard(page)
+        .getByText(/^Researching Mining: [1-9]\d*%/)
+        .count()) > 0
+    )
   }
   await skipUntil(page, researching, 48)
   await expect(dockCard(page).getByText(/^\d+ scholars?$/)).toBeVisible()
@@ -74,10 +79,16 @@ test('scholars at a new Academy research Mining', async ({ page }) => {
   // Finished, the realm knows Mining: the Academy has no topic again and offers none to pick.
   const known = async () => {
     await clickTile(page, spot.tile)
-    return (await dockCard(page).getByText(/^No topic yet/).count()) > 0
+    return (
+      (await dockCard(page)
+        .getByText(/^No topic yet/)
+        .count()) > 0
+    )
   }
   await skipUntil(page, known, 96)
   await dockCard(page).getByRole('button', { name: 'Research', exact: true }).click()
-  await expect(dockCard(page).getByText('Your realm knows every topic it can research.')).toBeVisible()
+  await expect(
+    dockCard(page).getByText('Your realm knows every topic it can research.'),
+  ).toBeVisible()
   await page.screenshot({ path: join(shots, 'academy-mining-known.png') })
 })

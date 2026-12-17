@@ -124,8 +124,7 @@ pub fn road_tiles(world: &WorldState, size: i32) -> HashSet<usize> {
         .collect()
 }
 
-/// What a kind of workplace turns into what (`RECIPES[kind] ?? []`); empty for one that processes
-/// nothing.
+/// What a kind of workplace turns into what (`RECIPES[kind] ?? []`); empty if it makes nothing.
 pub fn recipes_of(kind: BuildingKind) -> &'static [Recipe] {
     match kind.spec().workplace {
         Some(Workplace { processing: Some(p), .. }) => p.recipes,
@@ -257,9 +256,8 @@ pub fn ship_site_at(world: &WorldState, x: i32, y: i32) -> Option<&Building> {
     first_of_kind_at(world, x, y, BuildingKind::Ship).map(|i| &world.buildings[i])
 }
 
-/// Where in `world.buildings` what of `kind` stands on a tile is (`constructionAt`): its road
-/// for a road, its carriage, boat or ship site for a carriage, boat or ship, else its building
-/// (on the whole map).
+/// Where in `world.buildings` what of `kind` stands on a tile is (`constructionAt`), on the whole
+/// map: its road for a road, its carriage, boat or ship site for one of those, else its building.
 pub fn construction_index_at(
     world: &WorldState,
     x: i32,

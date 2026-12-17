@@ -1,8 +1,8 @@
 /**
  * The realm log's lines about the Trade Organization's claims on the realm: its debt and the
- * army it sends (`CONTEXT.md`: Trade Org debt, Punishment trip).
+ * army it sends (`CONTEXT.md`: Trade Org debt, Punishment trip); and the deliveries it carries.
  */
-import type { PunishmentEnd, RealmEvent } from '@csp/shared-types'
+import type { DeliveryView, PunishmentEnd, RealmEvent } from '@csp/shared-types'
 import type { EventLine } from './realm-log.js'
 
 /** Why the army headed home, to end a sentence about `city`; nothing if it got what it came for. */
@@ -127,4 +127,15 @@ export function punishedLine(e: Extract<RealmEvent, { kind: 'punished' }>): Even
         tone: 'info',
       }
   }
+}
+
+/**
+ * An open delivery or pick-up in the game's words (`CONTEXT.md`: Delivery), for the list above
+ * the realm log.
+ */
+export function describeDelivery(d: DeliveryView): string {
+  const what = `${d.units} ${d.good.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`)}`
+  const job = d.kind === 'delivery' ? `${what} to ${d.city}` : `up to ${what} from ${d.city}`
+  const state = d.underway ? 'a caravan is on it' : 'waiting for a caravan at the warehouse'
+  return `${d.kind === 'delivery' ? 'Delivery' : 'Pick-up'} of ${job}: ${state}.`
 }

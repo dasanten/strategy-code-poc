@@ -23,6 +23,16 @@ import type {
   WallMaterial,
 } from '@csp/shared-types'
 import { appendRequests, storeAll } from '../queue/queue-view.js'
+import {
+  academyOf,
+  besides,
+  boatsOf,
+  groundOf,
+  onTile,
+  rowersOf,
+  stableOf,
+  toFeedNear,
+} from './group-places.js'
 import { ACTION_KEYS, type ActionId } from '../screen/selection-view.js'
 import type { CardAction, OrderGroup, TileCardActionId } from '../screen/selection-view.js'
 
@@ -244,7 +254,7 @@ export interface GroupSend {
 /** How far from the target a group's walk-to looks for free tiles, in tiles each way. */
 const SPREAD_RADIUS = 8
 
-type GroupResident = Pick<
+export type GroupResident = Pick<
   Resident,
   'id' | 'name' | 'x' | 'y' | 'bornAt' | 'carried' | 'owner' | 'cityId'
 > &
@@ -289,68 +299,6 @@ const NOT_CARRYING: GroupOrder['kind'][] = [
   'gather',
   'research',
 ]
-
-/** The thing on a resident's tile, if one is there. */
-const onTile = <T extends { x: number; y: number }>(
-  r: { x: number; y: number },
-  things: readonly T[] | undefined,
-) => things?.filter((t) => t.x === r.x && t.y === r.y) ?? []
-
-/** Whether two tiles touch along a side, the short way round the map. */
-const besides = (a: { x: number; y: number }, b: { x: number; y: number }, size: number) =>
-  Math.abs(wrapDelta(a.x, b.x, size)) + Math.abs(wrapDelta(a.y, b.y, size)) === 1
-
-/** The finished training ground a resident stands on, if they stand on one. */
-function groundOf(r: GroupResident, seen: GroupSeen, size: number) {
-  return seen.buildings?.find(
-    (b) => b.kind === 'trainingGround' && !b.site && covers(b, r.x, r.y, size),
-  )
-}
-
-/** Those to Feed in sight on or next to a resident's tile, but the resident. */
-function toFeedNear(r: GroupResident, seen: GroupSeen, size: number) {
-  return seen.toFeed?.filter((d) => d.id !== r.id && inContact(size, r, d)) ?? []
-}
-
-/**
- * The realm's boats a resident could row (`CONTEXT.md`: Rowing): the one they are aboard, or,
- * aboard nothing, those beside them.
- */
-function boatsOf(r: GroupResident, seen: GroupSeen, size: number) {
-  // A ship is sailed, never rowed (`CONTEXT.md`: Sailing).
-  const boats = (seen.vessels ?? []).filter((v) => v.kind !== 'ship')
-  if (r.aboard !== undefined) return boats.filter((v) => v.id === r.aboard)
-  return boats.filter((v) => besideVessel(v, r, size))
-}
-
-/**
- * Who of them rows which boat (`CONTEXT.md`: Rowing): one rower a boat, the first of them aboard
- * it, else the first beside it. By resident id, the boat's id.
- */
-function rowersOf(going: readonly GroupResident[], seen: GroupSeen, size: number) {
-  const rowers = new Map<string, string>()
-  const taken = new Set<string>()
-  for (const aboard of [true, false]) {
-    for (const r of going) {
-      if ((r.aboard !== undefined) !== aboard) continue
-      const boat = boatsOf(r, seen, size).find((v) => !taken.has(v.id))
-      if (!boat) continue
-      taken.add(boat.id)
-      rowers.set(r.id, boat.id)
-    }
-  }
-  return rowers
-}
-
-/** The finished stable a resident stands in, if they stand in one. */
-function stableOf(r: GroupResident, seen: GroupSeen, size: number) {
-  return seen.buildings?.find((b) => b.kind === 'stable' && !b.site && covers(b, r.x, r.y, size))
-}
-
-/** The finished Academy a resident stands on, if they stand on one. */
-function academyOf(r: GroupResident, seen: GroupSeen, size: number) {
-  return seen.buildings?.find((b) => b.kind === 'academy' && !b.site && covers(b, r.x, r.y, size))
-}
 
 /**
  * Why a resident of the group can't take the order, if they can't (`CONTEXT.md`: Child,
