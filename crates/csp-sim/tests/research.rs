@@ -256,11 +256,29 @@ fn research_orders_are_refused_where_the_rules_say() {
         q.send(&mut world, research("more", None)),
         format!("it already has {ACADEMY_MAX_SCHOLARS} scholars")
     );
-    // Another realm's Academy is not one to research at.
-    world.cities[0].realm_id = Some("r2".into());
-    world.residents.retain(|r| r.id != "more");
-    add(&mut world, "more", 7.0, 7.0);
-    assert_eq!(q.send(&mut world, research("more", None)), "not an Academy of your realm");
+    // Like a workplace, an Academy is held by its scholars' realm: another's can't join them.
+    world.residents.retain(|r| r.id != "s5");
+    for r in world.residents.iter_mut().filter(|r| r.id.starts_with('s')) {
+        r.owner = Some("r2".into());
+    }
+    assert_eq!(
+        q.send(&mut world, research("more", None)),
+        "another realm's scholars hold this Academy"
+    );
+}
+
+#[test]
+fn an_academy_of_no_city_researches_for_the_realm_of_its_scholars() {
+    let (mut world, terrain) = academy_world();
+    world.buildings.iter_mut().find(|b| b.id == "ac").unwrap().city_id = None;
+    pile(&mut world, json!({ "food": 40, "wood": 30, "stone": 30 }));
+    let mut q = Queue::new(&terrain);
+    assert!(research_card(&world, "r1").academies.is_empty(), "nobody holds it yet");
+    add(&mut world, "s1", 6.0, 6.0);
+    assert_eq!(q.send(&mut world, research("s1", Some("mining"))), "ack");
+    run(&mut world, &terrain, 10);
+    assert!(progress(&world, Topic::Mining).is_some_and(|p| p.work > 0.0));
+    assert_eq!(research_card(&world, "r1").academies["ac"].scholars, 1);
 }
 
 #[test]

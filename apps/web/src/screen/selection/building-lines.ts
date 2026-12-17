@@ -377,6 +377,7 @@ export function workedByLine(b: Building, t: TileThings): string {
   for (const r of t.residents ?? []) {
     const works =
       (r.order?.kind === 'workAt' && r.order.buildingId === b.id) ||
+      (r.order?.kind === 'research' && r.order.buildingId === b.id) ||
       r.script?.params?.workplace === b.id
     if (works && r.owner && !owners.includes(r.owner)) owners.push(r.owner)
   }

@@ -16,6 +16,13 @@ pub fn knower_of_building(world: &WorldState, b: &Building) -> Option<String> {
     city.realm_id.is_none().then(|| city.id.clone())
 }
 
+/// Who an Academy researches for (`docs/context/research.md`: Academy): like a workplace it has
+/// no owner and is held by whoever works it (Holding a workplace), so the realm of its scholars;
+/// nobody while it has none.
+pub fn academy_holder(world: &WorldState, academy: &Building) -> Option<String> {
+    super::scholars_of(world, academy).into_iter().find_map(knower_of_resident)
+}
+
 /// Who knows for a resident: their realm, or the NPC city they live in.
 pub fn knower_of_resident(r: &Resident) -> Option<String> {
     r.owner.clone().or_else(|| r.city_id.clone())

@@ -33,7 +33,9 @@ use crate::script_actions::{arg_as, ActionGroup, Request, ScriptAction};
 use crate::script_views::ScriptType;
 use crate::world_index::{building_index, resident_index};
 
-pub use knowledge::{knower_of_building, knower_of_resident, knows, level_of, next_level};
+pub use knowledge::{
+    academy_holder, knower_of_building, knower_of_resident, knows, level_of, next_level,
+};
 
 /// The topic a value names, if it names one.
 pub fn topic_of(name: &str) -> Option<Topic> {
@@ -105,8 +107,11 @@ pub fn validate_research(
         return Some("it is a ruin".into());
     }
     let knower = knower_of_resident(r);
-    if knower.is_none() || knower_of_building(world, academy) != knower {
-        return Some("not an Academy of your realm".into());
+    if knower.is_none() {
+        return Some("only a realm's residents research".into());
+    }
+    if academy_holder(world, academy).is_some_and(|h| Some(h) != knower) {
+        return Some("another realm's scholars hold this Academy".into());
     }
     let topic = match order.fields.get("topic").filter(|v| !v.is_null()) {
         None => None,
@@ -245,24 +250,26 @@ pub fn step_research(world: &mut WorldState) {
     forget_ended_realms(world);
     let tick = world.tick as f64;
     let mut crews: Vec<(usize, Vec<usize>)> = Vec::new();
-    let mut counts: HashMap<String, usize> = HashMap::new();
+    // Each Academy's scholars so far, and the realm they hold it for.
+    let mut counts: HashMap<String, (usize, Option<String>)> = HashMap::new();
     for i in awake::resident_indices(world) {
         let r = &world.residents[i];
         let Some(ResidentOrder::Research(o)) = &r.order else { continue };
-        let count = counts.get(&o.building_id).copied().unwrap_or(0);
+        let knower = knower_of_resident(r);
+        let (count, holder) = counts.get(&o.building_id).cloned().unwrap_or((0, None));
         let place = building_index(world, &o.building_id).filter(|&b| {
             let academy = &world.buildings[b];
             is_academy(academy)
                 && is_at((r.x as i32, r.y as i32), placed(academy), MAP_SIZE)
                 && (count as f64) < ACADEMY_MAX_SCHOLARS
-                && knower_of_resident(r).is_some()
-                && knower_of_building(world, academy) == knower_of_resident(r)
+                && knower.is_some()
+                && (holder.is_none() || holder == knower)
         });
         let Some(b) = place else {
             world.residents[i].order = None;
             continue;
         };
-        counts.insert(o.building_id.clone(), count + 1);
+        counts.insert(o.building_id.clone(), (count + 1, knower));
         match crews.iter_mut().find(|(at, _)| *at == b) {
             Some((_, scholars)) => scholars.push(i),
             None => crews.push((b, vec![i])),
@@ -277,7 +284,7 @@ pub fn step_research(world: &mut WorldState) {
 fn research_at(world: &mut WorldState, b: usize, scholars: &[usize], tick: f64) {
     let academy = &world.buildings[b];
     let Some(topic) = academy.topic else { return }; // they wait for a topic
-    let Some(knower) = knower_of_building(world, academy) else { return };
+    let Some(knower) = knower_of_resident(&world.residents[scholars[0]]) else { return };
     if topic_problem(world, &knower, topic).is_some() {
         return; // known by now: they wait for another
     }
@@ -366,7 +373,7 @@ pub fn topic_finished(world: &mut WorldState, knower: &str, topic: Topic, academ
         let b = &world.buildings[i];
         if b.kind == BuildingKind::Academy
             && b.topic == Some(topic)
-            && knower_of_building(world, b).as_deref() == Some(knower)
+            && (b.id == academy_id || academy_holder(world, b).as_deref() == Some(knower))
         {
             world.buildings[i].topic = None;
         }
@@ -393,7 +400,7 @@ pub fn topic_finished(world: &mut WorldState, knower: &str, topic: Topic, academ
 pub fn input_to_fetch(world: &WorldState, academy: &Building, resident: &Resident) -> Stock {
     use crate::queries::balance::carry_capacity;
     use crate::queries::residents::{good_weight, stock_weight};
-    let (Some(topic), Some(knower)) = (academy.topic, knower_of_building(world, academy)) else {
+    let (Some(topic), Some(knower)) = (academy.topic, knower_of_resident(resident)) else {
         return Stock::new();
     };
     if topic_problem(world, &knower, topic).is_some() {

@@ -154,7 +154,10 @@ export function describeTile(t: TileThings, goodLabels: Record<string, string>):
     }
     // A workplace has no owner: its card says who works it instead (`CONTEXT.md`: Holding a
     // workplace).
-    const workplace = !rel && !building.site && MAX_WORKERS[building.kind] !== undefined
+    const workplace =
+      !rel &&
+      !building.site &&
+      (MAX_WORKERS[building.kind] !== undefined || building.kind === 'academy')
     lines.push(
       rel ? RELATIONSHIP_NAMES[rel] : workplace && live ? workedByLine(live, t) : 'Nobody’s',
     )
@@ -187,9 +190,9 @@ export function describeTile(t: TileThings, goodLabels: Record<string, string>):
       // A finished training ground teaches what its teacher set, and nothing while nobody
       // teaches there (`CONTEXT.md`: Training ground, Teacher).
       if (building.kind === 'trainingGround') lines.push(...trainingLines(building, t))
-      // An Academy of the realm: its topic, scholars, progress and what it lacks
+      // An Academy the realm's scholars hold: its topic, scholars, progress and what it lacks
       // (`docs/context/research.md`: Academy).
-      if (building.kind === 'academy' && rel === 'own')
+      if (building.kind === 'academy')
         lines.push(...academyLines(t.research, building.id, goodLabels))
       // What is inside a building as the goods grid, a stable's Food as a meter.
       if (building.stock && stable) {

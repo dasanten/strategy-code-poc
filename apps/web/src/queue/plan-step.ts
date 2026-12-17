@@ -585,9 +585,9 @@ export function planPickAt(
       return b ? named(b) : 'no finished training ground there'
     }
     case 'academy': {
-      // Scholars research at an Academy of their realm (`docs/context/research.md`: Scholar).
-      const b = here.find((x) => x.kind === 'academy' && !x.site && own(x))
-      return b ? named(b) : 'no finished Academy of yours there'
+      // Nobody owns an Academy: anyone's will do (`docs/context/research.md`: Academy).
+      const b = here.find((x) => x.kind === 'academy' && !x.site)
+      return b ? named(b) : 'no finished Academy there'
     }
     case 'storage': {
       const b = here.find((x) => ['storage', 'stable', 'haven'].includes(x.kind) && !x.site)

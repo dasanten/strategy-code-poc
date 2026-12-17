@@ -76,8 +76,8 @@ export function buildingOrderRows(
     row('teach', unfinished)
     row('train', unfinished)
   }
-  // Scholars at an Academy of the realm (`docs/context/research.md`: Scholar).
-  if (b.kind === 'academy' && ours) row('research', unfinished)
+  // Scholars at an Academy: like a workplace it has no owner (`docs/context/research.md`: Academy).
+  if (b.kind === 'academy') row('research', unfinished)
   // Last, away from the rest.
   if (BUILDABLE.includes(b.kind) && (ours || workplace)) row('tearDown')
   return rows

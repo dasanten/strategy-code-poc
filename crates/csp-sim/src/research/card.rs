@@ -6,7 +6,7 @@ use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{Building, Good, WorldState};
 
 use super::{
-    goods_for, held_at, is_academy, knower_of_building, level_cost, next_level, research_work,
+    academy_holder, goods_for, held_at, is_academy, level_cost, next_level, research_work,
     scholars_of, topic_problem,
 };
 use crate::world_index::buildings_of_kinds;
@@ -22,7 +22,7 @@ pub fn research_card(world: &WorldState, knower: &str) -> ResearchCard {
         }
     }
     for (_, b) in buildings_of_kinds(world, &[csp_shared::world::BuildingKind::Academy]) {
-        if is_academy(b) && knower_of_building(world, b).as_deref() == Some(knower) {
+        if is_academy(b) && academy_holder(world, b).as_deref() == Some(knower) {
             card.academies.insert(b.id.clone(), academy_card(world, knower, b));
         }
     }
