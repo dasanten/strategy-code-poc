@@ -179,6 +179,7 @@ export const CARRYING_TICKS = balance.CARRYING_TICKS
 export const PAIRING_WAIT_DAYS = balance.PAIRING_WAIT_DAYS
 export const PAIRING_WAIT_TICKS = balance.PAIRING_WAIT_TICKS
 export const NPC_PLAN_TICKS = balance.NPC_PLAN_TICKS
+export const NPC_DECIDE_TICKS = balance.NPC_DECIDE_TICKS
 export const NPC_JOB_SCORE = balance.NPC_JOB_SCORE
 export const NPC_JOB_MARGIN = balance.NPC_JOB_MARGIN
 export const NPC_JOB_WEIGHTS = balance.NPC_JOB_WEIGHTS

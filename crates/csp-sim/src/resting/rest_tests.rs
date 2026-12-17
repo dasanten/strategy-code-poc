@@ -21,7 +21,7 @@ use crate::breeding::STABLE_BREED_TICKS;
 use crate::invariants::check_all;
 use crate::npc_chain::Shortage;
 use crate::npc_plan::next_for;
-use crate::npc_test_world::{village, Runner, Village};
+use crate::npc_test_world::{village_that_rests, Runner, Village};
 use crate::queries::names::held;
 use crate::queries::reach::Reaches;
 use crate::queries::residents::{age_in_years, can_work};
@@ -31,10 +31,10 @@ use crate::world_index::building_by_id;
 /// A generated NPC village at the turn of a day, just gone to rest.
 pub(super) fn resting_village() -> Village {
     static WORLD: OnceLock<WorldState> = OnceLock::new();
-    let mut v = village(None);
+    let mut v = village_that_rests();
     v.world = WORLD
         .get_or_init(|| {
-            let mut v = village(None);
+            let mut v = village_that_rests();
             let mut runner = Runner::new(&v.terrain);
             while days::rest_of(&v.world, &v.city).is_none() {
                 runner.step(&mut v.world, &v.terrain);
@@ -863,7 +863,7 @@ fn the_invariants_find_a_rest_that_is_not_sound() {
 #[test]
 fn one_of_a_resting_citys_people_out_in_the_land_is_not_forgotten() {
     let out = |v: &mut Village| {
-        // On a wider map, with land that is nobody's reach.
+        // On a wider map, with land that is nobody's reach, and home while its day holds for one more.
         v.terrain = crate::test_support::plains(600);
         let city = v.city.clone();
         let who = rest_mut(v).day.stood.keys().next_back().expect("one").clone();
@@ -877,7 +877,7 @@ fn one_of_a_resting_citys_people_out_in_the_land_is_not_forgotten() {
         v.world.rest_changes += 1;
         let i = v.world.residents.iter().position(|r| r.id == who).unwrap();
         let r = &mut v.world.residents[i];
-        (r.x, r.y, r.hunger) = (300.0, 300.0, 90.0);
+        (r.x, r.y, r.hunger) = (180.0, 180.0, 90.0);
         (r.order, r.script) = (None, None);
         r.carried = Stock::from([(Good::Food, 3.0)]);
         assert!(days::rest_of(&v.world, &city).is_some());
@@ -890,7 +890,7 @@ fn one_of_a_resting_citys_people_out_in_the_land_is_not_forgotten() {
     for _ in 0..DAY / 4 {
         runner.step(&mut v.world, &v.terrain);
     }
-    assert!(v.world.residents[i].x < 300.0, "on the way home");
+    assert!(v.world.residents[i].x < 180.0, "on the way home");
     assert!(days::rest_of(&v.world, &v.city).is_some(), "the city rests on");
     assert_eq!(v.world.city_plans[&v.city].planned_at, planned, "and plans nothing");
     let reaches = Reaches::of(&v.world, 600);
