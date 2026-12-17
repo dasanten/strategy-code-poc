@@ -2,7 +2,7 @@
 
 use csp_shared::balance::{
     BUY_SHARE, HQ_FLOOR_FACTOR, HQ_FOOD_FLOOR_FACTOR, NPC_TRADER_REACH, PRICE_ELASTICITY,
-    PRICE_RANGE, PRICE_REFERENCE_FLOORS, WAREHOUSE_BASE_PRICE, WAREHOUSE_FLOOR,
+    PRICE_RANGE, PRICE_REFERENCE_FLOORS,
 };
 use csp_shared::terrain::wrap_distance;
 use csp_shared::world::warehouse::ShownWarehousePrice;
@@ -12,7 +12,7 @@ use ts_rs::TS;
 
 use super::city::town_hall_of;
 use super::js_round;
-use super::names::{good_name, held_in, ALL_GOODS, PRICED_GOODS};
+use super::names::{held_in, ALL_GOODS, PRICED_GOODS};
 use super::trade_org::in_inner_ring_around;
 use crate::world_index::{buildings_of_kinds, city_by_id, city_index};
 
@@ -65,9 +65,7 @@ pub fn stock_floor(world: &WorldState, b: &Building) -> Stock {
     // A good with no floor (the steel weapons and armour, T101.5) is not traded at a warehouse yet.
     keeps
         .into_iter()
-        .map(|g| {
-            (g, WAREHOUSE_FLOOR.get(good_name(g)).expect("a floor for every good") * factor(g))
-        })
+        .map(|g| (g, g.spec().warehouse_floor * factor(g)))
         .filter(|(_, floor)| *floor > 0.0)
         .collect()
 }
@@ -79,12 +77,22 @@ pub struct Price {
     pub sell: f64,
 }
 
+/// The price of a good with none (`has_price`), such as a Book until Books are priced (T135.8):
+/// nothing paid for it and never sold, so whoever weighs a trade by price takes none of it.
+pub const NO_PRICE: Price = Price { buy: 0.0, sell: f64::INFINITY };
+
+/// Whether a good has a price (`GoodSpec::base_price`): every plain good but Coins, and no Book
+/// yet. Coins are what prices are paid in.
+pub fn has_price(good: Good) -> bool {
+    good.spec().base_price.is_some()
+}
+
 /// A warehouse's price for one good from its stock and floor (`priceFor`): the base price at
 /// `PRICE_REFERENCE_FLOORS` floors of stock, within `PRICE_RANGE`; it buys at `BUY_SHARE` of
 /// that, at least a coin lower. Whole coins.
+/// For a good with no price (`has_price`) it is `NO_PRICE`.
 pub fn price_for(good: Good, stock: f64, floor: f64) -> Price {
-    let base =
-        WAREHOUSE_BASE_PRICE.get(good_name(good)).expect("a base price for every priced good");
+    let Some(base) = good.spec().base_price else { return NO_PRICE };
     let reference = 1f64.max(floor * PRICE_REFERENCE_FLOORS);
     let factor = PRICE_RANGE
         .max

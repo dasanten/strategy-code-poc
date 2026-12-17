@@ -34,7 +34,7 @@ use crate::queries::city::{city_residents, in_city_area, npc_city_refuses};
 use crate::queries::names::{good_name, held, held_in, placed, PRICED_GOODS};
 use crate::queries::npc_trade::{npc_city_stock, npc_reserve, npc_storages};
 use crate::queries::residents::{carry_capacity, good_weight, is_armed};
-use crate::queries::trade_quotes::{npc_offer_times, quote_with_trader, OfferTerms};
+use crate::queries::trade_quotes::{npc_offer_times, offer_priced, quote_with_trader, OfferTerms};
 use crate::queries::trader_trade::{trader_prices, trader_standing, trader_stock};
 use crate::queries::walls::wall_side;
 use crate::queries::warehouse::{nearest_pricing, stock_floor};
@@ -466,6 +466,10 @@ fn offer_times(
     spoken: &SpokenFor,
 ) -> f64 {
     if is_weapon(offer.gives) || is_weapon(offer.wants) {
+        return 0.0;
+    }
+    // Nor one with a good it has no price for: a Book, until Books are priced (T135.8).
+    if !offer_priced(offer.gives) || !offer_priced(offer.wants) {
         return 0.0;
     }
     let stock = npc_city_stock(world, city);
