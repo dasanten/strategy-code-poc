@@ -119,9 +119,10 @@ test('scholars at a new Academy research Mining', async ({ page }) => {
         .count()) > 0
     )
   }
-  // Mining is 6 scholar-days of work: a game day at a time, for one scholar up to ten.
-  for (let day = 0; day < 10 && !(await known()); day++) await skipAhead(page, 1, 'days')
-  expect(await known(), 'Mining known within ten game days').toBe(true)
+  // Mining is 6 scholar-days of work: a game day at a time, twelve for a scholar
+  // with half the average Intellect, who may be the nearest and so first on the list.
+  for (let day = 0; day < 16 && !(await known()); day++) await skipAhead(page, 1, 'days')
+  expect(await known(), 'Mining known within sixteen game days').toBe(true)
   await dockCard(page).getByRole('button', { name: 'Research', exact: true }).click()
   const picker = dockCard(page).getByRole('combobox', { name: 'Topic to research' })
   await expect(picker.getByRole('option', { name: 'Smelting' })).toHaveCount(1)
