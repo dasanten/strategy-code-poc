@@ -353,6 +353,10 @@ const TEACHING: TopicSpec = TopicSpec {
 };
 
 balance! {
+/// What a Book weighs, in kg (`docs/context/research.md`: Book): one unit, as a unit of most goods,
+/// whatever its topic; a resident carries a few dozen.
+pub const BOOK_WEIGHT: f64 = 1.0;
+
 /// Most scholars researching at one Academy at a time (`docs/context/research.md`: One topic per
 /// Academy): as many as train at a training ground, so a realm needs more Academies, not a bigger
 /// one, to research more at once.

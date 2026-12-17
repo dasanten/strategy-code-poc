@@ -1,7 +1,7 @@
 import type { Stock, GoodsSpot, Good } from '@csp/shared-types'
 import { goodsIn } from './resident-labels.js'
 import { useState } from 'react'
-import { GOOD_LABELS, goodsAmount } from '../ui/goods-grid.js'
+import { goodLabel, goodsAmount } from '../ui/goods-grid.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
 
 /** Goods at one spot on the resident's tile, each with a button to pick it up. */
@@ -86,8 +86,8 @@ export function GoodsPick({
               type="button"
               className="btn sm goods-pick-cell"
               aria-pressed={g === good}
-              aria-label={`${GOOD_LABELS[g]}: ${goodsAmount(n)}`}
-              title={GOOD_LABELS[g]}
+              aria-label={`${goodLabel(g)}: ${goodsAmount(n)}`}
+              title={goodLabel(g)}
               onClick={() => {
                 setPicked(g)
                 setTyped(undefined)
@@ -102,7 +102,7 @@ export function GoodsPick({
       <div className="goods-pick-line well">
         <GoodIcon good={good} />
         <span className="grow">
-          <strong>{GOOD_LABELS[good]}</strong> · {goodsAmount(units)}
+          <strong>{goodLabel(good)}</strong> · {goodsAmount(units)}
         </span>
         <input
           className="amount mono"
@@ -110,7 +110,7 @@ export function GoodsPick({
           min={0}
           max={units}
           step={1}
-          aria-label={`${GOOD_LABELS[good]} amount`}
+          aria-label={`${goodLabel(good)} amount`}
           value={amount}
           disabled={disabled}
           onChange={(e) => setTyped(Math.max(0, Math.floor(Number(e.target.value) || 0)))}

@@ -43,6 +43,7 @@ import {
 import type { Good } from '@csp/shared-types'
 import { Table } from './parts.js'
 import { goodName, forged } from './names.js'
+import type { PlainGood } from '../world/world.js'
 import {
   AVERAGE_STATS,
   COMBAT_SKILL_MAX,
@@ -89,7 +90,7 @@ export function CombatSection() {
           </tr>
         </thead>
         <tbody>
-          {(Object.entries(WEAPON_ATTACK) as [Good, number][]).map(([g, a]) => (
+          {(Object.entries(WEAPON_ATTACK) as [PlainGood, number][]).map(([g, a]) => (
             <tr key={g}>
               <td>{goodName(g)}</td>
               <td>{signed(a)}</td>
@@ -98,7 +99,7 @@ export function CombatSection() {
               <td>{num(GOOD_WEIGHT[g])}</td>
             </tr>
           ))}
-          {(Object.entries(PROTECTION_DEFENCE) as [Good, number][]).map(([g, d]) => (
+          {(Object.entries(PROTECTION_DEFENCE) as [PlainGood, number][]).map(([g, d]) => (
             <tr key={g}>
               <td>{goodName(g)}</td>
               <td>—</td>
@@ -216,9 +217,9 @@ export function CombatSection() {
         city has a wall, its archers stand on it and leave the town hall and the gates to the
         others; with only archers left to post, the first {num(NPC_SOLDIERS_ON_HALL)} of them hold
         the town hall and the rest stay on the wall. Those holding the town hall are never the ones
-        handed a Bow. One without a smithy, and the Trade
-        Organization's cities, keep no archers. A resident hired from an NPC city who takes a Bow
-        from its surplus takes Arrows along too, also only from its surplus.
+        handed a Bow. One without a smithy, and the Trade Organization's cities, keep no archers. A
+        resident hired from an NPC city who takes a Bow from its surplus takes Arrows along too,
+        also only from its surplus.
       </p>
       <p>
         To <strong>swap</strong> gear, pick another item they carry for a slot on their card (or the

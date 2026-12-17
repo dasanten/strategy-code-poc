@@ -1,18 +1,29 @@
-import { GOODS } from '../world/world.js'
+import { bookOf, GOODS, isBook, type PlainGood } from '../world/world.js'
+import { levelLabel } from '../research/research-view.js'
 import { GOOD_SPECS, OWN_FOOD } from '@csp/balance'
 import { putAwayUnits } from '@csp/lang-wasm'
 import type { Good, Stock } from '@csp/shared-types'
 
-/** Good names as the UI shows them (each good's label). */
-export const GOOD_LABELS: Record<Good, string> = Object.fromEntries(
+/** Plain good names as the UI shows them (each good's label); a Book's is `goodLabel`. */
+export const GOOD_LABELS: Record<PlainGood, string> = Object.fromEntries(
   GOODS.map((g) => [g, GOOD_SPECS[g].label]),
-) as Record<Good, string>
+) as Record<PlainGood, string>
+
+/**
+ * A good as the UI names it: its label, and a Book by its topic and level
+ * (`docs/context/research.md`: Book), as "Book of Mining" or "Book of Forestry level 2".
+ */
+export function goodLabel(g: Good): string {
+  if (!isBook(g)) return GOOD_LABELS[g]
+  const b = bookOf(g)
+  return b ? `Book of ${levelLabel(b.topic, b.level)}` : 'Book'
+}
 
 /**
  * Which file in `assets/goods/` draws each good (`CONTEXT.md`: Goods on cards): white line art in
  * the map's style, stroked in `currentColor` so it takes the text colour around it.
  */
-export const GOOD_ART: Record<Good, string> = {
+const GOOD_ART: Record<PlainGood, string> = {
   food: 'food.svg',
   wood: 'wood.svg',
   stone: 'stone.svg',
@@ -34,6 +45,9 @@ export const GOOD_ART: Record<Good, string> = {
   crossbow: 'crossbow.svg',
   arrows: 'arrows.svg',
 }
+
+/** The file in `assets/goods/` that draws a good: every Book is `book.svg`. */
+export const goodArt = (g: Good): string => (isBook(g) ? 'book.svg' : GOOD_ART[g])
 
 /** The SVG source of every file in `assets/goods/`, by file name. */
 export const GOOD_FILES: Readonly<Record<string, string>> = Object.fromEntries(
@@ -65,10 +79,16 @@ export function goodsAmount(units: number): string {
  * with nothing to show are left out.
  */
 export function goodsItems(stock: Stock | undefined): GoodsItem[] {
-  return GOODS.flatMap((good) => {
+  const plain: GoodsItem[] = GOODS.flatMap((good) => {
     const amount = stock?.[good] ?? 0
     return goodsAmount(amount) === '0' ? [] : [{ good, amount }]
   })
+  // The Books after the plain goods, by title (`docs/context/research.md`: Book).
+  const books = (Object.keys(stock ?? {}) as Good[])
+    .filter((g) => isBook(g) && goodsAmount(stock?.[g] ?? 0) !== '0')
+    .sort((a, b) => goodLabel(a).localeCompare(goodLabel(b)))
+    .map((good) => ({ good, amount: stock?.[good] ?? 0 }))
+  return [...plain, ...books]
 }
 
 /**

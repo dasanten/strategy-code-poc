@@ -526,7 +526,7 @@ export function describeTile(t: TileThings, goodLabels: Record<string, string>):
   const onTile = here(t.residents ?? [])
   const takers = onTile.filter((r) => !isDown(r) && !t.strangers.some((s) => s.id === r.id))
   const downGoods = onTile
-    .filter((r) => isDown(r) && Object.values(r.carried).some((n) => n > 0))
+    .filter((r) => isDown(r) && Object.values(r.carried).some((n) => (n ?? 0) > 0))
     .map((r) => ({ residentId: r.id, name: r.name, goods: r.carried, takers }))
   return {
     ...(card ?? {

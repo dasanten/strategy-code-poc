@@ -3,5 +3,9 @@
 /**
  * The PoC goods (`GOODS`, `CONTEXT.md`: Good). `Exclude<Good, 'coins'>` in the TypeScript is
  * this type too; the rules check it.
+ *
+ * A Book (`docs/context/research.md`: Book) keeps its topic and level in the good itself, so
+ * every stock, pile, load, loot and theft carries Books by title (ADR 0050: Consequences). Its
+ * name is one string, `book:<topic>:<level>`; the plain goods keep their names.
  */
-export type Good = "food" | "wood" | "stone" | "ironOre" | "iron" | "goldOre" | "coins" | "spear" | "sword" | "shield" | "armour" | "coal" | "steel" | "steelSword" | "steelShield" | "steelArmour" | "tools" | "bow" | "crossbow" | "arrows";
+export type Good = "food" | "wood" | "stone" | "ironOre" | "iron" | "goldOre" | "coins" | "spear" | "sword" | "shield" | "armour" | "coal" | "steel" | "steelSword" | "steelShield" | "steelArmour" | "tools" | "bow" | "crossbow" | "arrows" | `book:${string}`;

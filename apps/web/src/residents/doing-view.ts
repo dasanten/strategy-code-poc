@@ -24,7 +24,7 @@ import type {
 } from '@csp/shared-types'
 import { BUILDING_NAMES } from '../city/city-view.js'
 import { selectedWay } from '../map/way.js'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { GOOD_LABELS, goodLabel } from '../ui/goods-grid.js'
 import { orderDoing } from './order-doing.js'
 import { queueSteps } from '../queue/queue.js'
 import type { BuildingKind, Queue } from '@csp/shared-types'
@@ -406,7 +406,7 @@ function storing(
 /** "10 wood and iron": units where the order names them. */
 function goodsLine(goods: GoodsWanted): string {
   const parts = Object.entries(goods).map(([good, units]) => {
-    const name = GOOD_LABELS[good as keyof typeof GOOD_LABELS].toLowerCase()
+    const name = goodLabel(good as keyof typeof GOOD_LABELS).toLowerCase()
     return units == null ? name : `${units} ${name}`
   })
   if (parts.length === 0) return 'goods'

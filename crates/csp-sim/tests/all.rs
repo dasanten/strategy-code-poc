@@ -142,6 +142,8 @@ mod relocate_steps;
 mod repairing;
 #[path = "research.rs"]
 mod research;
+#[path = "research_books.rs"]
+mod research_books;
 #[path = "research_effects.rs"]
 mod research_effects;
 #[path = "research_tree.rs"]

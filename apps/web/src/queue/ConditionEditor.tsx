@@ -3,7 +3,7 @@ import type { Condition } from '@csp/shared-types'
 import { GOODS } from '../world/world.js'
 import { CONDITION_KINDS, LAST_HOUR } from '@csp/shared-types'
 import { conditionProblem } from '@csp/lang-wasm'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel } from '../ui/goods-grid.js'
 import {
   CONDITION_KIND_LABELS,
   NEW_DRAFT,
@@ -62,7 +62,7 @@ export function ConditionEditor({
     >
       {GOODS.map((g) => (
         <option key={g} value={g}>
-          {GOOD_LABELS[g]}
+          {goodLabel(g)}
         </option>
       ))}
     </select>

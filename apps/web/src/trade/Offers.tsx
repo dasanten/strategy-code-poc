@@ -3,7 +3,7 @@ import { GOODS } from '../world/world.js'
 import { offerOpenTo, wantsNothing } from './offer-rules.js'
 import type { Good, Resident, SeenBuilding, SeenHorse, SeenOffer } from '@csp/shared-types'
 import type { TradersView } from '../city/city-view.js'
-import { GOOD_LABELS } from '../residents/Residents.js'
+import { GOOD_LABELS, goodLabel } from '../residents/Residents.js'
 import {
   acceptPreview,
   freeAtStorage,
@@ -35,7 +35,7 @@ export interface AcceptOfferRequest {
 const goodOptions = (goods: readonly Good[]) =>
   goods.map((g) => (
     <option key={g} value={g}>
-      {GOOD_LABELS[g]}
+      {goodLabel(g)}
     </option>
   ))
 
@@ -223,7 +223,7 @@ export function PostOffer({
   const free = freeAtStorage(storage)
   const held = carried ? GOODS : GOODS.filter((g) => (free[g] ?? 0) > 0)
   const [picked, setGives] = useState<Good | ''>('')
-  const gives = picked !== '' && held.includes(picked) ? picked : held[0]
+  const gives = picked !== '' && (held as readonly Good[]).includes(picked) ? picked : held[0]
   const [givesUnits, setGivesUnits] = useState(10)
   const [wants, setWants] = useState<Good>('coins')
   const [wantsUnits, setWantsUnits] = useState(5)

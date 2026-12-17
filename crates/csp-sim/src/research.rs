@@ -7,6 +7,7 @@
 //! `research` map directly, so the Trade Organization and other exceptions stay in one place. What
 //! the Academy's card says is [`card`].
 
+pub mod books;
 pub mod card;
 pub mod effects;
 pub mod knowledge;
@@ -379,7 +380,8 @@ fn use_up(world: &mut WorldState, academy: &Building, need: &Stock) {
 /// Knowing a topic): it knows the topic, at that level, in each of its cities and for good; its
 /// progress on it is gone, its realm log says so once, and its Academies on an unlocking topic it
 /// now knows have none until another is picked. The one place a finished topic goes through: what a
-/// topic gives reads [`level_of`], and a Book is written here (T135.6).
+/// topic gives reads [`level_of`]. Its scholars write a Book of it, on the Academy's pile
+/// ([`books::write_book`]).
 pub fn topic_finished(
     world: &mut WorldState,
     scratch: &mut crate::tick::Scratch,
@@ -393,6 +395,7 @@ pub fn topic_finished(
     let entry = world.research.entry(knower.to_string()).or_default();
     entry.progress.shift_remove(&topic);
     entry.known.insert(topic, level);
+    books::write_book(world, topic, level, academy_id);
     // An improvement topic goes on to its next level where it is (Improvement topic).
     let unlocking = !topic.spec().improvement();
     // all: the realm's Academies, resting or not.

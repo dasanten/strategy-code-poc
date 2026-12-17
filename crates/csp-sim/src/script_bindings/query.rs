@@ -16,7 +16,7 @@ use crate::queries::building::{
     building_at, construction_at, line_tile, materials_needed, road_line, workplace_good,
 };
 use crate::queries::city_area::{city_ids_at, in_city_area};
-use crate::queries::names::{good_name, kind_name};
+use crate::queries::names::kind_name;
 use crate::queries::offers::seen_offer;
 use crate::queries::standing::organization_label;
 use crate::script_deps::last_seen_out_of_sight;
@@ -255,10 +255,7 @@ impl<'a> ScriptBindings<'a> {
                         }
                         out.into_iter().map(|g| json!(g)).collect()
                     }
-                    None => workplace_good(world, b, None)
-                        .into_iter()
-                        .map(|g| json!(good_name(g)))
-                        .collect(),
+                    None => workplace_good(world, b, None).into_iter().map(|g| json!(g)).collect(),
                 };
                 Json::Array(goods)
             }
@@ -305,7 +302,7 @@ impl<'a> ScriptBindings<'a> {
                 Json::Array(
                     materials_needed(b)
                         .iter()
-                        .map(|(g, u)| json!({ "good": good_name(*g), "units": u }))
+                        .map(|(g, u)| json!({ "good": g, "units": u }))
                         .collect(),
                 )
             }
@@ -318,7 +315,7 @@ impl<'a> ScriptBindings<'a> {
                 Json::Array(
                     crate::repair::repair_materials_needed(b)
                         .iter()
-                        .map(|(g, u)| json!({ "good": good_name(*g), "units": u }))
+                        .map(|(g, u)| json!({ "good": g, "units": u }))
                         .collect(),
                 )
             }

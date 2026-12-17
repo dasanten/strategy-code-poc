@@ -9,8 +9,8 @@ use csp_shared::balance::{
 use csp_shared::terrain::{Terrain, TerrainMap};
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{
-    Building, BuildingKind, CityTrader, CityTraderOffer, DirectOfferTerms, Good, Offer, Realm,
-    Resident, Stock, TraderLeg, WorldState,
+    BookOf, Building, BuildingKind, CityTrader, CityTraderOffer, DirectOfferTerms, Good, Offer,
+    Realm, Resident, Stock, Topic, TraderLeg, WorldState,
 };
 use serde_json::json;
 
@@ -25,6 +25,7 @@ use crate::queries::names::held;
 use crate::queries::npc_trade::{npc_city_stock, npc_price_for, npc_reserve, NPC_SMITHY_WEAPON};
 use crate::queries::standing::standing_of;
 use crate::queries::trade_quotes::{npc_offer_times, OfferTerms};
+use crate::queries::warehouse::NO_PRICE;
 use crate::random::Mulberry32;
 use crate::residents::{new_resident, NewResident};
 use crate::standing::change_standing;
@@ -543,4 +544,59 @@ fn the_trade_organization_sends_nobody_to_an_offer_but_its_army() {
         food_for_coins: true,
     });
     assert_eq!(trade_org_only_buys_food(&world, &scratch.offers).len(), 1);
+}
+
+/// A Book of Mining, written once (so the books invariant holds), put in `storage`.
+fn book_in(world: &mut WorldState, storage: &str) -> Good {
+    let book = Good::Book(BookOf { topic: Topic::Mining, level: 1 });
+    *world.books_written.entry(book).or_insert(0) += 1;
+    stock_mut(world, storage).insert(book, 1.0);
+    book
+}
+
+/// Until Books are priced (T135.8) an NPC city takes no offer that wants a Book, even one giving
+/// what it lacks while the Book is in its storage, and asking its price does not panic.
+#[test]
+fn an_npc_city_takes_no_offer_that_wants_a_book_it_holds() {
+    let mut s = setup();
+    let storage = s.storage.clone();
+    let book = book_in(&mut s.world, &storage);
+    post(&mut s.world, &s.theirs.clone(), Good::Iron, 1.0, book, 1.0, 50.0);
+    assert!(held(&s.reserve(), Good::Iron) > s.held(&s.storage, Good::Iron));
+    assert_eq!(npc_price_for(book, 1.0, &s.reserve(), 0.0), NO_PRICE);
+    let city = s.world.cities.iter().find(|c| c.id == s.city).unwrap();
+    let terms = OfferTerms {
+        realm_id: "r1",
+        gives: Good::Iron,
+        gives_units: 1.0,
+        wants: book,
+        wants_units: 1.0,
+    };
+    assert_eq!(npc_offer_times(&s.world, city, &terms, 1.0), 0.0);
+    assert_eq!(s.plan(), None);
+    run(&mut s.world, &s.terrain, 1, |w, _| trader_of(w, &s.city).is_some());
+    assert_eq!(s.trader(), None);
+    assert_eq!(s.held(&s.storage, book), 1.0);
+}
+
+/// Nor one that gives a Book.
+#[test]
+fn an_npc_city_takes_no_offer_that_gives_a_book() {
+    let mut s = setup();
+    let theirs = s.theirs.clone();
+    let book = book_in(&mut s.world, &theirs);
+    post(&mut s.world, &theirs, book, 1.0, Good::Wood, 1.0, 1.0);
+    let city = s.world.cities.iter().find(|c| c.id == s.city).unwrap();
+    let terms = OfferTerms {
+        realm_id: "r1",
+        gives: book,
+        gives_units: 1.0,
+        wants: Good::Wood,
+        wants_units: 1.0,
+    };
+    assert_eq!(npc_offer_times(&s.world, city, &terms, 1.0), 0.0);
+    assert_eq!(s.plan(), None);
+    run(&mut s.world, &s.terrain, 1, |w, _| trader_of(w, &s.city).is_some());
+    assert_eq!(s.trader(), None);
+    assert_eq!(s.held(&theirs, book), 1.0);
 }

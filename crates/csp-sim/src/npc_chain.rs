@@ -56,7 +56,8 @@ pub fn processed_by(world: &WorldState, city: &City, good: Good) -> Option<Build
         | Good::Tools
         | Good::Bow
         | Good::Crossbow
-        | Good::Arrows => None,
+        | Good::Arrows
+        | Good::Book(_) => None,
     }
 }
 

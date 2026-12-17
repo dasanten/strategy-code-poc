@@ -7,11 +7,13 @@ use csp_shared::world::{BuildingKind, WorldState};
 use super::shared::Out;
 use super::{invariant, violation, Invariant};
 use crate::queries::names::held;
+use crate::research::books::books_held;
 use crate::research::{goods_due, level_cost, level_of};
 
 pub(super) const INVARIANTS: &[Invariant] = &[
     invariant("research-progress-sound", research_progress_sound),
     invariant("topics-only-at-academies", topics_only_at_academies),
+    invariant("books-only-written", books_only_written),
 ];
 
 /// Progress never passes the cost of its level; an unlocking topic the realm knows has no progress
@@ -64,4 +66,28 @@ pub fn topics_only_at_academies(world: &WorldState, _: &TerrainMap) -> Out {
         .filter(|b| b.topic.is_some() && b.kind != BuildingKind::Academy)
         .map(|b| violation(name, format!("the {} {} has a topic", b.kind.name(), b.id), &[&b.id]))
         .collect()
+}
+
+/// Books are only made by finishing a topic and never change their topic or level
+/// (`docs/context/research.md`: Book): the world never holds more Books of a title than were
+/// written (`books_written`), and every title written is a Book.
+pub fn books_only_written(world: &WorldState, _: &TerrainMap) -> Out {
+    let name = "books-only-written";
+    let mut out: Out = world
+        .books_written
+        .keys()
+        .filter(|g| g.book().is_none())
+        .map(|g| violation(name, format!("{} is counted as a written Book", g.key()), &[]))
+        .collect();
+    for (g, n) in books_held(world) {
+        let written = world.books_written.get(&g).copied().unwrap_or(0);
+        if n > f64::from(written) + 1e-9 {
+            out.push(violation(
+                name,
+                format!("the world holds {n} of {}, of which {written} were written", g.key()),
+                &[],
+            ));
+        }
+    }
+    out
 }

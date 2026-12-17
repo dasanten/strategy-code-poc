@@ -1,7 +1,7 @@
 import type { Equipment, GearCondition, Good, PieceCondition, Stock } from '@csp/shared-types'
 import { WEAPON_ATTACK } from '../world/narrowed.js'
 import { GOODS, PROTECTION_KINDS } from '../world/world.js'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { GOOD_LABELS, goodLabel } from '../ui/goods-grid.js'
 
 /** A resident's three equipment slots as a card shows them (`CONTEXT.md`: Equipment). */
 export interface SlotView {
@@ -43,8 +43,8 @@ export function equipmentSlots(
     if (!good) return { slot, label }
     const c = condition?.[slot]
     return c
-      ? { slot, label, item: GOOD_LABELS[good], condition: CONDITION_WORDS[c] }
-      : { slot, label, item: GOOD_LABELS[good] }
+      ? { slot, label, item: goodLabel(good), condition: CONDITION_WORDS[c] }
+      : { slot, label, item: goodLabel(good) }
   })
 }
 
@@ -93,7 +93,7 @@ export function swapChoices(
 ): SwapChoice[] {
   return (Object.keys(carried) as Good[])
     .filter((g) => (carried[g] ?? 0) > 0 && slotOf(g) === slot && equipped?.[slot] !== g)
-    .map((good) => ({ good, label: GOOD_LABELS[good] }))
+    .map((good) => ({ good, label: goodLabel(good) }))
     .sort((a, b) => a.label.localeCompare(b.label))
 }
 
@@ -112,7 +112,7 @@ export function groupSwapChoices(
     }
   }
   return [...goods]
-    .map((good) => ({ good, label: GOOD_LABELS[good] }))
+    .map((good) => ({ good, label: goodLabel(good) }))
     .sort((a, b) => a.label.localeCompare(b.label))
 }
 
