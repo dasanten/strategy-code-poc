@@ -41,4 +41,9 @@ residents: { [key in string]: ResidentCount }, horses: { [key in string]: HorseC
  * How worn the used gear is (`CONTEXT.md`: Wear): of each good, the worn shares of every
  * piece together, by the id of who or what keeps it.
  */
-wear: { [key in string]: { [key in Good]?: number } }, };
+wear: { [key in string]: { [key in Good]?: number } }, 
+/**
+ * The work its Academies' scholars put into each topic, by `knower/topic`
+ * (`docs/context/research.md`: Progress).
+ */
+research?: { [key in string]: number }, };

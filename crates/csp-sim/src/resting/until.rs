@@ -152,6 +152,7 @@ fn days_ahead(world: &WorldState, rest: &Resting) -> u64 {
         let stock = node_by_id(world, id).and_then(|n| n.stock.as_ref());
         days = days.min(stock.map_or(0.0, |s| until(s.left, *a_day, 0.0)));
     }
+    days = days.min(super::research::days_left(world, &day.adds.research, most));
     for (at, a_day) in &day.adds.patches {
         if let Some((Ok(x), Ok(y))) = at.split_once(',').map(|(x, y)| (x.parse(), y.parse())) {
             let taken = PATCH_SIZE - patch_left(world, x, y);
