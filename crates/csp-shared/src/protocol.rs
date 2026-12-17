@@ -15,7 +15,7 @@ use crate::world::{
     AlarmScriptId, ArmyOrder, Building, BuildingKind, Carrying, City, Equipment, GearCondition,
     Good, Heading, HorseStats, OrderEnded, Pair, Pile, PricedGood, Queue, ResidentOrder,
     ScriptParamValue, ScriptParamValues, SiegeMachineKind, SkillName, Stat, StatRecord, Stock,
-    Struck, Task, Tile, UpSide, VesselKind, WallMaterial,
+    Struck, Task, Tile, Topic, UpSide, VesselKind, WallMaterial,
 };
 
 /// How heavily a carriage looks loaded to a Player who can't see its load (`LoadLevel`,
@@ -604,4 +604,35 @@ mod tests {
     fn a_load_level_is_its_name() {
         assert_eq!(serde_json::to_value(LoadLevel::Heavy).unwrap(), json!("heavy"));
     }
+}
+
+/// What a Player is told of their realm's research (`docs/context/research.md`), only their own, in
+/// `welcome` and in a tick once it changed: what it knows, how far it has come, and each of its
+/// Academies' card. Shares and days are rounded, so it changes only now and then.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ResearchCard {
+    /// The topics it knows, with their levels.
+    pub known: IndexMap<Topic, u32>,
+    /// How far it has come on the next level of each topic it began, as a share from 0 to 1,
+    /// rounded to a thousandth.
+    pub progress: IndexMap<Topic, f64>,
+    /// Its finished Academies, by building id.
+    pub academies: IndexMap<String, AcademyCard>,
+}
+
+/// An Academy's card (`docs/context/research.md`: Academy): its topic, scholars, about how long
+/// the topic takes at their pace, and what it lacks.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AcademyCard {
+    /// None until one is picked.
+    pub topic: Option<Topic>,
+    pub scholars: u32,
+    /// Game days the level left takes at its scholars' pace now, rounded to a tenth; None without
+    /// a topic or scholars.
+    pub days_left: Option<f64>,
+    /// The goods its topic uses that it lacks, so the research stands still: none on its pile or
+    /// in its scholars' hands.
+    pub lacking: Vec<Good>,
 }

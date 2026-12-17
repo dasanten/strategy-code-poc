@@ -10,6 +10,7 @@ import type { OnTheWay } from "./OnTheWay.js";
 import type { RealmEvent } from "./RealmEvent.js";
 import type { RegionMap } from "./RegionMap.js";
 import type { Remembered } from "./Remembered.js";
+import type { ResearchCard } from "./ResearchCard.js";
 import type { ScriptLogLine } from "./ScriptLogLine.js";
 import type { ScriptRunSeen } from "./ScriptRunSeen.js";
 import type { SeenEntity } from "./SeenEntity.js";
@@ -84,7 +85,11 @@ drifters: DrifterCard | null,
 /**
  * The goods on their way to the realm's storages (`CONTEXT.md`: Goods in the top bar).
  */
-onTheWay: OnTheWay, } | { "type": "tick", tick: number, changed: Array<SeenEntity>, gone: Array<string>, lastSeen?: LastSeenChange, explored: Array<number>, 
+onTheWay: OnTheWay, 
+/**
+ * The realm's research (`docs/context/research.md`): only its own.
+ */
+research: ResearchCard, } | { "type": "tick", tick: number, changed: Array<SeenEntity>, gone: Array<string>, lastSeen?: LastSeenChange, explored: Array<number>, 
 /**
  * The new counts of the chunks in `explored`, as `encode_explored_counts` lists them: to a
  * client of `COUNTS_FROM_VERSION` or later, when some grew.
@@ -110,7 +115,11 @@ drifters?: DrifterCard | null,
 /**
  * The goods on the way, once they changed.
  */
-onTheWay?: OnTheWay, waypoints?: Array<Waypoint>, traderVisits?: Array<TraderVisit>, 
+onTheWay?: OnTheWay, 
+/**
+ * The realm's research, once it changed.
+ */
+research?: ResearchCard, waypoints?: Array<Waypoint>, traderVisits?: Array<TraderVisit>, 
 /**
  * The Player's Zeal, once it changed.
  */

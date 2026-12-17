@@ -74,6 +74,7 @@ pub fn building(id: &str, kind: BuildingKind, city_id: Option<&str>, x: f64, y: 
         ruined_at: None,
         repair: None,
         material: None,
+        topic: None,
     }
 }
 

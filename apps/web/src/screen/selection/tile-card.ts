@@ -22,6 +22,7 @@ import type {
   SeenBuilding,
   SeenCity,
   DrifterCard,
+  ResearchCard,
   RealmLabel,
   VeinWord,
 } from '@csp/shared-types'
@@ -391,6 +392,8 @@ export interface TileThings {
   veins?: Readonly<Record<string, VeinWord>>
   /** Whether drifters come to the city the Leader lives in, for its town hall (`CONTEXT.md`: Drifters on the city card). */
   drifters?: DrifterCard | null
+  /** The realm's research, for its Academies' cards (`docs/context/research.md`: Academy). */
+  research?: ResearchCard
   /**
    * About how many ticks until one of the Player's residents arrives where they drive
    * (`arrivalTicks`), for a haul route's leg.

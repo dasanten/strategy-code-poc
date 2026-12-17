@@ -38,6 +38,7 @@ function orderAims(o: ResidentOrder | null | undefined): Aim[] {
     case 'tearDown':
     case 'teach':
     case 'train':
+    case 'research':
       return [{ id: o.buildingId }]
     case 'breed':
       return [{ id: o.stableId }]

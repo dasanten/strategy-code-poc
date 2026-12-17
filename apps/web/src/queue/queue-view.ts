@@ -550,6 +550,8 @@ export function stepLabel(
       return `Work ${building(order.buildingId)}`
     case 'teach':
       return `Teach ${subjectLabel(order.subject as TrainingSubject)} at ${building(order.buildingId)}`
+    case 'research':
+      return `Research at ${building(order.buildingId)}`
     case 'haul':
       return 'Haul'
     case 'roadLine':
@@ -587,6 +589,7 @@ export function stepLabel(
         return `Feed ${building(order.stableId)}${feedsOnce(order) ? ' once' : ''}`
       if (order.task === 'breed') return `Breed horses at ${building(order.stableId)}`
       if (order.task === 'train') return `Train at ${building(order.groundId)}`
+      if (order.task === 'research') return `Research at ${building(order.academyId)}`
       if (order.task === 'explore') return 'Explore'
       if (order.task === 'gather') {
         const good = (order.params as Record<string, unknown> | undefined)?.good

@@ -42,6 +42,7 @@ export const SKILL_LABELS: Record<SkillName, string> = {
   combat: 'Combat',
   driving: 'Driving',
   seafaring: 'Seafaring',
+  scholarship: 'Scholarship',
 }
 
 /** A stat or skill a training ground teaches, as the UI names it: "Strength", "Combat". */

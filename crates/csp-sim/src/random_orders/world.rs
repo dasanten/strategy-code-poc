@@ -263,6 +263,13 @@ pub fn random_world() -> (WorldState, TerrainMap) {
         world.buildings.push(finished(id, BuildingKind::TrainingGround, Some(city), gx, gy));
         placed(&mut world, "trainer", realm, (gx, gy), &[]);
 
+        // An Academy with a scholar on it (`docs/context/research.md`: Academy).
+        let academy = side(BuildingKind::Academy);
+        let (ax, ay) = land.place(h, academy, academy);
+        let id = crate::goods_deps::new_id(&mut world, "b");
+        world.buildings.push(finished(id, BuildingKind::Academy, Some(city), ax, ay));
+        placed(&mut world, "scholar", realm, (ax, ay), &[]);
+
         let (fx, fy) = land.place(h, 4, 8);
         land.paint(fx, fy, 4, 4, Terrain::Forest);
         land.paint(fx, fy + 4, 4, 4, Terrain::Hills);

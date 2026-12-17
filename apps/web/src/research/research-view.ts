@@ -1,0 +1,74 @@
+// What the client shows of Research (`docs/context/research.md`): the topic table from
+// `@csp/balance`, the realm's research card from the server, and an Academy's lines on its card.
+
+import { ACADEMY_MAX_SCHOLARS, TOPIC_SPECS } from '@csp/balance'
+import type { Good, ResearchCard, Topic } from '@csp/shared-types'
+
+/** One topic as the balance table gives it (`docs/context/research.md`: Cost of a topic). */
+export interface TopicInfo {
+  label: string
+  /** What knowing it gives, in words. */
+  gives: string
+  /** The topics a realm must know first. */
+  needs: readonly Topic[]
+  /** The goods its first level uses up. */
+  goods: Partial<Record<Good, number>>
+  /** The scholar-ticks of work its first level takes, at the average pace. */
+  work: number
+}
+
+/** Every topic, in the table's order. */
+export const TOPICS = TOPIC_SPECS as unknown as Record<Topic, TopicInfo>
+
+/** Every topic's name, in the table's order. */
+export const TOPIC_NAMES = Object.keys(TOPICS) as Topic[]
+
+/** A topic as the UI names it: "Mining". */
+export const topicLabel = (t: Topic): string => TOPICS[t].label
+
+/**
+ * The topics an Academy of the realm can take up now: those it does not know yet whose `needs`
+ * it knows (`docs/context/research.md`: Knowing a topic).
+ */
+export function openTopics(card: Pick<ResearchCard, 'known'> | null | undefined): Topic[] {
+  const known = card?.known ?? {}
+  return TOPIC_NAMES.filter(
+    (t) => known[t] === undefined && TOPICS[t].needs.every((n) => known[n] !== undefined),
+  )
+}
+
+/**
+ * The lines an Academy of the Player's realm shows on its card (`docs/context/research.md`:
+ * Academy): its topic and how far along, its scholars, about how long, and what it lacks.
+ */
+export function academyLines(
+  card: ResearchCard | null | undefined,
+  academyId: string,
+  goodLabels: Record<string, string>,
+): string[] {
+  const academy = card?.academies[academyId]
+  if (!card || !academy) return []
+  const topic = academy.topic
+  if (!topic) return ['No topic yet: a scholar picks one when they start researching here']
+  const share = card.progress[topic] ?? 0
+  const lines = [`Researching ${topicLabel(topic)}: ${Math.floor(share * 100)}%`]
+  const scholars = academy.scholars
+  lines.push(
+    scholars === 0
+      ? `No scholars yet, room for ${ACADEMY_MAX_SCHOLARS}`
+      : `${scholars} ${scholars === 1 ? 'scholar' : 'scholars'}`,
+  )
+  if (academy.daysLeft !== null && academy.lacking.length === 0)
+    lines.push(`About ${daysText(academy.daysLeft)} left`)
+  if (academy.lacking.length > 0) {
+    const names = academy.lacking.map((g) => (goodLabels[g] ?? g).toLowerCase())
+    lines.push(`Stands still: no ${names.join(', ')} here`)
+  }
+  return lines
+}
+
+function daysText(days: number): string {
+  if (days < 1) return 'less than a game day'
+  const n = Math.round(days)
+  return `${n} game ${n === 1 ? 'day' : 'days'}`
+}

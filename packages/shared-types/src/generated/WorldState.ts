@@ -26,6 +26,7 @@ import type { Punishment } from "./Punishment.js";
 import type { Realm } from "./Realm.js";
 import type { RealmEvent } from "./RealmEvent.js";
 import type { Remembered } from "./Remembered.js";
+import type { Research } from "./Research.js";
 import type { Resident } from "./Resident.js";
 import type { ResourceNode } from "./ResourceNode.js";
 import type { SiegeMachine } from "./SiegeMachine.js";
@@ -140,6 +141,12 @@ drifters?: Array<Drifter>,
  * of a save while there are none.
  */
 cityRests?: { [key in string]: CityRest }, 
+/**
+ * What each realm knows and has researched (`docs/context/research.md`), by realm id, or by
+ * city id for an NPC city, which is a realm of its own here. A realm that knows nothing and
+ * began nothing is in no entry; a realm new after a Leader death has a new id, so none.
+ */
+research?: { [key in string]: Research }, 
 /**
  * Goes up each time a city goes to rest or wakes, so what is awake is looked up again.
  */

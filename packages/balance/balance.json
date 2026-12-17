@@ -773,6 +773,10 @@
       "wood": 30.0,
       "iron": 5.0,
       "stone": 10.0
+    },
+    "academy": {
+      "wood": 50.0,
+      "stone": 30.0
     }
   },
   "BUILD_WORK": {
@@ -797,7 +801,8 @@
     "boat": 360.0,
     "ship": 3600.0,
     "ram": 720.0,
-    "catapult": 720.0
+    "catapult": 720.0,
+    "academy": 1080.0
   },
   "STONE_BUILD_MATERIALS": {
     "wall": {
@@ -1030,7 +1035,8 @@
     "smithy": 43200.0,
     "trainingGround": 21600.0,
     "road": 10800.0,
-    "haven": 21600.0
+    "haven": 21600.0,
+    "academy": 28800.0
   },
   "DECAY_WORN": 0.25,
   "DECAY_NEARLY_RUIN": 0.75,
@@ -1100,7 +1106,8 @@
     "construction": 100.0,
     "combat": 20.0,
     "driving": 25.0,
-    "seafaring": 25.0
+    "seafaring": 25.0,
+    "scholarship": 100.0
   },
   "SKILL_PER_DAY": {
     "mining": 0.23809523809523808,
@@ -1111,7 +1118,24 @@
     "construction": 0.23809523809523808,
     "combat": 0.047619047619047616,
     "driving": 1.0,
-    "seafaring": 1.0
+    "seafaring": 1.0,
+    "scholarship": 0.23809523809523808
+  },
+  "ACADEMY_MAX_SCHOLARS": 6.0,
+  "SCHOLARSHIP_EFFECT": 0.01,
+  "SCHOLARSHIP_LIMIT": 1.0,
+  "TOPIC_SPECS": {
+    "mining": {
+      "label": "Mining",
+      "gives": "mines: iron ore, gold ore and coal",
+      "needs": [],
+      "goods": {
+        "food": 20.0,
+        "wood": 20.0,
+        "stone": 20.0
+      },
+      "work": 2160.0
+    }
   },
   "ARMY_SPREAD": 4.0,
   "CONTRACT_MAX_DAYS": 480.0,
@@ -1231,6 +1255,7 @@
     "boat": 1,
     "ship": 1,
     "ram": 1,
-    "catapult": 1
+    "catapult": 1,
+    "academy": 2
   }
 }

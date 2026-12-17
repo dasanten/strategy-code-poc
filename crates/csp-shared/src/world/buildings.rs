@@ -5,7 +5,7 @@ use ts_rs::TS;
 
 use crate::named_enum::named_enum;
 
-use super::{KeptBreeding, Stock};
+use super::{KeptBreeding, Stock, Topic};
 
 named_enum! {
 // What a kind is and does is its `spec`.
@@ -41,6 +41,8 @@ pub enum BuildingKind {
     /// A catapult site (`CONTEXT.md`: Siege machine, Catapult): finished, it is gone and a catapult
     /// stands there.
     Catapult = "catapult",
+    /// Where scholars research (`docs/context/research.md`: Academy).
+    Academy = "academy",
 }
 }
 
@@ -96,6 +98,11 @@ pub struct Building {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub material: Option<WallMaterial>,
+    /// The topic an Academy's scholars research (`docs/context/research.md`: One topic per
+    /// Academy); none until one is picked, and for any other building.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub topic: Option<Topic>,
 }
 
 /// What a wall or gate is built of (`CONTEXT.md`: Wall / Gate, Wood or stone): wood from Wood, or

@@ -140,6 +140,8 @@ mod queries;
 mod relocate_steps;
 #[path = "repairing.rs"]
 mod repairing;
+#[path = "research.rs"]
+mod research;
 #[path = "road_line.rs"]
 mod road_line;
 #[path = "roads.rs"]

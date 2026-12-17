@@ -142,6 +142,7 @@ pub fn restore_warehouse(world: &mut WorldState, post_id: &str, size: i32) {
         ruined_at: None,
         repair: None,
         material: None,
+        topic: None,
     });
 }
 
@@ -213,6 +214,7 @@ pub fn storages_become_warehouses(
             ruined_at: None,
             repair: None,
             material: None,
+            topic: None,
         });
         Some(world.buildings.len() - 1)
     };
@@ -357,6 +359,7 @@ pub fn found_trading_post(
         ruined_at: None,
         repair: None,
         material: None,
+        topic: None,
     });
     let hall = city_by_id(world, &city_id)
         .and_then(|c| town_hall_of(world, c))
@@ -383,6 +386,7 @@ pub fn found_trading_post(
             ruined_at: None,
             repair: None,
             material: None,
+            topic: None,
         });
         workplaces.push(id);
     }

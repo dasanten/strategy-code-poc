@@ -58,6 +58,7 @@ fn put(world: &mut WorldState, kind: BuildingKind, (x, y): (i32, i32)) {
         ruined_at: None,
         repair: None,
         material: None,
+        topic: None,
     });
 }
 

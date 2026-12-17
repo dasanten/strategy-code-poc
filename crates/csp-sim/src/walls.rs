@@ -530,7 +530,8 @@ pub fn wall_strength(b: &Building) -> f64 {
         | BuildingKind::Boat
         | BuildingKind::Ship
         | BuildingKind::Ram
-        | BuildingKind::Catapult => of.wall,
+        | BuildingKind::Catapult
+        | BuildingKind::Academy => of.wall,
     }
 }
 

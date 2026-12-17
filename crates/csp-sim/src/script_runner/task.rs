@@ -113,6 +113,7 @@ pub(super) fn as_order(o: &OrderRequest, task: Task) -> OrderRequest {
         Task::Breed => ("breed", pick(&[("stableId", "stableId"), ("horseIds", "horseIds")])),
         Task::Build => ("build", pick(&[("building", "building"), ("material", "material")])),
         Task::Train => ("train", pick(&[("buildingId", "groundId")])),
+        Task::Research => ("research", pick(&[("topic", "topic")])),
         // Work; `task_problem` answers the others before it asks for this order.
         Task::Work
         | Task::FeedStable
@@ -209,6 +210,12 @@ pub(super) fn task_memory(
         Task::FeedStable => {
             m.insert("stableId".into(), f.get("stableId").cloned().unwrap_or(Json::Null));
         }
+        Task::Research => {
+            m.insert("academyId".into(), f.get("academyId").cloned().unwrap_or(Json::Null));
+            if let Some(topic) = f.get("topic").filter(|v| !v.is_null()) {
+                m.insert("topic".into(), topic.clone());
+            }
+        }
         Task::Explore | Task::Defend | Task::Alarm | Task::Gather => {}
     }
     m
@@ -230,6 +237,7 @@ pub(super) fn task_target(
             (field_str(o, "buildingId").map(str::to_string), ParamType::Building)
         }
         Task::Train => (field_str(o, "groundId").map(str::to_string), ParamType::Building),
+        Task::Research => (field_str(o, "academyId").map(str::to_string), ParamType::Building),
         Task::Breed | Task::FeedStable => {
             (field_str(o, "stableId").map(str::to_string), ParamType::Storage)
         }

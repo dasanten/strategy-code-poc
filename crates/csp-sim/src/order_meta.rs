@@ -262,6 +262,7 @@ running_orders! {
     Throw => crate::siege::THROW_META,
     Gather => crate::gathering::GATHER_META,
     Rally => crate::rally::RALLY_META,
+    Research => crate::research::RESEARCH_META,
 }
 
 /// Every order kind's facts. Their order is also that of their script actions in the game API.
@@ -294,6 +295,7 @@ pub static ORDER_METAS: &[&OrderMeta] = &[
     &crate::gathering::GATHER_META,
     &crate::teaching::TEACH_META,
     &crate::training::TRAIN_META,
+    &crate::research::RESEARCH_META,
     &crate::breeding::BREED_META,
     &crate::pairing::PAIR_META,
     &crate::combat::ATTACK_META,

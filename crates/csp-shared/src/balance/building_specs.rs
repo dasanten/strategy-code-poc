@@ -38,6 +38,7 @@ impl BuildingKind {
             BuildingKind::Ship => &SHIP,
             BuildingKind::Ram => &RAM,
             BuildingKind::Catapult => &CATAPULT,
+            BuildingKind::Academy => &ACADEMY,
         }
     }
 }
@@ -631,4 +632,27 @@ const CATAPULT: BuildingSpec = BuildingSpec {
     workplace: None,
     housing_room: None,
     decay_days: None,
+};
+
+const ACADEMY: BuildingSpec = BuildingSpec {
+    label: "Academy",
+    purpose: "An Academy is where scholars research a topic, using up their time and the goods \
+              carried to it; not on Mountain. Like a workplace, nobody owns it.",
+    footprint: 2,
+    stands: Stands::OffNodes { city_area: false, shore: false },
+    shares_a_tile: false,
+    keeps_goods: false,
+    build: Some(BuildSpec {
+        menu: BuildMenu::City,
+        menu_place: 5,
+        // An Academy (`docs/context/research.md`: Academy): a hall of timber on a stone floor, a
+        // little dearer than a training ground and buildable from the first day, as it is in the
+        // starting set.
+        materials: Table(&[("wood", 50.0), ("stone", 30.0)]),
+        work: 3.0 * TICKS_PER_GAME_DAY,
+        stone: None,
+    }),
+    workplace: None,
+    housing_room: None,
+    decay_days: Some(real_days(7200.0)),
 };

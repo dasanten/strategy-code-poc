@@ -34,6 +34,7 @@ mod orders;
 pub mod protocol;
 mod queue;
 mod realms;
+mod research;
 mod residents;
 mod resting;
 mod scripts;
@@ -65,6 +66,7 @@ pub use orders::*;
 pub use protocol::{OrderRequest, Remembered};
 pub use queue::*;
 pub use realms::*;
+pub use research::*;
 pub use residents::*;
 pub use resting::*;
 pub use scripts::*;
@@ -183,6 +185,12 @@ pub struct WorldState {
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     #[ts(optional, as = "Option<IndexMap<String, CityRest>>")]
     pub city_rests: IndexMap<String, CityRest>,
+    /// What each realm knows and has researched (`docs/context/research.md`), by realm id, or by
+    /// city id for an NPC city, which is a realm of its own here. A realm that knows nothing and
+    /// began nothing is in no entry; a realm new after a Leader death has a new id, so none.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    #[ts(optional, as = "Option<IndexMap<String, Research>>")]
+    pub research: IndexMap<String, Research>,
     /// Goes up each time a city goes to rest or wakes, so what is awake is looked up again.
     #[serde(default, skip_serializing_if = "is_none_yet")]
     #[ts(optional, as = "Option<f64>")]

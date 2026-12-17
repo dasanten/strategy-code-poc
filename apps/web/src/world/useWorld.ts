@@ -29,6 +29,7 @@ import type {
   ServerMessage,
   VeinWord,
   DrifterCard,
+  ResearchCard,
   OnTheWay,
   WorkplaceSettings,
   Waypoint,
@@ -117,6 +118,8 @@ export interface ClientWorld {
   drifters: DrifterCard | null
   /** The goods on their way to the realm's storages (`CONTEXT.md`: Goods in the top bar). */
   onTheWay: OnTheWay
+  /** The realm's research (`docs/context/research.md`): what it knows, its progress, its Academies. */
+  research: ResearchCard
 }
 
 /** Sorts what is in sight by kind, dropping the tag. */
@@ -259,6 +262,7 @@ export function useWorld(onLoggedOut: () => void) {
             veins: msg.veins,
             drifters: msg.drifters,
             onTheWay: msg.onTheWay,
+            research: msg.research,
             ...byKind(entities.values()),
             lastSeen: lastSeenByKind(remembered.values()),
           })
@@ -329,6 +333,7 @@ export function useWorld(onLoggedOut: () => void) {
               veins: msg.veins ?? w.veins,
               drifters: msg.drifters !== undefined ? msg.drifters : w.drifters,
               onTheWay: msg.onTheWay ?? w.onTheWay,
+              research: msg.research ?? w.research,
               waypoints: msg.waypoints ?? w.waypoints,
             }
           })

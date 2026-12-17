@@ -255,7 +255,8 @@ walked and woke the resting cities they came to (`resting::visits::met`).
 18. `new_veins::step_new_veins`: a node that ran dry has a new one elsewhere. Needs: work done.
 19. `gathering::request_gathering`, `gathering::resolve_gathering`: gathering by hand. Needs:
     after new veins, so no node can come up on a gatherer's tile this tick.
-20. `step_teaching`, `step_training`: training grounds.
+20. `step_teaching`, `step_training`, `research::step_research`: training grounds; scholars at
+    Academies (`docs/context/research.md`).
 21. `request_breeding`, `resolve_breeding`: breeding horses.
 22. `request_births`, `resting::changes::child_on_the_way`, `resolve_births`: pairing and children; the
     city of a pair that starts carrying wakes first.
@@ -348,7 +349,8 @@ contracts).
 
 **People and residents.** `leader`, `heir`, `zeal`, `rally` (ADR 0042), `residents`, `aging`,
 `survival`, `reviving`, `pairing`, `walk_home` (a carrier or builder left outside the city area
-walks back in, #1914), `drifters`, `teaching`, `training`, `explore_food` (an
+walks back in, #1914), `drifters`, `teaching`, `training`, `research` (Academies, scholars and what a realm knows,
+`docs/context/research.md`), `explore_food` (an
 explorer's Food, put back once home), `creative` (creative mode's actions, ADR 0043).
 
 **Transport and water.** `horses`, `horse_grant`, `breeding`, `riding`, `driving`, `passengers`,

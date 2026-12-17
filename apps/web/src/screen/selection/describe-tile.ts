@@ -21,6 +21,7 @@ import { BUILDING_NAMES } from '../../map/palette.js'
 import { regionLine } from '../../map/land.js'
 import { lastSeenText } from '../../building/last-seen.js'
 import { describeOccupation } from '../../city/city-view.js'
+import { academyLines } from '../../research/research-view.js'
 import { besideVessel } from '../../transport/vessels.js'
 import {
   boardVesselProblems,
@@ -153,7 +154,10 @@ export function describeTile(t: TileThings, goodLabels: Record<string, string>):
     }
     // A workplace has no owner: its card says who works it instead (`CONTEXT.md`: Holding a
     // workplace).
-    const workplace = !rel && !building.site && MAX_WORKERS[building.kind] !== undefined
+    const workplace =
+      !rel &&
+      !building.site &&
+      (MAX_WORKERS[building.kind] !== undefined || building.kind === 'academy')
     lines.push(
       rel ? RELATIONSHIP_NAMES[rel] : workplace && live ? workedByLine(live, t) : 'Nobody’s',
     )
@@ -186,6 +190,10 @@ export function describeTile(t: TileThings, goodLabels: Record<string, string>):
       // A finished training ground teaches what its teacher set, and nothing while nobody
       // teaches there (`CONTEXT.md`: Training ground, Teacher).
       if (building.kind === 'trainingGround') lines.push(...trainingLines(building, t))
+      // An Academy the realm's scholars hold: its topic, scholars, progress and what it lacks
+      // (`docs/context/research.md`: Academy).
+      if (building.kind === 'academy')
+        lines.push(...academyLines(t.research, building.id, goodLabels))
       // What is inside a building as the goods grid, a stable's Food as a meter.
       if (building.stock && stable) {
         stableFood = stableFoodMeter(building.stock.food ?? 0, horsesHere)

@@ -2,7 +2,7 @@ import { FEED_UNITS } from '@csp/balance'
 import { GOODS } from '../world/world.js'
 import { MAX_WORKERS, recipeGood } from '../building/building.js'
 import { RECIPES } from '../world/narrowed.js'
-import { horsesIn, nearCityAreaAll } from '@csp/lang-wasm'
+import { nearCityAreaAll } from '@csp/lang-wasm'
 import { buildingRealm } from '../city/city.js'
 import { isAt } from '../building/footprint.js'
 import { relocateRoom, type RelocateWorld } from '../residents/relocate.js'
@@ -25,6 +25,7 @@ import type {
 import type { HaulSetup } from '../residents/Residents.js'
 import { anyonesToWork } from '../script/script-params-view.js'
 import { NEW_DRAFT, type ConditionDraft } from './condition-view.js'
+export { ownHorsesIn, planHorses } from './plan-horses.js'
 
 /**
  * The queue planner's Add step (`CONTEXT.md`: Queue, Planning ahead): every kind of step a queue
@@ -42,6 +43,7 @@ export type PlanPick =
   | 'storage'
   | 'stable'
   | 'ground'
+  | 'academy'
   | 'carriage'
   | 'vessel'
   | 'shore'
@@ -79,6 +81,7 @@ export type PlanStepId =
   | 'breed'
   | 'teach'
   | 'train'
+  | 'research'
   | 'haul'
   | 'haulBoat'
   | 'drive'
@@ -343,6 +346,13 @@ export const PLAN_STEPS: readonly PlanKind[] = [
     picks: [{ pick: 'ground', prompt: 'the training ground to train at' }],
   },
   {
+    id: 'research',
+    label: 'Research',
+    icon: '📜',
+    makes: { kind: 'task', task: 'research' },
+    picks: [{ pick: 'academy', prompt: 'the Academy to research at' }],
+  },
+  {
     id: 'store',
     label: 'Store what they carry',
     icon: '📦',
@@ -574,6 +584,11 @@ export function planPickAt(
       const b = here.find((x) => x.kind === 'trainingGround' && !x.site)
       return b ? named(b) : 'no finished training ground there'
     }
+    case 'academy': {
+      // Nobody owns an Academy: anyone's will do (`docs/context/research.md`: Academy).
+      const b = here.find((x) => x.kind === 'academy' && !x.site)
+      return b ? named(b) : 'no finished Academy there'
+    }
     case 'storage': {
       const b = here.find((x) => ['storage', 'stable', 'haven'].includes(x.kind) && !x.site)
       if (b) return named(b)
@@ -777,6 +792,8 @@ export function planOrder(
     }
     case 'train':
       return { order: { kind: 'task', task: 'train', groundId: p.id }, at }
+    case 'research':
+      return { order: { kind: 'task', task: 'research', academyId: p.id }, at }
     case 'store':
       return { order: { kind: 'store', goods: [...GOODS], to: p.id } }
     case 'fetch':
@@ -825,34 +842,4 @@ export function planOrder(
       return unplanned
     }
   }
-}
-
-/** The realm's horses in sight standing in the stable picked (`horsesIn`), to pick two to breed. */
-export function ownHorsesIn(
-  w: Pick<PlanWorld, 'buildings' | 'realmId'>,
-  horses: readonly SeenHorse[],
-  stableId: string | undefined,
-): SeenHorse[] {
-  const stable = w.buildings.find((b) => b.id === stableId)
-  return stable
-    ? horsesIn(
-        horses.filter((h) => h.realmId === w.realmId),
-        stable,
-      )
-    : []
-}
-
-/**
- * The horses the plan's card lists: for Hitch a horse the realm's in sight on the carriage's tile,
- * any of them, as whether it can be hitched is checked when the step's turn comes; else those in
- * the stable picked (`horsesIn`).
- */
-export function planHorses(
-  w: Pick<PlanWorld, 'buildings' | 'size' | 'realmId'>,
-  horses: readonly SeenHorse[],
-  plan: Plan | undefined,
-): SeenHorse[] {
-  const at = plan?.picked[0]
-  if (plan?.kind !== 'hitch') return ownHorsesIn(w, horses, at?.id)
-  return horses.filter((h) => h.realmId === w.realmId && h.x === at?.x && h.y === at?.y)
 }

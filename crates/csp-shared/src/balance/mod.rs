@@ -64,6 +64,7 @@ mod names;
 mod npc_cities;
 mod npc_planning;
 mod realms;
+mod research;
 mod residents;
 mod scripts;
 mod skills;
@@ -112,6 +113,7 @@ domains! {
     realms
     fighting
     skills
+    research
     armies
     scripts
     names

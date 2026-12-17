@@ -21,7 +21,6 @@ use csp_shared::terrain::TerrainMap;
 use csp_shared::world::protocol::Remembered;
 use csp_shared::world::WorldState;
 use csp_sim::explored::{ExploredTerrain, REVEAL_USER};
-use csp_sim::goods_on_the_way::goods_on_the_way;
 use csp_sim::last_seen::{
     last_seen_in_sight, last_seen_on_cadence, last_seen_out_of_sight, LastSeenState, OutOfSight,
     OutOfSightDiff,
@@ -41,7 +40,6 @@ use csp_sim::sight::{
 };
 use csp_sim::starting_city::{found_starting_city_in, suggested_leader_name, FoundingNames};
 use csp_sim::tick::Scratch;
-use csp_sim::vein_stands::veins_seen_by;
 use csp_sim::veins::gone_nodes_of;
 use csp_sim::world_index::{world_index, WorldIndex};
 use csp_sim::zeal::zeal_of;
@@ -59,9 +57,11 @@ use crate::first_hour::{FirstHour, FirstHourStep};
 use crate::sync::{ClientView, HasId, SyncRound};
 
 mod cards;
+mod realm_cards;
 mod region_cache;
 mod watching;
 use cards::{first_hour_ticked, look_for_first_hour, read_cards, FirstHourLook};
+use realm_cards::RealmCards;
 use region_cache::RegionCache;
 use watching::{end_watching, send_script_logs, send_script_memory};
 
@@ -179,14 +179,8 @@ struct Client {
     /// ever learn of more.
     gone_nodes: usize,
     last_work_settings: String,
-    /// What the Player was last told of drifters (`CONTEXT.md`: Drifters on the city card), as
-    /// JSON.
-    last_drifters: String,
-    /// The goods on the way the Player was last told of (`CONTEXT.md`: Goods in the top bar), as
-    /// JSON.
-    last_on_the_way: String,
-    /// The veins the Player was last sent (`CONTEXT.md`: Running dry), as JSON.
-    last_veins: String,
+    /// The veins, drifters, goods on the way and research the Player was last told of.
+    cards: RealmCards,
     last_waypoints: String,
     last_trader_visits: String,
     /// The Zeal the Player was last sent (`CONTEXT.md`: Zeal).
@@ -453,9 +447,7 @@ fn build_welcome(
         horse_offer: !world.horse_offers_claimed.contains(&(user_id as u64)),
         gone_nodes: gone_nodes_of(world, user_id as u64).len(),
         last_work_settings: String::new(),
-        last_veins: String::new(),
-        last_drifters: String::new(),
-        last_on_the_way: String::new(),
+        cards: RealmCards::default(),
         last_waypoints: json_of(
             &world.waypoints.get(&(user_id as u64)).cloned().unwrap_or_default(),
         ),
@@ -496,12 +488,6 @@ fn build_welcome(
         .get(&realm.id)
         .map_or_else(|| json!({}), |s| serde_json::to_value(s).unwrap_or(json!({})));
     client.last_work_settings = json_of(&work_settings);
-    let veins = json!(veins_seen_by(world, &realm.id));
-    client.last_veins = json_of(&veins);
-    let drifters = json!(csp_sim::drifters::drifter_card(world, &realm.id));
-    client.last_drifters = json_of(&drifters);
-    let on_the_way = json!(goods_on_the_way(world, &realm.id));
-    client.last_on_the_way = json_of(&on_the_way);
     let mut cache = None;
     if let Some(territory) = view.territory {
         RegionCache::update(&mut cache, world, territory, size);
@@ -536,11 +522,9 @@ fn build_welcome(
         "firstDay": first_day,
         "firstHour": first_hour,
         "workSettings": work_settings,
-        "veins": veins,
-        "drifters": drifters,
-        "onTheWay": on_the_way,
     });
     let mut message = message;
+    client.cards.welcome(world, &realm.id, &mut message);
     // Explored terrain: the chunks with their counts, or the plain list for an older client.
     let user = client.explored_id();
     if protocol >= COUNTS_FROM_VERSION {
@@ -1107,17 +1091,8 @@ impl Realtime {
                     .get(&client.realm_id)
                     .map_or_else(|| json!({}), |s| serde_json::to_value(s).unwrap_or(json!({})));
                 if_changed(&mut tick, "workSettings", &mut client.last_work_settings, settings);
-                // How the veins its realm and allies work stand, only when a word changed
-                // (`CONTEXT.md`: Running dry).
-                let veins = json!(veins_seen_by(world, &client.realm_id));
-                if_changed(&mut tick, "veins", &mut client.last_veins, veins);
-                // Whether drifters come to its Leader's city, only when that changed (`CONTEXT.md`:
-                // Drifters on the city card).
-                let drifters = json!(csp_sim::drifters::drifter_card(world, &client.realm_id));
-                if_changed(&mut tick, "drifters", &mut client.last_drifters, drifters);
-                // The goods on the way, only when they changed (`CONTEXT.md`: Goods in the top bar).
-                let on_the_way = json!(goods_on_the_way(world, &client.realm_id));
-                if_changed(&mut tick, "onTheWay", &mut client.last_on_the_way, on_the_way);
+                // Veins, drifters, goods on the way and research, each only once it changed.
+                client.cards.tick(world, &client.realm_id, &mut tick);
                 // Only the Player's own waypoints, only when they changed (`CONTEXT.md`: Waypoint).
                 let waypoints =
                     world.waypoints.get(&(client.user_id as u64)).cloned().unwrap_or_default();

@@ -12,7 +12,7 @@ pub use crate::script_tables::DEFAULT_SCRIPTS;
 /// The tasks that run a default script, in the TypeScript's order (`TASKS`). Defend and Alarm
 /// are never given: being struck starts the one (`CONTEXT.md`: Defence script), an alarm the
 /// other (Alarm script).
-pub const TASKS: [Task; 13] = [
+pub const TASKS: [Task; 14] = [
     Task::Work,
     Task::Build,
     Task::Haul,
@@ -26,6 +26,7 @@ pub const TASKS: [Task; 13] = [
     Task::Explore,
     Task::Alarm,
     Task::Gather,
+    Task::Research,
 ];
 
 /// A task's name as the TypeScript writes it (`"tearDown"`).
@@ -44,6 +45,7 @@ pub fn task_name(task: Task) -> &'static str {
         Task::Explore => "explore",
         Task::Alarm => "alarm",
         Task::Gather => "gather",
+        Task::Research => "research",
     }
 }
 
@@ -64,6 +66,7 @@ pub fn target_param_of(task: Task) -> Option<&'static str> {
         Task::Breed => "stable",
         Task::FeedStable => "stable",
         Task::Train => "ground",
+        Task::Research => "academy",
         Task::Defend | Task::BuildLine | Task::Explore | Task::Alarm | Task::Gather => return None,
     })
 }

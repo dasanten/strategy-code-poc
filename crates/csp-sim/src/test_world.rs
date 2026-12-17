@@ -118,6 +118,7 @@ pub fn building(
         ruined_at: None,
         repair: None,
         material: None,
+        topic: None,
     });
     world.buildings.len() - 1
 }

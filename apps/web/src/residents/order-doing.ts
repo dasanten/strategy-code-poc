@@ -110,6 +110,7 @@ const ORDER_DOING: { [K in ResidentOrder['kind']]: (o: OrderOf<K>, c: DoingConte
   },
   teach: (o) => `Teaching ${subjectLabel(o.subject)}`,
   train: (o) => (o.learning ? `Training ${subjectLabel(o.learning)}` : 'Waiting to train'),
+  research: () => 'Researching at an Academy',
   pay: () => 'Paying for mercenaries',
   buyCity: () => 'Buying a city',
   buyOff: () => 'Buying off a directive',

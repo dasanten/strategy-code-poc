@@ -189,6 +189,14 @@ pub(super) const VALUES: &[ScriptBinding] = &[
         returns: ScriptType::View("realm"),
     },
     ScriptBinding {
+        name: "knownTopics",
+        is: Is::Query,
+        params: &[],
+        cost: 1.0,
+        description: "The topics my realm knows (an NPC city’s resident: my city), each with the level it knows it at, as a list like [{topic: \"mining\", level: 1}].",
+        returns: ScriptType::List(&ScriptType::View("knownTopic")),
+    },
+    ScriptBinding {
         name: "demands",
         is: Is::Query,
         params: &[],

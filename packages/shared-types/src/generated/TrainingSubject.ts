@@ -3,4 +3,4 @@
 /**
  * What a training ground teaches (`TrainingSubject`): a stat or a skill.
  */
-export type TrainingSubject = "strength" | "endurance" | "agility" | "intellect" | "mining" | "woodcutting" | "smelting" | "smithing" | "construction" | "farming" | "combat" | "driving";
+export type TrainingSubject = "strength" | "endurance" | "agility" | "intellect" | "mining" | "woodcutting" | "smelting" | "smithing" | "construction" | "farming" | "combat" | "driving" | "scholarship";
