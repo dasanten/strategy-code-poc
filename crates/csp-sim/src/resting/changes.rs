@@ -1,7 +1,8 @@
 //! What changes a city, and so wakes it (`CONTEXT.md`: Waking): the orders, by kind
 //! ([`changes_of`]), the edited scripts ([`script_edited`]), the admin's directives
 //! ([`directive`]), creative actions ([`changed`]), the pay of mercenaries ([`weeks_paid`]) and a
-//! child of a pair of which one is out in the land ([`child_on_the_way`]). Whom a rule of the tick
+//! child of a pair of which one is out in the land ([`child_on_the_way`]), a topic its realm comes to
+//! know ([`topic_known`]). Whom a rule of the tick
 //! sends away, whoever they are, `home::sent_away` finds.
 //!
 //! `invariants::rests_untouched` finds a change that is missing here: what of a resting city only
@@ -16,7 +17,7 @@
 
 use std::collections::BTreeSet;
 
-use csp_shared::world::{CityRest, OrderRequest, Resident, Task, WorldState};
+use csp_shared::world::{CityRest, OrderRequest, Resident, Task, Topic, WorldState};
 use serde_json::Value;
 
 use super::{wake, Why};
@@ -172,6 +173,28 @@ pub fn put_at(world: &mut WorldState, scratch: &mut Scratch, size: i32, (x, y): 
     let reaches = super::reaches::kept(world, size);
     for id in reaches.cities_near(x as i32, y as i32) {
         wake(world, scratch, id, Why::Changed);
+    }
+}
+
+/// Wakes the cities of `knower`, a realm or an NPC city, that is about to know a level of `topic`
+/// (`docs/context/research.md`: Knowing a topic, in each of its cities): a topic whose effect
+/// changes a city's day (more Food, Wood, Stone or ore a worker, faster building, faster learning,
+/// carriages that hold more) leaves no day measured without it, resting or being measured. One that
+/// only unlocks something changes no day, and Fortification only a fight, which wakes a city anyway.
+pub fn topic_known(world: &mut WorldState, scratch: &mut Scratch, knower: &str, topic: Topic) {
+    use crate::research::effects::topic_gain;
+    if world.city_rests.is_empty() || topic_gain(topic, 1) == 0.0 || topic == Topic::Fortification {
+        return;
+    }
+    // all: the few cities of a realm, or the NPC city itself.
+    let cities: Vec<String> = world
+        .cities
+        .iter()
+        .filter(|c| c.realm_id.as_deref().unwrap_or(&c.id) == knower)
+        .map(|c| c.id.clone())
+        .collect();
+    for id in cities {
+        wake(world, scratch, &id, Why::Changed);
     }
 }
 

@@ -167,3 +167,100 @@ fn a_resting_and_an_awake_city_on_one_topic_add_one_academys_research() {
     assert!(resting[1] > DAY, "one city rested while the other was awake: {resting:?}");
     assert!(about(rested, full), "rested {rested:.0}, played in full {full:.0}");
 }
+
+/// Two cities of one realm: the first's Academy a day and a half from finishing Crop rotation, the
+/// second with no Academy, its scholars back at their routine. Returns the cities.
+fn crop_rotation_in_one_city() -> (WorldState, TerrainMap, [String; 2]) {
+    let (mut world, terrain, cities) = two_cities_on_one_topic();
+    let realm = world.realms[0].id.clone();
+    let academy_of = |w: &WorldState, city: &str| {
+        let of_city = |b: &&csp_shared::world::Building| {
+            b.city_id.as_deref() == Some(city) && b.kind == BuildingKind::Academy
+        };
+        w.buildings.iter().position(|b| of_city(&b)).expect("an Academy")
+    };
+    let second = academy_of(&world, &cities[1]);
+    let second_id = world.buildings[second].id.clone();
+    world.buildings[second].kind = BuildingKind::House;
+    world.buildings[second].topic = None;
+    world.piles.retain(|p| p.id != format!("{second_id}-pile"));
+    for r in world.residents.iter_mut() {
+        if matches!(&r.order, Some(ResidentOrder::Research(o)) if o.building_id == second_id) {
+            r.order = None;
+        }
+    }
+    let first = academy_of(&world, &cities[0]);
+    world.buildings[first].topic = Some(Topic::CropRotation);
+    let (total, goods) = crate::research::level_cost(Topic::CropRotation, 1);
+    let work = total - 3.0 * 1.5 * DAY as f64;
+    let p =
+        world.research.entry(realm).or_default().progress.entry(Topic::CropRotation).or_default();
+    p.work = work;
+    p.used = goods.iter().map(|(&g, &n)| (g, crate::research::goods_due(n, work, total))).collect();
+    (world, terrain, cities)
+}
+
+/// The Food of a city: in its buildings' stock, on the piles on them and in its residents' hands.
+fn food_of(world: &WorldState, city: &str) -> f64 {
+    use csp_shared::world::Good;
+    let size = csp_shared::balance::MAP_SIZE;
+    let ours: Vec<_> =
+        world.buildings.iter().filter(|b| b.city_id.as_deref() == Some(city)).collect();
+    let stock: f64 = ours.iter().filter_map(|b| b.stock.as_ref()?.get(&Good::Food).copied()).sum();
+    let on = |x: f64, y: f64| {
+        ours.iter().any(|b| {
+            csp_shared::footprint::covers(
+                crate::queries::names::placed(b),
+                x as i32,
+                y as i32,
+                size,
+            )
+        })
+    };
+    let piles: f64 = world
+        .piles
+        .iter()
+        .filter(|p| on(p.x, p.y))
+        .filter_map(|p| p.goods.get(&Good::Food).copied())
+        .sum();
+    let hands: f64 = world
+        .residents
+        .iter()
+        .filter(|r| r.city_id.as_deref() == Some(city))
+        .filter_map(|r| r.carried.get(&Good::Food).copied())
+        .sum();
+    stock + piles + hands
+}
+
+#[test]
+fn a_topic_finished_in_one_city_wakes_the_realms_other_resting_city() {
+    let (world, terrain, cities) = crop_rotation_in_one_city();
+    let realm = world.realms[0].id.clone();
+    let start = food_of(&world, &cities[1]);
+    let mut full = Play::new(world.clone(), &terrain, None, true);
+    let mut rested = Play::new(world, &terrain, None, false);
+    let resting =
+        |p: &Play, c: &str| matches!(p.game.world.city_rests.get(c), Some(CityRest::Resting(_)));
+    let mut rested_before = false;
+    while !knows(&rested.game.world, &realm, Topic::CropRotation) {
+        full.tick();
+        rested.tick();
+        rested_before |= resting(&rested, &cities[1]);
+        assert!(rested.game.world.tick < 4 * DAY, "Crop rotation never finished");
+    }
+    assert!(rested_before, "the second city rested before the topic was known");
+    // Known, it rests on no day measured without it.
+    assert!(!rested.game.world.city_rests.contains_key(&cities[1]), "the second city still rests");
+    for _ in 0..3 * DAY {
+        full.tick();
+        rested.tick();
+    }
+    // Woken, its goods count the part of its day gone by, as a day played in full does.
+    let game = &mut rested.game;
+    wake(&mut game.world, &mut game.scratch, &cities[1], Why::Changed);
+    let (in_full, at_rest) = (
+        food_of(&full.game.world, &cities[1]) - start,
+        food_of(&rested.game.world, &cities[1]) - start,
+    );
+    assert!(about(at_rest, in_full), "Food made rested {at_rest:.1}, played in full {in_full:.1}");
+}
