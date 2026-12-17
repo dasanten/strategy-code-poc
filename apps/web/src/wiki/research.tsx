@@ -1,5 +1,6 @@
 import {
   ACADEMY_MAX_SCHOLARS,
+  BOOK_WEIGHT,
   FOOTPRINT,
   LEVEL_COST_GROWTH,
   LEVEL_GAIN_SHRINK,
@@ -51,6 +52,16 @@ export function ResearchSection() {
         runs out the research stands still, the card names what is missing, and one of the scholars
         fetches a load from the realm's storage. Progress is the realm's and is kept: an Academy can
         switch to another topic and come back. Goods used stay used.
+      </p>
+      <p>
+        <b>Books:</b> scholars who finish a topic write a <b>Book</b> of it, of an improvement topic
+        about the level they finished. It is left on the Academy's pile, and one of them carries it
+        to the realm's nearest storage as other output is. A Book is a good like any other, weighing{' '}
+        {num(BOOK_WEIGHT)} kg: it lies in piles and storages, is loaded, dropped where its carrier
+        dies, looted and stolen, and every card names it by its topic and level, as{' '}
+        <i>Book of Mining</i>. Losing a Book never takes away what the realm knows. A script sees a
+        stock's Books under <code>books</code>, and names one in orders as{' '}
+        <code>"book:mining:1"</code>.
       </p>
       <p>
         <b>Pace:</b> Intellect and the skill <b>Scholarship</b> set it: twice the Intellect, twice

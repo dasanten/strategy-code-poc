@@ -32,7 +32,7 @@ import type {
   TrainingSubject,
 } from '@csp/shared-types'
 import { BUILDING_NAMES } from '../city/city-view.js'
-import { GOOD_LABELS, subjectLabel } from '../residents/Residents.js'
+import { goodLabel, subjectLabel } from '../residents/Residents.js'
 import { gonePlace } from './saved-queues.js'
 import {
   find,
@@ -67,7 +67,7 @@ type Tile = { x: number; y: number }
 const TICKS_PER_GAME_MINUTE = TICKS_PER_GAME_HOUR / 60
 
 /** The Store order the card gives: everything carried, keeping their own Food. */
-export const STORE_ALL = { kind: 'store', goods: [...GOODS] } satisfies OrderRequest
+export const STORE_ALL = { kind: 'store', goods: [...GOODS] as Good[] } satisfies OrderRequest
 
 /** `STORE_ALL` for this resident: a child stores only the goods children may (`CONTEXT.md`: Child). */
 export function storeAll(r: Pick<Resident, 'bornAt'>, tick: number): typeof STORE_ALL {
@@ -372,11 +372,7 @@ function queueRequest(
 }
 
 /** The order editing the resident's queue to these steps. */
-function editRequest(
-  r: Pick<Resident, 'id'>,
-  steps: PlanItem[],
-  loop?: boolean,
-): OrderRequest {
+function editRequest(r: Pick<Resident, 'id'>, steps: PlanItem[], loop?: boolean): OrderRequest {
   return { kind: 'editQueue', residentId: r.id, steps, ...(loop === undefined ? {} : { loop }) }
 }
 
@@ -567,7 +563,7 @@ export function stepLabel(
     case 'feed':
       return `Feed: ${String(order.units)} Food`
     case 'equip':
-      return `Put on ${GOOD_LABELS[order.good as Good] ?? 'gear'}`
+      return `Put on ${goodLabel(order.good as Good) ?? 'gear'}`
     case 'takeOff':
       return `Take off the ${String(order.slot)}`
     case 'waitUntil':
@@ -621,7 +617,7 @@ function goodsLine(goods: unknown): string {
     ? goods.map((g) => [g as string, null])
     : Object.entries((goods ?? {}) as Record<string, unknown>)
   const parts = entries.map(([good, units]) => {
-    const name = (GOOD_LABELS[good as Good] ?? good).toLowerCase()
+    const name = (goodLabel(good as Good) ?? good).toLowerCase()
     return typeof units === 'number' ? `${units} ${name}` : name
   })
   if (parts.length === 0) return 'goods'

@@ -1,7 +1,7 @@
 import { THEME } from './theme.js'
 import type { Good } from '@csp/shared-types'
 import { GoodIcon } from './GoodsGrid.js'
-import { GOOD_LABELS } from './goods-grid.js'
+import { goodLabel } from './goods-grid.js'
 import { Icon } from './Icon.js'
 import { PIXEL_GOOD } from '../map/pixel-art.js'
 import { UI_ICONS, type UiIconName } from './ui-icons.js'
@@ -202,7 +202,7 @@ export function Kit() {
           {(Object.keys(PIXEL_GOOD) as Good[]).map((good) => (
             <span key={good} className="col kit-icon">
               <GoodIcon good={good} />
-              {GOOD_LABELS[good]}
+              {goodLabel(good)}
             </span>
           ))}
         </div>

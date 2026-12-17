@@ -7,7 +7,14 @@ import {
   type PointerEvent,
 } from 'react'
 import type { Good } from '@csp/shared-types'
-import { GOOD_ART, GOOD_FILES, GOOD_LABELS, goodsAmount, type GoodsItem } from './goods-grid.js'
+import {
+  GOOD_ART,
+  goodArt,
+  GOOD_FILES,
+  goodLabel,
+  goodsAmount,
+  type GoodsItem,
+} from './goods-grid.js'
 import { drawnSlices, onDrawnSlices } from './drawn-slices.js'
 import { LONG_PRESS_MS, longPresses } from '../map/gestures.js'
 import { PIXEL_FILES, PIXEL_GOOD, pixelArt, pixelSlice } from '../map/pixel-art.js'
@@ -41,7 +48,7 @@ export function GoodIcon({ good }: { good: Good }) {
       className="good-icon"
       aria-hidden="true"
       // The registry's own SVG source, stroked in currentColor.
-      dangerouslySetInnerHTML={{ __html: GOOD_FILES[GOOD_ART[good]] ?? '' }}
+      dangerouslySetInnerHTML={{ __html: GOOD_FILES[goodArt(good)] ?? '' }}
     />
   )
 }
@@ -106,7 +113,7 @@ export function GoodsGrid({
   )
   return (
     <ul className="goods-grid" aria-label={label}>
-      {items.map((i) => cell(i.good, i.good, i.amount, GOOD_LABELS[i.good]))}
+      {items.map((i) => cell(i.good, i.good, i.amount, goodLabel(i.good)))}
       {ownFood !== undefined && cell('own', 'food', ownFood, 'Own food', true)}
     </ul>
   )

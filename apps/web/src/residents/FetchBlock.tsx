@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Good } from '@csp/shared-types'
 import { PanelFoot } from '../screen/CommandBar.js'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel } from '../ui/goods-grid.js'
 import type { FetchChoice } from './fetch-view.js'
 
 /**
@@ -52,7 +52,7 @@ export function FetchBlock({
         >
           {storage.goods.map((g) => (
             <option key={g.good} value={g.good}>
-              {GOOD_LABELS[g.good]} ({g.amount})
+              {goodLabel(g.good)} ({g.amount})
             </option>
           ))}
         </select>

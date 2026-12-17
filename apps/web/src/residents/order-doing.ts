@@ -1,5 +1,5 @@
 import { type City, type ResidentOrder, LINE_BUILDING, type Resident } from '@csp/shared-types'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel } from '../ui/goods-grid.js'
 import { BUILDING_NAMES } from '../map/palette.js'
 import { subjectLabel, pct } from './resident-labels.js'
 import { aboutTime } from './estimates.js'
@@ -61,24 +61,24 @@ const ORDER_DOING: { [K in ResidentOrder['kind']]: (o: OrderOf<K>, c: DoingConte
     return `Sailing to ${o.target.x}, ${o.target.y} · ${left(o.path)}`
   },
   haul: (o, { left }) => {
-    const what = o.goods.map((g) => GOOD_LABELS[g].toLowerCase()).join(', ')
+    const what = o.goods.map((g) => goodLabel(g).toLowerCase()).join(', ')
     const { x, y } = o[o.stop]
     if (o.phase === 'loading') {
       return o.stop === 'from' ? `Loading ${what} at ${x}, ${y}` : `Unloading ${what} at ${x}, ${y}`
     }
-    const back = o.returnGoods.map((g) => GOOD_LABELS[g].toLowerCase()).join(', ')
+    const back = o.returnGoods.map((g) => goodLabel(g).toLowerCase()).join(', ')
     const leg =
       o.stop === 'to' ? `Hauling ${what} to` : back ? `Hauling ${back} back to` : 'Driving back to'
     return o.path ? `${leg} ${x}, ${y} · ${left(o.path)}` : `${leg} ${x}, ${y}`
   },
   haulByWater: (o, { left }) => {
     // `CONTEXT.md`: Haul route by water.
-    const what = o.goods.map((g) => GOOD_LABELS[g].toLowerCase()).join(', ')
+    const what = o.goods.map((g) => goodLabel(g).toLowerCase()).join(', ')
     const { x, y } = o[o.stop]
     if (o.phase === 'loading') {
       return o.stop === 'from' ? `Loading ${what} at ${x}, ${y}` : `Unloading ${what} at ${x}, ${y}`
     }
-    const back = o.returnGoods.map((g) => GOOD_LABELS[g].toLowerCase()).join(', ')
+    const back = o.returnGoods.map((g) => goodLabel(g).toLowerCase()).join(', ')
     // A ship's captain sails it (`CONTEXT.md`: Sailing); the server names its id after its kind.
     const doing = o.vesselId.startsWith('ship') ? 'Sailing' : 'Rowing'
     const leg =
@@ -93,12 +93,12 @@ const ORDER_DOING: { [K in ResidentOrder['kind']]: (o: OrderOf<K>, c: DoingConte
   drop: () => 'Putting down goods',
   feed: () => 'Feeding',
   equip: (o) =>
-    o.good ? `Putting on ${GOOD_LABELS[o.good].toLowerCase()}` : `Taking off their ${o.slot}`,
+    o.good ? `Putting on ${goodLabel(o.good).toLowerCase()}` : `Taking off their ${o.slot}`,
   store: (o) => (o.phase === 'refilling' ? 'Taking food along' : 'Storing goods'),
   fetch: () => 'Fetching goods',
   tearDown: () => 'Tearing down',
   repair: () => 'Repairing',
-  gather: (o) => `Gathering ${GOOD_LABELS[o.good].toLowerCase()}`,
+  gather: (o) => `Gathering ${goodLabel(o.good).toLowerCase()}`,
   breed: () => 'Breeding horses',
   build: (o) => {
     const what = BUILDING_NAMES[o.building].toLowerCase()
@@ -106,7 +106,7 @@ const ORDER_DOING: { [K in ResidentOrder['kind']]: (o: OrderOf<K>, c: DoingConte
   },
   workAt: (o) => {
     if (o.mends) return 'Mending worn gear'
-    return o.makes ? `Making ${GOOD_LABELS[o.makes].toLowerCase()}` : 'Working'
+    return o.makes ? `Making ${goodLabel(o.makes).toLowerCase()}` : 'Working'
   },
   teach: (o) => `Teaching ${subjectLabel(o.subject)}`,
   train: (o) => (o.learning ? `Training ${subjectLabel(o.learning)}` : 'Waiting to train'),
@@ -117,7 +117,7 @@ const ORDER_DOING: { [K in ResidentOrder['kind']]: (o: OrderOf<K>, c: DoingConte
   payDebt: () => 'Paying the debt',
   acceptOffer: () => 'Accepting an offer',
   trade: (o) => (o.side === 'buy' ? 'Buying at a warehouse' : 'Selling at a warehouse'),
-  swap: (o) => `Swapping for ${GOOD_LABELS[o.want].toLowerCase()}`,
+  swap: (o) => `Swapping for ${goodLabel(o.want).toLowerCase()}`,
   buyHorse: () => 'Buying a horse',
   sellHorse: () => 'Selling a horse',
   // A Trade Org transfer (`CONTEXT.md`: Transfer), named for the city it goes to when known.

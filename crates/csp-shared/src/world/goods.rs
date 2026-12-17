@@ -7,6 +7,8 @@ use ts_rs::TS;
 
 use crate::named_enum::named_enum;
 
+use super::Topic;
+
 /// Goods by kind, as unit counts; a missing good is 0 (`Stock`).
 pub type Stock = IndexMap<Good, f64>;
 
@@ -19,32 +21,156 @@ pub type Wear = IndexMap<Good, Vec<f64>>;
 /// there are.
 pub type GoodsWanted = IndexMap<Good, Option<f64>>;
 
-named_enum! {
 /// The PoC goods (`GOODS`, `CONTEXT.md`: Good). `Exclude<Good, 'coins'>` in the TypeScript is
 /// this type too; the rules check it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+///
+/// A Book (`docs/context/research.md`: Book) keeps its topic and level in the good itself, so
+/// every stock, pile, load, loot and theft carries Books by title (ADR 0050: Consequences). Its
+/// name is one string, `book:<topic>:<level>`; the plain goods keep their names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, TS)]
+#[ts(
+    type = r#""food" | "wood" | "stone" | "ironOre" | "iron" | "goldOre" | "coins" | "spear" | "sword" | "shield" | "armour" | "coal" | "steel" | "steelSword" | "steelShield" | "steelArmour" | "tools" | "bow" | "crossbow" | "arrows" | `book:${string}`"#
+)]
 pub enum Good {
-    Food = "food",
-    Wood = "wood",
-    Stone = "stone",
-    IronOre = "ironOre",
-    Iron = "iron",
-    GoldOre = "goldOre",
-    Coins = "coins",
-    Spear = "spear",
-    Sword = "sword",
-    Shield = "shield",
-    Armour = "armour",
-    Coal = "coal",
-    Steel = "steel",
-    SteelSword = "steelSword",
-    SteelShield = "steelShield",
-    SteelArmour = "steelArmour",
-    Tools = "tools",
-    Bow = "bow",
-    Crossbow = "crossbow",
-    Arrows = "arrows",
+    Food,
+    Wood,
+    Stone,
+    IronOre,
+    Iron,
+    GoldOre,
+    Coins,
+    Spear,
+    Sword,
+    Shield,
+    Armour,
+    Coal,
+    Steel,
+    SteelSword,
+    SteelShield,
+    SteelArmour,
+    Tools,
+    Bow,
+    Crossbow,
+    Arrows,
+    /// A Book of a topic, about the level it was written for.
+    Book(BookOf),
 }
+
+/// What a Book is about (`docs/context/research.md`: Book): its topic and the level it was
+/// written for, 1 for an unlocking topic. Never changes once written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct BookOf {
+    pub topic: Topic,
+    pub level: u32,
+}
+
+/// The start of every Book's name: `book:<topic>:<level>`.
+pub const BOOK_PREFIX: &str = "book:";
+
+impl Good {
+    /// Every plain good, in the order they are declared: the order of every list and table made
+    /// from them. Books are not in it: there is one per topic and level, and levels never run out.
+    pub const ALL: &'static [Good] = &[
+        Good::Food,
+        Good::Wood,
+        Good::Stone,
+        Good::IronOre,
+        Good::Iron,
+        Good::GoldOre,
+        Good::Coins,
+        Good::Spear,
+        Good::Sword,
+        Good::Shield,
+        Good::Armour,
+        Good::Coal,
+        Good::Steel,
+        Good::SteelSword,
+        Good::SteelShield,
+        Good::SteelArmour,
+        Good::Tools,
+        Good::Bow,
+        Good::Crossbow,
+        Good::Arrows,
+    ];
+
+    /// The name of its kind: a plain good's name, `book` for every Book (the key of the tables
+    /// made from the goods' specs). [`Good::key`] is the name that tells Books apart.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Good::Food => "food",
+            Good::Wood => "wood",
+            Good::Stone => "stone",
+            Good::IronOre => "ironOre",
+            Good::Iron => "iron",
+            Good::GoldOre => "goldOre",
+            Good::Coins => "coins",
+            Good::Spear => "spear",
+            Good::Sword => "sword",
+            Good::Shield => "shield",
+            Good::Armour => "armour",
+            Good::Coal => "coal",
+            Good::Steel => "steel",
+            Good::SteelSword => "steelSword",
+            Good::SteelShield => "steelShield",
+            Good::SteelArmour => "steelArmour",
+            Good::Tools => "tools",
+            Good::Bow => "bow",
+            Good::Crossbow => "crossbow",
+            Good::Arrows => "arrows",
+            Good::Book(_) => "book",
+        }
+    }
+
+    /// Its full name, as saves, the wire and scripts write it: a plain good's name, or
+    /// `book:<topic>:<level>`.
+    pub fn key(self) -> std::borrow::Cow<'static, str> {
+        match self {
+            Good::Book(b) => format!("{BOOK_PREFIX}{}:{}", b.topic.name(), b.level).into(),
+            g => g.name().into(),
+        }
+    }
+
+    /// The good a full name ([`Good::key`]) names, if any.
+    pub fn parse(name: &str) -> Option<Good> {
+        let Some(rest) = name.strip_prefix(BOOK_PREFIX) else {
+            return Good::ALL.iter().copied().find(|g| g.name() == name);
+        };
+        let (topic, level) = rest.split_once(':')?;
+        let topic = Topic::ALL.iter().copied().find(|t| t.name() == topic)?;
+        let n: u32 = level.parse().ok()?;
+        // One way of writing each level: `01` or `+1` names nothing.
+        (n >= 1 && n.to_string() == level).then_some(Good::Book(BookOf { topic, level: n }))
+    }
+
+    /// What it is about, if it is a Book.
+    pub const fn book(self) -> Option<BookOf> {
+        match self {
+            Good::Book(b) => Some(b),
+            _ => None,
+        }
+    }
+}
+
+impl Serialize for Good {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&self.key())
+    }
+}
+
+impl<'de> Deserialize<'de> for Good {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Name;
+        impl serde::de::Visitor<'_> for Name {
+            type Value = Good;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a good's name or book:<topic>:<level>")
+            }
+            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Good, E> {
+                Good::parse(v).ok_or_else(|| E::custom(format!("no such good: {v}")))
+            }
+        }
+        d.deserialize_str(Name)
+    }
 }
 
 named_enum! {

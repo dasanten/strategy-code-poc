@@ -31,7 +31,7 @@ import { isStone, MAX_WORKERS, recipeGood, BUILDABLE, teacherAt } from '../build
 import { Meter } from './Meter.js'
 import { workLeft } from './estimates.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel } from '../ui/goods-grid.js'
 import { PanelFoot } from '../screen/CommandBar.js'
 import { CustomiseButton, taskStart } from '../script/Customise.js'
 import { workSpan } from '../building/build-menu-view.js'
@@ -100,7 +100,7 @@ export function SiteBlock({
       {materials.map(([good, units]) => (
         <div className="fx site-material-row" key={good}>
           <GoodIcon good={good} />
-          <span className="grow">{GOOD_LABELS[good]}</span>
+          <span className="grow">{goodLabel(good)}</span>
           <span className="mono">
             {site.site!.delivered[good] ?? 0} / {units}
           </span>
@@ -179,7 +179,7 @@ export function WorkBlock({
               <div key={made} className="fx work-recipe">
                 <GoodIcon good={made} />
                 <span className="grow">
-                  <strong>{GOOD_LABELS[made]}</strong>{' '}
+                  <strong>{goodLabel(made)}</strong>{' '}
                   <span className="muted small">· {stockText(r.input)}</span>
                 </span>
                 <button
@@ -192,7 +192,7 @@ export function WorkBlock({
                 </button>
                 <CustomiseButton
                   order={taskStart('work', building.id)}
-                  of={`Make ${GOOD_LABELS[made].toLowerCase()}`}
+                  of={`Make ${goodLabel(made).toLowerCase()}`}
                   disabled={blocked || making}
                   give={() => onWork(made)}
                 />
@@ -256,7 +256,7 @@ export function WorkBlock({
         ) : (
           <>
             A worker of average Strength makes about {WORK_OUTPUT_PER_DAY[good!] ?? 0}{' '}
-            {GOOD_LABELS[good!].toLowerCase()} a game day, more with {SKILL_LABELS[skill]} skill. It
+            {goodLabel(good!).toLowerCase()} a game day, more with {SKILL_LABELS[skill]} skill. It
             goes
           </>
         )}{' '}
@@ -315,7 +315,7 @@ export function TearDownBlock({
         work and leaves{' '}
         {leaves.length === 0
           ? 'nothing'
-          : leaves.map(([g, n]) => `${n} ${GOOD_LABELS[g].toLowerCase()}`).join(', ')}{' '}
+          : leaves.map(([g, n]) => `${n} ${goodLabel(g).toLowerCase()}`).join(', ')}{' '}
         on the tile.
       </p>
       <PanelFoot>

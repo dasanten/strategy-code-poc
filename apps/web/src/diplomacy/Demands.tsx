@@ -40,7 +40,7 @@ import {
 } from './demand-view.js'
 import { Choice, GroupHead } from './diplomacy-parts.js'
 import { PanelHead } from '../ui/panel-head.js'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel } from '../ui/goods-grid.js'
 import type { LastSeenCity } from '../building/last-seen.js'
 import { freeAtStorage, ownStorages } from '../trade/offers-view.js'
 
@@ -426,7 +426,7 @@ export function DemandsPanel({
                   >
                     {GOODS.map((g) => (
                       <option key={g} value={g}>
-                        {GOOD_LABELS[g]}
+                        {goodLabel(g)}
                       </option>
                     ))}
                   </select>

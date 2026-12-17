@@ -14,7 +14,7 @@ use serde_json::{json, Map, Value as Json};
 
 use crate::crimes::known_thieves;
 use crate::queries::building::{teacher_at, trainees_of};
-use crate::queries::names::{good_name, kind_name};
+use crate::queries::names::kind_name;
 use crate::queries::offers::{offers_at, seen_offer};
 use crate::script_deps::occupation_ticks_left;
 use crate::script_deps::{building_realm, free_stock, pile_at};
@@ -24,7 +24,7 @@ use crate::vein_stands::vein_seen_by;
 
 use super::args::{field, tile};
 use super::values::{
-    as_view, field_value, merge, number, numbers_view, seen_is, text, to_json, untagged,
+    as_view, field_value, goods_view, merge, number, seen_is, text, to_json, untagged,
 };
 use super::ScriptBindings;
 
@@ -299,9 +299,7 @@ impl<'a> ScriptBindings<'a> {
                 "realmId" => text(b.realm_id.as_ref()),
                 "x" => number(b.x),
                 "y" => number(b.y),
-                "stock" => {
-                    b.stock.as_ref().map_or(Value::Null, |s| numbers_view("goods", s, good_name))
-                }
+                "stock" => b.stock.as_ref().map_or(Value::Null, |s| goods_view(s)),
                 "site" => field_value(&b.site, f.r#type),
                 "teardown" => b.teardown.map_or(Value::Null, number),
                 "closed" => b.closed.map_or(Value::Null, Value::Bool),
@@ -343,7 +341,7 @@ impl<'a> ScriptBindings<'a> {
                     return Value::Null;
                 }
                 pile_at(self.world(), f64::from(at.0), f64::from(at.1), self.size())
-                    .map_or(Value::Null, |p| numbers_view("goods", &p.goods, good_name))
+                    .map_or(Value::Null, |p| goods_view(&p.goods))
             })),
             _ => None,
         }

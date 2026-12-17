@@ -37,7 +37,7 @@ import {
   type WarehouseView,
 } from './city-view.js'
 import { loadKnown } from '../residents/seen.js'
-import { GOOD_LABELS } from '../residents/Residents.js'
+import { goodLabel } from '../residents/Residents.js'
 import { offerStoragesOf } from '../trade/offers-view.js'
 import { NO_TRADE_IN_THE_INNER_RING } from '../trade/warehouse.js'
 import { horseStatsText } from '../screen/selection-view.js'
@@ -483,7 +483,7 @@ function Transferring({
   const [units, setUnits] = useState(1)
   const from = fromCities.find((c) => c.id === fromId) ?? fromCities[0]
   if (!from) return null
-  const label = GOOD_LABELS[good].toLowerCase()
+  const label = goodLabel(good).toLowerCase()
   const quote = preview(from, good, units)
   const text =
     quote === undefined
@@ -514,7 +514,7 @@ function Transferring({
           <select value={good} onChange={(e) => setGood(e.target.value as Good)}>
             {GOODS.map((g) => (
               <option key={g} value={g}>
-                {GOOD_LABELS[g]}
+                {goodLabel(g)}
               </option>
             ))}
           </select>

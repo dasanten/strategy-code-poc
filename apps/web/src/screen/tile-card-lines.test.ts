@@ -19,7 +19,7 @@ import {
   hungerFactor,
 } from '@csp/balance'
 import { aboutTime } from '../residents/estimates.js'
-import { GOODS } from '../world/world.js'
+import { GOODS, type PlainGood } from '../world/world.js'
 import { Terrain } from '../world/terrain.js'
 import { UNEXPLORED } from '@csp/shared-types'
 import { teardownWork } from '@csp/lang-wasm'
@@ -132,7 +132,7 @@ describe('buildings on a tile’s card', () => {
     ])
     expect(card.sites?.[0]?.materials.map((m) => m.good)).toEqual(
       Object.keys(BUILD_MATERIALS.carriage ?? {}).sort(
-        (a, b) => GOODS.indexOf(a as Good) - GOODS.indexOf(b as Good),
+        (a, b) => GOODS.indexOf(a as PlainGood) - GOODS.indexOf(b as PlainGood),
       ),
     )
     // On a card of its own, the card's head names it.

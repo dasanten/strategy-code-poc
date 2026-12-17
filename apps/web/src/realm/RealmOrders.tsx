@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Good, ScriptSummary } from '@csp/shared-types'
 import { SelectionCard } from '../screen/SelectionCard.js'
 import { CityPicker, RunScript } from '../residents/Residents.js'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel } from '../ui/goods-grid.js'
 import type { RelocateChoice } from '../residents/relocate-view.js'
 import { heldGoods, realmTileOrders, type StorePlace } from './realm-orders-view.js'
 
@@ -129,7 +129,7 @@ export function RealmTileOrders({
           >
             {goods.map((g) => (
               <option key={g} value={g}>
-                {GOOD_LABELS[g]} · {place.holds[g]}
+                {goodLabel(g)} · {place.holds[g]}
               </option>
             ))}
           </select>
