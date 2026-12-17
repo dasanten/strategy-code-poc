@@ -1126,6 +1126,8 @@
   "SCHOLARSHIP_LIMIT": 1.0,
   "LEVEL_COST_GROWTH": 1.5,
   "LEVEL_GAIN_SHRINK": 0.8,
+  "CROP_ROTATION_FOOD_GAIN": 0.2,
+  "IRON_PLOUGHS_FOOD_GAIN": 0.2,
   "TOPIC_SPECS": {
     "mining": {
       "label": "Mining",

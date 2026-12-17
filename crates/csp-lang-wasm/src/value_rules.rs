@@ -380,6 +380,18 @@ pub fn rule(name: &str, json: &str) -> Result<String, String> {
             let (r, kind, good, tick): (Value, BuildingKind, Good, f64) = args(name, json)?;
             json!(csp_sim::queries::balance::made_per_day(&resident_arg(r)?, kind, good, tick))
         }
+        // What a realm's known topics multiply by (`docs/context/research.md`, T135.5): the
+        // client passes its realm's levels.
+        "researchFactors" => {
+            let (known,): (std::collections::HashMap<csp_shared::world::Topic, u32>,) =
+                args(name, json)?;
+            let levels = |t| known.get(&t).copied().unwrap_or(0);
+            json!(csp_sim::research::effects::research_factors(&levels))
+        }
+        "topicGain" => {
+            let (topic, level): (csp_shared::world::Topic, u32) = args(name, json)?;
+            json!(csp_sim::research::effects::topic_gain(topic, level))
+        }
         "subjectValue" => {
             let (r, subject, tick): (Value, TrainingSubject, f64) = args(name, json)?;
             json!(csp_sim::queries::balance::subject_value(&resident_arg(r)?, subject, tick))

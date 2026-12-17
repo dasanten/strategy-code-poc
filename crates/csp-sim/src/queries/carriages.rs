@@ -75,9 +75,18 @@ pub fn stands_still(world: &WorldState, carriage: &Carriage) -> bool {
     horse_for(world, carriage).is_none_or(|h| is_down(h.down_until))
 }
 
-/// Most weight a carriage holds, in kg (`carriageCapacity`): by the Strength of its horse.
+/// Most weight a carriage holds, in kg (`carriageCapacity`): by the Strength of its horse, and more
+/// by what its realm knows of Wagon making (`docs/context/research.md`).
 pub fn carriage_capacity(world: &WorldState, carriage: &Carriage) -> f64 {
     carriage_capacity_with(horse_for(world, carriage))
+        * crate::research::effects::carry_factor(world, carriage)
+}
+
+/// The most any carriage holds, in kg: `CARRIAGE_MAX_CAPACITY`, the strongest horse's, at the most
+/// Wagon making ever gives.
+pub fn most_carriage_capacity() -> f64 {
+    csp_shared::balance::CARRIAGE_MAX_CAPACITY
+        * crate::research::effects::most_improvement_factor(csp_shared::world::Topic::WagonMaking)
 }
 
 /// The residents aboard a carriage (`passengersOf`).

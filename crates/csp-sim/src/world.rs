@@ -338,7 +338,7 @@ fn step_rest(
     step_teaching(world, size);
     step_training(world, size);
     // Research, after training (`docs/context/research.md`).
-    crate::research::step_research(world);
+    crate::research::step_research(world, scratch);
     let breeding = request_breeding(world);
     let breeding_len = breeding.len();
     resolve_breeding(world, &breeding, size);

@@ -2,6 +2,7 @@
 // `@csp/balance`, the realm's research card from the server, and an Academy's lines on its card.
 
 import { ACADEMY_MAX_SCHOLARS, TOPIC_SPECS } from '@csp/balance'
+import { topicGain } from '@csp/lang-wasm'
 import type { Good, ResearchCard, Topic } from '@csp/shared-types'
 
 /** One topic as the balance table gives it (`docs/context/research.md`: Cost of a topic). */
@@ -74,6 +75,8 @@ export function academyLines(
   const share = card.progress[topic] ?? 0
   const level = (card.known[topic] ?? 0) + 1
   const lines = [`Researching ${levelLabel(topic, level)}: ${Math.floor(share * 100)}%`]
+  const gains = gainLine(topic, level - 1)
+  if (gains) lines.push(gains)
   const scholars = academy.scholars
   lines.push(
     scholars === 0
@@ -88,6 +91,20 @@ export function academyLines(
   }
   return lines
 }
+
+/**
+ * What an improvement topic known at `level` gives now and what its next level adds
+ * (`docs/context/research.md`: Improvement topic): "Now 18% more, level 3 adds 6% more". Undefined
+ * for an unlocking topic.
+ */
+export function gainLine(topic: Topic, level: number): string | undefined {
+  if (!isImprovement(topic)) return undefined
+  const now = topicGain(topic, level)
+  const next = topicGain(topic, level + 1) - now
+  return `Now ${percent(now)} more, level ${level + 1} adds ${percent(next)} more`
+}
+
+const percent = (share: number) => `${Math.round(share * 1000) / 10}%`
 
 function daysText(days: number): string {
   if (days < 1) return 'less than a game day'

@@ -13,7 +13,7 @@ use crate::cities::{dissolve_city, update_city_membership};
 use crate::crimes::{building_organization, commit_crime, CrimeAgainst};
 use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{commands, realm_of, OrderSender};
-use crate::queries::balance::{build_work, construction_learned, skill_of};
+use crate::queries::balance::skill_of;
 use crate::queries::building::{
     site_work_of, strands_on_mountain, teardown_left, teardown_returns, teardown_work,
 };
@@ -103,8 +103,12 @@ pub fn resolve_tearing_down(
         if teardown_left(&world.buildings[bi]) > 0.0 {
             let b = &world.buildings[bi];
             let under = terrain.map(|t| terrain_at(t, b.x as i32, b.y as i32));
-            let work = site_work_of(build_work(r, tick), b.kind, under);
-            let learned = construction_learned(r, tick);
+            let work = site_work_of(
+                crate::research::effects::known_build_work(world, r, tick),
+                b.kind,
+                under,
+            );
+            let learned = crate::research::effects::construction_taught(world, r, tick);
             let had = skill_of(r, SkillName::Construction);
             let id = b.id.clone();
             let work = work * crate::rally::rallied_pace(world, ri, &id);
@@ -180,8 +184,10 @@ fn tear_down_machine(
         return;
     }
     let needed = crate::siege::machine_teardown_work(m.kind);
-    let total = needed.min(m.teardown.unwrap_or(0.0) + build_work(r, tick));
-    let learned = construction_learned(r, tick);
+    let total = needed.min(
+        m.teardown.unwrap_or(0.0) + crate::research::effects::known_build_work(world, r, tick),
+    );
+    let learned = crate::research::effects::construction_taught(world, r, tick);
     let had = skill_of(r, SkillName::Construction);
     world.residents[ri].skills.insert(SkillName::Construction, had + learned);
     world.siege_machines[mi].teardown = Some(total);
