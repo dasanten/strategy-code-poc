@@ -83,7 +83,8 @@
   yet, else the topic it works on, else what suits its stance and then its temperament (Smithing
   first), any other unlocking topic, then the improvement level that costs least; only a topic whose
   goods it holds or can get. Its **scholars** are spare hands: those already scholars, the idle, and
-  of those working for surplus half at most, never one working for a good still below its reserve.
+  of those working for surplus half at most, never one working for a good still below its reserve;
+  they are picked after its founding party, and never one called home for it or a scout still out.
   With none, while research is the way to a short good it can't make, one worker from a workplace
   other than a farm still researches (Daniel to confirm). It takes no new scholar with its Food below
   its reserve, and none researches while its Food runs short. It keeps its topic's goods for the
