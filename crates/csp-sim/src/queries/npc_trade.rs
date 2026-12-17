@@ -404,7 +404,7 @@ pub fn standing_swing(world: &WorldState, city: &City, trader_id: Option<&str>) 
 /// (`npcPriceFor`): a warehouse's price from that stock and its floor, moved by standing.
 pub fn npc_price_for(good: Good, stock: f64, reserve: &Stock, swing: f64) -> Price {
     if !has_price(good) {
-        return NO_PRICE; // a Book, until Books are priced (T135.8)
+        return NO_PRICE; // Coins
     }
     let base = price_for(good, stock, price_floor(good, reserve));
     let sell = 2f64.max(js_round(base.sell * (1.0 - swing)));
@@ -453,8 +453,11 @@ pub fn npc_city_prices(
     let stock = npc_city_stock(world, city);
     let reserve = npc_reserve(world, city);
     let swing = standing_swing(world, city, trader_id);
+    // The Books it holds too, each by its title (T135.8).
+    let books: Vec<Good> = stock.keys().copied().filter(|g| g.book().is_some()).collect();
     PRICED_GOODS
         .iter()
+        .chain(books.iter())
         .map(|&good| {
             let have = held(&stock, good);
             let keep = held(&reserve, good);

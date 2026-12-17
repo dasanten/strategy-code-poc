@@ -34,6 +34,11 @@ pub fn step_stock_floor(world: &mut WorldState, made: &mut GoodsMade) {
             }
             b.stock.get_or_insert_with(Stock::new).insert(good, min);
             made.note(&Stock::from([(good, min - have)]));
+            // A Book it tops up is written here, as the Trade Organization knows every unlocking
+            // topic (`docs/context/research.md`), and counted as one (`books-only-written`).
+            if good.book().is_some() {
+                *world.books_written.entry(good).or_insert(0) += (min - have).ceil() as u32;
+            }
         }
     }
 }

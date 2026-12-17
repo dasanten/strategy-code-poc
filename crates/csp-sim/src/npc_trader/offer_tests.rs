@@ -25,7 +25,6 @@ use crate::queries::names::held;
 use crate::queries::npc_trade::{npc_city_stock, npc_price_for, npc_reserve, NPC_SMITHY_WEAPON};
 use crate::queries::standing::standing_of;
 use crate::queries::trade_quotes::{npc_offer_times, OfferTerms};
-use crate::queries::warehouse::NO_PRICE;
 use crate::random::Mulberry32;
 use crate::residents::{new_resident, NewResident};
 use crate::standing::change_standing;
@@ -554,34 +553,36 @@ fn book_in(world: &mut WorldState, storage: &str) -> Good {
     book
 }
 
-/// Until Books are priced (T135.8) an NPC city takes no offer that wants a Book, even one giving
-/// what it lacks while the Book is in its storage, and asking its price does not panic.
+/// A Book has a price (T135.8): an NPC city that holds one prices it from its stock, as any good,
+/// and takes an offer that pays it at least its own price.
 #[test]
-fn an_npc_city_takes_no_offer_that_wants_a_book_it_holds() {
+fn an_npc_city_takes_an_offer_that_wants_a_book_it_holds_at_its_price() {
     let mut s = setup();
     let storage = s.storage.clone();
     let book = book_in(&mut s.world, &storage);
-    post(&mut s.world, &s.theirs.clone(), Good::Iron, 1.0, book, 1.0, 50.0);
-    assert!(held(&s.reserve(), Good::Iron) > s.held(&s.storage, Good::Iron));
-    assert_eq!(npc_price_for(book, 1.0, &s.reserve(), 0.0), NO_PRICE);
-    let city = s.world.cities.iter().find(|c| c.id == s.city).unwrap();
-    let terms = OfferTerms {
-        realm_id: "r1",
-        gives: Good::Iron,
-        gives_units: 1.0,
-        wants: book,
-        wants_units: 1.0,
+    let reserve = s.reserve();
+    let sells = npc_price_for(book, 1.0, &reserve, 0.0).sell;
+    let pays = npc_price_for(Good::Iron, s.held(&s.storage, Good::Iron) + 1.0, &reserve, 0.0).buy;
+    assert!(sells.is_finite() && sells > pays * 5.0, "{sells} for a Book, {pays} for Iron");
+    let times = |s: &Setup, gives_units: f64| {
+        let city = s.world.cities.iter().find(|c| c.id == s.city).unwrap();
+        let terms = OfferTerms {
+            realm_id: "r1",
+            gives: Good::Coins,
+            gives_units,
+            wants: book,
+            wants_units: 1.0,
+        };
+        npc_offer_times(&s.world, city, &terms, 1.0)
     };
-    assert_eq!(npc_offer_times(&s.world, city, &terms, 1.0), 0.0);
-    assert_eq!(s.plan(), None);
-    run(&mut s.world, &s.terrain, 1, |w, _| trader_of(w, &s.city).is_some());
-    assert_eq!(s.trader(), None);
-    assert_eq!(s.held(&s.storage, book), 1.0);
+    assert_eq!(times(&s, sells - 1.0), 0.0);
+    assert_eq!(times(&s, sells), 1.0);
 }
 
-/// Nor one that gives a Book.
+/// Answering an offer that gives a Book it weighs the Book at its price, as any good; but its plan
+/// sends no trader for one, as it keeps none in reserve and so never lacks one.
 #[test]
-fn an_npc_city_takes_no_offer_that_gives_a_book() {
+fn an_npc_city_weighs_a_book_offered_at_its_price_but_sends_no_trader_for_one() {
     let mut s = setup();
     let theirs = s.theirs.clone();
     let book = book_in(&mut s.world, &theirs);
@@ -594,7 +595,7 @@ fn an_npc_city_takes_no_offer_that_gives_a_book() {
         wants: Good::Wood,
         wants_units: 1.0,
     };
-    assert_eq!(npc_offer_times(&s.world, city, &terms, 1.0), 0.0);
+    assert_eq!(npc_offer_times(&s.world, city, &terms, 1.0), 1.0);
     assert_eq!(s.plan(), None);
     run(&mut s.world, &s.terrain, 1, |w, _| trader_of(w, &s.city).is_some());
     assert_eq!(s.trader(), None);
