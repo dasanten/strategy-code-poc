@@ -5,9 +5,10 @@ use csp_shared::protocol::{AcademyCard, ResearchCard};
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{Building, Good, WorldState};
 
+use super::books::{books_of, cost_at, helping_book, topic_cost, waiting_book};
 use super::{
-    academy_holder, goods_for, held_at, is_academy, level_cost, next_level, research_work,
-    scholars_of, topic_problem,
+    academy_holder, goods_for, held_at, is_academy, next_level, research_work, scholars_of,
+    topic_problem,
 };
 use crate::world_index::buildings_of_kinds;
 
@@ -17,10 +18,11 @@ pub fn research_card(world: &WorldState, knower: &str) -> ResearchCard {
     if let Some(research) = world.research.get(knower) {
         card.known = research.known.clone();
         for (&topic, p) in &research.progress {
-            let (total, _) = level_cost(topic, next_level(world, knower, topic));
+            let (total, _) = topic_cost(world, knower, topic);
             card.progress.insert(topic, round_to(p.work / total, 1000.0));
         }
     }
+    card.books = books_of(world, knower);
     for (_, b) in buildings_of_kinds(world, &[csp_shared::world::BuildingKind::Academy]) {
         if is_academy(b) && academy_holder(world, b).as_deref() == Some(knower) {
             card.academies.insert(b.id.clone(), academy_card(world, knower, b));
@@ -38,6 +40,8 @@ pub fn academy_card(world: &WorldState, knower: &str, academy: &Building) -> Aca
         scholars: scholars.len() as u32,
         days_left: None,
         lacking: Vec::new(),
+        book: None,
+        waiting_book: waiting_book(world, knower, academy),
     };
     let Some(topic) = topic else { return card };
     let level = next_level(world, knower, topic);
@@ -49,7 +53,8 @@ pub fn academy_card(world: &WorldState, knower: &str, academy: &Building) -> Aca
         .unwrap_or_default();
     let tick = world.tick as f64;
     let pace: f64 = scholars.iter().map(|r| research_work(r, tick)).sum();
-    let (total, _) = level_cost(topic, level);
+    card.book = helping_book(world, academy, topic, level);
+    let (total, _) = cost_at(world, academy, topic, level);
     let work = pace.min(total - progress.work).max(0.0);
     card.lacking = lacking(world, academy, topic, level, &progress, work);
     if pace > 0.0 {
@@ -70,9 +75,9 @@ pub fn lacking(
     progress: &csp_shared::world::TopicProgress,
     work: f64,
 ) -> Vec<Good> {
-    let (total, _) = level_cost(topic, level);
-    let need = goods_for(topic, level, progress, work);
-    let left = goods_for(topic, level, progress, total);
+    let cost = cost_at(world, academy, topic, level);
+    let need = goods_for(&cost, progress, work);
+    let left = goods_for(&cost, progress, cost.0);
     left.keys()
         .copied()
         .filter(|&g| {

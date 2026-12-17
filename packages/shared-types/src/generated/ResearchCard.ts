@@ -20,4 +20,9 @@ progress: { [key in Topic]?: number },
 /**
  * Its finished Academies, by building id.
  */
-academies: { [key in string]: AcademyCard }, };
+academies: { [key in string]: AcademyCard }, 
+/**
+ * The Books it holds, in its storages, on its Academies' piles and in its residents' hands:
+ * the highest level of each topic (`docs/context/research.md`: Book).
+ */
+books: { [key in Topic]?: number }, };

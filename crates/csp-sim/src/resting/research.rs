@@ -10,10 +10,11 @@
 //! city works on is worked on for its realm, so no awake Academy works on it too
 //! ([`worked_at_rest`]).
 
-use csp_shared::world::{Building, CityCount, CityRest, Topic, WorldState};
+use csp_shared::world::{Building, CityCount, CityRest, Stock, Topic, WorldState};
 use indexmap::IndexMap;
 
-use crate::research::{academy_holder, goods_due, is_academy, level_cost, next_level, topic_of};
+use crate::research::books::cost_at;
+use crate::research::{academy_holder, goods_due, is_academy, next_level, topic_of};
 use crate::world_index::building_by_id;
 
 /// What the city's count keeps of an Academy in its reach: the work it has put in for the realm
@@ -44,17 +45,33 @@ fn of_key(world: &WorldState, key: &str) -> Option<(String, Topic, String)> {
         .then(|| (academy.id.clone(), topic, knower))
 }
 
+/// What the next level of `topic` costs `knower` at the Academy `academy` (`books::cost_at`): less
+/// with a Book of it there.
+fn cost(world: &WorldState, academy: &str, topic: Topic, knower: &str) -> (f64, Stock) {
+    let level = next_level(world, knower, topic);
+    match building_by_id(world, academy) {
+        Some(b) => cost_at(world, b, topic, level),
+        None => crate::research::level_cost(topic, level),
+    }
+}
+
 /// Adds `share` of a day's research (`adds`) to the realms' progress and to what each Academy put
 /// in, the goods used in step with the work, never as far as finishing the level: that is played.
 pub fn add(world: &mut WorldState, adds: &IndexMap<String, f64>, share: f64) {
     for (key, a_day) in adds {
         let Some((academy, topic, knower)) = of_key(world, key) else { continue };
-        let (total, goods) = level_cost(topic, next_level(world, &knower, topic));
+        let (total, goods) = cost(world, &academy, topic, &knower);
         let research = world.research.entry(knower).or_default();
         let p = research.progress.entry(topic).or_default();
         let was = p.work;
         p.work = (p.work + a_day * share).clamp(0.0, (total - 1.0).max(p.work));
-        p.used = goods.iter().map(|(&g, &n)| (g, goods_due(n, p.work, total))).collect();
+        // What a Book that was there before used up stays used up.
+        p.used = goods
+            .iter()
+            .map(|(&g, &n)| {
+                (g, goods_due(n, p.work, total).max(p.used.get(&g).copied().unwrap_or(0.0)))
+            })
+            .collect();
         p.used.retain(|_, n| *n > 0.0);
         let put_in = p.work - was;
         *research.researched.entry(academy).or_default() += put_in;
@@ -66,8 +83,8 @@ pub fn add(world: &mut WorldState, adds: &IndexMap<String, f64>, share: f64) {
 pub fn days_left(world: &WorldState, adds: &IndexMap<String, f64>, most: f64) -> f64 {
     let mut days = most;
     for (key, a_day) in adds.iter().filter(|(_, n)| **n > 0.0) {
-        let Some((_, topic, knower)) = of_key(world, key) else { continue };
-        let (total, _) = level_cost(topic, next_level(world, &knower, topic));
+        let Some((academy, topic, knower)) = of_key(world, key) else { continue };
+        let (total, _) = cost(world, &academy, topic, &knower);
         let research = world.research.get(&knower);
         let has = research.and_then(|r| r.progress.get(&topic)).map_or(0.0, |p| p.work);
         days = days.min(((total - has) / a_day - 1e-9).ceil() - 1.0);
@@ -98,7 +115,7 @@ pub fn done(world: &WorldState) -> f64 {
     for r in world.research.values() {
         done += r.progress.values().map(|p| p.work).sum::<f64>();
         for (&topic, &level) in &r.known {
-            done += (1..=level).map(|l| level_cost(topic, l).0).sum::<f64>();
+            done += (1..=level).map(|l| crate::research::level_cost(topic, l).0).sum::<f64>();
         }
     }
     done
