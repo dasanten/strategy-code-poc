@@ -14,6 +14,7 @@ pub(super) const INVARIANTS: &[Invariant] = &[
     invariant("research-progress-sound", research_progress_sound),
     invariant("topics-only-at-academies", topics_only_at_academies),
     invariant("books-only-written", books_only_written),
+    invariant("makes-only-known-goods", makes_only_known_goods),
 ];
 
 /// Progress never passes the cost of its level; an unlocking topic the realm knows has no progress
@@ -91,6 +92,36 @@ pub fn books_only_written(world: &WorldState, _: &TerrainMap) -> Out {
                 name,
                 format!("the world holds {n} of {}, of which {written} were written", g.key()),
                 &[],
+            ));
+        }
+    }
+    out
+}
+
+/// No city makes a good whose topic it doesn't know, except at a workplace it took over, which
+/// makes what its own topic makes (`docs/context/research.md`: Use, not build; T135.10): every
+/// worker's good at their workplace is one their realm (or NPC city) may make there.
+pub fn makes_only_known_goods(world: &WorldState, _: &TerrainMap) -> Out {
+    use crate::queries::building::workplace_good;
+    use crate::research::knowledge::knower_of_resident;
+    use crate::research::locks::may_make;
+    use crate::world_index::building_by_id;
+    use csp_shared::world::ResidentOrder;
+    let name = "makes-only-known-goods";
+    let mut out = Vec::new();
+    for r in &world.residents {
+        let Some(ResidentOrder::WorkAt(o)) = &r.order else { continue };
+        let Some(place) = building_by_id(world, &o.building_id) else { continue };
+        if place.site.is_some() || o.mends {
+            continue;
+        }
+        let Some(good) = workplace_good(world, place, o.makes) else { continue };
+        let knower = knower_of_resident(r);
+        if !may_make(world, knower.as_deref(), place, good) {
+            out.push(violation(
+                name,
+                format!("{} makes {good:?} at {}, a topic {knower:?} doesn't know", r.id, place.id),
+                &[&r.id, &place.id],
             ));
         }
     }

@@ -158,6 +158,10 @@ pub fn random_world() -> (WorldState, TerrainMap) {
     let mut rand = Mulberry32::new(125.0);
     let realms: Vec<(String, String)> =
         world.cities.iter().filter_map(|c| Some((c.realm_id.clone()?, c.id.clone()))).collect();
+    // The first realm knows every topic that builds or makes something, so the orders for them
+    // are accepted; the second none, so they are refused and its workplaces are ones it took
+    // over (`docs/context/research.md`: Starting set, Use, not build).
+    crate::test_world::know_all(&mut world, &realms[0].0);
     let hall = |world: &WorldState, city: &str| {
         let c = world.cities.iter().find(|c| c.id == city).expect("a city");
         tile(world.buildings.iter().find(|b| b.id == c.town_hall_id).expect("a hall"))

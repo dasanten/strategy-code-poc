@@ -156,6 +156,27 @@ fn it_puts_no_scholar_in_its_academy_while_its_food_runs_short() {
     assert_eq!(scholars(&world), 0);
 }
 
+#[test]
+fn it_learns_from_a_book_it_holds_before_its_stance_and_temperament() {
+    use csp_shared::world::BookOf;
+    let (mut world, terrain, id) = village_with(&[ResourceKind::Forest, ResourceKind::Stone]);
+    // The way to its Spears, which comes before a Book, it knows already.
+    for t in [Topic::Mining, Topic::Smelting, Topic::Smithing] {
+        learn(&mut world, &id, t);
+    }
+    let book = Good::Book(BookOf { topic: Topic::Boats, level: 1 });
+    let storage = world
+        .buildings
+        .iter()
+        .position(|b| b.kind == BuildingKind::Storage && b.city_id.as_deref() == Some(id.as_str()))
+        .expect("its storage");
+    world.buildings[storage].stock.get_or_insert_with(Default::default).insert(book, 1.0);
+    let c = city(&world, &id);
+    assert_eq!(pick_topic(&world, &c, terrain.size), Some(Topic::Boats));
+    learn(&mut world, &id, Topic::Boats);
+    assert_ne!(pick_topic(&world, &c, terrain.size), Some(Topic::Boats));
+}
+
 fn empty_plan() -> csp_shared::world::CityPlan {
     serde_json::from_value(serde_json::json!({ "plannedAt": 0.0, "jobs": {} })).expect("a plan")
 }

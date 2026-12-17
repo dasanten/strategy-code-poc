@@ -207,9 +207,10 @@ pub fn is_npc_archer(r: &Resident) -> bool {
 /// finished smithy (`npc_smithy`), `NPC_ARCHER_SHARE` of the soldiers it keeps for its `adults`,
 /// rounded down; none without one, and none for the Trade Org's cities or a Player's.
 pub fn npc_archer_target(world: &WorldState, city: &City, adults: f64) -> f64 {
-    if !for_sale(city) || npc_smithy(world, city).is_none()
+    if !for_sale(city)
+        || npc_smithy(world, city).is_none()
         || !crate::research::locks::can_make(world, &city.id, Good::Bow)
-     {
+    {
         return 0.0;
     }
     (npc_city_soldier_target(city, adults) * NPC_ARCHER_SHARE).floor()

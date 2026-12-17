@@ -45,6 +45,7 @@ import {
 import { Icon } from '../ui/Icon.js'
 import { TICKS_PER_GAME_DAY } from '@csp/balance'
 import { SubjectPicker } from './SubjectPicker.js'
+import { makeLock } from '../research/locks.js'
 
 /**
  * Who works on a building or site as far as the Player sees, for how long it has left
@@ -175,17 +176,20 @@ export function WorkBlock({
           {recipes.map((r) => {
             const made = recipeGood(r)
             const making = working && !o.mends && o.makes === made
+            // A good whose topic the realm doesn't know can't be made (`research/locks.ts`).
+            const locked = makeLock(made, building.kind)
             return (
               <div key={made} className="fx work-recipe">
                 <GoodIcon good={made} />
                 <span className="grow">
                   <strong>{goodLabel(made)}</strong>{' '}
                   <span className="muted small">· {stockText(r.input)}</span>
+                  {locked && <span className="bad small"> · {locked}</span>}
                 </span>
                 <button
                   type="button"
                   className="btn sm"
-                  disabled={blocked || making}
+                  disabled={blocked || making || !!locked}
                   onClick={() => onWork(made)}
                 >
                   {making ? 'Making…' : working ? 'Make instead' : 'Make'}
@@ -193,7 +197,7 @@ export function WorkBlock({
                 <CustomiseButton
                   order={taskStart('work', building.id)}
                   of={`Make ${goodLabel(made).toLowerCase()}`}
-                  disabled={blocked || making}
+                  disabled={blocked || making || !!locked}
                   give={() => onWork(made)}
                 />
               </div>

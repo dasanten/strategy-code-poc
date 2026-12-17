@@ -1141,6 +1141,9 @@
         "stone": 20.0
       },
       "work": 2160.0,
+      "builds": [
+        "mine"
+      ],
       "makes": [
         "ironOre",
         "goldOre",
@@ -1160,6 +1163,9 @@
         "ironOre": 20.0
       },
       "work": 2880.0,
+      "builds": [
+        "smelter"
+      ],
       "makes": [
         "iron"
       ],
@@ -1177,6 +1183,9 @@
         "iron": 15.0
       },
       "work": 3600.0,
+      "builds": [
+        "smithy"
+      ],
       "makes": [
         "spear",
         "tools"
@@ -1194,6 +1203,7 @@
         "iron": 25.0
       },
       "work": 4320.0,
+      "builds": [],
       "makes": [
         "sword",
         "shield",
@@ -1213,6 +1223,7 @@
         "coal": 30.0
       },
       "work": 5760.0,
+      "builds": [],
       "makes": [
         "steel",
         "steelSword",
@@ -1232,6 +1243,9 @@
         "goldOre": 20.0
       },
       "work": 3600.0,
+      "builds": [
+        "mint"
+      ],
       "makes": [
         "coins"
       ],
@@ -1249,6 +1263,7 @@
         "iron": 10.0
       },
       "work": 3600.0,
+      "builds": [],
       "makes": [
         "bow",
         "arrows"
@@ -1268,6 +1283,7 @@
         "iron": 20.0
       },
       "work": 5040.0,
+      "builds": [],
       "makes": [
         "crossbow"
       ],
@@ -1282,6 +1298,9 @@
         "wood": 30.0
       },
       "work": 2160.0,
+      "builds": [
+        "trainingGround"
+      ],
       "makes": [],
       "gain": 0.0
     },
@@ -1294,6 +1313,10 @@
         "stone": 40.0
       },
       "work": 2160.0,
+      "builds": [
+        "wall",
+        "gate"
+      ],
       "makes": [],
       "gain": 0.0
     },
@@ -1309,6 +1332,9 @@
         "stone": 30.0
       },
       "work": 2880.0,
+      "builds": [
+        "tower"
+      ],
       "makes": [],
       "gain": 0.0
     },
@@ -1324,6 +1350,9 @@
         "iron": 15.0
       },
       "work": 4320.0,
+      "builds": [
+        "ram"
+      ],
       "makes": [],
       "gain": 0.0
     },
@@ -1341,6 +1370,9 @@
         "iron": 20.0
       },
       "work": 5760.0,
+      "builds": [
+        "catapult"
+      ],
       "makes": [],
       "gain": 0.0
     },
@@ -1353,6 +1385,10 @@
         "wood": 40.0
       },
       "work": 2160.0,
+      "builds": [
+        "haven",
+        "boat"
+      ],
       "makes": [],
       "gain": 0.0
     },
@@ -1369,6 +1405,9 @@
         "iron": 20.0
       },
       "work": 5040.0,
+      "builds": [
+        "ship"
+      ],
       "makes": [],
       "gain": 0.0
     },
@@ -1381,6 +1420,7 @@
         "wood": 30.0
       },
       "work": 2880.0,
+      "builds": [],
       "makes": [],
       "gain": 0.0
     },
@@ -1397,6 +1437,7 @@
         "tools": 10.0
       },
       "work": 4320.0,
+      "builds": [],
       "makes": [],
       "gain": 0.0
     },
@@ -1412,6 +1453,7 @@
         "tools": 5.0
       },
       "work": 2880.0,
+      "builds": [],
       "makes": [],
       "gain": 0.1
     },
@@ -1428,6 +1470,7 @@
         "iron": 10.0
       },
       "work": 3600.0,
+      "builds": [],
       "makes": [],
       "gain": 0.1
     },
@@ -1441,6 +1484,7 @@
         "stone": 30.0
       },
       "work": 2880.0,
+      "builds": [],
       "makes": [],
       "gain": 0.1
     },
@@ -1457,6 +1501,7 @@
         "steel": 10.0
       },
       "work": 4320.0,
+      "builds": [],
       "makes": [],
       "gain": 0.1
     },
@@ -1472,6 +1517,7 @@
         "iron": 10.0
       },
       "work": 2880.0,
+      "builds": [],
       "makes": [],
       "gain": 0.1
     },
@@ -1486,6 +1532,7 @@
         "coins": 50.0
       },
       "work": 3600.0,
+      "builds": [],
       "makes": [],
       "gain": 0.1
     }

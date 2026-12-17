@@ -11,6 +11,7 @@ import {
   type BuildingSprite,
 } from './build-menu-view.js'
 import { PanelFoot } from '../screen/CommandBar.js'
+import { buildLock } from '../research/locks.js'
 import { CustomiseButton, taskStart } from '../script/Customise.js'
 import { goodsItems } from '../ui/goods-grid.js'
 import { GoodsGrid } from '../ui/GoodsGrid.js'
@@ -141,7 +142,10 @@ export function KindDetail({
   const [material, setMaterial] = useState<WallMaterial>('wood')
   const ofMaterial = kind === 'wall' || kind === 'gate' || kind === 'tower'
   const picked = ofMaterial ? material : undefined
-  const problem = picked === 'stone' && problemOf ? problemOf(kind, 'stone') : item.problem
+  // A wooden wall or gate is of the starting set, a stone one needs its topic (`research/locks.ts`).
+  const locked = buildLock(kind, picked)
+  const placing = picked === 'stone' && problemOf ? problemOf(kind, 'stone') : item.problem
+  const problem = locked ?? placing
   const label = picked === 'stone' ? `stone ${name.toLowerCase()}` : name.toLowerCase()
   const build = () => onBuild(kind, picked === 'stone' ? 'stone' : undefined)
   const pickPlace = () => onPickPlace?.(kind, picked === 'stone' ? 'stone' : undefined)
@@ -155,7 +159,9 @@ export function KindDetail({
         <BuildingIcon kind={kind} material={picked} />
         <h4 className="px t16">{name}</h4>
       </div>
-      {problem && (
+      {locked ? (
+        <p className="build-why bad small">Locked: {locked}.</p>
+      ) : problem && (
         <p className="build-why bad small">
           Not here{planning && item.offered ? ' as it stands' : ''}: {problem}.
           {planning && item.offered && ' Checked again when the step’s turn comes.'}
@@ -253,7 +259,7 @@ export function BuildMenu({
   onPickPlace?: (kind: BuildingKind, material?: WallMaterial) => void
 }) {
   const [open, setOpen] = useState<BuildingKind | undefined>()
-  const groups = buildMenuGroups(node, buildProblem, anywhere)
+  const groups = buildMenuGroups(node, buildProblem, anywhere, (k) => buildLock(k))
   const item = groups.flatMap((g) => g.kinds).find((k) => k.kind === open)
   return (
     <>
@@ -262,13 +268,15 @@ export function BuildMenu({
           <div className="build-group" key={group.name}>
             <h4 className="lb">{group.name}</h4>
             <div className="build-grid">
-              {group.kinds.map(({ kind, name, problem }) => (
+              {group.kinds.map(({ kind, name, problem, locked }) => (
                 <button
                   type="button"
                   key={kind}
                   className={`btn sm build-kind${problem ? ' dimmed' : ''}`}
                   aria-pressed={open === kind}
-                  title={problem ? `Not here: ${problem}.` : undefined}
+                  title={
+                    locked ? `Locked: ${locked}.` : problem ? `Not here: ${problem}.` : undefined
+                  }
                   onClick={() => setOpen(open === kind ? undefined : kind)}
                 >
                   <BuildingIcon kind={kind} />

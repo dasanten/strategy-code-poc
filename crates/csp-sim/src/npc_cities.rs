@@ -326,7 +326,8 @@ pub fn arm_soldiers(world: &mut WorldState, city_id: &str) {
     let grown: Vec<usize> = (0..world.residents.len())
         .filter(|&i| {
             let r = &world.residents[i];
-            r.city_id.as_deref() == Some(city_id) && crate::queries::residents::can_work(r.born_at, tick)
+            r.city_id.as_deref() == Some(city_id)
+                && crate::queries::residents::can_work(r.born_at, tick)
         })
         .collect();
     let soldiers = npc_city_soldier_target(city, grown.len() as f64) as usize;

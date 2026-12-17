@@ -18,15 +18,20 @@ const NO_FACTORS: ResearchFactors = {
   carry: 1,
 }
 
-let own: { realmId: string | null; factors: ResearchFactors } = {
+let own: {
+  realmId: string | null
+  factors: ResearchFactors
+  known: ResearchCard['known']
+} = {
   realmId: null,
   factors: NO_FACTORS,
+  known: {},
 }
 
 /** Keeps what the realm `realmId` knows, from its research card. */
 export function setOwnResearch(realmId: string | null, card: ResearchCard | undefined): void {
   if (!card) return
-  own = { realmId, factors: researchFactors(card.known) }
+  own = { realmId, factors: researchFactors(card.known), known: card.known }
 }
 
 /** Keeps what the same realm knows now, from a tick's research card; nothing without one. */
@@ -57,3 +62,6 @@ export function outputFactor(f: ResearchFactors, kind: string): number {
       return 1
   }
 }
+
+/** The topics the Player's realm knows, with their levels, as last told (`research/locks.ts`). */
+export const ownKnown = (): ResearchCard['known'] => own.known
