@@ -74,8 +74,10 @@ people off the farms and uses up what they make too much of. It ships with a res
   topic known, being researched (where, how far), open or not open yet, and a topic's card: what it
   gives and needs, what its next level takes and how much of that the realm's storages hold, its
   level and next gain. From the card the Player sends scholars to one of the realm's Academies, on
-  through the who-list (a realm order); with no Academy it offers to build one. Only the Player's
-  own research shows.
+  through the who-list (a realm order), which for Research puts the highest Intellect first (Who-list
+  in `screen.md`); with no Academy it offers to build one. Only the Player's own research shows.
+  The first-hour card leads a new Player to an Academy and a first topic, and the Research prompt
+  reminds them of idle residents and an Academy without a topic (`screen.md`).
 
 ## Topics
 

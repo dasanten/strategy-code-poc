@@ -63,6 +63,12 @@ export function BuildingSection() {
         from the who-list (see Controls, Control modes).
       </p>
       <p>
+        A new realm builds the starting set only: town halls, houses, storages, farms, lumber camps,
+        quarries, wooden walls and gates, roads, stables, carriages and the Academy. Every other
+        kind needs its topic first, researched at an Academy (see Research); the Build menu shows it
+        locked, with the topic it needs. What stands is used, repaired and worked whoever holds it.
+      </p>
+      <p>
         Tear down can be run directly too, with Run script or as a queue step: they tear down the
         building or site in its <code>building</code> param, walking there first, or with none
         picked the one they stand on when it starts. Giving Tear down on a building fills it; it is

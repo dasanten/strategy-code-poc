@@ -1,8 +1,8 @@
 // The Research screen (`docs/context/research.md`; T135.3): the whole topic tree as the Player's
 // realm stands on it, and a topic's card. Only the realm's own research: the server sends no other.
 
-import { topicGain, topicLevel } from '@csp/lang-wasm'
-import { BOOK_COST_SHARE } from '@csp/balance'
+import { nearCityAreaAll, topicGain, topicLevel } from '@csp/lang-wasm'
+import { BOOK_COST_SHARE, MAP_SIZE } from '@csp/balance'
 import type { Building, City, Good, ResearchCard, Stock, Topic } from '@csp/shared-types'
 import { buildingRealm } from '../city/city.js'
 import { isRuin } from '../building/decay.js'
@@ -58,28 +58,30 @@ function depth(t: Topic): number {
   return needs.length === 0 ? 0 : 1 + Math.max(...needs.map(depth))
 }
 
-/** A building as the Academy list reads it. */
-type AcademyBuilding = Pick<
-  Building,
-  'id' | 'kind' | 'x' | 'y' | 'cityId' | 'realmId' | 'site' | 'ruinedAt'
->
-
 /**
  * The realm's Academies, named: those its scholars hold (its research card, in sight or last
  * seen), and those in sight that nobody of it holds yet, finished and standing, in one of its
  * cities or of no city (like a workplace an Academy has no owner; its card offers Research too).
+ * One in the area of somebody else's city is theirs to use (an NPC city finds its own there), so it
+ * is neither offered nor counted until the realm's scholars hold it.
  */
 export function academyPlaces(
   card: ResearchCard,
-  seen: { buildings: readonly AcademyBuilding[]; lastSeen: readonly AcademyBuilding[] },
+  seen: { buildings: readonly Building[]; lastSeen: readonly Building[] },
   cities: readonly Pick<City, 'id' | 'name' | 'realmId'>[],
   realmId: string,
 ): AcademyPlace[] {
-  const free = (b: AcademyBuilding) =>
+  const inOthersArea = (b: Building) =>
+    cities.some(
+      (c) =>
+        c.realmId !== realmId &&
+        nearCityAreaAll([...seen.buildings, ...seen.lastSeen], c.id, [[b.x, b.y]], 0, MAP_SIZE)[0],
+    )
+  const free = (b: Building) =>
     b.kind === 'academy' &&
     !b.site &&
     !isRuin(b) &&
-    (b.cityId === null || buildingRealm({ cities }, b) === realmId)
+    (b.cityId === null ? !inOthersArea(b) : buildingRealm({ cities }, b) === realmId)
   const inSight = new Set(seen.buildings.map((b) => b.id))
   const known = [
     ...seen.buildings.filter((b) => card.academies[b.id] !== undefined || free(b)),

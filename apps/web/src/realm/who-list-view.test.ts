@@ -133,6 +133,42 @@ describe('the who-list’s rows', () => {
   })
 })
 
+describe('the who-list for Research', () => {
+  const smart = (intellect: number) =>
+    ({
+      stats: {
+        strength: { base: 10, trained: 0 },
+        endurance: { base: 10, trained: 0 },
+        agility: { base: 10, trained: 0 },
+        intellect: { base: intellect, trained: 0 },
+      },
+    }) as Partial<WhoResident>
+  const research = { kind: 'research', topic: 'mining' } as WhoOrder
+  const at = { x: 10, y: 10 }
+  // The Academy they research at, which a resident elsewhere walks to first.
+  const seen = { buildings: [{ id: 'b-acad', kind: 'academy' as const, x: 10, y: 10 }] }
+  const people = [
+    resident('near', 10, 11, smart(5)),
+    resident('far', 30, 30, smart(15)),
+    resident('mid', 20, 20, smart(15)),
+    resident('kid', 10, 10, { ...smart(20), ...child }),
+  ]
+
+  it('puts the highest Intellect first, the nearest of as clever, and ticks them so', () => {
+    const list = whoRows(research, people, at, ways(), { ...ctx, seen })
+    expect(list.map((r) => r.id)).toEqual(['mid', 'far', 'near', 'kid'])
+    expect(list[0]!.intellect).toBe(15)
+    expect(suggested(list, 2)).toEqual(['mid', 'far'])
+    expect(whoWhere(research, at)).toBe('at 10, 10 · highest Intellect first')
+  })
+
+  it('keeps the nearest first for every other order', () => {
+    const list = whoRows(house, people, at, ways(), { ...ctx, seen })
+    expect(list.map((r) => r.id)).toEqual(['near', 'mid', 'far', 'kid'])
+    expect(list[0]!.intellect).toBeUndefined()
+  })
+})
+
 describe('the suggestion', () => {
   const row = (id: string, more: Partial<WhoRow> = {}): WhoRow => ({
     id,

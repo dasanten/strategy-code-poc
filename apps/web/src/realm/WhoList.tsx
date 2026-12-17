@@ -39,17 +39,25 @@ const SEARCH_FROM = 6
 /** Where this browser keeps the who-list's filters, apart from the Residents list's. */
 const WHO_CHOICE_KEY = 'csp.who-list'
 
-/** How far a row's way is: "here", "12 tiles · about 3 game hours". */
+/**
+ * How far a row's way is: "here", "12 tiles · about 3 game hours"; for Research with the
+ * Intellect the list sorts by first: "Intellect 14 · 12 tiles".
+ */
 function wayLine(row: WhoRow): string {
-  if (row.tiles === 0) return 'here'
   const tiles = `${row.tiles} ${row.tiles === 1 ? 'tile' : 'tiles'}`
-  return row.ticks === undefined ? tiles : `${tiles} · ${aboutTime(row.ticks)}`
+  const way =
+    row.tiles === 0
+      ? 'here'
+      : row.ticks === undefined
+        ? tiles
+        : `${tiles} · ${aboutTime(row.ticks)}`
+  return row.intellect === undefined ? way : `Intellect ${row.intellect} · ${way}`
 }
 
 /**
  * The who-list (`CONTEXT.md`: Who-list), the last step of a realm order: the realm's residents
- * who could take it, nearest first, each with what they are doing and how long their way is.
- * The nearest idle ones (`suggest` of them) are ticked when it opens; the Player changes the
+ * who could take it, nearest first (for Research the highest Intellect), each with what they are
+ * doing and how long their way is. The first idle ones (`suggest` of them) are ticked when it opens; the Player changes the
  * ticks or just confirms. A ticked busy resident's row has a Now / After switch. Those who can't
  * take it are listed last, greyed out, saying why. It can be searched and filtered as the
  * Residents list can (this browser remembers the filters); ticks hidden by them stay and are
