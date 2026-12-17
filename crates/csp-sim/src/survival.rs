@@ -503,11 +503,8 @@ pub fn home_storage(world: &WorldState, r: &Resident, size: i32) -> Option<usize
         if !is_home(r, home) || !in_city_area(world, &home.id, x, y, size) {
             continue;
         }
-        let storage = world.buildings.iter().position(|b| {
-            b.city_id.as_ref() == Some(&home.id)
-                && b.kind == BuildingKind::Storage
-                && b.site.is_none()
-                && free_food(world, b) > 0.0
+        let storage = crate::world_index::building_of_city(world, &home.id, |b| {
+            b.kind == BuildingKind::Storage && b.site.is_none() && free_food(world, b) > 0.0
         });
         if storage.is_some() {
             return storage;

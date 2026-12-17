@@ -77,7 +77,7 @@ never told of another world and nothing has to be cleared on a restore. Ask them
 | A city's or a realm's residents                                   | `world_index::residents_of`                                                                                         |
 | What stands on, over or near a tile                               | `world_index::building_indices_on`, `building_indices_covering`, `building_indices_near`, `sight::buildings_around` |
 | Whose reach or area a tile is in                                  | `resting::reaches::kept`                                                                                            |
-| The nodes that yield a good                                       | `world_index::nodes_of_good`                                                                                        |
+| The nodes that yield a good, or the one on some tiles             | `world_index::nodes_of_good`, `node_on`                                                                             |
 | Who stands near a tile or a city, in a step in which nobody moves | `crowd::near`, `in_area`, after `crowd::hold`                                                                       |
 
 One added or removed shows by itself. **A step that changes one in place says so**, by the call in the

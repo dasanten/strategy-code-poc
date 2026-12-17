@@ -12,6 +12,7 @@
 //! an NPC city's `workplaceIds`) gives grounds to that city only.
 
 use crate::world_index::city_by_id;
+use std::cell::RefCell;
 use std::hash::{Hash, Hasher};
 
 use csp_shared::balance::{CITY_AREA_MARGIN, CITY_REACH_WALK, REST_WAKE_MARGIN};
@@ -281,6 +282,9 @@ impl Grid {
     }
 }
 
+/// How many tiles' answers [`Reaches::city_at`] keeps before it starts over.
+const ASKED_MOST: usize = 100_000;
+
 /// The reaches of all cities, worked out from where the buildings stand (`CONTEXT.md`: Reach).
 /// Good until a building is finished, torn down, ruined or changes city; [`Reaches::follow`] then
 /// takes over what changed.
@@ -309,6 +313,9 @@ pub struct Reaches {
     near: Grid,
     /// How many of the places `around` and `near` hold.
     around_next: usize,
+    /// The answers of [`Reaches::city_at`] since the reaches last changed: everyone awake is asked
+    /// about several times a tick, mostly where they stood before.
+    asked: RefCell<FxHashMap<(i32, i32), u32>>,
 }
 
 impl Reaches {
@@ -352,6 +359,7 @@ impl Reaches {
 
     /// Keeps the buildings with surroundings, and whose each is.
     fn keep(&mut self, world: &WorldState, known: Vec<Known>) {
+        self.asked.borrow_mut().clear();
         self.of_building.clear();
         self.of_building.resize(world.buildings.len(), NOBODY);
         for k in known.iter().filter(|k| k.place != NOBODY) {
@@ -496,9 +504,20 @@ impl Reaches {
 
     /// The city whose reach tile (x, y) lies in, if any.
     pub fn city_at(&self, x: i32, y: i32) -> Option<&str> {
+        let mut asked = self.asked.borrow_mut();
+        if asked.len() >= ASKED_MOST {
+            asked.clear();
+        }
+        let city =
+            *asked.entry((x, y)).or_insert_with(|| self.city_number_at(x, y).unwrap_or(NOBODY));
+        debug_assert_eq!(city, self.city_number_at(x, y).unwrap_or(NOBODY), "a kept answer is old");
+        (city != NOBODY).then(|| self.id(city))
+    }
+
+    fn city_number_at(&self, x: i32, y: i32) -> Option<u32> {
         if let Some(city) = self.around.sole(x, y) {
             let mut here = self.held(&self.around, x, y).filter(|p| p.city == city);
-            return here.any(|p| p.gap(x, y, self.size) <= MARGIN).then(|| self.id(city));
+            return here.any(|p| p.gap(x, y, self.size) <= MARGIN).then_some(city);
         }
         let near = |area: bool| {
             self.held(&self.around, x, y).filter_map(move |p| {
@@ -506,7 +525,7 @@ impl Reaches {
                 (p.area == area && gap <= MARGIN).then_some((gap, p.city))
             })
         };
-        self.first(near(true)).or_else(|| self.first(near(false))).map(|c| self.id(c))
+        self.first(near(true)).or_else(|| self.first(near(false)))
     }
 
     /// Goes through the cities in whose area tile (x, y) lies and `which` asks about, by their place
