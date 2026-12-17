@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { Building, ResearchCard } from '@csp/shared-types'
-import { topicLevel } from '@csp/lang-wasm'
+import { topicGain, topicLevel } from '@csp/lang-wasm'
 import {
   academyFor,
   academyPlaces,
   gainText,
   realmHolds,
+  rowDetail,
   rowStatus,
   sendProblem,
   topicCard,
@@ -122,11 +123,11 @@ describe('a topic’s card', () => {
     const tc = topicCard(c, [], 'buildingMethods', {}, 1440)
     expect(tc.nextLevel).toBe(3)
     expect(tc.nextLabel).toBe('Building methods level 3')
-    expect(tc.nextGain).toBe(topicLevel('buildingMethods', 3).gain)
-    expect(tc.nextGain!).toBeLessThan(topicLevel('buildingMethods', 2).gain)
-    expect(tc.gainNow).toBeCloseTo(
-      topicLevel('buildingMethods', 1).gain + topicLevel('buildingMethods', 2).gain,
-    )
+    const gain = (l: number) => topicGain('buildingMethods', l)
+    expect(tc.gainNow).toBe(gain(2))
+    expect(tc.nextGain).toBeCloseTo(gain(3) - gain(2))
+    // Each level gives less than the one before.
+    expect(tc.nextGain!).toBeLessThan(gain(2) - gain(1))
     expect(gainText(0.1)).toBe('+10%')
   })
 
@@ -156,6 +157,18 @@ describe('sending scholars from the card', () => {
     expect(sendProblem(c, places, 'smelting', 'a2')).toBe('Academy in Ashford (4, 5) researches it')
     expect(sendProblem(c, places, 'smelting', 'a1')).toBeUndefined()
     expect(sendProblem(c, places, 'drill', 'a1')).toBeUndefined()
+  })
+})
+
+describe('a row’s second line', () => {
+  it('is left out where it only says what the chip says', () => {
+    const c = card({ known: { mining: 1, buildingMethods: 2 }, progress: { masonry: 0.1 } })
+    const detail = (t: Parameters<typeof topicRow>[2]) => rowDetail(topicRow(c, [], t))
+    expect(detail('mining')).toBeUndefined()
+    expect(detail('drill')).toBeUndefined()
+    expect(detail('masonry')).toBe('Open, 10% done')
+    expect(detail('buildingMethods')).toBe('Level 2 known')
+    expect(detail('steel')).toBe('Needs Arms')
   })
 })
 

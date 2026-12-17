@@ -7,7 +7,7 @@
 
 use csp_shared::balance::FINE_STEPS;
 use csp_shared::terrain::TerrainMap;
-use csp_shared::world::{Resident, ResidentOrder, SkillName, WorldState};
+use csp_shared::world::{ResidentOrder, SkillName, WorldState};
 
 use crate::alarms::GameAlarms;
 use crate::carrying::resolve_carrying_on;
@@ -102,10 +102,13 @@ pub(crate) fn haul_on(
     done
 }
 
-/// A fine step of rowing or sailing teaches Seafaring.
-pub(crate) fn learn_seafaring(r: &mut Resident, tick: f64) {
-    let learned = seafaring_learned(r, tick) / FINE;
-    *r.skills.entry(SkillName::Seafaring).or_insert(0.0) += learned;
+/// A fine step of rowing or sailing teaches the resident at `i` Seafaring, with their realm's
+/// Teaching in (`research::effects::learn_factor`).
+pub(crate) fn learn_seafaring(world: &mut WorldState, i: usize, tick: f64) {
+    let r = &world.residents[i];
+    let learned =
+        seafaring_learned(r, tick) * crate::research::effects::learn_factor(world, r) / FINE;
+    *world.residents[i].skills.entry(SkillName::Seafaring).or_insert(0.0) += learned;
 }
 
 /// Draws whether a blow struck in the tick's fine step `fine` is dodged.

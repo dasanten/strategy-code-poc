@@ -17,8 +17,7 @@ pub(super) fn hit_wall(
 ) -> Option<Building> {
     alarms.raise_wall_attacked(world, attacker_id, target_id, size);
     let bi = building_index(world, target_id)?;
-    let b = &mut world.buildings[bi];
-    b.damage = Some(wall_strength(b).min(b.damage.unwrap_or(0.0) + blow));
+    let b = crate::research::effects::take_blow(world, bi, blow);
     if wall_strength_left(b) > 0.0 {
         return None;
     }

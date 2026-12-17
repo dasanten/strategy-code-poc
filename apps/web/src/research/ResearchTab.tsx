@@ -12,7 +12,9 @@ import {
   gainText,
   knownCount,
   realmHolds,
+  rowDetail,
   rowStatus,
+  STATE_WORDS,
   scholarDaysText,
   sendProblem,
   topicCard,
@@ -94,7 +96,6 @@ export function ResearchTab(props: ResearchTabProps) {
 }
 
 const STATE_CHIP = { known: 'g', researching: 'y', open: 'bl', locked: 'd' } as const
-const STATE_WORD = { known: 'Known', researching: 'Researching', open: 'Open', locked: 'Not open' }
 
 function TopicRowButton({
   row,
@@ -114,11 +115,11 @@ function TopicRowButton({
       onClick={onPick}
     >
       <span className={`chip ${STATE_CHIP[row.state]}`} aria-hidden="true">
-        {STATE_WORD[row.state]}
+        {STATE_WORDS[row.state]}
       </span>
       <span className="grow research-name">
         <b>{row.label}</b>
-        <span className="small mu">{rowStatus(row)}</span>
+        {rowDetail(row) && <span className="small mu">{rowDetail(row)}</span>}
       </span>
       {row.share !== undefined && row.state !== 'known' && (
         <span className="mt research-meter" aria-hidden="true">

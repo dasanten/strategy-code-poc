@@ -312,7 +312,7 @@ fn progress_stays_the_realms_when_its_scholars_stop_and_a_realm_new_after_a_lead
     assert!(!knows(&world, "r9", Topic::Mining));
     // Once the realm ends, what it knew goes with it.
     world.realms.clear();
-    step_research(&mut world);
+    step_research(&mut world, &mut csp_sim::tick::Scratch::default());
     assert!(world.research.get("r1").is_none());
 }
 

@@ -29,6 +29,10 @@ people off the farms and uses up what they make too much of. It ships with a res
   better mines). Each level costs clearly more than the one before and gives a smaller gain.
   A Book of one is about the level it was written for.
 - **Topic tree:** a topic can need other topics known first (Steel needs smelting).
+- **Whose knowledge counts** (T135.5): that of the realm whose residents do the work (a farmer's
+  Food, a builder's work, what a resident learns) or that holds the thing (a wall, gate or tower; a
+  carriage). An NPC city counts as a realm of its own. Crop rotation and Iron ploughs are one step
+  each, the improvements' levels add up; the cards and estimates show the numbers with it in.
 - **NPC cities research** (Daniel, 2026-12-16) by the same rules as a Player's realm: each is a realm
   of its own here, builds an Academy, puts scholars in it, pays in carried goods, writes
   Books and learns from Books it gets. It only builds and makes what it knows. Its planner picks the

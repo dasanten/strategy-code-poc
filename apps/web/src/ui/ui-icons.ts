@@ -90,7 +90,7 @@ export const TAB_ICONS: Record<SideTabId | DiplomacyTab, UiIconName> = {
   waypoints: 'waypoints',
   scripts: 'scripts',
   realmLog: 'realm-log',
-  research: 'book',
+  research: 'key',
   contracts: 'contracts',
   demands: 'demands',
   directOffers: 'direct-offers',

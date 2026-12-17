@@ -9,6 +9,7 @@ import type { ScriptParamType } from './script-data.js'
  */
 export * from './script-data.js'
 export * from './rules.js'
+export * from './research.js'
 export * from './areas.js'
 export * from './research.js'
 

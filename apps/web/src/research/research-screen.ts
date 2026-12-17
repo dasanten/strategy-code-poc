@@ -1,7 +1,7 @@
 // The Research screen (`docs/context/research.md`; T135.3): the whole topic tree as the Player's
 // realm stands on it, and a topic's card. Only the realm's own research: the server sends no other.
 
-import { topicLevel } from '@csp/lang-wasm'
+import { topicGain, topicLevel } from '@csp/lang-wasm'
 import type { Building, City, Good, ResearchCard, Stock, Topic } from '@csp/shared-types'
 import { buildingRealm } from '../city/city.js'
 import { isRuin } from '../building/decay.js'
@@ -148,6 +148,20 @@ export function rowStatus(row: TopicRow): string {
   }
 }
 
+/** What the chip on a row says of its state. */
+export const STATE_WORDS = {
+  known: 'Known',
+  researching: 'Researching',
+  open: 'Open',
+  locked: 'Not open',
+} as const satisfies Record<TopicState, string>
+
+/** The row's second line: its status, unless it only says what the chip says. */
+export function rowDetail(row: TopicRow): string | undefined {
+  const status = rowStatus(row)
+  return status === STATE_WORDS[row.state] ? undefined : status
+}
+
 /** A good a topic's next level takes, and how much of it the realm's storages hold. */
 interface TakesLine {
   good: Good
@@ -198,15 +212,14 @@ export function topicCard(
     left: Math.max(0, Math.ceil(n * (1 - done) - 1e-9)),
     held: Math.floor(held[good] ?? 0),
   }))
-  let gainNow = 0
-  for (let l = 1; l <= row.level; l++) gainNow += topicLevel(t, l).gain
+  const gainNow = topicGain(t, row.level)
   return {
     ...base,
     nextLevel: next,
     nextLabel: levelLabel(t, next),
     takes,
     scholarDays: cost.work / ticksPerDay,
-    ...(isImprovement(t) ? { nextGain: cost.gain, gainNow } : {}),
+    ...(isImprovement(t) ? { nextGain: topicGain(t, next) - gainNow, gainNow } : {}),
   }
 }
 

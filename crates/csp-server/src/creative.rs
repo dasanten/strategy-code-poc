@@ -331,6 +331,7 @@ impl CreativeAction {
             CreativeAction::MoveResidents { resident_ids, .. } => {
                 resident_ids.iter().map(String::as_str).collect()
             }
+            // A realm names no city here: `know_topic` wakes its cities itself.
             CreativeAction::KnowTopic { knower, .. } => vec![knower],
         }
     }
@@ -363,11 +364,16 @@ impl CreativeAction {
         if let Some(at) = self.put_at() {
             put_at(world, scratch, terrain.size, at);
         }
-        self.apply(world, terrain)
+        self.apply(world, scratch, terrain)
     }
 
     /// Does the action on the world: what was done, for the admin, or why not.
-    fn apply(self, world: &mut WorldState, terrain: &TerrainMap) -> Result<String, String> {
+    fn apply(
+        self,
+        world: &mut WorldState,
+        scratch: &mut Scratch,
+        terrain: &TerrainMap,
+    ) -> Result<String, String> {
         let units = |n: f64| if n == 1.0 { "1 unit".to_string() } else { format!("{n} units") };
         match self {
             CreativeAction::GiveGoods { holder_id, good, amount } => {
@@ -401,7 +407,7 @@ impl CreativeAction {
                 creative::move_residents(world, terrain, &resident_ids, (x, y))
             }
             CreativeAction::KnowTopic { knower, topic } => {
-                creative::know_topic(world, &knower, topic)
+                creative::know_topic(world, scratch, &knower, topic)
             }
         }
     }

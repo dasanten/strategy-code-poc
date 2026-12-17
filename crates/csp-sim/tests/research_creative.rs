@@ -7,6 +7,7 @@ use serde_json::json;
 use csp_sim::creative::know_topic;
 use csp_sim::invariants::check_all;
 use csp_sim::research::level_of;
+use csp_sim::tick::Scratch;
 
 use crate::research::{academy_world, add, learned, pile, progress, research, run, Queue};
 
@@ -21,7 +22,7 @@ fn a_known_topic_brings_what_it_needs_drops_its_progress_and_frees_the_academy()
     assert!(progress(&world, Topic::Mining).is_some());
     let piles = world.piles.clone();
 
-    let said = know_topic(&mut world, "r1", Topic::Steel).unwrap();
+    let said = know_topic(&mut world, &mut Scratch::default(), "r1", Topic::Steel).unwrap();
     assert_eq!(said, "The realm knows Steel, and the 4 topics it needs.");
     for t in [Topic::Mining, Topic::Smelting, Topic::Smithing, Topic::Arms, Topic::Steel] {
         assert_eq!(level_of(&world, "r1", t), 1, "{t:?}");
@@ -39,13 +40,16 @@ fn a_known_topic_brings_what_it_needs_drops_its_progress_and_frees_the_academy()
 fn an_improvement_topic_goes_up_a_level_and_an_unlocking_one_is_known_once() {
     let (mut world, _) = academy_world();
     assert_eq!(
-        know_topic(&mut world, "r1", Topic::BuildingMethods).unwrap(),
+        know_topic(&mut world, &mut Scratch::default(), "r1", Topic::BuildingMethods).unwrap(),
         "The realm knows Building methods level 1."
     );
-    know_topic(&mut world, "r1", Topic::BuildingMethods).unwrap();
+    know_topic(&mut world, &mut Scratch::default(), "r1", Topic::BuildingMethods).unwrap();
     assert_eq!(level_of(&world, "r1", Topic::BuildingMethods), 2);
-    know_topic(&mut world, "r1", Topic::Drill).unwrap();
-    let again = know_topic(&mut world, "r1", Topic::Drill).unwrap_err();
+    know_topic(&mut world, &mut Scratch::default(), "r1", Topic::Drill).unwrap();
+    let again = know_topic(&mut world, &mut Scratch::default(), "r1", Topic::Drill).unwrap_err();
     assert_eq!(again, "The realm knows Drill already.");
-    assert_eq!(know_topic(&mut world, "nobody", Topic::Drill).unwrap_err(), "No such realm.");
+    assert_eq!(
+        know_topic(&mut world, &mut Scratch::default(), "nobody", Topic::Drill).unwrap_err(),
+        "No such realm."
+    );
 }

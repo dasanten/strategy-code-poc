@@ -144,6 +144,8 @@ mod repairing;
 mod research;
 #[path = "research_creative.rs"]
 mod research_creative;
+#[path = "research_effects.rs"]
+mod research_effects;
 #[path = "research_tree.rs"]
 mod research_tree;
 #[path = "road_line.rs"]

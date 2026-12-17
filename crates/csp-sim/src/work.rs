@@ -15,7 +15,7 @@ use crate::awake;
 use crate::mending::{has_mend_input, mend_input, mend_pace, mend_piece, piece_to_mend, MEND};
 use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, OrderSender};
-use crate::queries::balance::{batch_work, skill_of, work_learned, work_output, workplace_skill};
+use crate::queries::balance::{batch_work, skill_of, work_output, workplace_skill};
 use crate::queries::building::{building_at, work_problem, CARRYING_A_CHILD};
 use crate::queries::building::{
     building_pile_index, has_input, max_workers, recipe_for, recipe_input, recipe_output,
@@ -231,10 +231,14 @@ pub fn resolve_work(world: &mut WorldState, actions: &[WorkAction], scratch: &mu
                 batch_work(r, kind, tick)
             }
             None => {
-                work_output(r, good, skill, tick) * richness_factor(world, &world.buildings[pi])
+                // What the realm knows makes its workers' output more (Crop rotation, Forestry,
+                // Deep mining: `docs/context/research.md`).
+                work_output(r, good, skill, tick)
+                    * richness_factor(world, &world.buildings[pi])
+                    * crate::research::effects::output_factor(world, r, kind)
             }
         };
-        let learned = work_learned(r, skill, tick);
+        let learned = crate::research::effects::work_taught(world, r, skill, tick);
         let had = skill_of(r, skill);
         // Rallied by their Leader, they work at a multiple of their pace (`CONTEXT.md`: Rallying
         // the crew); what they learn stays as it was.
@@ -290,7 +294,7 @@ fn mend_work(world: &mut WorldState, ri: usize, pi: usize, tick: f64) {
     let r = &world.residents[ri];
     let Some(skill) = workplace_skill(place.kind) else { return };
     let gain = batch_work(r, place.kind, tick) * mend_pace();
-    let learned = work_learned(r, skill, tick);
+    let learned = crate::research::effects::work_taught(world, r, skill, tick);
     let had = skill_of(r, skill);
     let gain = gain * crate::rally::rallied_pace(world, ri, &place.id);
     world.residents[ri].skills.insert(skill, had + learned);
