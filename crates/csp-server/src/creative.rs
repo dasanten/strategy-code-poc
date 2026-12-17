@@ -15,7 +15,7 @@ use std::{
 
 use csp_shared::terrain::TerrainMap;
 use csp_shared::time::{TICKS_PER_GAME_DAY, TICKS_PER_GAME_HOUR, TICKS_PER_GAME_YEAR};
-use csp_shared::world::{Good, HorseStats, SkillName, StatRecord, WorldState};
+use csp_shared::world::{Good, HorseStats, SkillName, StatRecord, Topic, WorldState};
 use csp_sim::creative;
 use csp_sim::resting::changes::{changed, put_at};
 use csp_sim::tick::Scratch;
@@ -295,6 +295,9 @@ pub enum CreativeAction {
     /// Moves a Resident, or each of a group, to a tile at once: their way and work dropped,
     /// what they carry kept.
     MoveResidents { resident_ids: Vec<String>, x: f64, y: f64 },
+    /// A realm (or an NPC city, by its id) knows a topic now, with the topics it needs
+    /// (`docs/context/research.md`: Knowing a topic); an improvement topic its next level.
+    KnowTopic { knower: String, topic: Topic },
 }
 
 impl CreativeAction {
@@ -310,6 +313,7 @@ impl CreativeAction {
             CreativeAction::GrowUp { .. } => "growUp",
             CreativeAction::Kill { .. } => "kill",
             CreativeAction::MoveResidents { .. } => "moveResidents",
+            CreativeAction::KnowTopic { .. } => "knowTopic",
         }
     }
 
@@ -327,6 +331,7 @@ impl CreativeAction {
             CreativeAction::MoveResidents { resident_ids, .. } => {
                 resident_ids.iter().map(String::as_str).collect()
             }
+            CreativeAction::KnowTopic { knower, .. } => vec![knower],
         }
     }
 
@@ -341,7 +346,8 @@ impl CreativeAction {
             | CreativeAction::FinishNow { .. }
             | CreativeAction::Heal { .. }
             | CreativeAction::GrowUp { .. }
-            | CreativeAction::Kill { .. } => None,
+            | CreativeAction::Kill { .. }
+            | CreativeAction::KnowTopic { .. } => None,
         }
     }
 
@@ -393,6 +399,9 @@ impl CreativeAction {
             }
             CreativeAction::MoveResidents { resident_ids, x, y } => {
                 creative::move_residents(world, terrain, &resident_ids, (x, y))
+            }
+            CreativeAction::KnowTopic { knower, topic } => {
+                creative::know_topic(world, &knower, topic)
             }
         }
     }

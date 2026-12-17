@@ -59,6 +59,15 @@ export function ResearchSection() {
         work skill, and a training ground teaches it too. More scholars finish sooner: the card says
         about how long the topic takes at their pace.
       </p>
+      <p>
+        <b>The Research tab</b> in the sidebar (Realm) shows the whole tree, step by step: each
+        topic known, being researched (at which Academy, how far), open or not open yet. Tapping a
+        topic opens its card: what it gives and needs, what its next level takes of each good and
+        how much of it the realm's storages hold, and for an improvement topic its level and next
+        gain. <i>Send scholars</i> picks one of the realm's Academies and goes on to the who-list,
+        as Research on the Academy's card does; with no Academy the tab offers to build one. It
+        shows only the realm's own research.
+      </p>
       <Table>
         <thead>
           <tr>

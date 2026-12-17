@@ -676,3 +676,57 @@ button.people-row.sel:hover:not(:disabled) {
 .offer-fields > .fld {
   min-width: 120px;
 }
+
+/* Research (T135.3): the topic tree step by step, each topic a row that opens its card under it. */
+.side-panel[data-tab='research'] .side-body {
+  padding: 0;
+}
+.research :is(p, ol, ul, table) {
+  margin: 0;
+}
+.research :is(ol, ul) {
+  padding: 0;
+  list-style: none;
+}
+.research-row {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-bottom: 2px solid var(--tan);
+  font: inherit;
+  cursor: pointer;
+}
+.research-row .chip {
+  min-width: 82px;
+  justify-content: center;
+}
+.research-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.research-locked .research-name {
+  color: var(--ui-muted);
+}
+.research-meter {
+  width: 48px;
+  flex: none;
+}
+.research-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 8px 8px;
+  padding: 10px;
+}
+.research-takes tr.bad td {
+  color: var(--blood);
+}
+.research-send {
+  gap: 6px;
+}
+.research-send select {
+  width: 100%;
+}

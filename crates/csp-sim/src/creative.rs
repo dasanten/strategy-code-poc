@@ -11,6 +11,10 @@
 //! - **Residents and horses:** add a Resident (age, stats and skills picked) or a horse to a realm
 //!   on a tile; heal a Resident, grow a child up, or kill one by a normal death.
 //! - **Move:** a Resident or a group stands on a tile at once, their way and work dropped.
+//! - **Know a topic:** a realm knows a topic now (`topics`).
+
+mod topics;
+pub use topics::know_topic;
 
 use crate::world_index::{building_index, city_by_id, horse_mut, resident_index};
 use csp_shared::balance::{
@@ -317,7 +321,7 @@ fn train_to_the_end(
 
 /// The creative actions as the server's creative route names them: none is an order kind or a
 /// script call.
-pub const CREATIVE_ACTIONS: [&str; 9] = [
+pub const CREATIVE_ACTIONS: [&str; 10] = [
     "giveGoods",
     "takeGoods",
     "finishNow",
@@ -327,6 +331,7 @@ pub const CREATIVE_ACTIONS: [&str; 9] = [
     "growUp",
     "kill",
     "moveResidents",
+    "knowTopic",
 ];
 
 /// Who a creative Resident or horse joins: a city and its realm. A Player's city gives them to its

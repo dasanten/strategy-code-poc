@@ -26,7 +26,9 @@
     **finish now** a building, a site, a road or wall line, or a training; add a Resident (age
     and skills picked) or a horse to a realm on a tile; heal, grow a child up or kill a Resident;
     move a Resident or a group to a tile at once (their way and work dropped, what they carry
-    kept; never onto a tile a Resident may not stand on, such as water without a vessel); and
+    kept; never onto a tile a Resident may not stand on, such as water without a vessel); make
+    the realm **know a topic** now, from its card in the Research tab, with the topics it needs
+    (`docs/context/research.md`; nothing used up); and
     **reveal**, which shows the admin the whole map in the game view, fog lifted, until switched
     off (kept by the server per admin session, never in the world: it changes neither the
     Player's sight nor what their scripts see). They are given by hand only: they are

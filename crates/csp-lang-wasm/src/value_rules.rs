@@ -251,6 +251,13 @@ pub fn rule(name: &str, json: &str) -> Result<String, String> {
             let (value,): (Value,) = args(name, json)?;
             json!(csp_sim::script_api::is_param_number(&value))
         }
+        // Research (`docs/context/research.md`: Cost of a topic, Improvement topic).
+        "topicLevel" => {
+            let (topic, level): (csp_shared::world::Topic, u32) = args(name, json)?;
+            let (work, goods) = csp_sim::research::level_cost(topic, level);
+            let gain = csp_sim::research::level_gain(topic, level);
+            json!({ "work": work, "goods": goods, "gain": gain })
+        }
         // Time and places.
         "gameTime" => {
             let (tick,): (f64,) = args(name, json)?;
