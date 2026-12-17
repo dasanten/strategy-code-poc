@@ -15,6 +15,9 @@ import { Table } from './parts.js'
 import { buildCosts, duration, num, pct } from './wiki-view.js'
 import { TOPICS, TOPIC_NAMES, isImprovement, topicLabel } from '../research/research-view.js'
 
+/** The levels the improvements table shows what they give at. */
+const SHOWN_LEVELS = [1, 5]
+
 /** What each improvement topic makes more of, in the wiki's words. */
 const IMPROVES: Partial<Record<Topic, string>> = {
   forestry: 'Wood from a lumber camp, a worker',
@@ -103,18 +106,20 @@ export function ResearchSection() {
         </tbody>
       </Table>
       <p>
-        <b>What they give:</b> a topic counts for everything of the realm that knows it: the work its
-        residents do, the walls and carriages it holds. <b>Crop rotation</b> makes each farmer make{' '}
-        {pct(CROP_ROTATION_FOOD_GAIN)} more Food, and <b>Iron ploughs</b> {pct(IRON_PLOUGHS_FOOD_GAIN)}{' '}
-        more again; neither has levels. The improvements give, at their levels:
+        <b>What they give:</b> a topic counts for everything of the realm that knows it: the work
+        its residents do, the walls and carriages it holds. <b>Crop rotation</b> makes each farmer
+        make {pct(CROP_ROTATION_FOOD_GAIN)} more Food, and <b>Iron ploughs</b>{' '}
+        {pct(IRON_PLOUGHS_FOOD_GAIN)} more again; neither has levels. The improvements give, at
+        their levels:
       </p>
       <Table>
         <thead>
           <tr>
             <th>Improvement</th>
             <th>Gives</th>
-            <th>Level 1</th>
-            <th>Level 5</th>
+            {SHOWN_LEVELS.map((l) => (
+              <th key={l}>Level {l}</th>
+            ))}
             <th>At most</th>
           </tr>
         </thead>
@@ -123,8 +128,9 @@ export function ResearchSection() {
             <tr key={t}>
               <td>{topicLabel(t)}</td>
               <td>{IMPROVES[t]}</td>
-              <td>{pct(topicGain(t, 1))} more</td>
-              <td>{pct(topicGain(t, 5))} more</td>
+              {SHOWN_LEVELS.map((l) => (
+                <td key={l}>{pct(topicGain(t, l))} more</td>
+              ))}
               <td>{pct(TOPICS[t].gain / (1 - LEVEL_GAIN_SHRINK))} more</td>
             </tr>
           ))}
@@ -133,7 +139,8 @@ export function ResearchSection() {
       <p>
         Fortification makes each blow on a wall, gate or tower do that much less. The cards show the
         numbers with what the realm knows in: Workplace amounts, how long a site takes, what a
-        carriage holds, and the Academy's card what the topic gives now and what its next level adds.
+        carriage holds, and the Academy's card what the topic gives now and what its next level
+        adds.
       </p>
       <p>
         Nothing is locked yet: every realm still builds and makes everything while the topics are
