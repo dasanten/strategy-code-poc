@@ -13,7 +13,7 @@ import { firstDayShown } from './first-day.js'
 const FIRST_HOUR_TEXT: Record<FirstHourStep, { label: string; why: string; where: string }> = {
   findStone: {
     label: 'Find Stone',
-    why: 'Stone builds storages and the Academy, and none lies by your city.',
+    why: 'Stone builds storages and goes into many topics, and none lies by your city.',
     where: 'A resident’s card → Explore. They take Food for the trip.',
   },
   buildAway: {

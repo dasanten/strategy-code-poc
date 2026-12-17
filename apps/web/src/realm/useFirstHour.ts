@@ -42,10 +42,9 @@ function researchLines(world: ClientWorld, own: readonly Resident[]) {
   const seen = { buildings: world.buildings, lastSeen: world.lastSeen.buildings }
   const places = academyPlaces(world.research, seen, cities, world.home.realmId)
   const idle = own.filter((r) => isIdle(r) && canWork(r, world.tick)).length
-  return {
-    scholars: scholarsPromptLine(world.research, places, idle),
-    topic: topicPromptLine(world.research, places, world.buildings),
-  }
+  const topic = topicPromptLine(world.research, places, world.buildings)
+  // An Academy with no topic wants one first: one prompt, not two that say nearly the same.
+  return { scholars: topic ? undefined : scholarsPromptLine(world.research, places, idle), topic }
 }
 
 /**

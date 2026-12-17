@@ -14,15 +14,16 @@ pub const FIRST_HOUR_PATH: &str = "/api/first-hour";
 /// How often, in ticks, the server looks in the world for the steps still open.
 pub const FIRST_HOUR_EVERY: u64 = 5;
 
-/// The card's steps, in its order (`FIRST_HOUR_STEPS`).
+/// The card's steps, in its order (`FIRST_HOUR_STEPS`): the Academy first, which a starting city
+/// pays for at once (T135.12).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum FirstHourStep {
+    Academy,
+    Research,
     FindStone,
     BuildAway,
     StorageAway,
-    Academy,
-    Research,
     Pair,
     FoodSurplus,
     Script,
@@ -30,11 +31,11 @@ pub enum FirstHourStep {
 }
 
 pub const FIRST_HOUR_STEPS: [FirstHourStep; 9] = [
+    FirstHourStep::Academy,
+    FirstHourStep::Research,
     FirstHourStep::FindStone,
     FirstHourStep::BuildAway,
     FirstHourStep::StorageAway,
-    FirstHourStep::Academy,
-    FirstHourStep::Research,
     FirstHourStep::Pair,
     FirstHourStep::FoodSurplus,
     FirstHourStep::Script,
