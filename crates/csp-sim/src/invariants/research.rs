@@ -7,7 +7,7 @@ use csp_shared::world::{BuildingKind, WorldState};
 use super::shared::Out;
 use super::{invariant, violation, Invariant};
 use crate::queries::names::held;
-use crate::research::books::books_held;
+use crate::research::books::{book_cost, books_held};
 use crate::research::{goods_due, level_cost, level_of};
 
 pub(super) const INVARIANTS: &[Invariant] = &[
@@ -18,7 +18,9 @@ pub(super) const INVARIANTS: &[Invariant] = &[
 
 /// Progress never passes the cost of its level; an unlocking topic the realm knows has no progress
 /// left over; and the goods used up on a level are, of each, the whole units its share of the work
-/// put in has reached (goods used equal progress made).
+/// put in has reached (goods used equal progress made). A Book at the Academy makes the level cost
+/// less (`book_cost`), and it may come or go, so the goods used lie between what the work has
+/// reached at either cost.
 pub fn research_progress_sound(world: &WorldState, _: &TerrainMap) -> Out {
     let name = "research-progress-sound";
     let mut out = Vec::new();
@@ -34,11 +36,14 @@ pub fn research_progress_sound(world: &WorldState, _: &TerrainMap) -> Out {
             if level > 1 && !topic.spec().improvement() {
                 problems.push("is known already".to_string());
             }
+            let (book_total, book_goods) = book_cost(topic, level);
             for (&g, &n) in &goods {
-                let want = goods_due(n, p.work, total);
-                if held(&p.used, g) != want {
-                    problems
-                        .push(format!("used {} {g:?}, its work takes {want}", held(&p.used, g)));
+                let full = goods_due(n, p.work, total);
+                let with_book = goods_due(held(&book_goods, g), p.work, book_total);
+                let used = held(&p.used, g);
+                if used < full.min(with_book) || used > full.max(with_book) {
+                    let want = format!("{} to {}", full.min(with_book), full.max(with_book));
+                    problems.push(format!("used {used} {g:?}, its work takes {want}"));
                 }
             }
             if p.used.keys().any(|g| !goods.contains_key(g)) {

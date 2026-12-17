@@ -1,5 +1,6 @@
 import {
   ACADEMY_MAX_SCHOLARS,
+  BOOK_COST_SHARE,
   BOOK_WEIGHT,
   CROP_ROTATION_FOOD_GAIN,
   FOOTPRINT,
@@ -79,6 +80,14 @@ export function ResearchSection() {
         <i>Book of Mining</i>. Losing a Book never takes away what the realm knows. A script sees a
         stock's Books under <code>books</code>, and names one in orders as{' '}
         <code>"book:mining:1"</code>.
+      </p>
+      <p>
+        <b>Learning from a Book:</b> a Book of a topic the realm doesn't know yet, at its Academy (on
+        the pile or in a scholar's hands), makes that topic cost {pct(BOOK_COST_SHARE)} of its work
+        and goods. The Book stays, and lacking one there, a scholar fetches it from the realm's
+        nearest storage that holds it. What the topic needs must still be known first: the
+        Academy's card says why a Book there helps nothing yet. A Book of an improvement level helps
+        with every level up to its own, and progress already made counts.
       </p>
       <p>
         <b>Pace:</b> Intellect and the skill <b>Scholarship</b> set it: twice the Intellect, twice

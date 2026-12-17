@@ -619,6 +619,9 @@ pub struct ResearchCard {
     pub progress: IndexMap<Topic, f64>,
     /// Its finished Academies, by building id.
     pub academies: IndexMap<String, AcademyCard>,
+    /// The Books it holds, in its storages, on its Academies' piles and in its residents' hands:
+    /// the highest level of each topic (`docs/context/research.md`: Book).
+    pub books: IndexMap<Topic, u32>,
 }
 
 /// An Academy's card (`docs/context/research.md`: Academy): its topic, scholars, about how long
@@ -635,4 +638,9 @@ pub struct AcademyCard {
     /// The goods its topic uses that it lacks, so the research stands still: none on its pile or
     /// in its scholars' hands.
     pub lacking: Vec<Good>,
+    /// The Book here (on its pile or in its scholars' hands) that makes the level it researches cost
+    /// `BOOK_COST_SHARE` of it (`docs/context/research.md`: Book); None without one.
+    pub book: Option<Good>,
+    /// A Book here that helps nothing yet: the realm doesn't know what its topic needs.
+    pub waiting_book: Option<Good>,
 }

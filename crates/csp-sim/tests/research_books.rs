@@ -25,12 +25,12 @@ use crate::research::{academy_world, add, pile, research, run, Queue};
 
 const MINING: Good = Good::Book(BookOf { topic: Topic::Mining, level: 1 });
 
-fn on_pile(world: &WorldState, g: Good) -> f64 {
+pub(crate) fn on_pile(world: &WorldState, g: Good) -> f64 {
     let p = world.piles.iter().find(|p| p.x == 6.0 && p.y == 6.0);
     p.and_then(|p| p.goods.get(&g).copied()).unwrap_or(0.0)
 }
 
-fn storage_world() -> (WorldState, TerrainMap) {
+pub(crate) fn storage_world() -> (WorldState, TerrainMap) {
     let (mut world, terrain) = academy_world();
     world.buildings.push(
         serde_json::from_value(json!({
@@ -42,7 +42,7 @@ fn storage_world() -> (WorldState, TerrainMap) {
     (world, terrain)
 }
 
-fn in_storage(world: &WorldState, g: Good) -> f64 {
+pub(crate) fn in_storage(world: &WorldState, g: Good) -> f64 {
     let st = world.buildings.iter().find(|b| b.id == "st").unwrap();
     st.stock.as_ref().and_then(|s| s.get(&g).copied()).unwrap_or(0.0)
 }
@@ -178,7 +178,7 @@ fn taking_a_book_from_another_realms_storage_is_theft() {
 
 // The Research default
 
-struct Host;
+pub(crate) struct Host;
 
 impl ScriptHost for Host {
     fn script(&self, _: u64) -> Option<RunnableScript> {
@@ -200,7 +200,7 @@ impl ScriptHost for Host {
     }
 }
 
-fn scholar(world: &mut WorldState, id: &str, x: f64, memory: Value) {
+pub(crate) fn scholar(world: &mut WorldState, id: &str, x: f64, memory: Value) {
     let i = add(world, id, x, 6.0);
     world.residents[i].script =
         Some(serde_json::from_value(json!({ "scriptId": 1, "memory": memory })).unwrap());

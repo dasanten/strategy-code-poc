@@ -1,9 +1,11 @@
 // What the client shows of Research (`docs/context/research.md`): the topic table from
 // `@csp/balance`, the realm's research card from the server, and an Academy's lines on its card.
 
-import { ACADEMY_MAX_SCHOLARS, TOPIC_SPECS } from '@csp/balance'
+import { ACADEMY_MAX_SCHOLARS, BOOK_COST_SHARE, TOPIC_SPECS } from '@csp/balance'
 import { topicGain } from '@csp/lang-wasm'
 import type { Good, ResearchCard, Topic } from '@csp/shared-types'
+import { bookOf } from '../world/world.js'
+import { goodLabel } from '../ui/goods-grid.js'
 
 /** One topic as the balance table gives it (`docs/context/research.md`: Cost of a topic). */
 export interface TopicInfo {
@@ -61,7 +63,8 @@ export function openTopics(
 
 /**
  * The lines an Academy of the Player's realm shows on its card (`docs/context/research.md`:
- * Academy): its topic and how far along, its scholars, about how long, and what it lacks.
+ * Academy): its topic and how far along, its scholars, about how long, and what it lacks; a Book
+ * there that makes the topic cost less, or that helps nothing yet (`docs/context/research.md`: Book).
  */
 export function academyLines(
   card: ResearchCard | null | undefined,
@@ -71,12 +74,19 @@ export function academyLines(
   const academy = card?.academies[academyId]
   if (!card || !academy) return []
   const topic = academy.topic
-  if (!topic) return ['No topic yet: a scholar picks one when they start researching here']
+  const waiting = waitingBookLine(card, academy.waitingBook)
+  if (!topic)
+    return ['No topic yet: a scholar picks one when they start researching here', ...waiting]
   const share = card.progress[topic] ?? 0
   const level = (card.known[topic] ?? 0) + 1
   const lines = [`Researching ${levelLabel(topic, level)}: ${Math.floor(share * 100)}%`]
   const gains = gainLine(topic, level - 1)
   if (gains) lines.push(gains)
+  if (academy.book)
+    lines.push(
+      `With the ${goodLabel(academy.book)} here it costs ${percent(BOOK_COST_SHARE)} of its work and goods`,
+    )
+  lines.push(...waiting)
   const scholars = academy.scholars
   lines.push(
     scholars === 0
@@ -90,6 +100,14 @@ export function academyLines(
     lines.push(`Stands still: no ${names.join(', ')} here`)
   }
   return lines
+}
+
+/** Why a Book at the Academy helps nothing yet: what its topic needs that the realm doesn't know. */
+function waitingBookLine(card: ResearchCard, book: Good | null): string[] {
+  const of = book ? bookOf(book) : undefined
+  if (!book || !of) return []
+  const missing = TOPICS[of.topic].needs.filter((n) => card.known[n] === undefined).map(topicLabel)
+  return [`The ${goodLabel(book)} here helps once your realm knows ${missing.join(' and ')}`]
 }
 
 /**

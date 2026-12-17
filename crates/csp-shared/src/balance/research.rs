@@ -357,6 +357,11 @@ balance! {
 /// whatever its topic; a resident carries a few dozen.
 pub const BOOK_WEIGHT: f64 = 1.0;
 
+/// The share of a level's work and goods it costs with a Book of it at the Academy
+/// (`docs/context/research.md`: Book): a quarter, so a stolen or bought Book is well worth having
+/// and researching yourself still pays.
+pub const BOOK_COST_SHARE: f64 = 0.25;
+
 /// Most scholars researching at one Academy at a time (`docs/context/research.md`: One topic per
 /// Academy): as many as train at a training ground, so a realm needs more Academies, not a bigger
 /// one, to research more at once.

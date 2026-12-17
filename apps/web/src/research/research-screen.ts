@@ -2,6 +2,7 @@
 // realm stands on it, and a topic's card. Only the realm's own research: the server sends no other.
 
 import { topicGain, topicLevel } from '@csp/lang-wasm'
+import { BOOK_COST_SHARE } from '@csp/balance'
 import type { Building, City, Good, ResearchCard, Stock, Topic } from '@csp/shared-types'
 import { buildingRealm } from '../city/city.js'
 import { isRuin } from '../building/decay.js'
@@ -189,6 +190,11 @@ export interface TopicCard {
   gainNow?: number
   /** The scholar-days the next level takes for one scholar of average Intellect. */
   scholarDays?: number
+  /**
+   * A Book of its next level the realm holds (`docs/context/research.md`: Book): what it saves at
+   * an Academy, or what the realm must know first.
+   */
+  book?: string
 }
 
 /** The card of `t` for the realm, `held` what its storages hold. */
@@ -219,8 +225,21 @@ export function topicCard(
     nextLabel: levelLabel(t, next),
     takes,
     scholarDays: cost.work / ticksPerDay,
+    ...bookLine(card, row, next),
     ...(isImprovement(t) ? { nextGain: topicGain(t, next) - gainNow, gainNow } : {}),
   }
+}
+
+/** The card's Book line, when the realm holds a Book of the level researched next. */
+function bookLine(card: ResearchCard, row: TopicRow, next: number): { book?: string } {
+  if ((card.books[row.topic] ?? 0) < next) return {}
+  const has = 'Your realm has a Book of it:'
+  if (row.missing.length > 0)
+    return {
+      book: `${has} it helps once your realm knows ${row.missing.map(topicLabel).join(' and ')}`,
+    }
+  const share = `${Math.round(BOOK_COST_SHARE * 100)}%`
+  return { book: `${has} at an Academy it costs ${share} of its work and goods` }
 }
 
 /** A share more as the card says it: "+8%". */

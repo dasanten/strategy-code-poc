@@ -193,14 +193,16 @@ pub fn research_work(r: &Resident, tick: f64) -> f64 {
     intellect * (1.0 + SCHOLARSHIP_LIMIT.min(skill))
 }
 
-/// The goods a level of `topic` still lacks for `work` more of its work, beyond what it used up
-/// (`docs/context/research.md`: Cost of a topic): in step with the work, in whole units, each
-/// used up as the work reaches it ([`goods_due`]), so goods used always match the progress made.
-pub fn goods_for(topic: Topic, level: u32, progress: &TopicProgress, work: f64) -> Stock {
-    let (total, goods) = level_cost(topic, level);
+/// The goods a level still lacks for `work` more of its work, beyond what it used up, of its `cost`
+/// (work and goods, [`books::cost_at`]; `docs/context/research.md`: Cost of a topic): in step
+/// with the work, in whole units, each used up as the work reaches it ([`goods_due`]), so goods
+/// used always match the progress made.
+pub fn goods_for(cost: &(f64, Stock), progress: &TopicProgress, work: f64) -> Stock {
+    let (total, goods) = cost;
+    let total = *total;
     goods
-        .into_iter()
-        .map(|(g, n)| {
+        .iter()
+        .map(|(&g, &n)| {
             (g, (goods_due(n, progress.work + work, total) - held(&progress.used, g)).max(0.0))
         })
         .filter(|&(_, n)| n > 0.0)
@@ -305,7 +307,8 @@ fn research_at(
         return; // known by now: they wait for another
     }
     let level = next_level(world, &knower, topic);
-    let (total, _) = level_cost(topic, level);
+    let cost = books::cost_at(world, academy, topic, level);
+    let total = cost.0;
     let progress = world
         .research
         .get(&knower)
@@ -314,7 +317,7 @@ fn research_at(
         .unwrap_or_default();
     let pace: f64 = scholars.iter().map(|&i| research_work(&world.residents[i], tick)).sum();
     let work = pace.min(total - progress.work).max(0.0);
-    let need = goods_for(topic, level, &progress, work);
+    let need = goods_for(&cost, &progress, work);
     let academy = &world.buildings[b];
     if need.iter().any(|(&g, &n)| held_at(world, academy, g) + 1e-9 < n) {
         return; // stopped for lack of a good: the default script fetches it
@@ -438,21 +441,24 @@ pub fn input_to_fetch(world: &WorldState, academy: &Building, resident: &Residen
         return Stock::new();
     }
     let level = next_level(world, &knower, topic);
-    let (total, _) = level_cost(topic, level);
+    let cost = books::cost_at(world, academy, topic, level);
     let progress = world
         .research
         .get(&knower)
         .and_then(|r| r.progress.get(&topic))
         .cloned()
         .unwrap_or_default();
-    let left = goods_for(topic, level, &progress, total);
-    let short: Vec<(Good, f64)> = left
+    let left = goods_for(&cost, &progress, cost.0);
+    let book = books::book_to_fetch(world, &knower, academy, topic, level);
+    let mut short: Vec<(Good, f64)> = left
         .into_iter()
         .filter_map(|(g, n)| {
             let has = held_at(world, academy, g);
             (has < n.min(1.0)).then(|| (g, (n - has).ceil()))
         })
         .collect();
+    // A Book that helps, from a storage of the realm (Book).
+    short.extend(book.map(|g| (g, 1.0)));
     let mut room = carry_capacity(resident, world.tick as f64) - stock_weight(&resident.carried);
     let mut load = Stock::new();
     let each = short.len().max(1) as f64;
@@ -468,13 +474,14 @@ pub fn input_to_fetch(world: &WorldState, academy: &Building, resident: &Residen
 }
 
 /// How far `knower` has come on the next level of `topic`, as a share from 0 to 1; None for an
-/// unlocking topic it knows.
+/// unlocking topic it knows. A Book that comes late can make the level cost less than the work
+/// already put in: that is all of it, 1.
 pub fn progress_share(world: &WorldState, knower: &str, topic: Topic) -> Option<f64> {
     if topic_problem(world, knower, topic).is_some() {
         return None;
     }
-    let (total, _) = level_cost(topic, next_level(world, knower, topic));
+    let (total, _) = books::topic_cost(world, knower, topic);
     let work =
         world.research.get(knower).and_then(|r| r.progress.get(&topic)).map_or(0.0, |p| p.work);
-    Some(work / total)
+    Some((work / total).min(1.0))
 }

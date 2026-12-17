@@ -13,6 +13,10 @@
 // A Book we write lies on the pile until one of us, picked at random,
 // carries the Books there to the nearest storage of my realm, as other
 // output is, and comes back; with no storage in reach they stay there.
+// A Book of the topic we research, of a level my realm doesn't know yet,
+// makes it cost less: it stays on the pile, and lacking one there, one of us
+// fetches it from the nearest storage of my realm holding it, with the goods
+// the topic uses (inputToFetch lists it).
 param academy: building // the Academy; none: the one I stand on
 param foodAt: number = 1 // get Food below this many units on me; 0 never
 param foodTake: number = 3 // units of Food to take along
@@ -56,21 +60,37 @@ fetchInputIfShort(academy)
 
 // Books on the pile go home: one of us, picked at random, picks them all up
 // to store them at the nearest storage of my realm, kept in memory.books
-// until stored. True once I pick them up.
+// until stored, all but those that help with our topic. True once I pick
+// them up.
 fn carryBooksOff(academy) {
   let pile = pileAt(academy.x, academy.y)
   if (pile == null || pile.books == null) { return false }
+  let books = []
+  for (b of pile.books) {
+    if (!bookHelps(academy, b)) { books[books.length] = b }
+  }
+  if (books.length == 0) { return false }
   let stores = storages(academy) // nearest first
   if (stores.length == 0) { return false } // none in reach: they stay
   if (pickBookCarrier(academy) != me.id) { return false }
   let load = {}
   let goods = []
-  for (b of pile.books) {
+  for (b of books) {
     load[b.good] = b.units
     goods[goods.length] = b.good
   }
   if (pickUp({kind: "ground"}, load) != null) { return false }
   memory.books = {storageId: stores[0].id, goods: goods}
+  return true
+}
+
+// Whether a Book helps with the topic the Academy researches: of that topic,
+// and of a level my realm doesn't know yet.
+fn bookHelps(academy, b) {
+  if (b.topic != academy.topic) { return false }
+  for (t of knownTopics()) {
+    if (t.topic == b.topic) { return b.level > t.level }
+  }
   return true
 }
 
@@ -214,6 +234,11 @@ fn carriedOf(r, missing) {
   let load = null
   for (m of missing) {
     let n = r.carried[m.good]
+    if (r.carried.books != null) { // a Book, by its name
+      for (b of r.carried.books) {
+        if (b.good == m.good) { n = b.units }
+      }
+    }
     if (n != null && n > 0) {
       if (m.good == "food") { n = n - params.foodTake } // my own Food stays with me
       if (n > m.units) { n = m.units }

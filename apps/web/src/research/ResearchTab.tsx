@@ -173,6 +173,7 @@ function TopicCardView(props: ResearchTabProps & { places: AcademyPlace[]; topic
             )}
             {c.scholarDays !== undefined && <> About {scholarDaysText(c.scholarDays)} of work.</>}
           </p>
+          {c.book && <p className="small ok">{c.book}</p>}
           <table className="tb research-takes" aria-label="What it takes">
             <thead>
               <tr>
