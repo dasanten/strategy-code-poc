@@ -38,6 +38,10 @@ people off the farms and uses up what they make too much of. It ships with a res
   Books and learns from Books it gets. It only builds and makes what it knows. Its planner picks the
   topic: first what it needs for a good it is short of, then what suits its temperament and stance,
   then improvement levels. Scholars come from its spare hands, after Food and what is short.
+  While its Food is above its reserve and it has a topic (Daniel, 2026-12-17), it keeps one scholar
+  per five grown residents, up to the room in its Academy: past its spare hands, from its farmers
+  beyond those that feed it, then from workers of the good it holds most of. They stop at once when
+  its Food falls below its reserve.
   How (T135.9, `npc-cities.md`: NPC research): its Academy doesn't wait for its founding party's
   Wood and Stone while research is the way to a short good it can't make, and then one worker
   still researches when no spare hand is free (Daniel to confirm both).

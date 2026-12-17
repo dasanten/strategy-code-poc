@@ -2522,6 +2522,8 @@ export interface Balance {
       } | number | never[]
     }
   }
+  readonly NPC_SCHOLAR_SHARE: number
+  readonly NPC_SCHOLAR_START_DAYS: number
   readonly ARMY_SPREAD: number
   readonly CONTRACT_MAX_DAYS: number
   readonly TRADE_ORG_ARMY: {

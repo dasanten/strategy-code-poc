@@ -9,7 +9,9 @@
 
 use std::collections::HashSet;
 
-use csp_shared::balance::{ACADEMY_MAX_SCHOLARS, MAP_SIZE};
+use csp_shared::balance::{
+    ACADEMY_MAX_SCHOLARS, MAP_SIZE, NPC_SCHOLAR_SHARE, NPC_SCHOLAR_START_DAYS,
+};
 use csp_shared::world::{
     Building, BuildingKind, City, CityJob, CityJobKind, Good, Resident, Stance, Stock, Task,
     Temperament, Topic, WorldState,
@@ -266,11 +268,13 @@ pub fn plan_topic(world: &mut WorldState, city: &City, size: i32) {
     }
 }
 
-/// Puts scholars in its Academy at a planning pass (`docs/context/research.md`: NPC cities
 /// research: scholars come from its spare hands, after Food and what is short). From `spare`, the
 /// spare hands nothing short had a use for, those who were its scholars first, then the idle and
-/// those working for surplus; never its road crew or scouts. Up to `ACADEMY_MAX_SCHOLARS`, none
-/// while its Food runs short, and no new one while its Food is below its reserve. Returns them.
+/// those working for surplus; never its road crew or scouts. While its Food is above its reserve it
+/// keeps one scholar in five of its grown residents (`NPC_SCHOLAR_SHARE`, Daniel, 2026-12-17):
+/// past its spare hands, from its farmers beyond those that feed it, then from those working for
+/// the good it holds most of. Up to `ACADEMY_MAX_SCHOLARS`, none while its Food runs short, and
+/// below its reserve no new one and none past what its spare hands give. Returns them.
 pub fn plan_scholars(
     world: &WorldState,
     city: &City,
@@ -290,27 +294,41 @@ pub fn plan_scholars(
         })
     };
     let scouts = world.city_plans.get(&city.id).and_then(|p| p.scouts.as_ref());
+    let kind = |i: usize| jobs.get(&world.residents[i].id).map(|j| j.kind);
     let free = |i: usize| {
         let r = &world.residents[i];
         r.carrying.is_none()
             && !scouts.is_some_and(|s| s.contains_key(&r.id))
             && jobs.get(&r.id).is_none_or(|j| {
-                matches!(j.kind, CityJobKind::Idle | CityJobKind::Work | CityJobKind::Research)
-                    && !crate::npc_founding::called_home(j)
+                matches!(
+                    j.kind,
+                    CityJobKind::Idle
+                        | CityJobKind::Work
+                        | CityJobKind::Farm
+                        | CityJobKind::Research
+                ) && !crate::npc_founding::called_home(j)
             })
     };
-    let new_ones = !crate::npc_growth::food_below_reserve(world, city);
-    let idle =
-        |i: usize| jobs.get(&world.residents[i].id).is_none_or(|j| j.kind != CityJobKind::Work);
+    let food = ScholarFood::of(world, city);
+    let new_ones = food != ScholarFood::Below;
+    // A spare hand at a farm farms past those that feed it: they went to it for surplus Food.
+    let farms = |i: usize| kind(i) == Some(CityJobKind::Farm);
+    let idle = |i: usize| kind(i).is_none_or(|k| k != CityJobKind::Work && k != CityJobKind::Farm);
+    let works = |i: usize| kind(i) == Some(CityJobKind::Work);
     // Those called home for its founding party and its scouts out or on their way home aside, its
     // scholars go on, and the idle join them; of those at surplus work, half at most, rounded up,
     // and none working for a good still below its reserve (Tools for its workers): the others go on
     // with it (decided overnight, T135.9).
-    let mut picked: Vec<usize> = spare.iter().copied().filter(|&i| free(i) && was(i)).collect();
-    if new_ones {
-        picked.extend(spare.iter().copied().filter(|&i| free(i) && !was(i) && idle(i)));
-        let mut working: Vec<usize> =
-            spare.iter().copied().filter(|&i| free(i) && !was(i) && !idle(i)).collect();
+    let hands: Vec<usize> = spare.iter().copied().filter(|&i| free(i)).collect();
+    let mut working: Vec<usize> = hands.iter().copied().filter(|&i| works(i)).collect();
+    let half = working.len().div_ceil(2);
+    let mut picked: Vec<usize> = hands.iter().copied().filter(|&i| was(i)).collect();
+    if !new_ones {
+        // Below its reserve those past what its spare hands give stop at once.
+        let given = hands.iter().filter(|&&i| idle(i)).count() + half;
+        picked.truncate(given);
+    } else {
+        picked.extend(hands.iter().copied().filter(|&i| !was(i) && idle(i)));
         // Those working for the good it holds most of past its reserve first.
         let stock = crate::queries::npc_trade::npc_city_stock(world, city);
         let reserve = crate::queries::npc_trade::npc_reserve(world, city);
@@ -325,11 +343,19 @@ pub fn plan_scholars(
                 held(&stock, g) - held(&reserve, g)
             })
         };
-        let half = working.len().div_ceil(2);
-        working.retain(|&i| past(i) >= 0.0);
+        working.retain(|&i| !was(i) && past(i) >= 0.0);
         working.sort_by(|&a, &b| past(b).total_cmp(&past(a)));
-        let more = half.saturating_sub(picked.len());
-        picked.extend(working.into_iter().take(more));
+        let more = half.saturating_sub(picked.len()).min(working.len());
+        picked.extend(working.drain(..more));
+        // Well above its reserve, one in five of its grown residents: its farmers past those
+        // that feed it first, then those working for the good it holds most of.
+        if food == ScholarFood::Above {
+            let wanted = scholar_share(world, city);
+            let farmers = hands.iter().copied().filter(|&i| !was(i) && farms(i));
+            let more: Vec<usize> = farmers.chain(working).collect();
+            let room = wanted.saturating_sub(picked.len());
+            picked.extend(more.into_iter().take(room));
+        }
     }
     // With none, one scholar still while research is the way to a good it is short of and can't
     // make yet, from those working at a workplace other than a farm: a small city is short of Wood
@@ -362,6 +388,43 @@ pub fn plan_scholars(
         jobs.insert(world.residents[i].id.clone(), job);
     }
     picked
+}
+
+/// by less than `NPC_SCHOLAR_START_DAYS` of its eating, or above that.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ScholarFood {
+    Below,
+    Near,
+    Above,
+}
+
+impl ScholarFood {
+    fn of(world: &WorldState, city: &City) -> Self {
+        use crate::queries::names::held;
+        use crate::queries::npc_trade::{npc_city_stock, npc_reserve};
+        if crate::npc_growth::food_below_reserve(world, city) {
+            return ScholarFood::Below;
+        }
+        let food = held(&npc_city_stock(world, city), Good::Food);
+        let reserve = held(&npc_reserve(world, city), Good::Food);
+        let gap = crate::queries::city::city_food_use(world, city, NPC_SCHOLAR_START_DAYS);
+        if food > reserve + gap {
+            ScholarFood::Above
+        } else {
+            ScholarFood::Near
+        }
+    }
+}
+
+/// One scholar in five of an NPC city's grown residents (`NPC_SCHOLAR_SHARE`), rounded down, up to
+/// the room in its Academy.
+fn scholar_share(world: &WorldState, city: &City) -> usize {
+    let tick = world.tick as f64;
+    let grown = crate::queries::city::city_residents(world, &city.id)
+        .iter()
+        .filter(|r| crate::queries::residents::can_work(r.born_at, tick))
+        .count();
+    ((grown as f64 * NPC_SCHOLAR_SHARE).floor() as usize).min(ACADEMY_MAX_SCHOLARS as usize)
 }
 
 /// The Academy a resident researches at by the Research default, if any.

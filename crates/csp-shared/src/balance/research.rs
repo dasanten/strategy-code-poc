@@ -432,6 +432,20 @@ pub const IRON_PLOUGHS_FOOD_GAIN: f64 = 0.2;
 
 /// Every topic's facts and numbers, by its name, in the order of `Topic` (`TopicSpec`).
 export TOPIC_SPECS = TopicSpecs;
+
+/// The share of its grown residents an NPC city keeps as scholars while its Food is above its
+/// reserve and it has a topic (`docs/context/npc-cities.md`: NPC research): one in five (Daniel,
+/// 2026-12-17), rounded down, up to the room in its Academy (`ACADEMY_MAX_SCHOLARS`). Those
+/// past its spare hands come from its farmers beyond those that feed it, then from those working
+/// for the good it holds most of, so its surplus Food goes into research.
+pub const NPC_SCHOLAR_SHARE: f64 = 0.2;
+
+/// Game days of its residents' eating its Food must be above its reserve before an NPC city takes
+/// scholars past its spare hands (`NPC_SCHOLAR_SHARE`); they stop as soon as it is below its
+/// reserve. Between the two it keeps those it has and takes no more, so they don't swap back and
+/// forth from one planning pass to the next while its Food stands at its reserve (decided
+/// overnight, T135.12).
+pub const NPC_SCHOLAR_START_DAYS: f64 = 3.0;
 }
 
 /// The topic blocks as the client's table, keyed by name.
