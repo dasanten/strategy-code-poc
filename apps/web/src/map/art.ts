@@ -25,6 +25,8 @@ export const BUILDING_ART: Record<BuildingKind, string> = {
   mint: 'mint.svg',
   smithy: 'smithy.svg',
   trainingGround: 'training-ground.svg',
+  // A placeholder until Daniel's art (`docs/context/research.md`: Academy).
+  academy: 'town-hall.svg',
   road: 'road.svg',
   carriage: 'cart.svg',
   boat: 'boat.svg',

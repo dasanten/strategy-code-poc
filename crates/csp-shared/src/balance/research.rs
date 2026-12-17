@@ -39,7 +39,8 @@ impl Topic {
 /// Mining (`docs/context/research.md`: Topics): the first topic, so cheap enough for a starting
 /// realm to finish within a few game days with a handful of scholars: four scholars take about a
 /// game day and a half; the Food is about what they eat meanwhile, the Wood and Stone a little
-/// under a storage's worth of what a starting city gathers in a day.
+/// under a storage's worth of what a starting city gathers in a day. Not exported: in
+/// `TOPIC_SPECS`.
 const MINING: TopicSpec = TopicSpec {
     label: "Mining",
     gives: "mines: iron ore, gold ore and coal",

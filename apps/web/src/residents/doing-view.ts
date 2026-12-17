@@ -216,6 +216,7 @@ const WORK: ReadonlySet<ResidentOrder['kind']> = new Set([
   'gather',
   'teach',
   'train',
+  'research',
   'breed',
 ])
 
@@ -314,6 +315,7 @@ const TASK_ORDER: Record<Task, ResidentOrder['kind'] | undefined> = {
   explore: undefined,
   alarm: undefined,
   gather: 'gather',
+  research: 'research',
 }
 
 /**
@@ -346,6 +348,7 @@ function taskLine(task: Task, building: SeenScript['building'], site?: true): st
   if (task === 'haul') return 'Hauling'
   if (task === 'explore') return 'Exploring'
   if (task === 'gather') return 'Gathering'
+  if (task === 'research') return 'Researching'
   return task satisfies never
 }
 

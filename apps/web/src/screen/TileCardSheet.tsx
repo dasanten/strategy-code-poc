@@ -134,6 +134,7 @@ export function TileCardSheet(props: TileCardSheetProps) {
               ),
             veins: world.veins,
             drifters: world.drifters,
+            research: world.research,
             // A haul route's arrival only for the Player's own driver.
             arrivesIn: (r) => {
               const mine = own.find((o) => o.id === r.id)
@@ -238,6 +239,7 @@ export function TileCardSheet(props: TileCardSheetProps) {
                 horses: realmHorsesIn(tileBuilding).length,
               })}
               horses={realmHorsesIn(tileBuilding)}
+              research={world.research}
               tick={world.tick}
               onOrder={(order) => startAbout(order, tileBuilding)}
             />

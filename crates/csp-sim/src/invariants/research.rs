@@ -35,7 +35,8 @@ pub fn research_progress_sound(world: &WorldState, _: &TerrainMap) -> Out {
             for (&g, &n) in &goods {
                 let want = goods_due(n, p.work, total);
                 if held(&p.used, g) != want {
-                    problems.push(format!("used {} {g:?}, its work takes {want}", held(&p.used, g)));
+                    problems
+                        .push(format!("used {} {g:?}, its work takes {want}", held(&p.used, g)));
                 }
             }
             if p.used.keys().any(|g| !goods.contains_key(g)) {

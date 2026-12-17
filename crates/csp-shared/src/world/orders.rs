@@ -686,6 +686,7 @@ tag_first! {
     Throw(ThrowOrder) = "throw",
     Gather(GatherOrder) = "gather",
     Rally(RallyOrder) = "rally",
+    Research(ResearchOrder) = "research",
 }
 
 #[cfg(test)]
@@ -710,6 +711,10 @@ mod tag_first_tests {
                 progress: 0.0,
             }),
             ResidentOrder::Rally(RallyOrder { building_id: "b1".into(), worked_at: Some(3.0) }),
+            ResidentOrder::Research(ResearchOrder {
+                building_id: "ac".into(),
+                at: Tile { x: 6.0, y: 6.0 },
+            }),
         ];
         for o in orders {
             let text = serde_json::to_string(&o).expect("an order writes");

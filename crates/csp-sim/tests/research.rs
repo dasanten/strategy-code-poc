@@ -9,8 +9,8 @@ use csp_shared::balance::{ACADEMY_MAX_SCHOLARS, MAX_HUNGER, OWN_FOOD};
 use csp_shared::terrain::{Terrain, TerrainMap};
 use csp_shared::time::{TICKS_PER_GAME_DAY, TICKS_PER_GAME_YEAR};
 use csp_shared::world::{
-    Building, Good, Pile, RealmEventWhat, Resident, ResidentOrder, SkillName, Stat, Stock, Task,
-    Topic, TopicProgress, WorldState,
+    Building, Good, Pile, RealmEventWhat, ResidentOrder, SkillName, Stat, Stock, Task, Topic,
+    TopicProgress, WorldState,
 };
 use serde_json::{json, Value};
 
@@ -18,8 +18,8 @@ use csp_sim::default_scripts::default_script;
 use csp_sim::invariants::check_all;
 use csp_sim::order_sender::OrderSender;
 
-use csp_sim::queries::balance::skill_of;
 use csp_sim::orders::{order_kinds, OrderQueue, OrderReply};
+use csp_sim::queries::balance::skill_of;
 use csp_sim::random::Mulberry32;
 use csp_sim::research::card::research_card;
 use csp_sim::research::{knows, level_cost, level_of, research_work};
@@ -133,9 +133,12 @@ fn learned(world: &WorldState) -> Vec<(Topic, u32)> {
     world
         .events
         .iter()
-        .filter_map(|e| match &e.what {
-            RealmEventWhat::TopicLearned { topic, level, .. } => Some((*topic, *level)),
-            _ => None,
+        .filter_map(|e| {
+            if let RealmEventWhat::TopicLearned { topic, level, .. } = &e.what {
+                Some((*topic, *level))
+            } else {
+                None
+            }
         })
         .collect()
 }
@@ -272,7 +275,8 @@ fn a_scholar_who_leaves_the_academy_stops() {
 }
 
 #[test]
-fn progress_stays_the_realms_when_its_scholars_stop_and_a_realm_new_after_a_leader_death_has_none() {
+fn progress_stays_the_realms_when_its_scholars_stop_and_a_realm_new_after_a_leader_death_has_none()
+{
     let (mut world, terrain) = academy_world();
     pile(&mut world, json!({ "food": 40, "wood": 30, "stone": 30 }));
     let mut q = Queue::new(&terrain);
@@ -297,7 +301,8 @@ fn the_research_invariants_find_goods_out_of_step_and_topics_off_academies() {
     p.used.insert(Good::Wood, 1.0);
     world.research.entry("r1".into()).or_default().progress.insert(Topic::Mining, p);
     world.buildings[0].topic = Some(Topic::Mining);
-    let broken: Vec<String> = check_all(&world, &terrain).into_iter().map(|v| v.invariant).collect();
+    let broken: Vec<String> =
+        check_all(&world, &terrain).into_iter().map(|v| v.invariant).collect();
     assert!(broken.contains(&"research-progress-sound".to_string()), "{broken:?}");
     assert!(broken.contains(&"topics-only-at-academies".to_string()), "{broken:?}");
 }
@@ -329,7 +334,8 @@ impl ScriptHost for Host {
 fn scholar(world: &mut WorldState, id: &str, x: f64, y: f64, memory: Value) {
     let i = add(world, id, x, y);
     let r = &mut world.residents[i];
-    r.script = Some(serde_json::from_value(json!({ "scriptId": SCRIPT, "memory": memory })).unwrap());
+    r.script =
+        Some(serde_json::from_value(json!({ "scriptId": SCRIPT, "memory": memory })).unwrap());
 }
 
 #[test]
@@ -344,8 +350,7 @@ fn the_research_default_sets_the_topic_and_fetches_what_the_academy_lacks() {
     );
     scholar(&mut world, "s1", 6.0, 6.0, json!({ "academyId": "ac", "topic": "mining" }));
     scholar(&mut world, "s2", 7.0, 6.0, json!({ "academyId": "ac" }));
-    let mut runner =
-        ScriptRunner::new(Arc::new(terrain.clone()), Arc::new(Host), order_kinds());
+    let mut runner = ScriptRunner::new(Arc::new(terrain.clone()), Arc::new(Host), order_kinds());
     let mut scratch = Scratch::default();
     let mut walking = Walking::without_budget(Arc::new(terrain.clone()));
     let (total, _) = level_cost(Topic::Mining, 1);
@@ -361,7 +366,11 @@ fn the_research_default_sets_the_topic_and_fetches_what_the_academy_lacks() {
         let fetching = world
             .residents
             .iter()
-            .filter(|r| r.script.as_ref().is_some_and(|s| s.memory.get("input").is_some_and(|v| !v.is_null())))
+            .filter(|r| {
+                r.script
+                    .as_ref()
+                    .is_some_and(|s| s.memory.get("input").is_some_and(|v| !v.is_null()))
+            })
             .count();
         most_fetchers = most_fetchers.max(fetching);
         step_world(&mut world, &terrain, &mut scratch, Some(&mut walking), None);
@@ -369,7 +378,15 @@ fn the_research_default_sets_the_topic_and_fetches_what_the_academy_lacks() {
     let logs: Vec<String> = world
         .residents
         .iter()
-        .map(|r| format!("{} {:?} {:?} {:?}", r.id, r.order, r.script_log, r.script.as_ref().map(|s| &s.memory)))
+        .map(|r| {
+            format!(
+                "{} {:?} {:?} {:?}",
+                r.id,
+                r.order,
+                r.script_log,
+                r.script.as_ref().map(|s| &s.memory)
+            )
+        })
         .collect();
     assert!(knows(&world, "r1", Topic::Mining), "{:?} {logs:#?}", progress(&world, Topic::Mining));
     assert_eq!(most_fetchers, 1, "one fetcher at a time");

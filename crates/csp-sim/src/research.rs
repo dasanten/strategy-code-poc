@@ -15,8 +15,8 @@ use std::collections::HashMap;
 use csp_shared::balance::{ACADEMY_MAX_SCHOLARS, MAP_SIZE};
 use csp_shared::footprint::is_at;
 use csp_shared::world::{
-    Building, BuildingKind, Good, OrderRequest, RealmEventWhat, Resident, ResidentOrder,
-    ResearchOrder, SkillName, Stock, Tile, Topic, TopicProgress, WorldState,
+    Building, BuildingKind, Good, OrderRequest, RealmEventWhat, ResearchOrder, Resident,
+    ResidentOrder, SkillName, Stock, Tile, Topic, TopicProgress, WorldState,
 };
 
 use crate::awake;
@@ -120,7 +120,8 @@ pub fn validate_research(
             return Some(problem);
         }
     }
-    let already = matches!(&r.order, Some(ResidentOrder::Research(o)) if o.building_id == academy.id);
+    let already =
+        matches!(&r.order, Some(ResidentOrder::Research(o)) if o.building_id == academy.id);
     if already && (topic.is_none() || topic == academy.topic) {
         return Some("already researching here".into());
     }
@@ -197,7 +198,9 @@ pub fn goods_for(topic: Topic, level: u32, progress: &TopicProgress, work: f64) 
     let (total, goods) = level_cost(topic, level);
     goods
         .into_iter()
-        .map(|(g, n)| (g, (goods_due(n, progress.work + work, total) - held(&progress.used, g)).max(0.0)))
+        .map(|(g, n)| {
+            (g, (goods_due(n, progress.work + work, total) - held(&progress.used, g)).max(0.0))
+        })
         .filter(|&(_, n)| n > 0.0)
         .collect()
 }
@@ -210,7 +213,8 @@ pub fn goods_due(units: f64, work: f64, total: f64) -> f64 {
 
 /// What an Academy has of a good for its topic: on its pile and in its scholars' hands.
 pub fn held_at(world: &WorldState, academy: &Building, good: Good) -> f64 {
-    let pile = building_pile_index(world, academy).map_or(0.0, |p| held(&world.piles[p].goods, good));
+    let pile =
+        building_pile_index(world, academy).map_or(0.0, |p| held(&world.piles[p].goods, good));
     pile + scholars_of(world, academy).iter().map(|r| held(&r.carried, good)).sum::<f64>()
 }
 
@@ -355,13 +359,7 @@ pub fn topic_finished(world: &mut WorldState, knower: &str, topic: Topic, academ
     record_event(
         world,
         Some(knower),
-        RealmEventWhat::TopicLearned {
-            topic,
-            level,
-            building_id: academy_id.to_string(),
-            x,
-            y,
-        },
+        RealmEventWhat::TopicLearned { topic, level, building_id: academy_id.to_string(), x, y },
     );
 }
 
@@ -415,10 +413,7 @@ pub fn progress_share(world: &WorldState, knower: &str, topic: Topic) -> Option<
         return None;
     }
     let (total, _) = level_cost(topic, next_level(world, knower, topic));
-    let work = world
-        .research
-        .get(knower)
-        .and_then(|r| r.progress.get(&topic))
-        .map_or(0.0, |p| p.work);
+    let work =
+        world.research.get(knower).and_then(|r| r.progress.get(&topic)).map_or(0.0, |p| p.work);
     Some(work / total)
 }

@@ -8,6 +8,7 @@ import { NODE_NAMES } from '../map/palette.js'
 import { formatMove } from '../diplomacy/standing-view.js'
 import { debtLine, punishedLine } from './realm-log-trade-org.js'
 import { heirLapsedText } from './heir-lines.js'
+import { TOPICS, topicLabel } from '../research/research-view.js'
 
 /** How bad an event is, for its colour in the log. */
 type EventTone = 'bad' | 'warn' | 'info'
@@ -671,6 +672,13 @@ export function describeEvent(e: RealmEvent, realmId?: string): EventLine {
         places: [{ name, x: e.x, y: e.y }],
       }
     }
+    // A finished topic (`docs/context/research.md`: Knowing a topic).
+    case 'topicLearned':
+      return {
+        text: `Your realm now knows ${topicLabel(e.topic)}: ${TOPICS[e.topic].gives}.`,
+        tone: 'info',
+        places: [{ name: 'the Academy', x: e.x, y: e.y }],
+      }
     case 'citySeen':
       return {
         text: `${e.by ?? 'Your realm'} saw ${e.city} for the first time: ${citySeenWhose(e)}.`,

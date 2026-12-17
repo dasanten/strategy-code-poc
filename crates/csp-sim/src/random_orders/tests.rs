@@ -13,8 +13,9 @@ const SIZE: i32 = 128;
 const TICKS: u64 = 75;
 /// The fixed seeds of every check: four that keep the invariants and, between them, have every
 /// kind accepted. Most others break open bugs (seeds 1 and 8 hang on #1752, 5 and 9 break #1758,
-/// 27 #1756); once those are fixed, the seeds can be 1 to 4 again.
-const SEEDS: [u64; 4] = [7, 10, 15, 25];
+/// 27 #1756); once those are fixed, the seeds can be 1 to 4 again. 30 took the place of 25 when the
+/// Research order (T135.1) moved the picks so that 25 had no Found alliance accepted.
+const SEEDS: [u64; 4] = [7, 10, 15, 30];
 /// A generator whose requests are nearly all refused tests little: at least this share is accepted.
 const LEAST_ACCEPTED: f64 = 0.1;
 /// A fixed seed's run, and how long it took.
@@ -84,8 +85,8 @@ fn seed_15_keeps_the_invariants() {
 }
 
 #[test]
-fn seed_25_keeps_the_invariants() {
-    keeps_the_invariants(25);
+fn seed_30_keeps_the_invariants() {
+    keeps_the_invariants(30);
 }
 
 /// The order kinds of the run's registry: the game's (`order_kinds`) and the script orders its

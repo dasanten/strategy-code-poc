@@ -13,6 +13,7 @@ import { subjectLabel } from '../residents/Residents.js'
 import { drivenCarriageId } from '../transport/carriages.js'
 import { DOWN_NO_ORDERS } from '../screen/selection/resident-orders.js'
 import type { VehicleGroupOrder } from '../transport/vehicle-orders.js'
+import { topicLabel } from '../research/research-view.js'
 
 /**
  * The who-list (`CONTEXT.md`: Who-list): the last step of a realm order, listing the realm's
@@ -60,6 +61,8 @@ export const WHO_SUGGESTS: Record<WhoOrder['kind'], number> = {
   breed: 1,
   teach: 1,
   train: 1,
+  // Scholars share a topic and each one speeds it (`docs/context/research.md`: Scholar).
+  research: 3,
   // A road or wall line is shared tile by tile (`CONTEXT.md`: Build line): a third hand helps.
   line: 3,
   // One goes to look, explores, runs a script, moves or fetches; two of those carrying
@@ -176,6 +179,8 @@ export function whoTitle(
       return `Teach ${subjectLabel(order.subject)}`
     case 'train':
       return 'Train at the training ground'
+    case 'research':
+      return order.topic ? `Research ${topicLabel(order.topic)}` : 'Research at the Academy'
     case 'haul':
       return `Haul with the carriage to ${order.x}, ${order.y}`
     case 'drive':

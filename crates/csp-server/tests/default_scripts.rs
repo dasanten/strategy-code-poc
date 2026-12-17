@@ -87,6 +87,7 @@ fn a_players_default_scripts_are_in_their_library_from_the_start_one_per_task_fo
         ("Gather (default)", Task::Gather),
         ("Haul (default)", Task::Haul),
         ("Repair (default)", Task::Repair),
+        ("Research (default)", Task::Research),
         ("Tear down (default)", Task::TearDown),
         ("Train (default)", Task::Train),
         ("Work (default)", Task::Work),

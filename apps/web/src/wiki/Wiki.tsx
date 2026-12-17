@@ -11,6 +11,7 @@ import { ExploringSection } from './exploring.js'
 import { TerrainSection } from './terrain.js'
 import { ResidentsSection } from './residents.js'
 import { TrainingSection } from './training.js'
+import { ResearchSection } from './research.js'
 import { FoodSection } from './food.js'
 import { WorkSection } from './work.js'
 import { ZealSection } from './zeal.js'
@@ -45,6 +46,7 @@ export const WIKI_TOPICS = [
   { id: 'terrain', title: 'Terrain & walking', Body: TerrainSection },
   { id: 'residents', title: 'Residents & stats', Body: ResidentsSection },
   { id: 'training', title: 'Training', Body: TrainingSection },
+  { id: 'research', title: 'Research', Body: ResearchSection },
   { id: 'food', title: 'Food & hunger', Body: FoodSection },
   { id: 'work', title: 'Workplaces & output', Body: WorkSection },
   { id: 'zeal', title: 'Zeal & rallying the crew', Body: ZealSection },

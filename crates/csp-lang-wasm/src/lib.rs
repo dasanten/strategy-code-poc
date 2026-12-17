@@ -103,7 +103,7 @@ fn binding_json(b: &ScriptBinding) -> Value {
 
 /// The order `DEFAULT_SCRIPTS` lists the default scripts in `default-scripts.ts`, which the
 /// Library's template picker shows them in; not the order of `TASKS`.
-pub const DEFAULT_SCRIPTS_ORDER: [Task; 13] = [
+pub const DEFAULT_SCRIPTS_ORDER: [Task; 14] = [
     Task::Work,
     Task::Gather,
     Task::Build,
@@ -114,6 +114,7 @@ pub const DEFAULT_SCRIPTS_ORDER: [Task; 13] = [
     Task::Breed,
     Task::FeedStable,
     Task::Train,
+    Task::Research,
     Task::Explore,
     Task::Defend,
     Task::Alarm,

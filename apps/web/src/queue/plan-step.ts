@@ -42,6 +42,7 @@ export type PlanPick =
   | 'storage'
   | 'stable'
   | 'ground'
+  | 'academy'
   | 'carriage'
   | 'vessel'
   | 'shore'
@@ -79,6 +80,7 @@ export type PlanStepId =
   | 'breed'
   | 'teach'
   | 'train'
+  | 'research'
   | 'haul'
   | 'haulBoat'
   | 'drive'
@@ -343,6 +345,13 @@ export const PLAN_STEPS: readonly PlanKind[] = [
     picks: [{ pick: 'ground', prompt: 'the training ground to train at' }],
   },
   {
+    id: 'research',
+    label: 'Research',
+    icon: '📜',
+    makes: { kind: 'task', task: 'research' },
+    picks: [{ pick: 'academy', prompt: 'the Academy to research at' }],
+  },
+  {
     id: 'store',
     label: 'Store what they carry',
     icon: '📦',
@@ -574,6 +583,11 @@ export function planPickAt(
       const b = here.find((x) => x.kind === 'trainingGround' && !x.site)
       return b ? named(b) : 'no finished training ground there'
     }
+    case 'academy': {
+      // Scholars research at an Academy of their realm (`docs/context/research.md`: Scholar).
+      const b = here.find((x) => x.kind === 'academy' && !x.site && own(x))
+      return b ? named(b) : 'no finished Academy of yours there'
+    }
     case 'storage': {
       const b = here.find((x) => ['storage', 'stable', 'haven'].includes(x.kind) && !x.site)
       if (b) return named(b)
@@ -777,6 +791,8 @@ export function planOrder(
     }
     case 'train':
       return { order: { kind: 'task', task: 'train', groundId: p.id }, at }
+    case 'research':
+      return { order: { kind: 'task', task: 'research', academyId: p.id }, at }
     case 'store':
       return { order: { kind: 'store', goods: [...GOODS], to: p.id } }
     case 'fetch':

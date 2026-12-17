@@ -18,6 +18,7 @@ import type {
   SeenVessel,
   StartParamValues,
   Stock,
+  Topic,
   TrainingSubject,
   WallMaterial,
 } from '@csp/shared-types'
@@ -109,6 +110,11 @@ export type GroupOrder =
   | ({ kind: 'feedStable' } & Starts)
   /** Each trains at the training ground they stand on (`CONTEXT.md`: Trainee). */
   | ({ kind: 'train' } & Starts)
+  /**
+   * Each researches at the Academy they stand on (`docs/context/research.md`: Scholar), `topic`
+   * set as the Academy's topic first; without one, its topic stays as it is.
+   */
+  | ({ kind: 'research'; topic?: Topic } & Starts)
   /** Each goes exploring from where they stand (`CONTEXT.md`: Explore). */
   | ({ kind: 'explore' } & Starts)
   /** Each gathers by hand from where they stand (`CONTEXT.md`: Gather). */
@@ -181,6 +187,7 @@ export function groupOrderStart(order: GroupOrder): OrderRequest | undefined {
     case 'gather':
     case 'feedStable':
     case 'train':
+    case 'research':
     case 'tearDown':
     case 'haul':
     case 'breed':
@@ -258,6 +265,7 @@ const ADULTS_ONLY: GroupOrder['kind'][] = [
   'feedStable',
   'teach',
   'train',
+  'research',
   'line',
   'tearDown',
   'breed',
@@ -279,6 +287,7 @@ const NOT_CARRYING: GroupOrder['kind'][] = [
   'breed',
   'haul',
   'gather',
+  'research',
 ]
 
 /** The thing on a resident's tile, if one is there. */
@@ -338,6 +347,11 @@ function stableOf(r: GroupResident, seen: GroupSeen, size: number) {
   return seen.buildings?.find((b) => b.kind === 'stable' && !b.site && covers(b, r.x, r.y, size))
 }
 
+/** The finished Academy a resident stands on, if they stand on one. */
+function academyOf(r: GroupResident, seen: GroupSeen, size: number) {
+  return seen.buildings?.find((b) => b.kind === 'academy' && !b.site && covers(b, r.x, r.y, size))
+}
+
 /**
  * Why a resident of the group can't take the order, if they can't (`CONTEXT.md`: Child,
  * Carrying): children don't work, build or drive, and fetch and put down only Food; a partner
@@ -392,6 +406,9 @@ export function groupSkip(
     case 'teach':
     case 'train':
       if (!groundOf(r, seen, size)) return 'not at a training ground'
+      break
+    case 'research':
+      if (!academyOf(r, seen, size)) return 'not at an Academy'
       break
     case 'feedStable':
       if (!stableOf(r, seen, size)) return 'not at a stable'
@@ -653,6 +670,12 @@ export function groupRequests(
       case 'train':
         send(r, { kind: 'task', task: 'train', groundId: groundOf(r, seen, size)!.id, ...params })
         break
+      case 'research': {
+        const academyId = academyOf(r, seen, size)!.id
+        const topic = order.topic ? { topic: order.topic } : {}
+        send(r, { kind: 'task', task: 'research', academyId, ...topic, ...params })
+        break
+      }
       case 'explore':
         send(r, { kind: 'task', task: 'explore', ...params })
         break

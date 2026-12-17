@@ -1,6 +1,6 @@
 import { BUILDABLE, MAX_WORKERS } from './building.js'
 import { covers } from './footprint.js'
-import type { Building, OrderRequest } from '@csp/shared-types'
+import type { Building, OrderRequest, Topic } from '@csp/shared-types'
 import { appendRequest } from '../queue/queue-view.js'
 import { groupRequests, type GroupOrder, type GroupSeen, type GroupSend } from '../residents/group-orders.js'
 
@@ -13,9 +13,10 @@ import { groupRequests, type GroupOrder, type GroupSeen, type GroupSend } from '
 
 /** The orders a building's card starts in realm control mode, in the order it lists them. */
 export type BuildingOrderId =
-  'work' | 'buildSite' | 'tearDown' | 'feedStable' | 'breed' | 'teach' | 'train'
+  'work' | 'buildSite' | 'tearDown' | 'feedStable' | 'breed' | 'teach' | 'train' | 'research'
 
 const BUILDING_ORDER_LABELS: Record<BuildingOrderId, string> = {
+  research: 'Research',
   work: 'Work here',
   buildSite: 'Build this site',
   tearDown: 'Tear down',
@@ -75,6 +76,8 @@ export function buildingOrderRows(
     row('teach', unfinished)
     row('train', unfinished)
   }
+  // Scholars at an Academy of the realm (`docs/context/research.md`: Scholar).
+  if (b.kind === 'academy' && ours) row('research', unfinished)
   // Last, away from the rest.
   if (BUILDABLE.includes(b.kind) && (ours || workplace)) row('tearDown')
   return rows
@@ -83,7 +86,7 @@ export function buildingOrderRows(
 /** A group order a building's card gives (`buildingOrder`). */
 export type BuildingGroupOrder = Extract<
   GroupOrder,
-  { kind: 'work' | 'build' | 'tearDown' | 'feedStable' | 'breed' | 'teach' | 'train' }
+  { kind: 'work' | 'build' | 'tearDown' | 'feedStable' | 'breed' | 'teach' | 'train' | 'research' }
 >
 
 /**
@@ -97,6 +100,7 @@ export function buildingOrder(
   more: {
     horseIds?: [string, string]
     subject?: Extract<GroupOrder, { kind: 'teach' }>['subject']
+    topic?: Topic
   } = {},
 ): BuildingGroupOrder | undefined {
   const place = { id: b.id, kind: b.kind, x: b.x, y: b.y }
@@ -116,6 +120,8 @@ export function buildingOrder(
       return { kind: 'feedStable' }
     case 'train':
       return { kind: 'train' }
+    case 'research':
+      return { kind: 'research', ...(more.topic ? { topic: more.topic } : {}) }
     case 'breed':
       return more.horseIds && { kind: 'breed', stable: place, horseIds: more.horseIds }
     case 'teach':
@@ -135,6 +141,7 @@ const BOUND: readonly GroupOrder['kind'][] = [
   'breed',
   'teach',
   'train',
+  'research',
   'drive',
   'haul',
   'board',

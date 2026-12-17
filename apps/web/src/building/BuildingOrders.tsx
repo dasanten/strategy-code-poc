@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import type { Building, SeenHorse } from '@csp/shared-types'
+import type { Building, ResearchCard, SeenHorse } from '@csp/shared-types'
+import { TopicPicker } from '../research/TopicPicker.js'
+import { openTopics } from '../research/research-view.js'
 import { ActionRows } from '../screen/SelectionCard.js'
 import { CustomiseButton, taskStart } from '../script/Customise.js'
 import { GroupBreed, SubjectPicker } from '../residents/Residents.js'
@@ -21,10 +23,12 @@ const KEYS: Record<BuildingOrderId, string> = {
   breed: GROUP_KEYS.breed,
   teach: GROUP_KEYS.teach,
   train: GROUP_KEYS.train,
+  // As Train: an Academy offers no Train, so the key is free there.
+  research: GROUP_KEYS.train,
 }
 
 /** The rows that open a panel with what the order needs: the pair to breed, the subject. */
-const PANELS: readonly BuildingOrderId[] = ['breed', 'teach']
+const PANELS: readonly BuildingOrderId[] = ['breed', 'teach', 'research']
 
 /** The task each row starts, for its Customise button (`CONTEXT.md`: Before it starts). */
 const TASKS: Partial<Record<BuildingOrderId, string>> = {
@@ -33,6 +37,7 @@ const TASKS: Partial<Record<BuildingOrderId, string>> = {
   tearDown: 'tearDown',
   feedStable: 'feedStable',
   train: 'train',
+  research: 'research',
 }
 
 /**
@@ -46,6 +51,7 @@ export function BuildingOrders({
   name,
   rows,
   horses,
+  research,
   tick,
   onOrder,
 }: {
@@ -55,6 +61,8 @@ export function BuildingOrders({
   rows: readonly BuildingOrderRow[]
   /** The realm's horses in it, to pick two to breed. */
   horses: SeenHorse[]
+  /** The realm's research, for the topics an Academy can take up (`docs/context/research.md`). */
+  research?: ResearchCard
   tick: number
   onOrder: (order: BuildingGroupOrder) => void
 }) {
@@ -79,6 +87,16 @@ export function BuildingOrders({
       <section className="inspector-block" aria-label="Teach">
         <SubjectPicker action="Teach" onPick={(subject) => give('teach', { subject })} />
         <p className="muted small">One teacher per ground: the first of those ticked teaches.</p>
+      </section>
+    ) : open === 'research' ? (
+      <section className="inspector-block" aria-label="Research">
+        <TopicPicker
+          action="Research"
+          topics={openTopics(research)}
+          current={research?.academies[building.id]?.topic ?? building.topic ?? null}
+          onPick={(topic) => give('research', topic ? { topic } : {})}
+        />
+        <p className="muted small">One topic per Academy: picking another switches it for all its scholars.</p>
       </section>
     ) : open === 'breed' ? (
       <section className="inspector-block" aria-label="Breed horses">

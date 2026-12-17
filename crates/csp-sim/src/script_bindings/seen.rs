@@ -160,10 +160,8 @@ impl<'a> ScriptBindings<'a> {
     pub(super) fn academy_at(&self, id: &str) -> Option<Map<String, Json>> {
         let world = self.world();
         let academy = building_by_id(world, id).filter(|b| b.kind == BuildingKind::Academy)?;
-        let scholars: Vec<Json> = crate::research::scholars_of(world, academy)
-            .iter()
-            .map(|r| json!(r.id))
-            .collect();
+        let scholars: Vec<Json> =
+            crate::research::scholars_of(world, academy).iter().map(|r| json!(r.id)).collect();
         let mut m = Map::new();
         m.insert("scholars".into(), Json::Array(scholars));
         let progress = match (academy.topic, self.side.as_deref()) {

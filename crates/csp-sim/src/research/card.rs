@@ -33,8 +33,12 @@ pub fn research_card(world: &WorldState, knower: &str) -> ResearchCard {
 pub fn academy_card(world: &WorldState, knower: &str, academy: &Building) -> AcademyCard {
     let scholars = scholars_of(world, academy);
     let topic = academy.topic.filter(|&t| topic_problem(world, knower, t).is_none());
-    let mut card =
-        AcademyCard { topic, scholars: scholars.len() as u32, days_left: None, lacking: Vec::new() };
+    let mut card = AcademyCard {
+        topic,
+        scholars: scholars.len() as u32,
+        days_left: None,
+        lacking: Vec::new(),
+    };
     let Some(topic) = topic else { return card };
     let level = next_level(world, knower, topic);
     let progress = world
