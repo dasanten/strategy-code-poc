@@ -19,7 +19,7 @@ use super::horse_market::{
     npc_horse_buy_price, npc_horse_price, npc_horse_purchase_problem, npc_horse_sale_problem,
 };
 use super::horses::{owns_horse, HorseOwner};
-use super::names::{held, held_in, placed, PRICED_GOODS};
+use super::names::{held, held_in, placed};
 use super::npc_trade::{npc_city_stock, npc_price_for, npc_reserve, standing_swing, NpcCityPrice};
 use super::residents::{can_work, good_weight, stock_weight};
 use super::trade_org::{trade_org_refuses, NO_TRADE_IN_THE_INNER_RING};
@@ -28,7 +28,7 @@ use super::warehouse::{
     has_price, in_hqs_inner_ring, price_for, stock_floor, trade_coin_warehouse,
 };
 use super::warehouse_trade::{
-    carriage_named, good_in, hands_of, is_given, is_integer, js_number, quote_at_prices,
+    carriage_named, hands_of, is_given, is_integer, js_number, priced_good, quote_at_prices,
     trading_warehouse_at, TradeHolder, TradeLimit, TradeQuote,
 };
 use csp_shared::balance::TRADER_FLOOR_SHARE;
@@ -119,8 +119,7 @@ pub struct OfferTerms<'a> {
     pub wants_units: f64,
 }
 
-/// Whether an NPC city can weigh a good in an offer: Coins, or a good with a price. A Book has none
-/// until Books are priced (T135.8), so it takes no offer that gives or wants one.
+/// Whether an NPC city can weigh a good in an offer: Coins, or a good with a price (a Book too).
 pub fn offer_priced(good: Good) -> bool {
     good == Good::Coins || has_price(good)
 }
@@ -225,7 +224,7 @@ pub fn npc_trade_problem(
     if !can_work(resident.born_at, world.tick as f64) {
         return Some("children can’t trade".into());
     }
-    let Some(good) = good_in(good, &PRICED_GOODS) else {
+    let Some(good) = priced_good(good) else {
         return Some("not a good cities trade".into());
     };
     if !whole_units(units) {
@@ -417,8 +416,7 @@ pub fn swap_problem(
     if !can_work(resident.born_at, world.tick as f64) {
         return Some("children can’t trade".into());
     }
-    let (Some(given), Some(got)) = (good_in(give, &PRICED_GOODS), good_in(want, &PRICED_GOODS))
-    else {
+    let (Some(given), Some(got)) = (priced_good(give), priced_good(want)) else {
         return Some("not goods that can be swapped".into());
     };
     if given == got {
@@ -540,7 +538,7 @@ pub fn trader_trade_problem(
     if trader_standing_at(world, resident.x, resident.y).is_none() {
         return Some("no wandering trader stands here".into());
     }
-    let Some(good) = good_in(good, &PRICED_GOODS) else {
+    let Some(good) = priced_good(good) else {
         return Some("not a good traders trade".into());
     };
     if !whole_units(units) {

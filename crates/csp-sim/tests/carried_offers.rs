@@ -238,6 +238,13 @@ fn still_trade_org_chain(world: &mut WorldState) {
             continue;
         }
         let mut stock = stock_floor(world, &world.buildings[i]);
+        // Books it fills in are counted written, as the HQ's top-up counts them (T135.8).
+        for (g, n) in &stock {
+            let held = world.buildings[i].stock.as_ref().is_some_and(|s| s.contains_key(g));
+            if g.book().is_some() && !held {
+                *world.books_written.entry(*g).or_insert(0) += n.ceil() as u32;
+            }
+        }
         for (g, n) in world.buildings[i].stock.clone().unwrap_or_default() {
             stock.insert(g, n);
         }

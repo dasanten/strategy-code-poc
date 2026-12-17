@@ -175,8 +175,12 @@ impl<'de> Deserialize<'de> for Good {
 }
 
 named_enum! {
-/// `PricedGood`: every good but Coins (`Exclude<Good, 'coins'>`), the goods with a price.
+/// `PricedGood`: every good but Coins (`Exclude<Good, 'coins'>`), the goods with a price: the plain
+/// goods here, and in the TypeScript every Book too (T135.8), which the Rust names as a `Good`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[ts(
+    type = r#""food" | "wood" | "stone" | "ironOre" | "iron" | "goldOre" | "spear" | "sword" | "shield" | "armour" | "coal" | "steel" | "steelSword" | "steelShield" | "steelArmour" | "tools" | "bow" | "crossbow" | "arrows" | `book:${string}`"#
+)]
 pub enum PricedGood {
     Food = "food",
     Wood = "wood",

@@ -14,11 +14,19 @@ use super::city::town_hall_of;
 use super::js_round;
 use super::names::{held_in, ALL_GOODS, PRICED_GOODS};
 use super::trade_org::in_inner_ring_around;
+use crate::research::books::unlocking_books;
 use crate::world_index::{buildings_of_kinds, city_by_id, city_index};
 
 /// Where the HQ's coin warehouse stands from its town hall, north-west tile from north-west tile
 /// (`HQ_COIN_WAREHOUSE`).
 pub const HQ_COIN_WAREHOUSE: (f64, f64) = (4.0, -4.0);
+
+/// The goods caravans even out between the Trade Org's warehouses (`CARRIED`): not Food, which
+/// lives in the storages, nor coins; and its Books, which a post gets no other way (T135.8).
+pub fn caravan_goods() -> Vec<Good> {
+    let plain = ALL_GOODS.into_iter().filter(|g| *g != Good::Food && *g != Good::Coins);
+    plain.chain(unlocking_books()).collect()
+}
 
 /// The goods a finished Trade Org warehouse keeps (`warehouseKeeps`): a post's every good, the
 /// HQ's coin warehouse its coins and its other warehouse every other good; none otherwise.
@@ -31,7 +39,7 @@ pub fn warehouse_keeps(world: &WorldState, b: &Building) -> Vec<Good> {
     };
     let city = city_by_id(world, city_id);
     match city.and_then(|c| c.trade_org) {
-        Some(TradeOrgCity::Post) => ALL_GOODS.to_vec(),
+        Some(TradeOrgCity::Post) => ALL_GOODS.iter().copied().chain(unlocking_books()).collect(),
         Some(TradeOrgCity::Hq) => {
             let Some(hall) = town_hall_of(world, city.expect("an HQ")) else {
                 return Vec::new();
@@ -40,7 +48,7 @@ pub fn warehouse_keeps(world: &WorldState, b: &Building) -> Vec<Good> {
             if coins {
                 vec![Good::Coins]
             } else {
-                PRICED_GOODS.to_vec()
+                PRICED_GOODS.iter().copied().chain(unlocking_books()).collect()
             }
         }
         None => Vec::new(),
@@ -77,14 +85,14 @@ pub struct Price {
     pub sell: f64,
 }
 
-/// The price of a good with none (`has_price`), such as a Book until Books are priced (T135.8):
+/// The price of a good with none (`has_price`), Coins:
 /// nothing paid for it and never sold, so whoever weighs a trade by price takes none of it.
 pub const NO_PRICE: Price = Price { buy: 0.0, sell: f64::INFINITY };
 
-/// Whether a good has a price (`GoodSpec::base_price`): every plain good but Coins, and no Book
-/// yet. Coins are what prices are paid in.
+/// Whether a good has a price (`Good::base_price`): every good but Coins, Books too (T135.8). Coins
+/// are what prices are paid in.
 pub fn has_price(good: Good) -> bool {
-    good.spec().base_price.is_some()
+    good.base_price().is_some()
 }
 
 /// A warehouse's price for one good from its stock and floor (`priceFor`): the base price at
@@ -92,7 +100,7 @@ pub fn has_price(good: Good) -> bool {
 /// that, at least a coin lower. Whole coins.
 /// For a good with no price (`has_price`) it is `NO_PRICE`.
 pub fn price_for(good: Good, stock: f64, floor: f64) -> Price {
-    let Some(base) = good.spec().base_price else { return NO_PRICE };
+    let Some(base) = good.base_price() else { return NO_PRICE };
     let reference = 1f64.max(floor * PRICE_REFERENCE_FLOORS);
     let factor = PRICE_RANGE
         .max
@@ -131,6 +139,7 @@ pub fn warehouse_prices(world: &WorldState, b: &Building) -> Vec<WarehousePrice>
     let floor = stock_floor(world, b);
     PRICED_GOODS
         .iter()
+        .chain(floor.keys().filter(|g| g.book().is_some()))
         .filter_map(|&good| {
             let f = *floor.get(&good)?;
             let stock = held_in(b.stock.as_ref(), good);

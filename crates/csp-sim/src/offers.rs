@@ -2,7 +2,7 @@
 //! accept, decline and take down offers, accepting them as the world steps, and offers following
 //! their storages at the end of each tick.
 
-use csp_shared::balance::{DIRECT_OFFER_DAYS, MAP_SIZE, WAREHOUSE_BASE_PRICE};
+use csp_shared::balance::{DIRECT_OFFER_DAYS, MAP_SIZE};
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::TerrainMap;
 use csp_shared::time::TICKS_PER_GAME_DAY;
@@ -766,14 +766,11 @@ fn move_good(from: &mut Stock, to: &mut Stock, good: Good, units: f64) {
     *to.entry(good).or_insert(0.0) += units;
 }
 
-/// What a stock is worth at warehouse base prices, Coins as themselves (`worthOf`).
+/// What a stock is worth at warehouse base prices (`Good::base_price`, a Book's by its topic),
+/// Coins as themselves (`worthOf`).
 fn worth_of(stock: &[(Good, f64)]) -> f64 {
     stock.iter().fold(0.0, |worth, &(good, n)| {
-        let price = if good == Good::Coins {
-            1.0
-        } else {
-            WAREHOUSE_BASE_PRICE.get(good_name(good)).unwrap_or(0.0)
-        };
+        let price = if good == Good::Coins { 1.0 } else { good.base_price().unwrap_or(0.0) };
         worth + n * price
     })
 }

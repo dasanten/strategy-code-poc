@@ -50,7 +50,7 @@ import type {
 import { quoteSwap, noSwap } from '../trade/swap.js'
 import { wrapDistance } from '../world/terrain.js'
 import { aboutTime } from '../residents/estimates.js'
-import { GOOD_WEIGHT } from '../world/narrowed.js'
+import { GOOD_WEIGHT, unitWeight } from '../world/narrowed.js'
 import { isAt } from '../building/footprint.js'
 import { occupationTicksLeft } from './city.js'
 import type { Shown } from '../trade/protocol.js'
@@ -628,8 +628,8 @@ export function previewNpcTrade(
   const perPrice = (coins: number, price: number) => (price > 0 ? coins / price : Infinity)
   // How many units fit when each adds `per` kg to the holder.
   const fits = (per: number) => (per > 0 ? (holder.room + 1e-9) / per : Infinity)
-  const perBuy = GOOD_WEIGHT[good] - line.sell * GOOD_WEIGHT.coins
-  const perSell = line.buy * GOOD_WEIGHT.coins - GOOD_WEIGHT[good]
+  const perBuy = unitWeight(good) - line.sell * GOOD_WEIGHT.coins
+  const perSell = line.buy * GOOD_WEIGHT.coins - unitWeight(good)
   const buy = cutDown(units, [
     ['stock', line.forSale],
     ['stock', storage.stock?.[good] ?? 0],
@@ -797,7 +797,7 @@ export function holderText(
 ): string {
   const room = Math.max(0, holder.room)
   const kg = Math.round(room * 10) / 10
-  const fit = Math.floor((room + 1e-9) / GOOD_WEIGHT[good])
+  const fit = Math.floor((room + 1e-9) / unitWeight(good))
   const coins = Math.floor(holder.stock.coins ?? 0)
   const held = Math.floor(holder.stock[good] ?? 0)
   const who = carriageId ? `Carriage ${carriageId} holds` : 'Carries'

@@ -45,6 +45,10 @@ export const CHILD_GOODS = B.CHILD_GOODS as unknown as readonly Good[]
  */
 export const GOOD_WEIGHT = B.GOOD_WEIGHT as unknown as Record<PlainGood, number>
 
+/** What one unit of any good weighs, in kg: a Book `BOOK_WEIGHT`, whatever its title. */
+export const unitWeight = (g: Good): number =>
+  g.startsWith('book:') ? B.BOOK_WEIGHT : GOOD_WEIGHT[g as PlainGood]
+
 /**
  * Residents each kind of building houses (`CONTEXT.md`: House, Free housing). Only houses so far;
  * later housing buildings (a palace, a castle) add their room here.

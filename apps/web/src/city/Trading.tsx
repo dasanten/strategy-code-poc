@@ -24,6 +24,7 @@ import {
 } from './city-view.js'
 import { GOOD_LABELS, goodLabel } from '../residents/Residents.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
+import { tradeLabel } from '../research/own-research.js'
 import { carriedShort } from '../residents/residents-view.js'
 import { gatesShutTo } from '../world/world-rules.js'
 
@@ -108,7 +109,7 @@ export function PriceList({
             <td>
               <span className="good-label">
                 <GoodIcon good={l.good} />
-                {goodLabel(l.good)}
+                {tradeLabel(l.good)}
               </span>
             </td>
             {units && <td className="n">{l.units ?? ''}</td>}
@@ -312,7 +313,7 @@ export function Trading({
             <select value={picked} onChange={(e) => setGood(e.target.value as PricedGood)}>
               {goods.map((g) => (
                 <option key={g} value={g}>
-                  {goodLabel(g)}
+                  {tradeLabel(g)}
                 </option>
               ))}
             </select>
@@ -446,7 +447,7 @@ function Swapping({
           <select value={want} onChange={(e) => setWant(e.target.value as PricedGood)}>
             {goods.map((g) => (
               <option key={g} value={g}>
-                {goodLabel(g)}
+                {tradeLabel(g)}
               </option>
             ))}
           </select>

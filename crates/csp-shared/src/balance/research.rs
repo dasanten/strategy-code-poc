@@ -383,6 +383,15 @@ balance! {
 /// whatever its topic; a resident carries a few dozen.
 pub const BOOK_WEIGHT: f64 = 1.0;
 
+/// What a Book is worth at a warehouse, in Coins for every game day of work its level takes one
+/// scholar (`docs/context/research.md`: Book, The Trade Organization): Mining's six days 300, Steel's
+/// sixteen 800, so a Book costs far more than any good but is cheaper than researching it.
+pub const BOOK_PRICE_PER_SCHOLAR_DAY: f64 = 50.0;
+
+/// Books of each unlocking topic a Trade Org warehouse keeps (its stock floor), `HQ_FLOOR_FACTOR`
+/// times at the HQ, which tops them up each game day (`docs/context/trading.md`: Stock floor).
+pub const BOOK_WAREHOUSE_FLOOR: f64 = 1.0;
+
 /// The share of a level's work and goods it costs with a Book of it at the Academy
 /// (`docs/context/research.md`: Book): a quarter, so a stolen or bought Book is well worth having
 /// and researching yourself still pays.
