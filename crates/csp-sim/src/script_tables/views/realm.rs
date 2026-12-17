@@ -199,6 +199,12 @@ pub(super) const REALM: &[ScriptView] = &[
                 description: "The level my realm knows it at: 1 for a topic researched once.",
                 null_when: None,
             },
+            ScriptField {
+                name: "gain",
+                r#type: ScriptType::Number,
+                description: "What it gives, as a share more (0.18: 18% more): all its levels for an improvement, the step of more Food per farmer for Crop rotation or Iron ploughs; 0 for a topic that unlocks something.",
+                null_when: None,
+            },
         ],
     },
     ScriptView {

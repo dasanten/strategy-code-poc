@@ -9,6 +9,7 @@
 
 pub mod books;
 pub mod card;
+pub mod effects;
 pub mod knowledge;
 pub mod tree;
 
@@ -25,7 +26,7 @@ use crate::awake;
 use crate::events::record_event;
 use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, OrderSender};
-use crate::queries::balance::{skill_of, work_learned};
+use crate::queries::balance::skill_of;
 use crate::queries::building::{building_at, building_pile_index, CARRYING_A_CHILD};
 use crate::queries::names::{held, placed};
 use crate::queries::residents::{can_work, stat_value};
@@ -247,7 +248,7 @@ fn forget_ended_realms(world: &mut WorldState) {
 /// from the Academy's pile and then the scholars' hands. Lacking any of them the research stops,
 /// nothing is used and nothing learned; the default script fetches a load. A finished level goes
 /// through [`topic_finished`]. First, what a realm that ended knew goes with it.
-pub fn step_research(world: &mut WorldState) {
+pub fn step_research(world: &mut WorldState, scratch: &mut crate::tick::Scratch) {
     forget_ended_realms(world);
     let tick = world.tick as f64;
     let mut crews: Vec<(usize, Vec<usize>)> = Vec::new();
@@ -281,13 +282,14 @@ pub fn step_research(world: &mut WorldState) {
     let mut worked: HashSet<(String, Topic)> =
         crate::resting::research::worked_at_rest(world).into_iter().collect();
     for (b, scholars) in crews {
-        research_at(world, b, &scholars, tick, &mut worked);
+        research_at(world, scratch, b, &scholars, tick, &mut worked);
     }
 }
 
 /// A tick of research by `scholars` at the Academy at `b` (`step_research`).
 fn research_at(
     world: &mut WorldState,
+    scratch: &mut crate::tick::Scratch,
     b: usize,
     scholars: &[usize],
     tick: f64,
@@ -320,7 +322,8 @@ fn research_at(
     let academy = academy.clone();
     use_up(world, &academy, &need);
     for &i in scholars {
-        let learned = work_learned(&world.residents[i], SkillName::Scholarship, tick);
+        let learned =
+            effects::work_taught(world, &world.residents[i], SkillName::Scholarship, tick);
         let had = skill_of(&world.residents[i], SkillName::Scholarship);
         world.residents[i].skills.insert(SkillName::Scholarship, had + learned);
     }
@@ -332,7 +335,7 @@ fn research_at(
         *p.used.entry(g).or_insert(0.0) += n;
     }
     if p.work >= total - 1e-9 {
-        topic_finished(world, &knower, topic, &academy.id);
+        topic_finished(world, scratch, &knower, topic, &academy.id);
     }
 }
 
@@ -379,7 +382,15 @@ fn use_up(world: &mut WorldState, academy: &Building, need: &Stock) {
 /// now knows have none until another is picked. The one place a finished topic goes through: what a
 /// topic gives reads [`level_of`]. Its scholars write a Book of it, on the Academy's pile
 /// ([`books::write_book`]).
-pub fn topic_finished(world: &mut WorldState, knower: &str, topic: Topic, academy_id: &str) {
+pub fn topic_finished(
+    world: &mut WorldState,
+    scratch: &mut crate::tick::Scratch,
+    knower: &str,
+    topic: Topic,
+    academy_id: &str,
+) {
+    // Its cities, resting or measuring, wake before it is known (`resting::changes`).
+    crate::resting::changes::topic_known(world, scratch, knower, topic);
     let level = next_level(world, knower, topic);
     let entry = world.research.entry(knower.to_string()).or_default();
     entry.progress.shift_remove(&topic);

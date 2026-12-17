@@ -356,7 +356,10 @@ impl<'a> ScriptBindings<'a> {
                     known
                         .unwrap_or_default()
                         .into_iter()
-                        .map(|(t, level)| json!({ "topic": t.name(), "level": level }))
+                        .map(|(t, level)| {
+                            let gain = crate::research::effects::topic_gain(t, level);
+                            json!({ "topic": t.name(), "level": level, "gain": gain })
+                        })
                         .collect(),
                 )
             }

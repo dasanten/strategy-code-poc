@@ -69,12 +69,13 @@ fn finishing_a_topic_leaves_one_book_of_it_on_the_academy_pile() {
 #[test]
 fn each_level_of_an_improvement_topic_writes_a_book_of_that_level() {
     let (mut world, _) = academy_world();
-    topic_finished(&mut world, "r1", Topic::Forestry, "ac");
-    topic_finished(&mut world, "r1", Topic::Forestry, "ac");
+    let mut scratch = Scratch::default();
+    topic_finished(&mut world, &mut scratch, "r1", Topic::Forestry, "ac");
+    topic_finished(&mut world, &mut scratch, "r1", Topic::Forestry, "ac");
     assert_eq!(on_pile(&world, book(Topic::Forestry, 1)), 1.0);
     assert_eq!(on_pile(&world, book(Topic::Forestry, 2)), 1.0);
     // An Academy gone by now leaves no Book, and none is counted.
-    topic_finished(&mut world, "r1", Topic::Masonry, "nowhere");
+    topic_finished(&mut world, &mut scratch, "r1", Topic::Masonry, "nowhere");
     assert!(!world.books_written.contains_key(&book(Topic::Masonry, 1)));
 }
 
