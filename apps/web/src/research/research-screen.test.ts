@@ -95,6 +95,17 @@ describe('the realm’s Academies', () => {
     expect(ids).toEqual(['a1', 'a2'])
   })
 
+  it('leave out one by an NPC city, which is that city’s to use, until its scholars hold it', () => {
+    const hall = { id: 'h3', kind: 'townHall', cityId: 'c3', x: 100, y: 100 } as Building
+    const theirs = { id: 'a8', kind: 'academy', cityId: null, x: 104, y: 100 } as Building
+    const far = { id: 'a9', kind: 'academy', cityId: null, x: 200, y: 100 } as Building
+    const all = [...cities, { id: 'c3', name: 'Nearby', realmId: null }]
+    const ids = (c: ResearchCard) =>
+      academyPlaces(c, seen([hall, theirs, far]), all, 'r1').map((p) => p.id)
+    expect(ids(card({}))).toEqual(['a9'])
+    expect(ids(card({ academies: { a8: academy } }))).toEqual(['a8', 'a9'])
+  })
+
   it('count one of no city in sight, and one its scholars hold that is out of sight', () => {
     const free = { id: 'a5', kind: 'academy', cityId: null, x: 30, y: 7 } as Building
     const held = { id: 'a6', kind: 'academy', cityId: 'c9', x: 50, y: 8 } as Building

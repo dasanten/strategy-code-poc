@@ -33,7 +33,7 @@ const FIRST_HOUR_TEXT: Record<FirstHourStep, { label: string; why: string; where
   },
   research: {
     label: 'Research a topic',
-    why: 'Mining comes first: it opens mines, and every later topic builds on it.',
+    why: 'Mining is a good first one: it opens mines and leads to Iron and the smithy.',
     where: 'Research tab → Mining → Send scholars. The cleverest go first.',
   },
   pair: {
