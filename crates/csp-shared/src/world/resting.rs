@@ -133,6 +133,11 @@ pub struct CityCount {
     /// How worn the used gear is (`CONTEXT.md`: Wear): of each good, the worn shares of every
     /// piece together, by the id of who or what keeps it.
     pub wear: IndexMap<String, IndexMap<Good, f64>>,
+    /// The work its Academies' scholars put into each topic, by `knower/topic`
+    /// (`docs/context/research.md`: Progress).
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    #[ts(optional, as = "Option<IndexMap<String, f64>>")]
+    pub research: IndexMap<String, f64>,
 }
 
 /// What a building holds, or what a day changed of it.

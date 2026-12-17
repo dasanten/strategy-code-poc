@@ -109,6 +109,7 @@ pub fn add(
             stat.trained = (stat.trained + n * share).clamp(0.0, trained_cap(stat.base));
         }
     }
+    super::research::add(world, &adds.research, share);
     for (id, a) in &adds.horses {
         if let Some(h) = horse_mut(world, id) {
             h.health = (h.health + a.health * share).clamp(0.0, MAX_HEALTH);
