@@ -38,6 +38,8 @@ impl Town {
         let city = found_npc_city(&mut world, &terrain, &NPC_TOWN, 20, 20, &mut || m.next(), None);
         let mut t = Town { world, terrain, city };
         if smithy {
+            // It built its smithy, so it knows the topics a smithy's goods need.
+            crate::test_world::know_all(&mut t.world, &t.city.clone());
             let hall = t.building(BuildingKind::TownHall);
             let (x, y) = (t.world.buildings[hall].x, t.world.buildings[hall].y);
             let smithy =

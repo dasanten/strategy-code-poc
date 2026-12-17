@@ -266,7 +266,10 @@ fn finish_line_tile(
     let i = match joins {
         Some(i) => i,
         None => {
-            if build_problem_for(world, tx, ty, kind, line.material, lookup).is_some() {
+            let r = &world.residents[line.resident];
+            if build_problem_for(world, tx, ty, kind, line.material, lookup).is_some()
+                || crate::research::locks::build_lock_of(world, r, kind, line.material).is_some()
+            {
                 return None;
             }
             let id = lay_out_site(world, line.resident, (x, y), kind, line.material, size);

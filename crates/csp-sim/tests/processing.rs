@@ -46,6 +46,7 @@ fn setup(kind: BuildingKind) -> (WorldState, TerrainMap, Orders) {
     let t = terrain();
     let mut world = empty_world(&t);
     world.realms.push(realm("r1", 7, "w1"));
+    build_common::know_all(&mut world, "r1");
     world.nodes.push(iron_ore_node());
     world.buildings.push(building(&format!("{kind:?}").to_lowercase(), kind, 2.0, 2.0));
     resident_at_work(&mut world, "w1");
@@ -62,6 +63,7 @@ fn smelter_making(makes: Option<&str>) -> (WorldState, TerrainMap) {
     let t = terrain();
     let mut world = empty_world(&t);
     world.realms.push(realm("r1", 7, "w1"));
+    build_common::know_all(&mut world, "r1");
     world.buildings.push(building("smelter", BuildingKind::Smelter, 2.0, 2.0));
     resident_at_work(&mut world, "w1");
     let mut order = json!({ "kind": "workAt", "residentId": "w1" });
@@ -338,6 +340,7 @@ fn a_smelter_cant_be_set_to_make_a_weapon() {
     let t = terrain();
     let mut world = empty_world(&t);
     world.realms.push(realm("r1", 7, "w1"));
+    build_common::know_all(&mut world, "r1");
     world.buildings.push(building("smelter", BuildingKind::Smelter, 2.0, 2.0));
     resident_at_work(&mut world, "w1");
     let answer = Orders::default().receive(

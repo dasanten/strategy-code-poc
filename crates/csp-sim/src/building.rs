@@ -399,6 +399,13 @@ pub fn resolve_building(
                 set_site_id(&mut world.residents[ri].order, id);
             } else if build_problem_for(world, rx, ry, part.building, part.material, lookup)
                 .is_some()
+                || crate::research::locks::build_lock_of(
+                    world,
+                    &world.residents[ri],
+                    part.building,
+                    part.material,
+                )
+                .is_some()
             {
                 next_tile(&mut world.residents[ri]);
             } else {

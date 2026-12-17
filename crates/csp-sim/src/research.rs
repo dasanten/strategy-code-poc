@@ -11,6 +11,7 @@ pub mod books;
 pub mod card;
 pub mod effects;
 pub mod knowledge;
+pub mod locks;
 pub mod tree;
 
 use std::collections::{HashMap, HashSet};

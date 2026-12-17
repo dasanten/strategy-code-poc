@@ -493,7 +493,12 @@ pub fn next_project(
     };
     // What those that wait lack, the most wanted's first.
     let waiting: RefCell<Vec<Good>> = RefCell::default();
+    // Nothing it can't begin yet, nor what that would take (`docs/context/research.md`).
+    let locked = |p: &CityProject| crate::research::locks::project_locked(world, &city.id, p);
     let ok = |p: &CityProject| {
+        if locked(p) || locked(&first(p.clone())) {
+            return false;
+        }
         let lacks = crate::npc_founding::lacks_past_party(world, city, &first(p.clone()));
         let goes = lacks.is_empty();
         waiting.borrow_mut().extend(lacks);
@@ -515,7 +520,7 @@ pub fn next_project(
         .filter_map(|good| {
             chain_project(world, city, home, terrain, rings.as_ref(), good, &mut HashSet::new())
         })
-        .find(|p| !crate::npc_founding::waits_for_party(world, city, p))
+        .find(|p| !crate::npc_founding::waits_for_party(world, city, p) && !locked(p))
 }
 
 /// How many of a city's adults build at once (`npcBuilders`): `NPC_BUILDERS` for each step of an

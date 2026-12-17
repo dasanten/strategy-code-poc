@@ -300,6 +300,7 @@ fn storage_index(world: &WorldState, city: &str) -> usize {
 fn a_town_that_knows_of_a_coal_node_wants_the_steel_kit_and_builds_mine_smelters_and_smithy() {
     use ResourceKind::{Coal, Forest, IronOre};
     let (mut world, terrain, city) = city_with(&NPC_TOWN, &[Forest, IronOre, Coal]);
+    crate::test_world::know_all(&mut world, &city);
     let home = npc_home(&world, &city).unwrap().clone();
     // And a stone node, for its mines' Stone: a town begins no mine it can't get the Stone for
     // (#1487).
@@ -427,6 +428,7 @@ fn spears_at_the_storage(world: &mut WorldState, city: &str) -> Vec<usize> {
 fn a_soldier_fetches_the_steel_sword_its_storage_holds_and_puts_back_the_spear() {
     use ResourceKind::{Coal, Forest, IronOre};
     let (mut world, terrain, city) = city_with(&NPC_TOWN, &[Forest, IronOre, Coal]);
+    crate::test_world::know_all(&mut world, &city);
     let adults = spears_at_the_storage(&mut world, &city);
     let storage = storage_index(&world, &city);
     let storage_id = world.buildings[storage].id.clone();
@@ -504,6 +506,7 @@ fn a_halls_only_soldier_fetching_the_steel_kit_is_on_the_way_to_the_hall() {
     use crate::npc_behaviour::npc_soldiers_on_posts;
     use ResourceKind::{Coal, Forest, IronOre};
     let (mut world, terrain, city) = city_with(&NPC_TOWN, &[Forest, IronOre, Coal]);
+    crate::test_world::know_all(&mut world, &city);
     let adults = spears_at_the_storage(&mut world, &city);
     for &i in &adults[1..] {
         world.residents[i].carried.shift_remove(&Good::Spear);

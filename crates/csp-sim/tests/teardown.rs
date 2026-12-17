@@ -58,6 +58,7 @@ fn setup() -> (WorldState, TerrainMap, Orders) {
     ];
     world.buildings.push(building("b1", BuildingKind::Mine, 7.0, 7.0));
     world.realms.push(realm("r1", 7, "w1"));
+    build_common::know_all(&mut world, "r1");
     resident(&mut world, "w1", 7.0, 7.0);
     (world, map(), Orders::default())
 }

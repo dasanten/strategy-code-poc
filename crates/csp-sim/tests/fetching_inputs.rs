@@ -63,6 +63,14 @@ fn smelter_world(kind: &str) -> (WorldState, TerrainMap) {
     world.realms.push(
         serde_json::from_value(json!({ "id": "r1", "userId": 1, "leaderId": "w1" })).unwrap(),
     );
+    world.research.entry("r1".into()).or_default().known.extend([
+        (csp_shared::world::Topic::Mining, 1),
+        (csp_shared::world::Topic::Smelting, 1),
+        (csp_shared::world::Topic::Smithing, 1),
+        (csp_shared::world::Topic::Arms, 1),
+        (csp_shared::world::Topic::Steel, 1),
+        (csp_shared::world::Topic::Drill, 1),
+    ]);
     world.buildings.push(
         serde_json::from_value(json!({
             "id": "c1-hall", "kind": "townHall", "cityId": "c1", "x": 24, "y": 24,

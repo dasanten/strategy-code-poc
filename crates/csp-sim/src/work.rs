@@ -209,6 +209,10 @@ pub fn resolve_work(world: &mut WorldState, actions: &[WorkAction], scratch: &mu
             let p = &world.buildings[pi];
             let max = max_workers(p.kind).unwrap_or(0.0);
             let good = workplace_good(world, p, makes)?;
+            let knower = crate::research::knowledge::knower_of_resident(r);
+            if !crate::research::locks::may_make(world, knower.as_deref(), p, good) {
+                return None;
+            }
             let skill = workplace_skill(p.kind)?;
             let on_it =
                 crate::ruins::standing(p) && is_at((r.x as i32, r.y as i32), placed(p), MAP_SIZE);

@@ -101,6 +101,7 @@ fn a_town_with_no_iron_node_and_no_trader_begins_no_smithy() {
 #[test]
 fn a_town_whose_begun_smithy_waits_on_iron_it_cant_get_builds_its_other_projects() {
     let (mut world, terrain, id, home) = town_without_iron();
+    crate::test_world::know_all(&mut world, &id);
     // A smithy begun in a running world before #1487, its 4 Iron delivered: it waits on 6 more.
     let mut smithy = crate::test_support::building(
         "smithy",

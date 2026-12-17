@@ -51,6 +51,7 @@ fn good(name: &str) -> Good {
 fn setup() -> (WorldState, Orders) {
     let mut world = create_world(&terrain(), 1);
     world.realms.push(realm("r1", 7, "w1"));
+    build_common::know_all(&mut world, "r1");
     world.buildings.insert(0, building("s1", BuildingKind::Smithy, 2.0, 2.0));
     world.residents.push(new_resident("w1", Some("r1"), 2.0, 2.0));
     (world, Orders::default())

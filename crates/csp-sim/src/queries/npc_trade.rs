@@ -68,10 +68,10 @@ pub fn npc_city_good_stock(world: &WorldState, city: &City) -> Stock {
 pub const NPC_SMITHY_WEAPON: Good = Good::Spear;
 
 /// Whether an NPC city goes for Steel (`CONTEXT.md`: NPC reserve): it knows of a coal node
-/// (`knows_node`). Then its soldiers want the steel kit (`NPC_STEEL_KIT`), and it mines Coal,
+/// (`knows_node`) and knows Steel. Then its soldiers want the steel kit (`NPC_STEEL_KIT`), and it mines Coal,
 /// smelts Steel and forges steel. Never a Trade Org city or a Player's.
 pub fn npc_makes_steel(world: &WorldState, city: &City) -> bool {
-    if !for_sale(city) {
+    if !for_sale(city) || !crate::research::locks::can_make(world, &city.id, Good::Steel) {
         return false;
     }
     let Some(home) = npc_home(world, &city.id) else { return false };
@@ -207,7 +207,9 @@ pub fn is_npc_archer(r: &Resident) -> bool {
 /// finished smithy (`npc_smithy`), `NPC_ARCHER_SHARE` of the soldiers it keeps for its `adults`,
 /// rounded down; none without one, and none for the Trade Org's cities or a Player's.
 pub fn npc_archer_target(world: &WorldState, city: &City, adults: f64) -> f64 {
-    if !for_sale(city) || npc_smithy(world, city).is_none() {
+    if !for_sale(city) || npc_smithy(world, city).is_none()
+        || !crate::research::locks::can_make(world, &city.id, Good::Bow)
+     {
         return 0.0;
     }
     (npc_city_soldier_target(city, adults) * NPC_ARCHER_SHARE).floor()

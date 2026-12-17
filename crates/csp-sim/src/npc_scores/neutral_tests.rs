@@ -55,6 +55,7 @@ fn passes(
 /// and a smithy.
 fn village_passes() -> Vec<BTreeMap<String, String>> {
     let mut v = village(None);
+    crate::test_world::know_all(&mut v.world, &v.city.clone());
     fill_houses(&mut v.world, &v.city, &v.home);
     let (hx, hy) = (v.home.x, v.home.y);
     for r in &mut v.world.residents {

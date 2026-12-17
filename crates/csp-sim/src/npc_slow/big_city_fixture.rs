@@ -123,6 +123,8 @@ pub fn big_city(layout: Option<CityLayout>, map_size: i32) -> BigCity {
         NpcCitySize { size: BIG_CITY_SIZE, residents: BIG_CITY_RESIDENTS, farms: 8.0, ..NPC_TOWN };
     let mut m = Mulberry32::new(29.0);
     let city = found_npc_city(&mut world, &terrain, &size, 60, 60, &mut || m.next(), None);
+    // Its mines, smelter and smithy stand from the start: it knows what they need (T135.10).
+    crate::test_world::know_all(&mut world, &city);
     if layout.is_some() {
         world.cities.iter_mut().find(|c| c.id == city).expect("the city").layout = layout;
     }

@@ -249,3 +249,16 @@ pub fn two_realms_world(size: i32) -> (WorldState, csp_shared::terrain::TerrainM
     }
     (world, terrain)
 }
+
+/// `knower` (a realm's or NPC city's id) knows every unlocking topic that makes or builds
+/// something, none with an effect of its own (Crop rotation): what a
+/// test of a locked building or good starts from (`docs/context/research.md`: Starting set).
+pub fn know_all(world: &mut WorldState, knower: &str) {
+    let known = &mut world.research.entry(knower.into()).or_default().known;
+    for &t in csp_shared::world::Topic::ALL {
+        let s = t.spec();
+        if !s.improvement() && (!s.makes.is_empty() || !s.builds.is_empty()) {
+            known.insert(t, 1);
+        }
+    }
+}

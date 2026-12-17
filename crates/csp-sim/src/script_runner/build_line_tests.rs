@@ -76,6 +76,7 @@ fn setup_on(terrain: TerrainMap, stock: Value) -> Setup {
     let mut world = create_world(&terrain, 1);
     let realm = json!({ "id": "r1", "userId": 7, "leaderId": "w1" });
     world.realms.push(serde_json::from_value::<Realm>(realm).unwrap());
+    crate::test_world::know_all(&mut world, "r1");
     add_city(&mut world, "c1", Some("r1"), 9.0, 3.0);
     let storage =
         json!({ "id": "s1", "kind": "storage", "cityId": "c1", "x": 12, "y": 26, "stock": stock });

@@ -642,6 +642,11 @@ pub fn build_at_problem_of(
     }) {
         return None;
     }
+    // Joining a site begun already needs no topic; beginning one does (`docs/context/
+    // research.md`: Starting set).
+    if let Some(problem) = crate::research::locks::build_lock_of(world, r, kind, material) {
+        return Some(problem);
+    }
     build_problem_for(world, at.0, at.1, kind, material, terrain.map(|t| t as &dyn TerrainLookup))
 }
 
@@ -903,12 +908,15 @@ pub fn work_problem(
     } else if makes.is_some() {
         return Some(format!("nothing to choose at a {name}"));
     }
-    if workplace_good(world, here, makes).is_none() {
+    let Some(good) = workplace_good(world, here, makes) else {
         // A mine stands only on a node, or where one ran dry (`CONTEXT.md`: Running dry).
         if here.kind == BuildingKind::Mine && here.site.is_none() {
             return Some(VEIN_RAN_DRY.into());
         }
         return Some("there is no workplace to work here".into());
+    };
+    if let Some(problem) = crate::research::locks::make_lock(world, resident, here, good) {
+        return Some(problem);
     }
     if here.site.is_some() {
         return Some("it is still a construction site".into());
