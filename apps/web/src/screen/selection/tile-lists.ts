@@ -16,7 +16,8 @@ import {
   subjectValue,
   stockWeight,
 } from '@csp/lang-wasm'
-import { GOODS, isDown } from '../../world/world.js'
+import { isDown } from '../../world/world.js'
+import { goodsIn } from '../../ui/goods-grid.js'
 import {
   HORSE_FOOD_PER_DAY,
   HORSE_HUNGRY_SHARE,
@@ -134,9 +135,7 @@ export function richnessYield(node: KnownNode, goodName: string): string {
 
 /** Goods in words: "4 iron ore, 2 wood". */
 function goodsText(stock: Stock | undefined, labels: Record<string, string>): string {
-  const parts = GOODS.filter((g) => (stock?.[g] ?? 0) > 0).map(
-    (g) => `${stock![g]} ${labels[g]!.toLowerCase()}`,
-  )
+  const parts = goodsIn(stock).map((g) => `${stock![g]} ${labels[g]!.toLowerCase()}`)
   return parts.length > 0 ? parts.join(', ') : 'nothing'
 }
 
@@ -313,7 +312,7 @@ function crewDoing(r: SeenResident, b: Building, labels: Record<string, string>)
   if (o?.kind === 'workAt' && o.buildingId === b.id) return 'Working'
   if (o?.kind === 'store') return 'Carrying a load'
   if (o?.kind === 'fetch') {
-    const goods = GOODS.filter((g) => g in o.goods).map((g) => labels[g]!.toLowerCase())
+    const goods = goodsIn(o.goods).map((g) => labels[g]!.toLowerCase())
     return goods.length > 0 ? `Fetching ${goods.join(', ')}` : 'Fetching'
   }
   return o ? 'On the way' : 'Idle'

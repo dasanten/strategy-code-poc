@@ -24,7 +24,7 @@ import {
 } from './city-view.js'
 import { GOOD_LABELS, goodLabel } from '../residents/Residents.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
-import { bookNote } from '../research/own-research.js'
+import { tradeLabel } from '../research/own-research.js'
 import { carriedShort } from '../residents/residents-view.js'
 import { gatesShutTo } from '../world/world-rules.js'
 
@@ -607,10 +607,4 @@ export function Sending({
       ) : null}
     </div>
   )
-}
-
-/** A good as the trade form names it: a Book by its topic and level, and whether the realm knows it. */
-function tradeLabel(good: string): string {
-  const note = bookNote(good)
-  return note ? `${goodLabel(good as PricedGood)} (${note})` : goodLabel(good as PricedGood)
 }

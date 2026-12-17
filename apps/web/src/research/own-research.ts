@@ -4,7 +4,9 @@
 // feeds the world mirror; the factors are the rules module's (`researchFactors`).
 
 import { researchFactors, type ResearchFactors } from '@csp/lang-wasm'
-import type { ResearchCard } from '@csp/shared-types'
+import { TOPIC_SPECS } from '@csp/balance'
+import type { Good, ResearchCard, Topic } from '@csp/shared-types'
+import { goodLabel } from '../ui/goods-grid.js'
 import { bookOf } from '../world/world.js'
 
 /** Every factor at 1: a realm that knows none of the topics. */
@@ -69,4 +71,24 @@ export function outputFactor(f: ResearchFactors, kind: string): number {
     default:
       return 1
   }
+}
+
+/**
+ * A good as the trade and offer forms name it: a Book by its topic and level, and whether the
+ * realm knows it, as "Book of Mining (new to your realm)"; any other good by its label.
+ */
+export function tradeLabel(good: Good): string {
+  const note = bookNote(good)
+  return note ? `${goodLabel(good)} (${note})` : goodLabel(good)
+}
+
+/**
+ * The Books an offer of the realm can want (T135.8): a Book of every unlocking topic, as the Trade
+ * Organization sells them, and of every improvement topic the level after the one the realm knows,
+ * the one that would help it.
+ */
+export function wantableBooks(): Good[] {
+  return (Object.entries(TOPIC_SPECS) as [Topic, { gain: number }][]).map(([t, s]) =>
+    s.gain === 0 ? (`book:${t}:1` as Good) : (`book:${t}:${(own.known[t] ?? 0) + 1}` as Good),
+  )
 }

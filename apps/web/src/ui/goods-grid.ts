@@ -4,17 +4,28 @@ import { GOOD_SPECS, OWN_FOOD } from '@csp/balance'
 import { putAwayUnits } from '@csp/lang-wasm'
 import type { Good, Stock } from '@csp/shared-types'
 
-/** Plain good names as the UI shows them (each good's label); a Book's is `goodLabel`. */
-export const GOOD_LABELS: Record<PlainGood, string> = Object.fromEntries(
-  GOODS.map((g) => [g, GOOD_SPECS[g].label]),
-) as Record<PlainGood, string>
+/** Plain good names as the UI shows them: each good's label. */
+const PLAIN_LABELS = Object.fromEntries(GOODS.map((g) => [g, GOOD_SPECS[g].label])) as Record<
+  PlainGood,
+  string
+>
+
+/**
+ * Good names as the UI shows them, for the views that take a table of names: each plain good's
+ * label, and any Book's (`book:<topic>:<level>`) as `goodLabel` names it, so no view given this
+ * table meets a good it can't name (T135.8). Its keys are the plain goods only.
+ */
+export const GOOD_LABELS = new Proxy(PLAIN_LABELS, {
+  get: (labels, g) =>
+    typeof g === 'string' && isBook(g as Good) ? goodLabel(g as Good) : Reflect.get(labels, g),
+}) as Record<PlainGood, string> & Readonly<Record<Good, string>>
 
 /**
  * A good as the UI names it: its label, and a Book by its topic and level
  * (`docs/context/research.md`: Book), as "Book of Mining" or "Book of Forestry level 2".
  */
 export function goodLabel(g: Good): string {
-  if (!isBook(g)) return GOOD_LABELS[g]
+  if (!isBook(g)) return PLAIN_LABELS[g]
   const b = bookOf(g)
   return b ? `Book of ${levelLabel(b.topic, b.level)}` : 'Book'
 }
@@ -72,6 +83,21 @@ export interface GoodsItem {
  */
 export function goodsAmount(units: number): string {
   return String(units >= 1 ? Math.floor(units + 1e-9) : Math.floor(units * 10 + 1e-9) / 10)
+}
+
+/**
+ * The goods a stock holds any of, in the usual order of goods, and its Books after them by title
+ * (`docs/context/research.md`: Book): what a view lists a stock by.
+ */
+export function goodsIn(stock: Partial<Record<Good, unknown>> | undefined): Good[] {
+  const has = (g: Good) => {
+    const n = stock?.[g]
+    return typeof n === 'number' ? n > 0 : n !== undefined
+  }
+  const books = (Object.keys(stock ?? {}) as Good[])
+    .filter((g) => isBook(g) && has(g))
+    .sort((a, b) => goodLabel(a).localeCompare(goodLabel(b)))
+  return [...GOODS.filter(has), ...books]
 }
 
 /**
