@@ -3,6 +3,7 @@
 
 import { teardownLeft, workNeeded, workPace, workingOn } from '@csp/lang-wasm'
 import { STABLE_BREED_TICKS } from '../transport/horse-rules.js'
+import { factorsOf } from '../research/own-research.js'
 import {
   TICKS_PER_GAME_HOUR,
   ADULT_AGE,
@@ -63,7 +64,14 @@ export function workLeft(
   { tearingDown = false, under, size }: { tearingDown?: boolean; under?: number; size?: number },
 ): string {
   const work = tearingDown ? teardownLeft(b) : workNeeded(b)
-  const pace = workPace(b, workingOn(b, residents, tearingDown, size), tick, under)
+  // Each realm's Building methods makes its workers' pace more (`docs/context/research.md`); the
+  // Player is told only their own's.
+  let pace = 0
+  const on = workingOn(b, residents, tearingDown, size)
+  for (const realm of new Set(on.map((r) => r.owner))) {
+    const theirs = on.filter((r) => r.owner === realm)
+    pace += workPace(b, theirs, tick, under) * factorsOf(realm).build
+  }
   const ticks = ticksAtPace(work, pace)
   if (ticks === undefined) return tearingDown ? 'nobody is tearing it down' : 'nobody is building'
   return timeLeft(ticks)

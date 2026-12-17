@@ -1652,6 +1652,8 @@ export interface Balance {
   readonly SCHOLARSHIP_LIMIT: number
   readonly LEVEL_COST_GROWTH: number
   readonly LEVEL_GAIN_SHRINK: number
+  readonly CROP_ROTATION_FOOD_GAIN: number
+  readonly IRON_PLOUGHS_FOOD_GAIN: number
   readonly TOPIC_SPECS: {
     mining: {
       label: string

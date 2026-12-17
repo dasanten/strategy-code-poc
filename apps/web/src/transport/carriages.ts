@@ -4,6 +4,7 @@
 
 import { stockWeight } from '@csp/lang-wasm'
 import { isDown } from '../world/world.js'
+import { factorsOf } from '../research/own-research.js'
 import { PASSENGER_WEIGHT, carriageCapacityWith } from '@csp/balance'
 import type {
   Caravan,
@@ -96,13 +97,14 @@ export function drivenCarriageId(resident: Pick<Resident, 'order'>): string | un
 
 /**
  * Most weight a carriage holds, in kg (`CONTEXT.md`: Horse stats): by the Strength of the horse
- * that pulls it (`horseFor`), or `CARRIAGE_CAPACITY` while it has none.
+ * that pulls it (`horseFor`), or `CARRIAGE_CAPACITY` while it has none; more by its realm's Wagon
+ * making (`docs/context/research.md`), known only for the Player's own realm.
  */
 export function carriageCapacity(
   world: { horses: readonly CarriageHorse[]; carriages: readonly CarriagePlace[] },
   carriage: CarriagePlace,
 ): number {
-  return carriageCapacityWith(horseFor(world, carriage))
+  return carriageCapacityWith(horseFor(world, carriage)) * factorsOf(carriage.realmId).carry
 }
 
 /**

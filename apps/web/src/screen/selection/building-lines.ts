@@ -16,6 +16,7 @@ import {
 } from '@csp/balance'
 import { bestWeapon, wornProtection, isArmed, type Geared } from '../../residents/stats.js'
 import { richnessFactor } from '../../building/richness.js'
+import { factorsOf, outputFactor } from '../../research/own-research.js'
 import type {
   Building,
   KnownNode,
@@ -144,7 +145,9 @@ export function amountsList(
     if (r.owner !== t.viewer.realmId || o?.kind !== 'workAt' || o.buildingId !== b.id) return []
     const good = goodMadeAt(b, t, o.makes)
     if (!good) return []
-    const factor = richnessFactor(nodeUnder(b, t)?.richness) * (rallied ? RALLY_PACE : 1)
+    // What the realm knows makes its workers' output more (`docs/context/research.md`).
+    const known = outputFactor(factorsOf(t.viewer.realmId), b.kind)
+    const factor = richnessFactor(nodeUnder(b, t)?.richness) * known * (rallied ? RALLY_PACE : 1)
     return [{ r, good, perDay: madePerDay(r as Resident, b.kind, good, t.tick ?? 0) * factor }]
   })
   if (made.length === 0) return undefined

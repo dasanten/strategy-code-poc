@@ -1,15 +1,32 @@
 import {
   ACADEMY_MAX_SCHOLARS,
+  CROP_ROTATION_FOOD_GAIN,
   FOOTPRINT,
+  IRON_PLOUGHS_FOOD_GAIN,
   LEVEL_COST_GROWTH,
   LEVEL_GAIN_SHRINK,
   SCHOLARSHIP_LIMIT,
   SKILL_MAX,
 } from '@csp/balance'
+import { topicGain } from '@csp/lang-wasm'
+import type { Topic } from '@csp/shared-types'
 import { goods } from './names.js'
 import { Table } from './parts.js'
 import { buildCosts, duration, num, pct } from './wiki-view.js'
 import { TOPICS, TOPIC_NAMES, isImprovement, topicLabel } from '../research/research-view.js'
+
+/** The levels the improvements table shows what they give at. */
+const SHOWN_LEVELS = [1, 5]
+
+/** What each improvement topic makes more of, in the wiki's words. */
+const IMPROVES: Partial<Record<Topic, string>> = {
+  forestry: 'Wood from a lumber camp, a worker',
+  deepMining: 'Stone from a quarry and ore and coal from a mine, a worker',
+  buildingMethods: 'work put into building, tearing down and repairing',
+  fortification: 'the damage a wall, gate or tower takes before it falls',
+  wagonMaking: 'the weight a carriage holds',
+  teaching: 'every skill learned, by doing and by training',
+}
 
 /** Research (`docs/context/research.md`): Academies, scholars, topics and their cost. */
 export function ResearchSection() {
@@ -88,6 +105,43 @@ export function ResearchSection() {
           })}
         </tbody>
       </Table>
+      <p>
+        <b>What they give:</b> a topic counts for everything of the realm that knows it: the work
+        its residents do, the walls and carriages it holds. <b>Crop rotation</b> makes each farmer
+        make {pct(CROP_ROTATION_FOOD_GAIN)} more Food, and <b>Iron ploughs</b>{' '}
+        {pct(IRON_PLOUGHS_FOOD_GAIN)} more again; neither has levels. The improvements give, at
+        their levels:
+      </p>
+      <Table>
+        <thead>
+          <tr>
+            <th>Improvement</th>
+            <th>Gives</th>
+            {SHOWN_LEVELS.map((l) => (
+              <th key={l}>Level {l}</th>
+            ))}
+            <th>At most</th>
+          </tr>
+        </thead>
+        <tbody>
+          {TOPIC_NAMES.filter(isImprovement).map((t) => (
+            <tr key={t}>
+              <td>{topicLabel(t)}</td>
+              <td>{IMPROVES[t]}</td>
+              {SHOWN_LEVELS.map((l) => (
+                <td key={l}>{pct(topicGain(t, l))} more</td>
+              ))}
+              <td>{pct(TOPICS[t].gain / (1 - LEVEL_GAIN_SHRINK))} more</td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+      <p>
+        Fortification makes each blow on a wall, gate or tower do that much less. The cards show the
+        numbers with what the realm knows in: Workplace amounts, how long a site takes, what a
+        carriage holds, and the Academy's card what the topic gives now and what its next level
+        adds.
+      </p>
       <p>
         <b>NPC cities</b> research too, each a realm of its own. Once its Food is above its reserve
         it builds an Academy and puts spare hands in it as scholars, never while its Food runs short.

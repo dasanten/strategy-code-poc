@@ -18,4 +18,9 @@ known?: { [key in Topic]?: number },
  * when an Academy switches away. A topic it hasn't begun, or has just finished, is in no
  * entry.
  */
-progress?: { [key in Topic]?: TopicProgress }, };
+progress?: { [key in Topic]?: TopicProgress }, 
+/**
+ * The work each Academy has put into its topics for it, all told, by the Academy's id: what a
+ * resting city's measured day counts (`docs/context/resting-cities.md`: Measured day).
+ */
+researched?: { [key in string]: number }, };

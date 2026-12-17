@@ -29,6 +29,10 @@ people off the farms and uses up what they make too much of. It ships with a res
   better mines). Each level costs clearly more than the one before and gives a smaller gain.
   A Book of one is about the level it was written for.
 - **Topic tree:** a topic can need other topics known first (Steel needs smelting).
+- **Whose knowledge counts** (T135.5): that of the realm whose residents do the work (a farmer's
+  Food, a builder's work, what a resident learns) or that holds the thing (a wall, gate or tower; a
+  carriage). An NPC city counts as a realm of its own. Crop rotation and Iron ploughs are one step
+  each, the improvements' levels add up; the cards and estimates show the numbers with it in.
 - **NPC cities research** (Daniel, 2026-12-16) by the same rules as a Player's realm: each is a realm
   of its own here, builds an Academy, puts scholars in it, pays in carried goods, writes
   Books and learns from Books it gets. It only builds and makes what it knows. Its planner picks the
@@ -53,7 +57,9 @@ people off the farms and uses up what they make too much of. It ships with a res
   most number of scholars (a balance number). A realm researches as many topics at once as it has
   Academies at work, but never one topic in two of them.
 - **Progress** on a topic is the realm's and is kept: an Academy can switch to another topic and come
-  back. Goods used up stay used up.
+  back. Goods used up stay used up. Scholars at home are part of their city's home routine: a
+  resting city's measured day counts their progress, and a level is finished in full play, about
+  when it would have been (T135.4).
 - **Scholarship:** the skill scholars use and learn, also taught at a training ground. With Intellect
   it sets the pace of research.
 - **Fetching for an Academy:** when it lacks a good its topic uses, the research stops and one of its

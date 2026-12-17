@@ -374,6 +374,15 @@ pub const LEVEL_COST_GROWTH: f64 = 1.5;
 /// gains shrink, so all levels together give at most five times the first (`gain`).
 pub const LEVEL_GAIN_SHRINK: f64 = 0.8;
 
+/// How much more Food a farmer makes for a realm that knows Crop rotation, as a share of their
+/// plain output (`docs/context/research.md`: Topics): one step, a fifth more.
+pub const CROP_ROTATION_FOOD_GAIN: f64 = 0.2;
+
+/// How much more Food again a farmer makes for a realm that knows Iron ploughs, as a share of
+/// their plain output, added to Crop rotation's: a second step of the same size, so both together
+/// make a farmer feed two fifths more.
+pub const IRON_PLOUGHS_FOOD_GAIN: f64 = 0.2;
+
 /// Every topic's facts and numbers, by its name, in the order of `Topic` (`TopicSpec`).
 export TOPIC_SPECS = TopicSpecs;
 }

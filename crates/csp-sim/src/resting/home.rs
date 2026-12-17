@@ -326,9 +326,6 @@ pub fn kept_up(
             _ if in_arms(r) && (in_own_reach(reaches, r, (r.x, r.y)) || home.city(r).is_some()) => {
                 Some("somebody in arms")
             }
-            // Research isn't part of the measured day yet (T135.4): a city with a scholar at
-            // work stays awake (`docs/context/research.md`: Progress).
-            _ if matches!(r.order, Some(ResidentOrder::Research(_))) => Some("a scholar"),
             _ => None,
         };
     }
