@@ -2,7 +2,7 @@ import type { Resident, GoodsSpot, Good } from '@csp/shared-types'
 import { equipmentSlots, swapChoices } from './equipment-view.js'
 import { canWork, canHandle, materialsNeeded, putAwayUnits, stockWeight } from '@csp/lang-wasm'
 import { goodsIn, kg } from './resident-labels.js'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel } from '../ui/goods-grid.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
 import { EQUIP_TICKS, CARRIAGE_CAPACITY, PASSENGER_WEIGHT } from '@csp/balance'
 import { GoodsPick, TileGoods } from './TileGoods.js'
@@ -61,7 +61,7 @@ export function ResidentGoods({
           <h3>Equipped</h3>
           {r.order?.kind === 'equip' && (
             <span className="muted small">
-              {r.order.good ? `Putting on ${GOOD_LABELS[r.order.good]}…` : 'Taking off…'}
+              {r.order.good ? `Putting on ${goodLabel(r.order.good)}…` : 'Taking off…'}
             </span>
           )}
         </div>
@@ -102,8 +102,8 @@ export function ResidentGoods({
         </ul>
         {onEquip && (
           <p className="muted small">
-            Swapping or taking off takes {EQUIP_TICKS} s, and they strike no blows meanwhile.
-            What comes off stays carried.
+            Swapping or taking off takes {EQUIP_TICKS} s, and they strike no blows meanwhile. What
+            comes off stays carried.
           </p>
         )}
       </section>

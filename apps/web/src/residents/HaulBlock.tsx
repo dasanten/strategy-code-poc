@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { Good } from '@csp/shared-types'
 import { HAUL_KEEP_FOOD } from '@csp/balance'
 import { GOODS } from '../world/world.js'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel } from '../ui/goods-grid.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
 import { PanelFoot } from '../screen/CommandBar.js'
 import { CustomiseButton, taskStart } from '../script/Customise.js'
@@ -63,11 +63,11 @@ export function HaulBlock({
                   className="btn sm"
                   key={g}
                   aria-pressed={on}
-                  title={other ? `${GOOD_LABELS[g]} goes the other way; tap to swap it` : undefined}
+                  title={other ? `${goodLabel(g)} goes the other way; tap to swap it` : undefined}
                   onClick={() => toggle(g, back)}
                 >
                   <GoodIcon good={g} />
-                  {GOOD_LABELS[g]}
+                  {goodLabel(g)}
                 </button>
               )
             })}

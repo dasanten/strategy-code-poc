@@ -10,6 +10,9 @@
 // order. Below params.foodAt units of Food on me I get Food up to
 // params.foodTake at the nearest storage of my realm with Food, and come
 // back. foodAt 0 turns getting food off.
+// A Book we write lies on the pile until one of us, picked at random,
+// carries the Books there to the nearest storage of my realm, as other
+// output is, and comes back; with no storage in reach they stay there.
 param academy: building // the Academy; none: the one I stand on
 param foodAt: number = 1 // get Food below this many units on me; 0 never
 param foodTake: number = 3 // units of Food to take along
@@ -24,6 +27,7 @@ if (memory.at == null && params.academy != null) {
 if (memory.at == null || memory.stuck) { return }
 if (me.order != null && me.order.kind != "research") { return } // on my way
 
+if (storeBooks()) { return }
 if (walkBack()) { return }
 if (academy == null) { // here, and it isn't: torn down
   end("the Academy is gone")
@@ -42,11 +46,65 @@ if (me.order == null) {
   if (problem != null) { end(problem) }
   return
 }
+// Before waiting for a topic: a finished one leaves its Book and none.
+if (carryBooksOff(academy)) { return }
 if (academy.topic == null) {
   sayDoing("Waiting: no topic")
   return
 }
 fetchInputIfShort(academy)
+
+// Books on the pile go home: one of us, picked at random, picks them all up
+// to store them at the nearest storage of my realm, kept in memory.books
+// until stored. True once I pick them up.
+fn carryBooksOff(academy) {
+  let pile = pileAt(academy.x, academy.y)
+  if (pile == null || pile.books == null) { return false }
+  let stores = storages(academy) // nearest first
+  if (stores.length == 0) { return false } // none in reach: they stay
+  if (pickBookCarrier(academy) != me.id) { return false }
+  let load = {}
+  let goods = []
+  for (b of pile.books) {
+    load[b.good] = b.units
+    goods[goods.length] = b.good
+  }
+  if (pickUp({kind: "ground"}, load) != null) { return false }
+  memory.books = {storageId: stores[0].id, goods: goods}
+  return true
+}
+
+// With the Books picked up: store them, then walk back. True once I set off.
+fn storeBooks() {
+  let carry = memory.books
+  if (carry == null) { return false }
+  if (carry.stored) {
+    memory.books = null
+    return false
+  }
+  carry.stored = true
+  if (store(carry.goods, carry.storageId) != null) {
+    memory.books = null
+    return false
+  }
+  wait() // until they are stored
+  let to = building(carry.storageId)
+  if (to != null) { log("carrying the Books we wrote to " + placeName(to)) }
+  return true
+}
+
+// Who carries the Books: one of us researching here, picked at random, so we
+// all pick the same one. Null while one of us carries them already.
+fn pickBookCarrier(academy) {
+  let scholars = []
+  for (r of withMemory("academyId", academy.id)) {
+    if (r.script.memory.books != null) { return null }
+    if (r.order != null && r.order.kind == "research") { scholars[scholars.length] = r }
+  }
+  let carrier = pickRandom(scholars)
+  if (carrier == null) { return null }
+  return carrier.id
+}
 
 // Which Academy I research at: the one picked, else the one I started on,
 // kept in memory.academyId. False once I end: neither is an Academy.

@@ -67,7 +67,8 @@ pub fn gathered_on(good: Good) -> Option<(Terrain, SkillName)> {
         | Good::Tools
         | Good::Bow
         | Good::Crossbow
-        | Good::Arrows => None,
+        | Good::Arrows
+        | Good::Book(_) => None,
     }
 }
 

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { CreativeAction, Good } from '@csp/shared-types'
 import { api, ApiFailure } from '../world/api.js'
 import { creativeAmount, type CreativeOffer } from './creative-section.js'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { GOOD_LABELS, goodLabel } from '../ui/goods-grid.js'
 
 const GOODS = Object.keys(GOOD_LABELS) as Good[]
 
@@ -87,7 +87,7 @@ export function CreativeSection({ offer }: { offer: CreativeOffer }) {
           <select aria-label="Good" value={good} onChange={(e) => setGood(e.target.value as Good)}>
             {GOODS.map((g) => (
               <option key={g} value={g}>
-                {GOOD_LABELS[g]}
+                {goodLabel(g)}
               </option>
             ))}
           </select>

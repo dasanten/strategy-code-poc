@@ -3,7 +3,7 @@ import { TICKS_PER_GAME_DAY } from '@csp/balance'
 import type { Building, City, ResearchCard, Topic } from '@csp/shared-types'
 import { CreativeSaid, useCreativeAct } from '../creative/CreativeSection.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel } from '../ui/goods-grid.js'
 import { PanelHead } from '../ui/panel-head.js'
 import {
   academyFor,
@@ -187,7 +187,7 @@ function TopicCardView(props: ResearchTabProps & { places: AcademyPlace[]; topic
                 <tr key={t.good} className={t.held < t.left ? 'bad' : undefined}>
                   <td>
                     <span className="fx">
-                      <GoodIcon good={t.good} /> {GOOD_LABELS[t.good]}
+                      <GoodIcon good={t.good} /> {goodLabel(t.good)}
                     </span>
                   </td>
                   <td className="n mono">{t.takes}</td>

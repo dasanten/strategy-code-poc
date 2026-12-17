@@ -50,10 +50,14 @@ pub fn step_aging(world: &mut WorldState, size: i32) -> AgingResult {
 }
 
 /// Goods put down first when a load is too heavy (`DROP_ORDER`): heaviest per unit first, Food
-/// last; goods of one weight in `GOOD_WEIGHT`'s order.
-fn drop_order() -> Vec<Good> {
+/// last; goods of one weight in `GOOD_WEIGHT`'s order, then the Books in `carried` (which
+/// `GOOD_WEIGHT` does not list) of that weight, by name.
+fn drop_order(carried: &Stock) -> Vec<Good> {
     let mut order: Vec<Good> =
         GOOD_WEIGHT.0.iter().filter_map(|(g, _)| good_of(g)).filter(|g| *g != Good::Food).collect();
+    let mut books: Vec<Good> = carried.keys().copied().filter(|g| g.book().is_some()).collect();
+    books.sort_by_key(|g| g.key());
+    order.extend(books);
     order.sort_by(|a, b| good_weight(*b).total_cmp(&good_weight(*a)));
     order.push(Good::Food);
     order
@@ -69,7 +73,7 @@ fn drop_excess(world: &mut WorldState, i: usize) {
         return;
     }
     let mut dropped = Stock::new();
-    for good in drop_order() {
+    for good in drop_order(&r.carried) {
         let have = held(&r.carried, good);
         if have <= 0.0 {
             continue;
@@ -268,6 +272,38 @@ mod tests {
         assert_eq!(world.piles.len(), 1);
         assert_eq!((world.piles[0].x, world.piles[0].y), (x, y));
         assert_eq!(world.piles[0].goods.keys().collect::<Vec<_>>(), [&Good::Stone]);
+        assert_eq!(check_all(&world, &terrain), []);
+    }
+
+    /// Books are put down too: somebody carrying only Books is not left over their capacity.
+    #[test]
+    fn puts_down_books_declining_strength_can_no_longer_carry() {
+        use csp_shared::world::{BookOf, Topic};
+        let (mut world, terrain) = world_with_city();
+        let tick = world.tick as f64;
+        let mining = Good::Book(BookOf { topic: Topic::Mining, level: 1 });
+        let smelting = Good::Book(BookOf { topic: Topic::Smelting, level: 1 });
+        let r = &mut world.residents[1];
+        r.lifespan = LIFESPAN_MAX;
+        aged(r, 30.0, tick);
+        let half = (carry_capacity(r, tick) / 2.0).floor();
+        r.carried = Stock::from([(mining, half), (smelting, half)]);
+        world.books_written = [(mining, half as u32), (smelting, half as u32)].into();
+        assert_eq!(check_all(&world, &terrain), []);
+        let r = &mut world.residents[1];
+        aged(r, DECLINE_AGE + 10.0, tick);
+        let (x, y) = (r.x, r.y);
+        step_aging(&mut world, terrain.size);
+        let r = &world.residents[1];
+        let capacity = carry_capacity(r, tick);
+        assert!(stock_weight(&r.carried) <= capacity);
+        assert!(stock_weight(&r.carried) > capacity - 1.0);
+        assert_eq!(world.piles.len(), 1);
+        assert_eq!((world.piles[0].x, world.piles[0].y), (x, y));
+        // Books of one weight go by name: Mining first.
+        assert!(held(&world.piles[0].goods, mining) > 0.0);
+        let total = |g| held(&world.residents[1].carried, g) + held(&world.piles[0].goods, g);
+        assert_eq!((total(mining), total(smelting)), (half, half));
         assert_eq!(check_all(&world, &terrain), []);
     }
 

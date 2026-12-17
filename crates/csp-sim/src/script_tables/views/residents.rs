@@ -6,21 +6,28 @@ use csp_shared::world::Good;
 use crate::script_tables::names_text;
 use crate::script_views::{ScriptField, ScriptType, ScriptView};
 
-/// A field for each good: how many units of it there are.
-const GOODS_FIELDS: [ScriptField; Good::ALL.len()] = {
+/// A field for each good: how many units of it there are; and the Books, by their title
+/// (`docs/context/research.md`: Book), as there is one kind of Book per topic and level.
+const GOODS_FIELDS: [ScriptField; Good::ALL.len() + 1] = {
     const BLANK: ScriptField = ScriptField {
         name: "",
         r#type: ScriptType::Number,
         description: "",
         null_when: Some("when there are none"),
     };
-    let mut fields = [BLANK; Good::ALL.len()];
+    let mut fields = [BLANK; Good::ALL.len() + 1];
     let mut i = 0;
-    while i < fields.len() {
+    while i < Good::ALL.len() {
         fields[i].name = Good::ALL[i].name();
         fields[i].description = Good::ALL[i].spec().script_text;
         i += 1;
     }
+    fields[i] = ScriptField {
+        name: "books",
+        r#type: ScriptType::List(&ScriptType::View("book")),
+        description: "The Books among them, one entry for each topic and level.",
+        null_when: Some("when there are none"),
+    };
     fields
 };
 
@@ -455,6 +462,36 @@ pub(super) const RESIDENTS: &[ScriptView] = &[
         name: "goods",
         description: "Goods by kind, in units, like {food: 3, wood: 10}.",
         fields: &GOODS_FIELDS,
+    },
+    ScriptView {
+        name: "book",
+        description: "Books of one topic and level among goods (`docs/context/research.md`: Book).",
+        fields: &[
+            ScriptField {
+                name: "good",
+                r#type: ScriptType::String,
+                description: "The Book as a good, like \"book:mining:1\": the name orders take, as in {\"book:mining:1\": 1}.",
+                null_when: None,
+            },
+            ScriptField {
+                name: "topic",
+                r#type: ScriptType::String,
+                description: "The topic it is about, like \"mining\".",
+                null_when: None,
+            },
+            ScriptField {
+                name: "level",
+                r#type: ScriptType::Number,
+                description: "The level it was written for: 1 for an unlocking topic.",
+                null_when: None,
+            },
+            ScriptField {
+                name: "units",
+                r#type: ScriptType::Number,
+                description: "How many of them there are.",
+                null_when: None,
+            },
+        ],
     },
     ScriptView {
         name: "queue",

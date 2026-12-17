@@ -5,7 +5,7 @@ import { Fragment, useState, type FormEvent } from 'react'
 import { CITY_NAME_MAX_LENGTH, HORSE_NAME_MAX_LENGTH } from '@csp/balance'
 import { nameProblem } from '@csp/lang-wasm'
 import { GoodIcon, GoodsGrid } from '../../ui/GoodsGrid.js'
-import { GOOD_LABELS, goodsItems } from '../../ui/goods-grid.js'
+import { goodLabel, goodsItems } from '../../ui/goods-grid.js'
 import {
   type CarriageView,
   type CardList,
@@ -50,9 +50,9 @@ export function SiteBlock({ site, past }: { site: SiteView; past?: boolean }) {
       ) : (
         <ul className="site-materials" aria-label="Materials">
           {materials.map(({ good, have, need }) => (
-            <li key={good} aria-label={`${GOOD_LABELS[good]}: ${have} / ${need}`}>
+            <li key={good} aria-label={`${goodLabel(good)}: ${have} / ${need}`}>
               <GoodIcon good={good} />
-              <span className="site-material-name">{GOOD_LABELS[good]}</span>
+              <span className="site-material-name">{goodLabel(good)}</span>
               <span className="mono">
                 {have} / {need}
               </span>

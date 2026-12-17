@@ -4,7 +4,7 @@ import { GOODS, isDown } from '../world/world.js'
 import { putAwayUnits, unitsThatFit } from '@csp/lang-wasm'
 import { wrapDelta } from '../world/terrain.js'
 import type { Resident } from '@csp/shared-types'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel } from '../ui/goods-grid.js'
 import { MAX_WORKERS, roadLine } from '../building/building.js'
 import { BUILDING_NAMES } from '../map/palette.js'
 import { groupSkip, type GroupOrder, type GroupSeen } from '../residents/group-orders.js'
@@ -156,7 +156,7 @@ export function whoTitle(
     case 'store':
       return `Store at the ${order.to?.name ?? 'nearest storage'}`
     case 'fetch':
-      return `Fetch ${GOOD_LABELS[order.good]} from the ${order.from?.name ?? 'nearest storage'}`
+      return `Fetch ${goodLabel(order.good)} from the ${order.from?.name ?? 'nearest storage'}`
     case 'line': {
       const tiles = lineTiles(order, size).length
       const name = `${order.material === 'stone' ? 'stone ' : ''}${order.building}`
@@ -470,14 +470,19 @@ export function tickedHidden(ticked: readonly string[], shown: readonly Pick<Who
  */
 export function whoSuggests(
   order: WhoOrder,
-  residents: readonly { order?: Resident['order'] | null; script?: { params?: { workplace?: unknown } } | null }[],
+  residents: readonly {
+    order?: Resident['order'] | null
+    script?: { params?: { workplace?: unknown } } | null
+  }[],
 ): number {
   if (order.kind !== 'work') return WHO_SUGGESTS[order.kind]
   const max = MAX_WORKERS[order.workplace.kind]
   if (max === undefined) return WHO_SUGGESTS.work
   const id = order.workplace.id
   const crew = residents.filter(
-    (r) => (r.order?.kind === 'workAt' && r.order.buildingId === id) || r.script?.params?.workplace === id,
+    (r) =>
+      (r.order?.kind === 'workAt' && r.order.buildingId === id) ||
+      r.script?.params?.workplace === id,
   ).length
   return Math.max(0, max - crew)
 }

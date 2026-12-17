@@ -191,6 +191,12 @@ pub struct WorldState {
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     #[ts(optional, as = "Option<IndexMap<String, Research>>")]
     pub research: IndexMap<String, Research>,
+    /// How many Books of each topic and level have been written (`docs/context/research.md`:
+    /// Book), by the Book: the world never holds more of one, as Books are only made by finishing
+    /// a topic and never change their topic or level. Left out of a save while none is written.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    #[ts(optional, as = "Option<IndexMap<Good, u32>>")]
+    pub books_written: IndexMap<Good, u32>,
     /// Goes up each time a city goes to rest or wakes, so what is awake is looked up again.
     #[serde(default, skip_serializing_if = "is_none_yet")]
     #[ts(optional, as = "Option<f64>")]
