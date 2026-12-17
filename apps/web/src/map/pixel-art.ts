@@ -56,6 +56,8 @@ const BUILDING_SLICE: Partial<Record<BuildingKind, string>> = {
   smithy: 'smithy',
   trainingGround: 'training-ground',
   haven: 'haven',
+  // A placeholder of the same size until its own slice (`docs/context/research.md`: Academy).
+  academy: 'storage',
 }
 
 /**

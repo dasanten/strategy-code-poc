@@ -550,6 +550,8 @@ export function stepLabel(
       return `Work ${building(order.buildingId)}`
     case 'teach':
       return `Teach ${subjectLabel(order.subject as TrainingSubject)} at ${building(order.buildingId)}`
+    case 'research':
+      return `Research at ${building(order.buildingId)}`
     case 'haul':
       return 'Haul'
     case 'roadLine':
