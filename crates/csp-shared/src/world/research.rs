@@ -93,6 +93,11 @@ pub struct Research {
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     #[ts(optional, as = "Option<IndexMap<Topic, TopicProgress>>")]
     pub progress: IndexMap<Topic, TopicProgress>,
+    /// The work each Academy has put into its topics for it, all told, by the Academy's id: what a
+    /// resting city's measured day counts (`docs/context/resting-cities.md`: Measured day).
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    #[ts(optional, as = "Option<IndexMap<String, f64>>")]
+    pub researched: IndexMap<String, f64>,
 }
 
 /// How far a realm has come on a topic's next level (`docs/context/research.md`: Progress).

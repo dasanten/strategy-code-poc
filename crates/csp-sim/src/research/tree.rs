@@ -3,9 +3,9 @@
 //! take up a topic.
 
 use csp_shared::balance::{LEVEL_COST_GROWTH, LEVEL_GAIN_SHRINK};
-use csp_shared::world::{Good, Stock, Topic, WorldState};
+use csp_shared::world::{Good, ResidentOrder, Stock, Topic, WorldState};
 
-use super::{academy_holder, is_academy, knows};
+use super::{is_academy, knower_of_resident, knows};
 
 /// The scholars' work one level of a topic takes, and the goods it uses up (`TopicSpec`): an
 /// unlocking topic's one level as its block says; each level of an improvement topic
@@ -58,8 +58,9 @@ pub fn topic_problem(world: &WorldState, knower: &str, topic: Topic) -> Option<S
     (!missing.is_empty()).then(|| format!("it needs {} first", missing.join(" and ")))
 }
 
-/// Whether another Academy `knower`'s scholars hold works on `topic` (`docs/context/research.md`:
-/// One topic per Academy): a realm never researches one topic in two Academies.
+/// Whether another Academy works on `topic` for `knower` (`docs/context/research.md`: One topic
+/// per Academy): one with that topic and a scholar of the realm, there or away fetching, its city
+/// awake or resting. A realm never researches one topic in two Academies.
 pub fn researched_elsewhere(
     world: &WorldState,
     knower: &str,
@@ -71,6 +72,10 @@ pub fn researched_elsewhere(
         b.id != academy_id
             && is_academy(b)
             && b.topic == Some(topic)
-            && academy_holder(world, b).as_deref() == Some(knower)
+            // all: its scholars, resting or not.
+            && world.residents.iter().any(|r| {
+                matches!(&r.order, Some(ResidentOrder::Research(o)) if o.building_id == b.id)
+                    && knower_of_resident(r).as_deref() == Some(knower)
+            })
     })
 }

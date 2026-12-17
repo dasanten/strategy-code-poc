@@ -1,5 +1,6 @@
 //! Research in a resting city (`docs/context/research.md`: Progress; T135.4): a city whose scholars
-//! research rests, fares as played in full, and a topic finished at rest is known and logged once.
+//! research rests, fares as played in full, and a topic finished at rest is known and logged once;
+//! two cities of a realm on one topic add one Academy's research, resting or not.
 
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
@@ -70,4 +71,98 @@ fn a_topic_finished_at_rest_is_known_by_the_realm_and_logged_once() {
         play.tick();
     }
     assert_eq!(learned(&play.game.world), 1);
+}
+
+/// Two starting cities of one realm on a Plains world, each with a house made an Academy on
+/// Forestry (an improvement topic, with Smithing and its first level known), three scholars and goods for its first
+/// levels on the pile: one topic in two Academies, as when a scholar takes it up at one while the
+/// other's are away fetching. Returns the cities.
+fn two_cities_on_one_topic() -> (WorldState, TerrainMap, [String; 2]) {
+    let (mut world, terrain) = crate::test_world::two_realms_world(128);
+    let realm = world.realms[0].id.clone();
+    let other = world.realms.remove(1).id;
+    for c in world.cities.iter_mut().filter(|c| c.realm_id.as_deref() == Some(other.as_str())) {
+        c.realm_id = Some(realm.clone());
+    }
+    for r in world.residents.iter_mut().filter(|r| r.owner.as_deref() == Some(other.as_str())) {
+        r.owner = Some(realm.clone());
+    }
+    let known = &mut world.research.entry(realm.clone()).or_default().known;
+    // Its first level known, so the second, four days of three scholars' work, runs on.
+    for t in [Topic::Mining, Topic::Smelting, Topic::Smithing, Topic::Forestry] {
+        known.insert(t, 1);
+    }
+    let cities: Vec<String> = world.cities.iter().map(|c| c.id.clone()).collect();
+    let tick = world.tick as f64;
+    for city in &cities {
+        let of_city = |b: &&mut csp_shared::world::Building| b.city_id.as_deref() == Some(city);
+        let academy = world
+            .buildings
+            .iter_mut()
+            .filter(of_city)
+            .filter(|b| b.kind == BuildingKind::House)
+            .last()
+            .expect("a house");
+        academy.kind = BuildingKind::Academy;
+        academy.topic = Some(Topic::Forestry);
+        let (id, x, y) = (academy.id.clone(), academy.x, academy.y);
+        let goods = [("food", 200.0), ("wood", 200.0), ("tools", 40.0)];
+        let goods = goods.iter().map(|(g, n)| (crate::queries::names::good_of(g).unwrap(), *n));
+        world.piles.push(Pile { id: format!("{id}-pile"), x, y, goods: goods.collect() });
+        let grown = world
+            .residents
+            .iter_mut()
+            .filter(|r| r.city_id.as_deref() == Some(city.as_str()) && can_work(r.born_at, tick));
+        for r in grown.take(3) {
+            (r.x, r.y) = (x, y);
+            r.script = None;
+            let at = Tile { x, y };
+            r.order = Some(ResidentOrder::Research(ResearchOrder { building_id: id.clone(), at }));
+        }
+    }
+    let cities = [cities[0].clone(), cities[1].clone()];
+    (world, terrain, cities)
+}
+
+/// The research done after `days`, the world played rested (the city `watched` kept awake), and in
+/// full; and how long both cities rested at once and each alone.
+fn research_after(watched: Option<&str>, days: u64) -> (f64, f64, [u64; 2]) {
+    let (world, terrain, cities) = two_cities_on_one_topic();
+    let mut full = Play::new(world.clone(), &terrain, None, true);
+    let mut rested = Play::new(world, &terrain, None, false);
+    if let Some(city) = watched {
+        rested.game.scratch.watched = [city.to_string()].into();
+    }
+    let mut resting = [0, 0];
+    for _ in 0..days * DAY {
+        full.tick();
+        rested.tick();
+        let rests =
+            |c: &str| matches!(rested.game.world.city_rests.get(c), Some(CityRest::Resting(_)));
+        let (a, b) = (rests(&cities[0]), rests(&cities[1]));
+        resting[0] += u64::from(a && b);
+        resting[1] += u64::from(a != b);
+    }
+    let done = super::research::done;
+    (done(&rested.game.world), done(&full.game.world), resting)
+}
+
+/// Whether `rested` lies within `SHARE` of `full`, as goods are compared.
+fn about(rested: f64, full: f64) -> bool {
+    (rested - full).abs() <= 0.1 * full
+}
+
+#[test]
+fn two_resting_cities_on_one_topic_add_one_academys_research() {
+    let (rested, full, resting) = research_after(None, 3);
+    assert!(resting[0] > DAY, "both cities rested at once for a day: {resting:?}");
+    assert!(about(rested, full), "rested {rested:.0}, played in full {full:.0}");
+}
+
+#[test]
+fn a_resting_and_an_awake_city_on_one_topic_add_one_academys_research() {
+    let (_, _, cities) = two_cities_on_one_topic();
+    let (rested, full, resting) = research_after(Some(&cities[1]), 3);
+    assert!(resting[1] > DAY, "one city rested while the other was awake: {resting:?}");
+    assert!(about(rested, full), "rested {rested:.0}, played in full {full:.0}");
 }
