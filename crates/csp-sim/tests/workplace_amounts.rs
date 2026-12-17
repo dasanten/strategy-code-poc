@@ -62,12 +62,12 @@ pub fn a_worker_of_a_realm_that_knows_makes_that_much(
     let mut world = create_world(&terrain, 1);
     world.realms.push(realm("r1", 7, "w1"));
     world.research.entry("r1".into()).or_default().known.extend(known.iter().copied());
-    let node = match kind {
-        BuildingKind::Mine => Some(ResourceKind::IronOre),
-        BuildingKind::Quarry => Some(ResourceKind::Stone),
-        BuildingKind::LumberCamp => Some(ResourceKind::Forest),
-        _ => None,
-    };
+    let nodes = [
+        (BuildingKind::Mine, ResourceKind::IronOre),
+        (BuildingKind::Quarry, ResourceKind::Stone),
+        (BuildingKind::LumberCamp, ResourceKind::Forest),
+    ];
+    let node = nodes.iter().find(|(k, _)| *k == kind).map(|&(_, n)| n);
     if let Some(node) = node {
         world.nodes.push(ResourceNode {
             id: "n1".into(),

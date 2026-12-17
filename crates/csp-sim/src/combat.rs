@@ -34,8 +34,8 @@ use crate::queries::carriages::{driven_carriage_id, stands_still};
 use crate::queries::city::town_hall_of;
 use crate::queries::city_area::{in_city_area, stands_occupying};
 use crate::queries::combat::{
-    attack_power, attack_ticks, blow_damage, combat_learned, dodge_chance, in_contact,
-    ranged_weapon, shooting_weapon, shot_damage, shot_reach, tiles_apart,
+    attack_power, attack_ticks, blow_damage, dodge_chance, in_contact, ranged_weapon,
+    shooting_weapon, shot_damage, shot_reach, tiles_apart,
 };
 use crate::queries::names::{held, placed};
 use crate::queries::residents::{is_armed, is_down};
@@ -46,7 +46,7 @@ use crate::queries::vessels::{
 };
 use crate::queries::walls::{
     broken_returns, foreign_wall, is_up, is_wall_or_gate, on_own_wall, reaches_for_height,
-    wall_strength, wall_strength_left,
+    wall_strength_left,
 };
 use crate::running::{
     same_when_equal, Arrival, By, Going, GoingMut, RunningOrder, Ties, TiesMut, To,
@@ -655,12 +655,10 @@ pub fn resolve_strikes(
                 carried.shift_remove(&Good::Arrows);
             }
         }
-        let learned_a = combat_learned(&world.residents[ai], tf)
-            * crate::research::effects::learn_factor(world, &world.residents[ai]);
+        let learned_a = crate::research::effects::combat_taught(world, ai, tf);
         *world.residents[ai].skills.entry(csp_shared::world::SkillName::Combat).or_insert(0.0) +=
             learned_a;
-        let learned_t = combat_learned(&world.residents[ti], tf)
-            * crate::research::effects::learn_factor(world, &world.residents[ti]);
+        let learned_t = crate::research::effects::combat_taught(world, ti, tf);
         *world.residents[ti].skills.entry(csp_shared::world::SkillName::Combat).or_insert(0.0) +=
             learned_t;
         let roll = dodge_roll(world.seed, tick, attacker_id, *fine);
@@ -740,16 +738,12 @@ fn break_wall(
     made: &mut GoodsMade,
 ) -> Option<Building> {
     let tick = world.tick as f64;
-    let learned = combat_learned(&world.residents[ai], tick)
-        * crate::research::effects::learn_factor(world, &world.residents[ai]);
+    let learned = crate::research::effects::combat_taught(world, ai, tick);
     *world.residents[ai].skills.entry(csp_shared::world::SkillName::Combat).or_insert(0.0) +=
         learned;
     let power = attack_power(&world.residents[ai], tick);
     let bi = building_index(world, wall_id)?;
-    // Its holder's Fortification makes each blow do less (`docs/context/research.md`).
-    let power = power / crate::research::effects::wall_factor(world, &world.buildings[bi]);
-    let b = &mut world.buildings[bi];
-    b.damage = Some(wall_strength(b).min(b.damage.unwrap_or(0.0) + power));
+    let b = crate::research::effects::take_blow(world, bi, power);
     if wall_strength_left(b) > 0.0 {
         return None;
     }
@@ -782,8 +776,7 @@ fn break_machine(
     made: &mut GoodsMade,
 ) -> bool {
     let tick = world.tick as f64;
-    let learned = combat_learned(&world.residents[ai], tick)
-        * crate::research::effects::learn_factor(world, &world.residents[ai]);
+    let learned = crate::research::effects::combat_taught(world, ai, tick);
     *world.residents[ai].skills.entry(csp_shared::world::SkillName::Combat).or_insert(0.0) +=
         learned;
     let power = attack_power(&world.residents[ai], tick);

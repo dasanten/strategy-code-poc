@@ -39,11 +39,15 @@ pub fn most_improvement_factor(topic: Topic) -> f64 {
 /// What knowing `topic` at `level` gives, as a share more of what it improves: all the levels of
 /// an improvement topic, the step of a Food topic; 0 for one not known or that improves nothing.
 pub fn topic_gain(topic: Topic, level: u32) -> f64 {
-    match topic {
-        _ if level == 0 => 0.0,
-        Topic::CropRotation => CROP_ROTATION_FOOD_GAIN,
-        Topic::IronPloughs => IRON_PLOUGHS_FOOD_GAIN,
-        _ => gain_up_to(topic, level),
+    if level == 0 {
+        0.0
+    } else if topic == Topic::CropRotation {
+        CROP_ROTATION_FOOD_GAIN
+    } else if topic == Topic::IronPloughs {
+        IRON_PLOUGHS_FOOD_GAIN
+    } else {
+        // 0 for a topic that only unlocks something.
+        gain_up_to(topic, level)
     }
 }
 
@@ -51,17 +55,16 @@ pub fn topic_gain(topic: Topic, level: u32) -> f64 {
 /// Crop rotation and Iron ploughs known, at a lumber camp Forestry, at a quarry or mine Deep
 /// mining; 1 elsewhere (a processing workplace's batches, a by-hand gather).
 pub fn output_factor_with(levels: Levels, kind: BuildingKind) -> f64 {
-    match kind {
-        BuildingKind::Farm => {
-            let step = |topic, gain| if levels(topic) > 0 { gain } else { 0.0 };
-            1.0 + step(Topic::CropRotation, CROP_ROTATION_FOOD_GAIN)
-                + step(Topic::IronPloughs, IRON_PLOUGHS_FOOD_GAIN)
-        }
-        BuildingKind::LumberCamp => improvement_factor(Topic::Forestry, levels(Topic::Forestry)),
-        BuildingKind::Quarry | BuildingKind::Mine => {
-            improvement_factor(Topic::DeepMining, levels(Topic::DeepMining))
-        }
-        _ => 1.0,
+    if kind == BuildingKind::Farm {
+        let step = |topic, gain| if levels(topic) > 0 { gain } else { 0.0 };
+        1.0 + step(Topic::CropRotation, CROP_ROTATION_FOOD_GAIN)
+            + step(Topic::IronPloughs, IRON_PLOUGHS_FOOD_GAIN)
+    } else if kind == BuildingKind::LumberCamp {
+        improvement_factor(Topic::Forestry, levels(Topic::Forestry))
+    } else if matches!(kind, BuildingKind::Quarry | BuildingKind::Mine) {
+        improvement_factor(Topic::DeepMining, levels(Topic::DeepMining))
+    } else {
+        1.0
     }
 }
 
@@ -193,6 +196,36 @@ pub fn wall_factor(world: &WorldState, wall: &Building) -> f64 {
 pub fn carry_factor(world: &WorldState, carriage: &Carriage) -> f64 {
     let knower = carriage.realm_id.as_deref().or(carriage.city_id.as_deref());
     improvement_factor(Topic::WagonMaking, level(world, knower, Topic::WagonMaking))
+}
+
+/// What the resident at `ri` learns of Combat from a blow (`combat_learned`), with Teaching in.
+pub fn combat_taught(world: &WorldState, ri: usize, tick: f64) -> f64 {
+    let r = &world.residents[ri];
+    crate::queries::combat::combat_learned(r, tick) * learn_factor(world, r)
+}
+
+/// What `r` learns of Driving from a tick of driving or riding (`driving_learned`), with Teaching
+/// in.
+pub fn driving_taught(world: &WorldState, r: &Resident, tick: f64) -> f64 {
+    crate::queries::pace::driving_learned(r, tick) * learn_factor(world, r)
+}
+
+/// A blow of `blow` on the wall, gate or tower at `bi` in `world.buildings`, its holder's
+/// Fortification in (`wall_factor`): its damage grows, never past its strength. Returns it.
+pub fn take_blow(world: &mut WorldState, bi: usize, blow: f64) -> &Building {
+    let blow = blow / wall_factor(world, &world.buildings[bi]);
+    let b = &mut world.buildings[bi];
+    let strength = crate::queries::walls::wall_strength(b);
+    b.damage = Some(strength.min(b.damage.unwrap_or(0.0) + blow));
+    b
+}
+
+/// The Food a plain farmer of `city` makes a game day (`WORK_OUTPUT_PER_DAY`), more for each Food
+/// topic its realm, or the NPC city itself, knows: what an NPC planner counts farmers by.
+pub fn farm_food_per_day(world: &WorldState, city: &csp_shared::world::City) -> f64 {
+    let knower = city.realm_id.as_deref().unwrap_or(&city.id);
+    let plain = csp_shared::balance::WORK_OUTPUT_PER_DAY.get("food").unwrap_or(1.0);
+    plain * farm_factor_of(world, knower)
 }
 
 #[cfg(test)]
