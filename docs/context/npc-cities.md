@@ -83,20 +83,20 @@
   Academy in its City layout once it has a food surplus with its Food at its reserve and a topic it
   could take up: while a good it can make is short it builds none, unless research is the way to a
   short good it can't make yet. It comes after its outer wall and a second workplace for surplus.
-  Then it doesn't wait for its founding party's Wood and Stone (Full city); otherwise it does (Daniel
-  to confirm). Its planner picks the topic once a game hour: the way to a short good it can't make
+  Then it doesn't wait for its founding party's Wood and Stone (Full city); otherwise it does (confirmed
+  by Daniel, 2026-12-17). Its planner picks the topic once a game hour: the way to a short good it can't make
   yet, else the topic it works on, else one it holds a Book of (T135.10), else what suits its stance and then its temperament (Smithing
   first), any other unlocking topic, then the improvement level that costs least; only a topic whose
   goods it holds or can get. Its **scholars** are spare hands: those already scholars, the idle, and
   of those working for surplus half at most, never one working for a good still below its reserve;
   they are picked after its founding party, and never one called home for it or a scout still out.
   With none, while research is the way to a short good it can't make, one worker from a workplace
-  other than a farm still researches (Daniel to confirm). **One in five** (Daniel, 2026-12-17): while
+  other than a farm still researches (confirmed by Daniel, 2026-12-17). **One in five** (Daniel, 2026-12-17): while
   its Food is above its reserve and it has a topic, it keeps one scholar per five grown residents
   (`NPC_SCHOLAR_SHARE`, rounded down), up to the room in its Academy: past its spare hands, from its
   farmers beyond those that feed it, never from those working for other goods: one in five is the
   most it aims for, fewer when its farms can spare no more. It takes those past its spare hands only once its Food is `NPC_SCHOLAR_START_DAYS` of its
-  eating above its reserve, and keeps them until it falls below it (decided overnight, T135.12), so
+  eating above its reserve, and keeps them until it falls below it (T135.12, confirmed by Daniel, 2026-12-17), so
   they don't swap back and forth. It takes no new scholar with its Food below its reserve, and keeps
   none past what its spare hands give; none researches while its Food runs short. It keeps its topic's goods for the
   level at hand in reserve. A daughter knows what its mother knew at the founding. A city that

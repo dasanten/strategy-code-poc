@@ -86,7 +86,6 @@ number one above the highest in either table (`docs/coordination.md`: Epic numbe
 | #   | Epic                                                                  | State           |
 | --- | --------------------------------------------------------------------- | --------------- |
 | 16  | [Bandits](https://github.com/dasanten/strategy-code-poc/issues/144)   | scope only      |
-| 135 | [Research](https://github.com/dasanten/strategy-code-poc/issues/1942) | tickets written |
 
 Live progress is on each epic (sub-issue progress bar); this table only changes when an epic gets
 its tickets or closes.

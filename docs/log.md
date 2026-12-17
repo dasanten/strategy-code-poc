@@ -298,3 +298,4 @@ Every epic below is closed. The State column is what `docs/tasks.md` said when t
 | 132 | [A faster clock](https://github.com/dasanten/strategy-code-poc/issues/1774) | done |
 | 133 | [Overview and city view](https://github.com/dasanten/strategy-code-poc/issues/1780) | done |
 | 134 | [Resting cities](https://github.com/dasanten/strategy-code-poc/issues/1785) | done |
+| 135 | [Research](https://github.com/dasanten/strategy-code-poc/issues/1942) | done |
