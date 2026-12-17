@@ -44,7 +44,7 @@ people off the farms and uses up what they make too much of. It ships with a res
   its Food falls below its reserve.
   How (T135.9, `npc-cities.md`: NPC research): its Academy doesn't wait for its founding party's
   Wood and Stone while research is the way to a short good it can't make, and then one worker
-  still researches when no spare hand is free (Daniel to confirm both).
+  still researches when no spare hand is free (both confirmed by Daniel, 2026-12-17).
 - **A daughter city** an NPC city founds knows what its mother city knew at the founding.
 - **Starting from zero** (Daniel, 2026-12-16): in a new world every NPC city, whatever its size, knows
   the starting set only, as a new Player's realm does. So that they aren't
@@ -60,7 +60,7 @@ people off the farms and uses up what they make too much of. It ships with a res
   How (T135.10): a realm may begin a building of a kind it couldn't have begun only by joining a
   site begun already. "What it made before" is kept nowhere, so a workplace it took over makes what
   its own kind is built for (a smithy taken over without Smithing: Spears and Tools, not Swords), and
-  any good whose topic the realm knows (Daniel to confirm). Joining a site needs no topic; laying
+  any good whose topic the realm knows (confirmed by Daniel, 2026-12-17). Joining a site needs no topic; laying
   out a new one does. Its soldiers' Spears are given at world generation, to as many of its grown
   residents as its soldier target.
 - **One topic per Academy** (Daniel, 2026-12-16): an Academy works on one topic at a time, with a
@@ -116,5 +116,5 @@ What each costs is a balance number (`crates/csp-shared/src/balance/`); every to
 | Wagon making      | Smelting *         | carriages carry more                            | Wood, Iron         |
 | Teaching          | Drill              | skills learned faster, by doing and by training | Coins              |
 
-\* Daniel to confirm (T135.2): the topic that makes a good it takes, so that no topic takes a good
+\* Confirmed by Daniel, 2026-12-17 (T135.2): the topic that makes a good it takes, so that no topic takes a good
 only a later topic lets a realm make. Food, Wood, Stone and Coins every realm has without research.
