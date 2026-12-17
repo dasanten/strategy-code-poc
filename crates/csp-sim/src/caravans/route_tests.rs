@@ -56,6 +56,10 @@ fn carry_stock_from_the_hq_to_the_post_and_back_evening_out_with_the_escort_alon
     at_hq.insert(Good::Wood, 300.0);
     at_hq.insert(Good::Iron, 100.0);
     world.buildings[hq_wh].stock = Some(at_hq);
+    // The Books of the floor, in both, counted written as the HQ's top-up counts them (T135.8).
+    for (&g, &n) in floor.iter().filter(|(g, _)| g.book().is_some()) {
+        *world.books_written.entry(g).or_insert(0) += 2 * n.ceil() as u32;
+    }
     let wood = total(&world, Good::Wood);
     let carriage_id = world.caravans[0].carriage_id.clone();
     let (mut reached_post, mut back, mut farthest) = (false, false, 0f64);

@@ -364,6 +364,10 @@ fn takes_goods_once_the_coins_run_out_the_most_worth_first() {
     // be for as long as the trip takes.
     s.world.residents.retain(|r| r.owner.is_some() || is_armed(r));
     let mut full = stock_floor(&s.world, &s.world.buildings[goods]);
+    // The Books of its floor (T135.8) counted written, as its top-up counts them.
+    for (&g, &n) in full.iter().filter(|(g, _)| g.book().is_some()) {
+        *s.world.books_written.entry(g).or_insert(0) += n.ceil() as u32;
+    }
     for (&g, &n) in s.world.buildings[goods].stock.iter().flatten() {
         full.insert(g, n);
     }
