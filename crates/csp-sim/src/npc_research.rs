@@ -268,13 +268,15 @@ pub fn plan_topic(world: &mut WorldState, city: &City, size: i32) {
     }
 }
 
+/// Puts scholars in its Academy at a planning pass (`docs/context/research.md`: NPC cities
 /// research: scholars come from its spare hands, after Food and what is short). From `spare`, the
 /// spare hands nothing short had a use for, those who were its scholars first, then the idle and
 /// those working for surplus; never its road crew or scouts. While its Food is above its reserve it
 /// keeps one scholar in five of its grown residents (`NPC_SCHOLAR_SHARE`, Daniel, 2026-12-17):
 /// past its spare hands, from its farmers beyond those that feed it, never from those working for
-/// other goods: one in five is the most it aims for, fewer when its farms spare no more. Up to `ACADEMY_MAX_SCHOLARS`, none while its Food runs short, and
-/// below its reserve no new one and none past what its spare hands give. Returns them.
+/// other goods: one in five is the most it aims for, fewer when its farms spare no more. Up to
+/// `ACADEMY_MAX_SCHOLARS`, none while its Food runs short, and below its reserve no new one and
+/// none past what its spare hands give. Returns them.
 pub fn plan_scholars(
     world: &WorldState,
     city: &City,
@@ -394,6 +396,7 @@ pub fn plan_scholars(
     picked
 }
 
+/// How an NPC city's Food stands for its scholars (`plan_scholars`): below its reserve, above it
 /// by less than `NPC_SCHOLAR_START_DAYS` of its eating, or above that.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ScholarFood {
