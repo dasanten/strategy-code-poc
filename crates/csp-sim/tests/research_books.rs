@@ -166,7 +166,7 @@ fn taking_a_book_from_another_realms_storage_is_theft() {
         "kind": "pickUp", "residentId": "t1", "spot": { "kind": "storage", "storageId": "st" },
         "goods": { "book:mining:1": 1 },
     });
-    let reply = queue.receive(&mut world, &OrderSender::player(2, "Tobin"), &json!("q"), &take);
+    let reply = queue.receive(&world, &OrderSender::player(2, "Tobin"), &json!("q"), &take);
     assert!(matches!(reply, OrderReply::Ack { .. }), "{reply:?}");
     queue.apply_all(&mut world);
     run(&mut world, &terrain, 1);

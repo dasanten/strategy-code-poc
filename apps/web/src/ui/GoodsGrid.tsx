@@ -7,14 +7,7 @@ import {
   type PointerEvent,
 } from 'react'
 import type { Good } from '@csp/shared-types'
-import {
-  GOOD_ART,
-  goodArt,
-  GOOD_FILES,
-  goodLabel,
-  goodsAmount,
-  type GoodsItem,
-} from './goods-grid.js'
+import { goodArt, GOOD_FILES, goodLabel, goodsAmount, type GoodsItem } from './goods-grid.js'
 import { drawnSlices, onDrawnSlices } from './drawn-slices.js'
 import { LONG_PRESS_MS, longPresses } from '../map/gestures.js'
 import { PIXEL_FILES, PIXEL_GOOD, pixelArt, pixelSlice } from '../map/pixel-art.js'
@@ -25,7 +18,7 @@ const NAME_STAYS_MS = 1500
 
 /**
  * A good's icon: its slice of the pixel goods sheet wherever Daniel has drawn it, whatever the
- * map's Art style (`CONTEXT.md`: Pixel frontier); else its line art (`GOOD_ART`) in the colour of
+ * map's Art style (`CONTEXT.md`: Pixel frontier); else its line art (`goodArt`) in the colour of
  * the text around it.
  */
 export function GoodIcon({ good }: { good: Good }) {

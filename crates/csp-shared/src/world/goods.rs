@@ -124,10 +124,10 @@ impl Good {
     /// Its full name, as saves, the wire and scripts write it: a plain good's name, or
     /// `book:<topic>:<level>`.
     pub fn key(self) -> std::borrow::Cow<'static, str> {
-        match self {
-            Good::Book(b) => format!("{BOOK_PREFIX}{}:{}", b.topic.name(), b.level).into(),
-            g => g.name().into(),
+        if let Good::Book(b) = self {
+            return format!("{BOOK_PREFIX}{}:{}", b.topic.name(), b.level).into();
         }
+        self.name().into()
     }
 
     /// The good a full name ([`Good::key`]) names, if any.
@@ -144,9 +144,10 @@ impl Good {
 
     /// What it is about, if it is a Book.
     pub const fn book(self) -> Option<BookOf> {
-        match self {
-            Good::Book(b) => Some(b),
-            _ => None,
+        if let Good::Book(b) = self {
+            Some(b)
+        } else {
+            None
         }
     }
 }

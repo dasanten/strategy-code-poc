@@ -43,7 +43,7 @@ import {
 import type { Good } from '@csp/shared-types'
 import { Table } from './parts.js'
 import { goodName, forged } from './names.js'
-import { goodWeight, type PlainGood } from '../world/world.js'
+import type { PlainGood } from '../world/world.js'
 import {
   AVERAGE_STATS,
   COMBAT_SKILL_MAX,
@@ -96,7 +96,7 @@ export function CombatSection() {
               <td>{signed(a)}</td>
               <td>—</td>
               <td>{lasts(g)}</td>
-              <td>{num(goodWeight(g))}</td>
+              <td>{num(GOOD_WEIGHT[g])}</td>
             </tr>
           ))}
           {(Object.entries(PROTECTION_DEFENCE) as [PlainGood, number][]).map(([g, d]) => (
@@ -105,7 +105,7 @@ export function CombatSection() {
               <td>—</td>
               <td>{signed(-d)}</td>
               <td>{lasts(g)}</td>
-              <td>{num(goodWeight(g))}</td>
+              <td>{num(GOOD_WEIGHT[g])}</td>
             </tr>
           ))}
         </tbody>
@@ -156,7 +156,7 @@ export function CombatSection() {
                   .join(', ')}
               </td>
               <td>{num(forged(g).output[g] ?? 0)}</td>
-              <td>{num(goodWeight(g))} kg each</td>
+              <td>{num(GOOD_WEIGHT[g])} kg each</td>
             </tr>
           ))}
         </tbody>

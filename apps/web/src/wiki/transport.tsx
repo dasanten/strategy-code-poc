@@ -61,10 +61,9 @@ import {
   WORK_SKILL_MAX,
   carryCapacity,
 } from '@csp/balance'
-import type { Good } from '@csp/shared-types'
 import { GoodIcon } from '../ui/GoodsGrid.js'
 import { goods, goodName } from './names.js'
-import { goodWeight, type PlainGood } from '../world/world.js'
+import type { PlainGood } from '../world/world.js'
 import { Table } from './parts.js'
 import {
   AVERAGE_CARRY,
@@ -168,7 +167,7 @@ export function TransportSection() {
           <tr>
             <td>kg a unit</td>
             {(Object.keys(GOOD_WEIGHT) as PlainGood[]).map((g) => (
-              <td key={g}>{num(goodWeight(g))}</td>
+              <td key={g}>{num(GOOD_WEIGHT[g])}</td>
             ))}
           </tr>
         </tbody>

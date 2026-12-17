@@ -2,7 +2,7 @@
 // are twins of it, held to it by `client-twins.test.ts` (T122.8, docs/wasm-rules.md): the client
 // asks them per frame or per row.
 
-import { BOOK_WEIGHT, GOOD_KINDS, GOOD_SPECS, GOOD_WEIGHT, TOPIC_SPECS } from '@csp/balance'
+import { GOOD_KINDS, GOOD_SPECS, TOPIC_SPECS } from '@csp/balance'
 import type { Good, SkillName, Topic, Weapon } from '@csp/shared-types'
 import { SKILL_NAMES as ALL_SKILL_NAMES } from '@csp/shared-types'
 
@@ -52,9 +52,6 @@ export function bookOf(g: string): BookOf | null {
 
 /** The Book of `topic` at `level`, as a good. */
 export const bookGood = (topic: Topic, level: number): BookGood => `book:${topic}:${level}`
-
-/** What a unit of a good weighs, in kg: a Book `BOOK_WEIGHT`, whatever its topic. */
-export const goodWeight = (g: Good): number => (isBook(g) ? BOOK_WEIGHT : GOOD_WEIGHT[g])
 
 /** Goods that make a resident armed (`CONTEXT.md`: Soldier, Weapons and armour). */
 // The Rust specs check that these are the goods of `Weapon`.

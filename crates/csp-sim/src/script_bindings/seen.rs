@@ -299,7 +299,7 @@ impl<'a> ScriptBindings<'a> {
                 "realmId" => text(b.realm_id.as_ref()),
                 "x" => number(b.x),
                 "y" => number(b.y),
-                "stock" => b.stock.as_ref().map_or(Value::Null, |s| goods_view(s)),
+                "stock" => b.stock.as_ref().map_or(Value::Null, goods_view),
                 "site" => field_value(&b.site, f.r#type),
                 "teardown" => b.teardown.map_or(Value::Null, number),
                 "closed" => b.closed.map_or(Value::Null, Value::Bool),
