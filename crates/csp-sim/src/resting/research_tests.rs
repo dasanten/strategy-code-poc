@@ -124,10 +124,11 @@ fn two_cities_on_one_topic() -> (WorldState, TerrainMap, [String; 2]) {
     (world, terrain, cities)
 }
 
-/// The research done after `days`, the world played rested (the city `watched` kept awake), and in
+/// The research gained in `days`, the world played rested (the city `watched` kept awake), and in
 /// full; and how long both cities rested at once and each alone.
 fn research_after(watched: Option<&str>, days: u64) -> (f64, f64, [u64; 2]) {
     let (world, terrain, cities) = two_cities_on_one_topic();
+    let before = super::research::done(&world);
     let mut full = Play::new(world.clone(), &terrain, None, true);
     let mut rested = Play::new(world, &terrain, None, false);
     if let Some(city) = watched {
@@ -144,7 +145,7 @@ fn research_after(watched: Option<&str>, days: u64) -> (f64, f64, [u64; 2]) {
         resting[1] += u64::from(a != b);
     }
     let done = super::research::done;
-    (done(&rested.game.world), done(&full.game.world), resting)
+    (done(&rested.game.world) - before, done(&full.game.world) - before, resting)
 }
 
 /// Whether `rested` lies within `SHARE` of `full`, as goods are compared.
