@@ -29,8 +29,12 @@ pub fn knower_of_resident(r: &Resident) -> Option<String> {
 }
 
 /// The level at which `knower` knows `topic`: 1 for a known unlocking topic, the levels finished
-/// for an improvement topic; 0 for one it doesn't know.
+/// for an improvement topic; 0 for one it doesn't know. The Trade Organization's cities know every
+/// unlocking topic and no improvement level (`docs/context/research.md`: The Trade Organization).
 pub fn level_of(world: &WorldState, knower: &str, topic: Topic) -> u32 {
+    if city_by_id(world, knower).is_some_and(|c| c.trade_org.is_some()) {
+        return u32::from(!topic.spec().improvement());
+    }
     world.research.get(knower).and_then(|r| r.known.get(&topic)).copied().unwrap_or(0)
 }
 

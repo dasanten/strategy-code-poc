@@ -5,7 +5,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{BuildingKind, Good, Stock, Tile, TilePath, TrainingSubject, WallMaterial};
+use super::{BuildingKind, Good, Stock, Tile, TilePath, Topic, TrainingSubject, WallMaterial};
 
 /// What a game-run city's plan has one of its residents do (`CityJob.kind`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -23,6 +23,9 @@ pub enum CityJobKind {
     Revive,
     Scout,
     Feed,
+    /// A scholar at its Academy, its `building_id` (`docs/context/research.md`: NPC cities
+    /// research).
+    Research,
     Idle,
 }
 
@@ -211,6 +214,11 @@ pub struct CityPlan {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub march: Option<CityMarch>,
+    /// The topic its planner picked for its Academy (`docs/context/research.md`: NPC cities
+    /// research): its scholars make it the Academy's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub research: Option<Topic>,
 }
 
 /// An NPC city's soldiers out to take a workplace on a node another Organization holds

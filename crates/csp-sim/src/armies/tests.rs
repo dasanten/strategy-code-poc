@@ -243,3 +243,21 @@ fn flags_an_army_with_a_member_of_another_realm() {
     let messages: Vec<String> = armies_sound(&world).into_iter().map(|v| v.message).collect();
     assert_eq!(messages, vec!["army army1 has member b1 another realm commands"]);
 }
+
+#[test]
+fn a_member_aboard_a_carriage_gets_off_to_walk_for_the_army() {
+    // Seen in a random-order run: a passenger's army order kept them aboard, walking.
+    let mut world = setup();
+    agile(&mut world, "a2", Some("r1"), 10.0, 12.0, 10.0);
+    let k = crate::movement_test_world::carriage("k1", Some("r1"), 10.0, 12.0, None);
+    world.carriages.push(k);
+    assert_eq!(form(&mut world, "Riders", &["a2"]), "ack");
+    live_mut(&mut world, "a2").aboard = Some("k1".into());
+    let army = world.armies[0].id.clone();
+    world.armies[0].order =
+        Some(ArmyOrder::WalkTo { target: Tile { x: 20.0, y: 12.0 }, started: false });
+    step_armies(&mut world, SIZE);
+    let a2 = live(&world, "a2").expect("a2");
+    assert!(for_army(a2.order.as_ref(), &army));
+    assert_eq!(a2.aboard, None);
+}

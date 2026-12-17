@@ -424,6 +424,17 @@ pub fn step_armies(world: &mut WorldState, size: i32) {
         let members: Vec<usize> =
             world.armies[a].member_ids.iter().filter_map(|id| resident_index(world, id)).collect();
         carry_out(world, a, &members, size);
+        // One walking or attacking for it gets off their carriage first, as from an order of
+        // their own (`CONTEXT.md`: Passenger).
+        let army_id = world.armies[a].id.clone();
+        for m in members {
+            let r = &world.residents[m];
+            let on_carriage =
+                r.aboard.as_ref().is_some_and(|k| world.carriages.iter().any(|c| &c.id == k));
+            if on_carriage && for_army(r.order.as_ref(), &army_id) {
+                world.residents[m].aboard = None;
+            }
+        }
     }
 }
 

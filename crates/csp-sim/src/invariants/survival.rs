@@ -12,14 +12,16 @@ use super::{invariant, js_json, js_number, violation, Invariant};
 use crate::queries::goods::units_that_fit;
 use crate::queries::names::held;
 use crate::queries::residents::age_in_years;
-use crate::survival::{refill_source, refill_target};
+use crate::sight::InvariantViolation;
+use crate::survival::{refill_source, refill_target, DOWN_TICKS};
+use std::collections::HashSet;
 
 pub(super) const INVARIANTS: &[Invariant] = &[
     invariant("health-and-hunger-in-range", health_and_hunger_in_range),
     invariant("ages-in-range", ages_in_range),
     invariant("refilled-when-low", refilled_when_low),
     invariant("dead-leave-loot", dead_leave_loot),
-    invariant("down-do-nothing", |w, _| crate::survival::down_do_nothing(w)),
+    invariant("down-do-nothing", |w, _| down_do_nothing(w)),
     invariant("awake-alive", |w, _| crate::survival::awake_alive(w)),
 ];
 
@@ -116,4 +118,42 @@ pub fn dead_leave_loot(world: &WorldState, _: &TerrainMap) -> Out {
             violation(name, msg, &[&r.id])
         })
         .collect()
+}
+
+/// Invariant `down-do-nothing` (`CONTEXT.md`: Down): one who is Down has no order, script, queue
+/// or defence script, rides no horse or carriage (a vessel they may lie in) and is in no army; their health stays at 0; and
+/// they die within `DOWN_TICKS` of going Down, not before the tick they are due.
+pub fn down_do_nothing(world: &WorldState) -> Vec<InvariantViolation> {
+    let in_army: HashSet<&str> =
+        world.armies.iter().flat_map(|a| a.member_ids.iter().map(String::as_str)).collect();
+    let tick = world.tick as f64;
+    let mut out = Vec::new();
+    for r in &world.residents {
+        let Some(until) = r.down_until else { continue };
+        let problems = [
+            r.order
+                .as_ref()
+                .map(|o| format!("has a {} order", crate::order_meta::running_meta(o).kind)),
+            r.script.is_some().then(|| "runs a script".to_string()),
+            r.queue.is_some().then(|| "has a queue".to_string()),
+            r.interrupted.is_some().then(|| "was interrupted by a defence script".to_string()),
+            r.riding.is_some().then(|| "rides a horse".to_string()),
+            r.aboard
+                .as_deref()
+                .filter(|id| world.carriages.iter().any(|k| k.id == *id))
+                .map(|_| "is aboard a carriage".to_string()),
+            in_army.contains(r.id.as_str()).then(|| "is in an army".to_string()),
+            (r.health != 0.0).then(|| format!("has health {}", js_number(r.health))),
+            (!(until >= tick && until <= tick + DOWN_TICKS))
+                .then(|| format!("is due to die at {}", js_number(until))),
+        ];
+        for p in problems.into_iter().flatten() {
+            out.push(InvariantViolation {
+                invariant: "down-do-nothing".into(),
+                message: format!("resident {} is Down but {p}", r.id),
+                entity_ids: vec![r.id.clone()],
+            });
+        }
+    }
+    out
 }
