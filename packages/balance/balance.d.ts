@@ -1648,6 +1648,8 @@ export interface Balance {
     [key: string]: number
   }
   readonly BOOK_WEIGHT: number
+  readonly BOOK_PRICE_PER_SCHOLAR_DAY: number
+  readonly BOOK_WAREHOUSE_FLOOR: number
   readonly ACADEMY_MAX_SCHOLARS: number
   readonly SCHOLARSHIP_EFFECT: number
   readonly SCHOLARSHIP_LIMIT: number

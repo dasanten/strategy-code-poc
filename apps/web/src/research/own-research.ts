@@ -5,6 +5,7 @@
 
 import { researchFactors, type ResearchFactors } from '@csp/lang-wasm'
 import type { ResearchCard } from '@csp/shared-types'
+import { bookOf } from '../world/world.js'
 
 /** Every factor at 1: a realm that knows none of the topics. */
 const NO_FACTORS: ResearchFactors = {
@@ -18,15 +19,16 @@ const NO_FACTORS: ResearchFactors = {
   carry: 1,
 }
 
-let own: { realmId: string | null; factors: ResearchFactors } = {
+let own: { realmId: string | null; factors: ResearchFactors; known: ResearchCard['known'] } = {
   realmId: null,
   factors: NO_FACTORS,
+  known: {},
 }
 
 /** Keeps what the realm `realmId` knows, from its research card. */
 export function setOwnResearch(realmId: string | null, card: ResearchCard | undefined): void {
   if (!card) return
-  own = { realmId, factors: researchFactors(card.known) }
+  own = { realmId, factors: researchFactors(card.known), known: card.known }
 }
 
 /** Keeps what the same realm knows now, from a tick's research card; nothing without one. */
@@ -40,6 +42,17 @@ export function updateOwnResearch(card: ResearchCard | undefined): void {
  */
 export function factorsOf(realmId: string | null | undefined): ResearchFactors {
   return realmId != null && realmId === own.realmId ? own.factors : NO_FACTORS
+}
+
+/**
+ * Whether the Player's realm knows what a Book is about, as the trade form says it
+ * (`docs/context/research.md`: Book): "known" for a level it knows, "new to your realm" for one
+ * it doesn't; undefined for any other good.
+ */
+export function bookNote(good: string): string | undefined {
+  const of = bookOf(good)
+  if (!of) return undefined
+  return (own.known[of.topic] ?? 0) >= of.level ? 'known' : 'new to your realm'
 }
 
 /** What a worker's output at a workplace of `kind` is multiplied by, of the factors `f`. */

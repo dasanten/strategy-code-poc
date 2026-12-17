@@ -3,9 +3,15 @@
 // client asks them per frame or per row.
 
 import { townHallOf } from '../city/city.js'
-import { GOOD_WEIGHT, WAREHOUSE_FLOOR } from '../world/narrowed.js'
+import { GOOD_WEIGHT, unitWeight, WAREHOUSE_FLOOR } from '../world/narrowed.js'
 import { GOODS, type PlainGood } from '../world/world.js'
-import { DELIVERY_LOAD, HQ_FLOOR_FACTOR, HQ_FOOD_FLOOR_FACTOR } from '@csp/balance'
+import {
+  BOOK_WAREHOUSE_FLOOR,
+  DELIVERY_LOAD,
+  HQ_FLOOR_FACTOR,
+  HQ_FOOD_FLOOR_FACTOR,
+  TOPIC_SPECS,
+} from '@csp/balance'
 import type {
   Building,
   DeliveryQuote,
@@ -31,6 +37,14 @@ export const NO_TRADE_IN_THE_INNER_RING =
 export const PRICED_GOODS = GOODS.filter((g): g is Exclude<PlainGood, 'coins'> => g !== 'coins')
 
 /**
+ * A Book of every unlocking topic, level 1: those the Trade Organization sells and its warehouses
+ * keep (`docs/context/research.md`: The Trade Organization).
+ */
+const UNLOCKING_BOOKS = Object.entries(TOPIC_SPECS)
+  .filter(([, s]) => s.gain === 0)
+  .map(([t]) => `book:${t}:1` as Good)
+
+/**
  * The goods a finished Trade Org warehouse keeps (`CONTEXT.md`: Warehouse, Stock floor): a
  * trading post's every good, the HQ's coin warehouse its coins and its other warehouse every other
  * good. None for a warehouse that is not the Trade Organization's (its city gone) or for an HQ
@@ -39,15 +53,15 @@ export const PRICED_GOODS = GOODS.filter((g): g is Exclude<PlainGood, 'coins'> =
 export function warehouseKeeps(
   world: Pick<WorldState, 'cities' | 'buildings'>,
   b: Building,
-): readonly PlainGood[] {
+): readonly Good[] {
   if (b.kind !== 'warehouse' || b.site || b.cityId === null) return []
   const city = world.cities.find((c) => c.id === b.cityId)
-  if (city?.tradeOrg === 'post') return GOODS
+  if (city?.tradeOrg === 'post') return [...GOODS, ...UNLOCKING_BOOKS]
   if (city?.tradeOrg !== 'hq') return []
   const hall = townHallOf(world, city)
   if (!hall) return []
   const coins = b.x === hall.x + HQ_COIN_WAREHOUSE.dx && b.y === hall.y + HQ_COIN_WAREHOUSE.dy
-  return coins ? ['coins'] : PRICED_GOODS
+  return coins ? ['coins'] : [...PRICED_GOODS, ...UNLOCKING_BOOKS]
 }
 
 /**
@@ -63,7 +77,10 @@ export function stockFloor(world: Pick<WorldState, 'cities' | 'buildings'>, b: B
   const floor: Stock = {}
   const factor = (g: Good) => (!hq ? 1 : g === 'food' ? HQ_FOOD_FLOOR_FACTOR : HQ_FLOOR_FACTOR)
   // A good with no floor (the steel weapons and armour, T101.5) is not traded at a warehouse yet.
-  for (const g of keeps) if (WAREHOUSE_FLOOR[g] > 0) floor[g] = WAREHOUSE_FLOOR[g] * factor(g)
+  for (const g of keeps) {
+    const f = g.startsWith('book:') ? BOOK_WAREHOUSE_FLOOR : WAREHOUSE_FLOOR[g as PlainGood]
+    if (f > 0) floor[g] = f * factor(g)
+  }
   return floor
 }
 
@@ -147,7 +164,7 @@ export function quoteDelivery(
   let best = noDelivery
   let coins = 0
   for (let n = 1; n <= wanted; n++) {
-    const kg = n * GOOD_WEIGHT[good]
+    const kg = n * unitWeight(good)
     if (n > stock - owed || kg > DELIVERY_LOAD + 1e-9) break
     coins += priceFor(good, stock - (n - 1), floor).sell
     const fee = deliveryFee(kg, tiles)
@@ -178,7 +195,7 @@ export function quotePickUp(
   let best = noDelivery
   let price = 0
   for (let n = 1; n <= wanted; n++) {
-    const kg = n * GOOD_WEIGHT[good]
+    const kg = n * unitWeight(good)
     if (n > held || kg > DELIVERY_LOAD + 1e-9) break
     price += priceFor(good, stock + n, floor).buy
     const fee = deliveryFee(kg, tiles)
