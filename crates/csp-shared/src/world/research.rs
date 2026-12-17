@@ -19,6 +19,19 @@ pub enum Topic {
 }
 }
 
+/// The realm finished a topic, or a level of one, at an Academy (`docs/context/research.md`:
+/// Knowing a topic): said once, in the realm log.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TopicLearned {
+    pub topic: Topic,
+    /// The level now known: 1 for an unlocking topic.
+    pub level: u32,
+    pub building_id: String,
+    pub x: f64,
+    pub y: f64,
+}
+
 /// What one realm knows and has researched (`docs/context/research.md`: Knowing a topic,
 /// Progress). The realm's own, kept by its id; an NPC city is a realm of its own here, kept by
 /// its city's id.

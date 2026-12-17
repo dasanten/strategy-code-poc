@@ -134,8 +134,8 @@ fn learned(world: &WorldState) -> Vec<(Topic, u32)> {
         .events
         .iter()
         .filter_map(|e| {
-            if let RealmEventWhat::TopicLearned { topic, level, .. } = &e.what {
-                Some((*topic, *level))
+            if let RealmEventWhat::TopicLearned(t) = &e.what {
+                Some((t.topic, t.level))
             } else {
                 None
             }

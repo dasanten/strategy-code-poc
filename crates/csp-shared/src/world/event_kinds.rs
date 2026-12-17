@@ -9,7 +9,7 @@ use super::{
     DeathCause, DebtWhat, DeliveryKind, DemandHandedOver, DemandOtherIs, DemandSide, DemandTerms,
     DemandWhat, DirectOfferWhat, DroppedFieldScript, EndedWithHq, Good, HeirLapse, HorsesWhere,
     OfferEnd, PricedGood, PunishedWhat, PunishedWhere, PunishmentEnd, RallyEnded, ResourceKind,
-    SelfManagedCity, StandingMove, Stock, SwapPlace, Topic, TradeSide, TransferStuckWhy, VeinWord,
+    SelfManagedCity, StandingMove, Stock, SwapPlace, TradeSide, TransferStuckWhy, VeinWord,
 };
 
 /// What happened, by kind (`RealmEventWhat`); the rest of a `RealmEvent` says when and for whom.
@@ -796,11 +796,5 @@ pub enum RealmEventWhat {
         #[ts(optional)]
         handed_over: Option<DemandHandedOver>,
     },
-    TopicLearned {
-        topic: Topic,
-        level: u32,
-        building_id: String,
-        x: f64,
-        y: f64,
-    },
+    TopicLearned(super::TopicLearned),
 }

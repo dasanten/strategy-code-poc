@@ -16,7 +16,7 @@ use csp_shared::balance::{ACADEMY_MAX_SCHOLARS, MAP_SIZE};
 use csp_shared::footprint::is_at;
 use csp_shared::world::{
     Building, BuildingKind, Good, OrderRequest, RealmEventWhat, ResearchOrder, Resident,
-    ResidentOrder, SkillName, Stock, Tile, Topic, TopicProgress, WorldState,
+    ResidentOrder, SkillName, Stock, Tile, Topic, TopicLearned, TopicProgress, WorldState,
 };
 
 use crate::awake;
@@ -376,7 +376,13 @@ pub fn topic_finished(world: &mut WorldState, knower: &str, topic: Topic, academ
     record_event(
         world,
         Some(knower),
-        RealmEventWhat::TopicLearned { topic, level, building_id: academy_id.to_string(), x, y },
+        RealmEventWhat::TopicLearned(TopicLearned {
+            topic,
+            level,
+            building_id: academy_id.to_string(),
+            x,
+            y,
+        }),
     );
 }
 
