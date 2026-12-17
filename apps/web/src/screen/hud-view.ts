@@ -25,6 +25,7 @@ export const SIDE_TABS = [
   { id: 'diplomacy', label: 'Diplomacy', group: 'diplomacy' },
   { id: 'cities', label: 'Cities', group: 'realm' },
   { id: 'waypoints', label: 'Waypoints', group: 'realm' },
+  { id: 'research', label: 'Research', group: 'realm' },
   { id: 'scripts', label: 'Scripts', group: 'realm', screen: true },
   { id: 'realmLog', label: 'Realm log', group: 'realm' },
 ] as const satisfies readonly {

@@ -1,7 +1,7 @@
 # Control: the screen
 
 - **Sidebar:** the sidebar on the left (Screen) groups its tabs as People (Residents, Horses,
-  Armies), Diplomacy and Realm (Cities, Waypoints, Scripts, Realm log). Diplomacy is one tab with
+  Armies), Diplomacy and Realm (Cities, Waypoints, Research, Scripts, Realm log). Diplomacy is one tab with
   a tab each for Contracts, Demands, Direct offers, Alliance and Standing. A tab's button on the
   strip and a Diplomacy tab show a mark while they hold something the Player hasn't seen: what a
   notice would announce, and new lines of the realm log. _Avoid:_ tool rail, drawer (the old

@@ -1457,6 +1457,7 @@ fn names_creative_actions_as_the_sim_lists_them() {
         json!({ "action": "growUp", "residentId": "r1" }),
         json!({ "action": "kill", "residentId": "r1" }),
         json!({ "action": "moveResidents", "residentIds": ["r1"], "x": 1, "y": 2 }),
+        json!({ "action": "knowTopic", "knower": "realm1", "topic": "mining" }),
     ]
     .into_iter()
     .map(|v| serde_json::from_value(v).unwrap())
