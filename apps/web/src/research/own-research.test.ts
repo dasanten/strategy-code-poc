@@ -6,6 +6,7 @@ const card = (known: ResearchCard['known']): ResearchCard => ({
   known,
   progress: {},
   academies: {},
+  books: {},
 })
 
 describe('whether the realm knows what a Book is about, on the trade form (T135.8)', () => {

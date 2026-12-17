@@ -18,9 +18,17 @@ const card = (c: Partial<ResearchCard>): ResearchCard => ({
   known: {},
   progress: {},
   academies: {},
+  books: {},
   ...c,
 })
-const academy = { topic: null, scholars: 0, daysLeft: null, lacking: [] }
+const academy = {
+  topic: null,
+  scholars: 0,
+  daysLeft: null,
+  lacking: [],
+  book: null,
+  waitingBook: null,
+}
 const cities = [{ id: 'c1', name: 'Ashford', realmId: 'r1' }]
 const buildings = [
   { id: 'a1', kind: 'academy', cityId: 'c1', x: 4, y: 5 },
@@ -190,5 +198,21 @@ describe('what the realm holds', () => {
       'r1',
     )
     expect(held).toEqual({ iron: 5, food: 10, coal: 4 })
+  })
+})
+
+describe('a Book on the topic card (T135.7)', () => {
+  it('says what a Book of the next level the realm holds saves at an Academy', () => {
+    const tc = topicCard(card({ books: { mining: 1 } }), [], 'mining', {}, 1440)
+    expect(tc.book).toBe(
+      'Your realm has a Book of it: at an Academy it costs 25% of its work and goods',
+    )
+  })
+
+  it('says what the realm must know first, and nothing for a Book of a level it knows', () => {
+    const locked = topicCard(card({ books: { steel: 1 } }), [], 'steel', {}, 1440)
+    expect(locked.book).toBe('Your realm has a Book of it: it helps once your realm knows Arms')
+    const known = card({ known: { forestry: 2 }, books: { forestry: 2 } })
+    expect(topicCard(known, [], 'forestry', {}, 1440).book).toBeUndefined()
   })
 })

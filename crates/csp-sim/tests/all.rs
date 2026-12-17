@@ -148,6 +148,8 @@ mod research_books;
 mod research_creative;
 #[path = "research_effects.rs"]
 mod research_effects;
+#[path = "research_learning.rs"]
+mod research_learning;
 #[path = "research_tree.rs"]
 mod research_tree;
 #[path = "road_line.rs"]

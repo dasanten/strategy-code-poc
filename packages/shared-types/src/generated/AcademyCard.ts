@@ -20,4 +20,13 @@ daysLeft: number | null,
  * The goods its topic uses that it lacks, so the research stands still: none on its pile or
  * in its scholars' hands.
  */
-lacking: Array<Good>, };
+lacking: Array<Good>, 
+/**
+ * The Book here (on its pile or in its scholars' hands) that makes the level it researches cost
+ * `BOOK_COST_SHARE` of it (`docs/context/research.md`: Book); None without one.
+ */
+book: Good | null, 
+/**
+ * A Book here that helps nothing yet: the realm doesn't know what its topic needs.
+ */
+waitingBook: Good | null, };

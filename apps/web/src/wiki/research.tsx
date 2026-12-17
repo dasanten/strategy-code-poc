@@ -2,6 +2,7 @@ import {
   ACADEMY_MAX_SCHOLARS,
   BOOK_PRICE_PER_SCHOLAR_DAY,
   BOOK_WAREHOUSE_FLOOR,
+  BOOK_COST_SHARE,
   BOOK_WEIGHT,
   CROP_ROTATION_FOOD_GAIN,
   FOOTPRINT,
@@ -92,6 +93,14 @@ export function ResearchSection() {
         warehouse, {num(BOOK_WAREHOUSE_FLOOR * HQ_FLOOR_FACTOR)} at its HQ, which tops them up each
         game day. An NPC city sells the Books it holds, but buys none, as it keeps none in reserve.
         The trade form says of each Book whether your realm knows it.
+      </p>
+      <p>
+        <b>Learning from a Book:</b> a Book of a topic the realm doesn't know yet, at its Academy (on
+        the pile or in a scholar's hands), makes that topic cost {pct(BOOK_COST_SHARE)} of its work
+        and goods. The Book stays, and lacking one there, a scholar fetches it from the realm's
+        nearest storage that holds it. What the topic needs must still be known first: the
+        Academy's card says why a Book there helps nothing yet. A Book of an improvement level helps
+        with every level up to its own, and progress already made counts.
       </p>
       <p>
         <b>Pace:</b> Intellect and the skill <b>Scholarship</b> set it: twice the Intellect, twice

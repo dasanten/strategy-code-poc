@@ -1650,6 +1650,7 @@ export interface Balance {
   readonly BOOK_WEIGHT: number
   readonly BOOK_PRICE_PER_SCHOLAR_DAY: number
   readonly BOOK_WAREHOUSE_FLOOR: number
+  readonly BOOK_COST_SHARE: number
   readonly ACADEMY_MAX_SCHOLARS: number
   readonly SCHOLARSHIP_EFFECT: number
   readonly SCHOLARSHIP_LIMIT: number
