@@ -34,6 +34,21 @@ impl Good {
             Good::Book(_) => &BOOK,
         }
     }
+
+    /// What a warehouse prices one unit of the good from (`WAREHOUSE_BASE_PRICE`): its block's
+    /// `base_price`, and for a Book `BOOK_PRICE_PER_SCHOLAR_DAY` for every game day of work its
+    /// level takes one scholar (`docs/context/research.md`: Book). None for Coins.
+    pub fn base_price(self) -> Option<f64> {
+        let Some(b) = self.book() else { return self.spec().base_price };
+        let spec = b.topic.spec();
+        let growth = if spec.improvement() {
+            super::research::LEVEL_COST_GROWTH.powi(b.level.max(1) as i32 - 1)
+        } else {
+            1.0
+        };
+        let days = spec.work * growth / crate::time::TICKS_PER_GAME_DAY;
+        Some((days * super::research::BOOK_PRICE_PER_SCHOLAR_DAY).round())
+    }
 }
 
 const FOOD: GoodSpec = GoodSpec {
@@ -257,12 +272,13 @@ const ARROWS: GoodSpec = GoodSpec {
 };
 
 /// A Book (`docs/context/research.md`: Book), weighing `BOOK_WEIGHT`. Every Book
-/// shares this block whatever its topic. No price yet: buying and selling Books is T135.8.
+/// shares this block whatever its topic; its price is its topic's (`Good::base_price`). A Trade Org
+/// warehouse keeps `BOOK_WAREHOUSE_FLOOR` of each unlocking topic's (T135.8).
 const BOOK: GoodSpec = GoodSpec {
     label: "Book",
     script_text: "A Book of a topic: book:<topic>:<level>.",
     weight: super::research::BOOK_WEIGHT,
-    warehouse_floor: 0.0,
+    warehouse_floor: super::research::BOOK_WAREHOUSE_FLOOR,
     base_price: None,
     gear: None,
     wear_blows: None,

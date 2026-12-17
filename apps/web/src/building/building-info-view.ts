@@ -1,5 +1,5 @@
-import { GOODS, isBook, type PlainGood } from '../world/world.js'
-import { goodLabel } from '../ui/goods-grid.js'
+import { isBook, type PlainGood } from '../world/world.js'
+import { goodLabel, goodsIn } from '../ui/goods-grid.js'
 import { TICKS_PER_GAME_DAY, TRAINING_GROUND_MAX_TRAINEES } from '@csp/balance'
 import { buildingInfo, materialsNeeded, workNeeded } from '@csp/lang-wasm'
 import { footprintTiles } from './footprint.js'
@@ -34,8 +34,8 @@ export interface InfoLabels {
 
 /** Goods in words, in the usual order: "40 stone, 20 wood". */
 function goodsText(stock: Stock, labels: Record<Good, string>): string {
-  return GOODS.filter((g) => (stock[g] ?? 0) > 0)
-    .map((g) => `${stock[g]} ${labels[g].toLowerCase()}`)
+  return goodsIn(stock)
+    .map((g) => `${stock[g]} ${(isBook(g) ? goodLabel(g) : labels[g]).toLowerCase()}`)
     .join(', ')
 }
 

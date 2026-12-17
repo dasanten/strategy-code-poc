@@ -73,6 +73,12 @@ pub fn books_held(world: &WorldState) -> IndexMap<Good, f64> {
     out
 }
 
+/// A Book of every unlocking topic, level 1: those the Trade Organization sells, as it knows them
+/// all (`docs/context/research.md`: The Trade Organization), and its warehouses keep.
+pub fn unlocking_books() -> impl Iterator<Item = Good> {
+    Topic::ALL.iter().filter(|t| !t.spec().improvement()).map(|&t| book(t, 1))
+}
+
 /// The Books at an Academy, by title: on its pile and in its scholars' hands, as the goods it uses
 /// are (`held_at`).
 pub fn books_at(world: &WorldState, academy: &Building) -> Vec<Good> {

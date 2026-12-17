@@ -1,9 +1,12 @@
 import {
   ACADEMY_MAX_SCHOLARS,
+  BOOK_PRICE_PER_SCHOLAR_DAY,
+  BOOK_WAREHOUSE_FLOOR,
   BOOK_COST_SHARE,
   BOOK_WEIGHT,
   CROP_ROTATION_FOOD_GAIN,
   FOOTPRINT,
+  HQ_FLOOR_FACTOR,
   IRON_PLOUGHS_FOOD_GAIN,
   LEVEL_COST_GROWTH,
   LEVEL_GAIN_SHRINK,
@@ -80,6 +83,16 @@ export function ResearchSection() {
         <i>Book of Mining</i>. Losing a Book never takes away what the realm knows. A script sees a
         stock's Books under <code>books</code>, and names one in orders as{' '}
         <code>"book:mining:1"</code>.
+      </p>
+      <p>
+        <b>Buying and selling Books:</b> a Book trades as goods do, by its title: at a Trade Org
+        warehouse, at an NPC city's storage, with a wandering trader, in offers and swaps. Its price
+        comes from its topic: {num(BOOK_PRICE_PER_SCHOLAR_DAY)} coins for every game day of work its
+        level takes one scholar, moved by stock as any price. The Trade Organization knows every
+        unlocking topic and keeps {num(BOOK_WAREHOUSE_FLOOR)} Book of each at a trading post's
+        warehouse, {num(BOOK_WAREHOUSE_FLOOR * HQ_FLOOR_FACTOR)} at its HQ, which tops them up each
+        game day. An NPC city sells the Books it holds, but buys none, as it keeps none in reserve.
+        The trade form says of each Book whether your realm knows it.
       </p>
       <p>
         <b>Learning from a Book:</b> a Book of a topic the realm doesn't know yet, at its Academy (on

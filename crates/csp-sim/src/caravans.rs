@@ -33,9 +33,10 @@ use crate::queries::alliance::contract_of;
 use crate::queries::carriages::{carriage_capacity, crew_ids_of};
 use crate::queries::city::town_hall_of;
 use crate::queries::goods::{units_that_fit, units_that_fit_carriage};
-use crate::queries::names::{good_of, held, placed, ALL_GOODS};
+use crate::queries::names::{good_of, held, placed};
 use crate::queries::residents::{can_work, good_weight, is_armed, is_down, stock_weight};
 use crate::queries::trade_org::{punishers, trade_org_hq};
+use crate::queries::warehouse::caravan_goods;
 use crate::queries::warehouse_trade::owed_by;
 use crate::random::{hash_str, Mulberry32};
 use crate::residents::{new_resident, NewResident};
@@ -43,11 +44,6 @@ use crate::sight::InvariantViolation;
 use crate::trade_org::hq_layout;
 use crate::trading_posts::{restore_warehouse, storages_become_warehouses, trading_posts};
 use crate::transfers::{release_transfer, run_transfer, take_on_transfer, transfer_robbed};
-
-/// The goods caravans even out (`CARRIED`): not Food, which lives in the storages, nor coins.
-pub fn carried_goods() -> Vec<Good> {
-    ALL_GOODS.into_iter().filter(|g| *g != Good::Food && *g != Good::Coins).collect()
-}
 
 /// A caravan or wandering trader, by where it is in its list (`Convoy`): what their crews and
 /// carriages have in common (`CONTEXT.md`: Caravan crew lost).
@@ -497,7 +493,7 @@ fn send_driver(world: &mut WorldState, c: Convoy, ki: usize, hq_id: &str, size: 
 pub fn even_out(here: &Stock, there: &Stock, load: &Stock, capacity: f64) -> Stock {
     let mut room = capacity - stock_weight(load);
     let mut out = Stock::new();
-    for g in carried_goods() {
+    for g in caravan_goods() {
         let more = ((held(here, g) - held(there, g)) / 2.0).floor();
         let units = more.min((room / good_weight(g) + 1e-9).floor());
         if units <= 0.0 {
@@ -782,7 +778,7 @@ pub(crate) fn run_caravan(world: &mut WorldState, ci: usize, ri: usize, ki: usiz
     let stock = world.buildings[stop].stock.clone().unwrap_or_default();
     let tick = world.tick as f64;
     let hands = |world: &WorldState, g: Good| units_that_fit(&world.residents[ri], g, tick);
-    let carried = carried_goods();
+    let carried = caravan_goods();
     if at_storage {
         let want = caravan_food_wanted(world, ci, ki, size);
         if top_up_food(world, c, ri, stop, ki, Some(want)) {

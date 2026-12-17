@@ -100,8 +100,11 @@ impl TraderPrice {
 /// A wandering trader's prices for every good but coins (`traderPrices`).
 pub fn trader_prices(t: &Trader, carriage: &Carriage) -> Vec<TraderPrice> {
     let stock = trader_stock(t.escort_ids.len(), &carriage.load);
+    // The Books it carries too, each by its title (T135.8).
+    let books: Vec<Good> = stock.keys().copied().filter(|g| g.book().is_some()).collect();
     PRICED_GOODS
         .iter()
+        .chain(books.iter())
         .map(|&good| {
             let have = held(&stock, good);
             let p = trader_price_for(good, have);

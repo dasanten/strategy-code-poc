@@ -4,7 +4,10 @@
 // feeds the world mirror; the factors are the rules module's (`researchFactors`).
 
 import { researchFactors, type ResearchFactors } from '@csp/lang-wasm'
-import type { ResearchCard } from '@csp/shared-types'
+import { TOPIC_SPECS } from '@csp/balance'
+import type { Good, ResearchCard, Topic } from '@csp/shared-types'
+import { goodLabel } from '../ui/goods-grid.js'
+import { bookOf } from '../world/world.js'
 
 /** Every factor at 1: a realm that knows none of the topics. */
 const NO_FACTORS: ResearchFactors = {
@@ -18,15 +21,16 @@ const NO_FACTORS: ResearchFactors = {
   carry: 1,
 }
 
-let own: { realmId: string | null; factors: ResearchFactors } = {
+let own: { realmId: string | null; factors: ResearchFactors; known: ResearchCard['known'] } = {
   realmId: null,
   factors: NO_FACTORS,
+  known: {},
 }
 
 /** Keeps what the realm `realmId` knows, from its research card. */
 export function setOwnResearch(realmId: string | null, card: ResearchCard | undefined): void {
   if (!card) return
-  own = { realmId, factors: researchFactors(card.known) }
+  own = { realmId, factors: researchFactors(card.known), known: card.known }
 }
 
 /** Keeps what the same realm knows now, from a tick's research card; nothing without one. */
@@ -40,6 +44,17 @@ export function updateOwnResearch(card: ResearchCard | undefined): void {
  */
 export function factorsOf(realmId: string | null | undefined): ResearchFactors {
   return realmId != null && realmId === own.realmId ? own.factors : NO_FACTORS
+}
+
+/**
+ * Whether the Player's realm knows what a Book is about, as the trade form says it
+ * (`docs/context/research.md`: Book): "known" for a level it knows, "new to your realm" for one
+ * it doesn't; undefined for any other good.
+ */
+export function bookNote(good: string): string | undefined {
+  const of = bookOf(good)
+  if (!of) return undefined
+  return (own.known[of.topic] ?? 0) >= of.level ? 'known' : 'new to your realm'
 }
 
 /** What a worker's output at a workplace of `kind` is multiplied by, of the factors `f`. */
@@ -56,4 +71,24 @@ export function outputFactor(f: ResearchFactors, kind: string): number {
     default:
       return 1
   }
+}
+
+/**
+ * A good as the trade and offer forms name it: a Book by its topic and level, and whether the
+ * realm knows it, as "Book of Mining (new to your realm)"; any other good by its label.
+ */
+export function tradeLabel(good: Good): string {
+  const note = bookNote(good)
+  return note ? `${goodLabel(good)} (${note})` : goodLabel(good)
+}
+
+/**
+ * The Books an offer of the realm can want (T135.8): a Book of every unlocking topic, as the Trade
+ * Organization sells them, and of every improvement topic the level after the one the realm knows,
+ * the one that would help it.
+ */
+export function wantableBooks(): Good[] {
+  return (Object.entries(TOPIC_SPECS) as [Topic, { gain: number }][]).map(([t, s]) =>
+    s.gain === 0 ? (`book:${t}:1` as Good) : (`book:${t}:${(own.known[t] ?? 0) + 1}` as Good),
+  )
 }

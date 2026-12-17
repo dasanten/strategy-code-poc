@@ -198,6 +198,36 @@ fn buys_and_sells_coal_and_steel() {
     }
 }
 
+/// A trading post buys and sells a Book of an unlocking topic like any good, by its title, at a
+/// price its topic sets (`docs/context/research.md`: Book, The Trade Organization; T135.8).
+#[test]
+fn buys_and_sells_a_book_by_its_title() {
+    let mut s = post();
+    let mining =
+        Good::Book(csp_shared::world::BookOf { topic: csp_shared::world::Topic::Mining, level: 1 });
+    // One a caravan brought: written somewhere first.
+    s.set_wh(mining, 1.0);
+    s.world.books_written.insert(mining, 1);
+    let floor = stock_floor(&s.world, s.warehouse())[&mining];
+    let cost = price_for(mining, 1.0, floor).sell;
+    assert!(cost >= 300.0, "a Book costs far more than a good: {cost}");
+    s.carry(json!({ "coins": cost }));
+    assert_eq!(s.order(json!({ "kind": "buy", "good": "book:mining:1", "units": 1 })), "ack");
+    s.run();
+    assert_eq!(s.held(mining), Some(1.0));
+    assert_eq!(s.wh(mining), 0.0);
+    // Sold back for less than it cost.
+    assert_eq!(s.order(json!({ "kind": "sell", "good": "book:mining:1", "units": 1 })), "ack");
+    s.run();
+    assert_eq!(s.held(mining), None);
+    assert_eq!(s.wh(mining), 1.0);
+    let paid = s.held(Good::Coins).unwrap_or(0.0);
+    assert!(paid > 0.0 && paid < cost, "{paid} for {cost}");
+    // A Book of no unlocking topic, which no warehouse keeps, it neither buys nor sells.
+    s.carry(json!({ "book:forestry:1": 1 }));
+    assert_ne!(s.order(json!({ "kind": "sell", "good": "book:forestry:1", "units": 1 })), "ack");
+}
+
 #[test]
 fn cuts_a_purchase_down_to_what_fits_in_their_hands_and_to_the_coins_they_have() {
     let mut s = post();
