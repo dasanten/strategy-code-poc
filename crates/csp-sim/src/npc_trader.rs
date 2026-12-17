@@ -453,7 +453,7 @@ fn visit_deal(
 }
 
 /// How many times over the city's trader would take an offer `tiles` from its storage
-/// (`offerTimes`); 0 when it doesn't suit.
+/// (`offerTimes`); 0 when it doesn't suit, or names a weapon or a good with no price (a Book).
 #[allow(clippy::too_many_arguments)]
 fn offer_times(
     world: &WorldState,
@@ -465,11 +465,7 @@ fn offer_times(
     tiles: f64,
     spoken: &SpokenFor,
 ) -> f64 {
-    if is_weapon(offer.gives) || is_weapon(offer.wants) {
-        return 0.0;
-    }
-    // Nor one with a good it has no price for: a Book, until Books are priced (T135.8).
-    if !offer_priced(offer.gives) || !offer_priced(offer.wants) {
+    if [offer.gives, offer.wants].iter().any(|g| is_weapon(*g) || !offer_priced(*g)) {
         return 0.0;
     }
     let stock = npc_city_stock(world, city);
