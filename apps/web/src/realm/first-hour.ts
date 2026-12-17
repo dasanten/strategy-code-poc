@@ -10,44 +10,53 @@ import { foodDaysLine } from '../screen/selection/building-lines.js'
 import { firstDayShown } from './first-day.js'
 
 /** What each step of the card says: what to do, why it matters, and where to click. */
-const FIRST_HOUR_TEXT: Record<FirstHourStep, { label: string; why: string; where: string }> =
-  {
-    findStone: {
-      label: 'Find Stone',
-      why: 'Stone builds walls, towers and storages, and none lies by your city.',
-      where: 'A resident’s card → Explore. They take Food for the trip.',
-    },
-    buildAway: {
-      label: 'Build a workplace away from the city',
-      why: 'A quarry or mine on a far node brings what your land lacks.',
-      where: 'Realm on the switch → Build → Quarry, on the Stone you found.',
-    },
-    storageAway: {
-      label: 'Build a storage beside a far workplace',
-      why: 'Its workers and builders otherwise walk home for every load and meal.',
-      where: 'Realm on the switch → Build → Storage, next to the far workplace.',
-    },
-    pair: {
-      label: 'Pair two residents',
-      why: 'Children are how your city grows; each pair has one.',
-      where: 'A resident’s card → Pair…, beside Work and Build.',
-    },
-    foodSurplus: {
-      label: 'Reach a Food surplus so drifters come',
-      why: 'Drifters join only a city with Food to spare, and pairs wait for it too.',
-      where: 'Pick someone Idle, then the farm’s card → Send them to work here.',
-    },
-    script: {
-      label: 'Write a script and run it',
-      why: 'A script keeps a resident at a round of work while you are away.',
-      where: 'Scripts tab → New script, then Run script on a resident’s card.',
-    },
-    trade: {
-      label: 'Trade with an NPC city or a trading post',
-      why: 'Trade gets you what you can’t make yet and raises your standing.',
-      where: 'Cities tab → a city you know → its storage → Trade here.',
-    },
-  }
+const FIRST_HOUR_TEXT: Record<FirstHourStep, { label: string; why: string; where: string }> = {
+  findStone: {
+    label: 'Find Stone',
+    why: 'Stone builds storages and the Academy, and none lies by your city.',
+    where: 'A resident’s card → Explore. They take Food for the trip.',
+  },
+  buildAway: {
+    label: 'Build a workplace away from the city',
+    why: 'A quarry on a far node brings the Stone your land lacks.',
+    where: 'Realm on the switch → Build → Quarry, on the Stone you found.',
+  },
+  storageAway: {
+    label: 'Build a storage beside a far workplace',
+    why: 'Its workers and builders otherwise walk home for every load and meal.',
+    where: 'Realm on the switch → Build → Storage, next to the far workplace.',
+  },
+  academy: {
+    label: 'Build an Academy',
+    why: 'Mines, smithies, stone walls and more each need a topic, and scholars research them there.',
+    where: 'Research tab → Build an Academy, or Realm on the switch → Build → Academy.',
+  },
+  research: {
+    label: 'Research a topic',
+    why: 'Mining comes first: it opens mines, and every later topic builds on it.',
+    where: 'Research tab → Mining → Send scholars. The cleverest go first.',
+  },
+  pair: {
+    label: 'Pair two residents',
+    why: 'Children are how your city grows; each pair has one.',
+    where: 'A resident’s card → Pair…, beside Work and Build.',
+  },
+  foodSurplus: {
+    label: 'Reach a Food surplus so drifters come',
+    why: 'Drifters join only a city with Food to spare, and pairs wait for it too.',
+    where: 'Pick someone Idle, then the farm’s card → Send them to work here.',
+  },
+  script: {
+    label: 'Write a script and run it',
+    why: 'A script keeps a resident at a round of work while you are away.',
+    where: 'Scripts tab → New script, then Run script on a resident’s card.',
+  },
+  trade: {
+    label: 'Trade with an NPC city or a trading post',
+    why: 'Trade gets you what you can’t make yet and raises your standing.',
+    where: 'Cities tab → a city you know → its storage → Trade here.',
+  },
+}
 
 /** Whether the card shows: once the first-day card is done, until every step is ticked, unless hidden. */
 export function firstHourShown(card: FirstHour, firstDay: FirstDay): boolean {
@@ -142,8 +151,11 @@ export function promptNow(
   return { show: true, seen: { day, open: true } }
 }
 
-/** The prompts that come up after the first day (`CONTEXT.md`: Pairing prompt, Food prompt). */
-export type PromptKind = 'pair' | 'food'
+/**
+ * The prompts that come up after the first day (`CONTEXT.md`: Pairing prompt, Food prompt,
+ * Research prompt).
+ */
+export type PromptKind = 'pair' | 'food' | 'scholars' | 'topic'
 
 /** What this browser keeps of each prompt for a realm. */
 export type PromptsSeen = Partial<Record<PromptKind, PromptSeen>>
