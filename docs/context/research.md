@@ -80,11 +80,14 @@ What each costs is a balance number (`crates/csp-shared/src/balance/`); every to
 | Crop rotation   |                         | more Food per farmer               | Wood               |
 | Iron ploughs    | Crop rotation, Smithing | more Food per farmer again         | Iron, Tools        |
 
-| Improvement topic | Needs   | Each level gives                                | Takes besides Food |
-| ----------------- | ------- | ----------------------------------------------- | ------------------ |
-| Forestry          |         | more Wood from a lumber camp                    | Wood, Tools        |
-| Deep mining       | Mining  | more from quarries and mines                    | Stone, Iron        |
-| Building methods  |         | faster building, tearing down and repairing     | Wood, Stone        |
-| Fortification     | Masonry | stronger walls, gates and towers                | Stone, Steel       |
-| Wagon making      |         | carriages carry more                            | Wood, Iron         |
-| Teaching          | Drill   | skills learned faster, by doing and by training | Coins              |
+| Improvement topic | Needs              | Each level gives                                | Takes besides Food |
+| ----------------- | ------------------ | ----------------------------------------------- | ------------------ |
+| Forestry          | Smithing *         | more Wood from a lumber camp                    | Wood, Tools        |
+| Deep mining       | Mining, Smelting * | more from quarries and mines                    | Stone, Iron        |
+| Building methods  |                    | faster building, tearing down and repairing     | Wood, Stone        |
+| Fortification     | Masonry, Steel *   | stronger walls, gates and towers                | Stone, Steel       |
+| Wagon making      | Smelting *         | carriages carry more                            | Wood, Iron         |
+| Teaching          | Drill              | skills learned faster, by doing and by training | Coins              |
+
+\* Daniel to confirm (T135.2): the topic that makes a good it takes, so that no topic takes a good
+only a later topic lets a realm make. Food, Wood, Stone and Coins every realm has without research.

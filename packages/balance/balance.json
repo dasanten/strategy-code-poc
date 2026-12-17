@@ -1124,6 +1124,8 @@
   "ACADEMY_MAX_SCHOLARS": 6.0,
   "SCHOLARSHIP_EFFECT": 0.01,
   "SCHOLARSHIP_LIMIT": 1.0,
+  "LEVEL_COST_GROWTH": 1.5,
+  "LEVEL_GAIN_SHRINK": 0.8,
   "TOPIC_SPECS": {
     "mining": {
       "label": "Mining",
@@ -1134,7 +1136,354 @@
         "wood": 20.0,
         "stone": 20.0
       },
-      "work": 2160.0
+      "work": 2160.0,
+      "makes": [
+        "ironOre",
+        "goldOre",
+        "coal"
+      ],
+      "gain": 0.0
+    },
+    "smelting": {
+      "label": "Smelting",
+      "gives": "the smelter: Iron from iron ore",
+      "needs": [
+        "mining"
+      ],
+      "goods": {
+        "food": 30.0,
+        "stone": 20.0,
+        "ironOre": 20.0
+      },
+      "work": 2880.0,
+      "makes": [
+        "iron"
+      ],
+      "gain": 0.0
+    },
+    "smithing": {
+      "label": "Smithing",
+      "gives": "the smithy: Spears and Tools",
+      "needs": [
+        "smelting"
+      ],
+      "goods": {
+        "food": 40.0,
+        "wood": 20.0,
+        "iron": 15.0
+      },
+      "work": 3600.0,
+      "makes": [
+        "spear",
+        "tools"
+      ],
+      "gain": 0.0
+    },
+    "arms": {
+      "label": "Arms",
+      "gives": "iron Swords, Shields and Armour",
+      "needs": [
+        "smithing"
+      ],
+      "goods": {
+        "food": 50.0,
+        "iron": 25.0
+      },
+      "work": 4320.0,
+      "makes": [
+        "sword",
+        "shield",
+        "armour"
+      ],
+      "gain": 0.0
+    },
+    "steel": {
+      "label": "Steel",
+      "gives": "Steel, and steel Swords, Shields and Armour",
+      "needs": [
+        "arms"
+      ],
+      "goods": {
+        "food": 60.0,
+        "iron": 30.0,
+        "coal": 30.0
+      },
+      "work": 5760.0,
+      "makes": [
+        "steel",
+        "steelSword",
+        "steelShield",
+        "steelArmour"
+      ],
+      "gain": 0.0
+    },
+    "minting": {
+      "label": "Minting",
+      "gives": "the mint: Coins from gold ore",
+      "needs": [
+        "smelting"
+      ],
+      "goods": {
+        "food": 40.0,
+        "goldOre": 20.0
+      },
+      "work": 3600.0,
+      "makes": [
+        "coins"
+      ],
+      "gain": 0.0
+    },
+    "archery": {
+      "label": "Archery",
+      "gives": "Bows and Arrows",
+      "needs": [
+        "smithing"
+      ],
+      "goods": {
+        "food": 40.0,
+        "wood": 30.0,
+        "iron": 10.0
+      },
+      "work": 3600.0,
+      "makes": [
+        "bow",
+        "arrows"
+      ],
+      "gain": 0.0
+    },
+    "crossbows": {
+      "label": "Crossbows",
+      "gives": "the Crossbow",
+      "needs": [
+        "archery",
+        "arms"
+      ],
+      "goods": {
+        "food": 50.0,
+        "wood": 30.0,
+        "iron": 20.0
+      },
+      "work": 5040.0,
+      "makes": [
+        "crossbow"
+      ],
+      "gain": 0.0
+    },
+    "drill": {
+      "label": "Drill",
+      "gives": "the training ground",
+      "needs": [],
+      "goods": {
+        "food": 20.0,
+        "wood": 30.0
+      },
+      "work": 2160.0,
+      "makes": [],
+      "gain": 0.0
+    },
+    "masonry": {
+      "label": "Masonry",
+      "gives": "stone walls and gates",
+      "needs": [],
+      "goods": {
+        "food": 20.0,
+        "stone": 40.0
+      },
+      "work": 2160.0,
+      "makes": [],
+      "gain": 0.0
+    },
+    "towers": {
+      "label": "Towers",
+      "gives": "towers, of wood or stone",
+      "needs": [
+        "masonry"
+      ],
+      "goods": {
+        "food": 30.0,
+        "wood": 30.0,
+        "stone": 30.0
+      },
+      "work": 2880.0,
+      "makes": [],
+      "gain": 0.0
+    },
+    "siege": {
+      "label": "Siege",
+      "gives": "the ram",
+      "needs": [
+        "smithing"
+      ],
+      "goods": {
+        "food": 50.0,
+        "wood": 40.0,
+        "iron": 15.0
+      },
+      "work": 4320.0,
+      "makes": [],
+      "gain": 0.0
+    },
+    "catapults": {
+      "label": "Catapults",
+      "gives": "the catapult",
+      "needs": [
+        "siege",
+        "masonry"
+      ],
+      "goods": {
+        "food": 60.0,
+        "wood": 40.0,
+        "stone": 40.0,
+        "iron": 20.0
+      },
+      "work": 5760.0,
+      "makes": [],
+      "gain": 0.0
+    },
+    "boats": {
+      "label": "Boats",
+      "gives": "the haven and the boat",
+      "needs": [],
+      "goods": {
+        "food": 20.0,
+        "wood": 40.0
+      },
+      "work": 2160.0,
+      "makes": [],
+      "gain": 0.0
+    },
+    "ships": {
+      "label": "Ships",
+      "gives": "the ship",
+      "needs": [
+        "boats",
+        "smithing"
+      ],
+      "goods": {
+        "food": 50.0,
+        "wood": 60.0,
+        "iron": 20.0
+      },
+      "work": 5040.0,
+      "makes": [],
+      "gain": 0.0
+    },
+    "cropRotation": {
+      "label": "Crop rotation",
+      "gives": "more Food per farmer",
+      "needs": [],
+      "goods": {
+        "food": 30.0,
+        "wood": 30.0
+      },
+      "work": 2880.0,
+      "makes": [],
+      "gain": 0.0
+    },
+    "ironPloughs": {
+      "label": "Iron ploughs",
+      "gives": "more Food per farmer again",
+      "needs": [
+        "cropRotation",
+        "smithing"
+      ],
+      "goods": {
+        "food": 50.0,
+        "iron": 20.0,
+        "tools": 10.0
+      },
+      "work": 4320.0,
+      "makes": [],
+      "gain": 0.0
+    },
+    "forestry": {
+      "label": "Forestry",
+      "gives": "more Wood from a lumber camp",
+      "needs": [
+        "smithing"
+      ],
+      "goods": {
+        "food": 30.0,
+        "wood": 30.0,
+        "tools": 5.0
+      },
+      "work": 2880.0,
+      "makes": [],
+      "gain": 0.1
+    },
+    "deepMining": {
+      "label": "Deep mining",
+      "gives": "more from quarries and mines",
+      "needs": [
+        "mining",
+        "smelting"
+      ],
+      "goods": {
+        "food": 40.0,
+        "stone": 30.0,
+        "iron": 10.0
+      },
+      "work": 3600.0,
+      "makes": [],
+      "gain": 0.1
+    },
+    "buildingMethods": {
+      "label": "Building methods",
+      "gives": "faster building, tearing down and repairing",
+      "needs": [],
+      "goods": {
+        "food": 30.0,
+        "wood": 30.0,
+        "stone": 30.0
+      },
+      "work": 2880.0,
+      "makes": [],
+      "gain": 0.1
+    },
+    "fortification": {
+      "label": "Fortification",
+      "gives": "stronger walls, gates and towers",
+      "needs": [
+        "masonry",
+        "steel"
+      ],
+      "goods": {
+        "food": 40.0,
+        "stone": 40.0,
+        "steel": 10.0
+      },
+      "work": 4320.0,
+      "makes": [],
+      "gain": 0.1
+    },
+    "wagonMaking": {
+      "label": "Wagon making",
+      "gives": "carriages carry more",
+      "needs": [
+        "smelting"
+      ],
+      "goods": {
+        "food": 30.0,
+        "wood": 30.0,
+        "iron": 10.0
+      },
+      "work": 2880.0,
+      "makes": [],
+      "gain": 0.1
+    },
+    "teaching": {
+      "label": "Teaching",
+      "gives": "skills learned faster, by doing and by training",
+      "needs": [
+        "drill"
+      ],
+      "goods": {
+        "food": 40.0,
+        "coins": 50.0
+      },
+      "work": 3600.0,
+      "makes": [],
+      "gain": 0.1
     }
   },
   "ARMY_SPREAD": 4.0,

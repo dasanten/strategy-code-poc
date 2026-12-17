@@ -9,8 +9,9 @@
 
 pub mod card;
 pub mod knowledge;
+pub mod tree;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{ACADEMY_MAX_SCHOLARS, MAP_SIZE};
 use csp_shared::footprint::is_at;
@@ -36,22 +37,11 @@ use crate::world_index::{building_index, resident_index};
 pub use knowledge::{
     academy_holder, knower_of_building, knower_of_resident, knows, level_of, next_level,
 };
+pub use tree::{gain_up_to, level_cost, level_gain, researched_elsewhere, topic_problem};
 
 /// The topic a value names, if it names one.
 pub fn topic_of(name: &str) -> Option<Topic> {
     Topic::ALL.iter().copied().find(|t| t.name() == name)
-}
-
-/// The scholars' work one level of a topic takes, and the goods it uses up (`TopicSpec`). Every
-/// level costs the same until improvement topics have levels (T135.2).
-pub fn level_cost(topic: Topic, _level: u32) -> (f64, Stock) {
-    let spec = topic.spec();
-    let goods = spec.goods.0.iter().filter_map(|&(g, n)| Some((good_of_name(g)?, n))).collect();
-    (spec.work, goods)
-}
-
-fn good_of_name(name: &str) -> Option<Good> {
-    crate::queries::names::good_of(name)
 }
 
 /// A finished, standing Academy.
@@ -70,12 +60,6 @@ pub fn scholars_of<'w>(world: &'w WorldState, academy: &Building) -> Vec<&'w Res
                 && is_at((r.x as i32, r.y as i32), placed(academy), MAP_SIZE)
         })
         .collect()
-}
-
-/// Why the topic can't be researched at an Academy of `knower` (`docs/context/research.md`:
-/// Knowing a topic): known already. T135.2 adds the topic tree and one topic per Academy.
-pub fn topic_problem(world: &WorldState, knower: &str, topic: Topic) -> Option<String> {
-    knows(world, knower, topic).then(|| format!("the realm knows {} already", topic.spec().label))
 }
 
 /// Checks a research order (`docs/context/research.md`: Scholar): a grown resident of the
@@ -123,6 +107,10 @@ pub fn validate_research(
     if let (Some(topic), Some(knower)) = (topic, knower.as_deref()) {
         if let Some(problem) = topic_problem(world, knower, topic) {
             return Some(problem);
+        }
+        if researched_elsewhere(world, knower, topic, &academy.id) {
+            let label = topic.spec().label;
+            return Some(format!("another Academy of the realm researches {label}"));
         }
     }
     let already =
@@ -275,16 +263,27 @@ pub fn step_research(world: &mut WorldState) {
             None => crews.push((b, vec![i])),
         }
     }
+    // A realm's topics worked on this tick: one Academy each, the first (One topic per Academy).
+    let mut worked: HashSet<(String, Topic)> = HashSet::new();
     for (b, scholars) in crews {
-        research_at(world, b, &scholars, tick);
+        research_at(world, b, &scholars, tick, &mut worked);
     }
 }
 
 /// A tick of research by `scholars` at the Academy at `b` (`step_research`).
-fn research_at(world: &mut WorldState, b: usize, scholars: &[usize], tick: f64) {
+fn research_at(
+    world: &mut WorldState,
+    b: usize,
+    scholars: &[usize],
+    tick: f64,
+    worked: &mut HashSet<(String, Topic)>,
+) {
     let academy = &world.buildings[b];
     let Some(topic) = academy.topic else { return }; // they wait for a topic
     let Some(knower) = knower_of_resident(&world.residents[scholars[0]]) else { return };
+    if !worked.insert((knower.clone(), topic)) {
+        return; // another of the realm's Academies works on it
+    }
     if topic_problem(world, &knower, topic).is_some() {
         return; // known by now: they wait for another
     }
@@ -368,10 +367,13 @@ pub fn topic_finished(world: &mut WorldState, knower: &str, topic: Topic, academ
     let entry = world.research.entry(knower.to_string()).or_default();
     entry.progress.shift_remove(&topic);
     entry.known.insert(topic, level);
+    // An improvement topic goes on to its next level where it is (Improvement topic).
+    let unlocking = !topic.spec().improvement();
     // all: the realm's Academies, resting or not.
     for i in 0..world.buildings.len() {
         let b = &world.buildings[i];
-        if b.kind == BuildingKind::Academy
+        if unlocking
+            && b.kind == BuildingKind::Academy
             && b.topic == Some(topic)
             && (b.id == academy_id || academy_holder(world, b).as_deref() == Some(knower))
         {

@@ -34,7 +34,7 @@ const SIZE: i32 = 32;
 const SCRIPT: u64 = 1;
 
 /// Mara's realm r1 (Player 1) with city c1 and a finished Academy at (6, 6), its pile empty.
-fn academy_world() -> (WorldState, TerrainMap) {
+pub(crate) fn academy_world() -> (WorldState, TerrainMap) {
     let terrain =
         TerrainMap { size: SIZE, tiles: vec![Terrain::Plains as u8; (SIZE * SIZE) as usize] };
     let mut world = create_world(&terrain, 1);
@@ -59,7 +59,7 @@ fn academy_world() -> (WorldState, TerrainMap) {
 }
 
 /// A grown resident of r1 on (x, y), Intellect 10, no skills, with their own Food.
-fn add(world: &mut WorldState, id: &str, x: f64, y: f64) -> usize {
+pub(crate) fn add(world: &mut WorldState, id: &str, x: f64, y: f64) -> usize {
     let mut m = Mulberry32::new(world.residents.len() as f64 + 1.0);
     let fields = NewResident { id, owner: Some("r1"), city_id: Some("c1"), x, y, tick: 0.0 };
     let mut r = new_resident(&mut || m.next(), &fields, None);
@@ -76,7 +76,7 @@ fn academy(world: &WorldState) -> &Building {
     world.buildings.iter().find(|b| b.id == "ac").unwrap()
 }
 
-fn pile(world: &mut WorldState, goods: Value) {
+pub(crate) fn pile(world: &mut WorldState, goods: Value) {
     let goods: Stock = serde_json::from_value(goods).unwrap();
     world.piles.retain(|p| !(p.x == 6.0 && p.y == 6.0));
     world.piles.push(Pile { id: "acpile".into(), x: 6.0, y: 6.0, goods });
@@ -87,13 +87,13 @@ fn on_pile(world: &WorldState, g: Good) -> f64 {
     p.and_then(|p| p.goods.get(&g).copied()).unwrap_or(0.0)
 }
 
-struct Queue(OrderQueue);
+pub(crate) struct Queue(OrderQueue);
 
 impl Queue {
-    fn new(terrain: &TerrainMap) -> Self {
+    pub(crate) fn new(terrain: &TerrainMap) -> Self {
         Queue(OrderQueue::new(order_kinds(), Some(Arc::new(terrain.clone()))))
     }
-    fn send(&mut self, world: &mut WorldState, order: Value) -> String {
+    pub(crate) fn send(&mut self, world: &mut WorldState, order: Value) -> String {
         let reply = self.0.receive(world, &OrderSender::player(1, "Mara"), &json!("q"), &order);
         self.0.apply_all(world);
         match reply {
@@ -103,7 +103,7 @@ impl Queue {
     }
 }
 
-fn research(id: &str, topic: Option<&str>) -> Value {
+pub(crate) fn research(id: &str, topic: Option<&str>) -> Value {
     let mut o = json!({ "kind": "research", "residentId": id });
     if let Some(t) = topic {
         o["topic"] = json!(t);
@@ -113,7 +113,7 @@ fn research(id: &str, topic: Option<&str>) -> Value {
 
 /// Steps the world `ticks` times, everyone fed, every invariant holding after each step.
 #[track_caller]
-fn run(world: &mut WorldState, terrain: &TerrainMap, ticks: usize) {
+pub(crate) fn run(world: &mut WorldState, terrain: &TerrainMap, ticks: usize) {
     let mut scratch = Scratch::default();
     for _ in 0..ticks {
         for r in &mut world.residents {
@@ -125,11 +125,11 @@ fn run(world: &mut WorldState, terrain: &TerrainMap, ticks: usize) {
     }
 }
 
-fn progress(world: &WorldState, topic: Topic) -> Option<TopicProgress> {
+pub(crate) fn progress(world: &WorldState, topic: Topic) -> Option<TopicProgress> {
     world.research.get("r1").and_then(|r| r.progress.get(&topic)).cloned()
 }
 
-fn learned(world: &WorldState) -> Vec<(Topic, u32)> {
+pub(crate) fn learned(world: &WorldState) -> Vec<(Topic, u32)> {
     world
         .events
         .iter()

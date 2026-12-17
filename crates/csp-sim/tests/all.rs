@@ -142,6 +142,8 @@ mod relocate_steps;
 mod repairing;
 #[path = "research.rs"]
 mod research;
+#[path = "research_tree.rs"]
+mod research_tree;
 #[path = "road_line.rs"]
 mod road_line;
 #[path = "roads.rs"]

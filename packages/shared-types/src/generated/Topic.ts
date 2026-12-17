@@ -3,4 +3,4 @@
 /**
  * The topics a realm can research (`docs/context/research.md`: Topic).
  */
-export type Topic = "mining";
+export type Topic = "mining" | "smelting" | "smithing" | "arms" | "steel" | "minting" | "archery" | "crossbows" | "drill" | "masonry" | "towers" | "siege" | "catapults" | "boats" | "ships" | "cropRotation" | "ironPloughs" | "forestry" | "deepMining" | "buildingMethods" | "fortification" | "wagonMaking" | "teaching";

@@ -15,6 +15,10 @@ export interface TopicInfo {
   goods: Partial<Record<Good, number>>
   /** The scholar-ticks of work its first level takes, at the average pace. */
   work: number
+  /** The goods knowing an unlocking topic lets a realm make. */
+  makes: readonly Good[]
+  /** What an improvement topic's first level gives, as a share more; 0 for an unlocking topic. */
+  gain: number
 }
 
 /** Every topic, in the table's order. */
@@ -26,14 +30,31 @@ export const TOPIC_NAMES = Object.keys(TOPICS) as Topic[]
 /** A topic as the UI names it: "Mining". */
 export const topicLabel = (t: Topic): string => TOPICS[t].label
 
+/** Whether a topic has levels without end (`docs/context/research.md`: Improvement topic). */
+export const isImprovement = (t: Topic): boolean => TOPICS[t].gain > 0
+
+/** A level of a topic as the UI names it: "Mining", or "Forestry level 2" for an improvement. */
+export const levelLabel = (t: Topic, level: number): string =>
+  isImprovement(t) ? `${topicLabel(t)} level ${level}` : topicLabel(t)
+
 /**
- * The topics an Academy of the realm can take up now: those it does not know yet whose `needs`
- * it knows (`docs/context/research.md`: Knowing a topic).
+ * The topics the realm can take up now at the Academy `academyId`: those whose `needs` it knows,
+ * but no unlocking topic it knows already and none another of its Academies works on
+ * (`docs/context/research.md`: Topic tree, One topic per Academy).
  */
-export function openTopics(card: Pick<ResearchCard, 'known'> | null | undefined): Topic[] {
+export function openTopics(
+  card: Pick<ResearchCard, 'known' | 'academies'> | null | undefined,
+  academyId?: string,
+): Topic[] {
   const known = card?.known ?? {}
+  const elsewhere = Object.entries(card?.academies ?? {})
+    .filter(([id]) => id !== academyId)
+    .map(([, a]) => a.topic)
   return TOPIC_NAMES.filter(
-    (t) => known[t] === undefined && TOPICS[t].needs.every((n) => known[n] !== undefined),
+    (t) =>
+      (isImprovement(t) || known[t] === undefined) &&
+      TOPICS[t].needs.every((n) => known[n] !== undefined) &&
+      !elsewhere.includes(t),
   )
 }
 
@@ -51,7 +72,8 @@ export function academyLines(
   const topic = academy.topic
   if (!topic) return ['No topic yet: a scholar picks one when they start researching here']
   const share = card.progress[topic] ?? 0
-  const lines = [`Researching ${topicLabel(topic)}: ${Math.floor(share * 100)}%`]
+  const level = (card.known[topic] ?? 0) + 1
+  const lines = [`Researching ${levelLabel(topic, level)}: ${Math.floor(share * 100)}%`]
   const scholars = academy.scholars
   lines.push(
     scholars === 0

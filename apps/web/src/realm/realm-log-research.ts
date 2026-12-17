@@ -4,12 +4,12 @@
  */
 import type { RealmEvent } from '@csp/shared-types'
 import type { EventLine } from './realm-log.js'
-import { TOPICS, topicLabel } from '../research/research-view.js'
+import { TOPICS, levelLabel } from '../research/research-view.js'
 
-/** "Your realm now knows Mining: mines: iron ore, gold ore and coal." */
+/** "Your realm now knows Mining: mines: iron ore, gold ore and coal.", or "Forestry level 2". */
 export function researchLine(e: Extract<RealmEvent, { kind: 'topicLearned' }>): EventLine {
   return {
-    text: `Your realm now knows ${topicLabel(e.topic)}: ${TOPICS[e.topic].gives}.`,
+    text: `Your realm now knows ${levelLabel(e.topic, e.level)}: ${TOPICS[e.topic].gives}.`,
     tone: 'info',
     places: [{ name: 'the Academy', x: e.x, y: e.y }],
   }

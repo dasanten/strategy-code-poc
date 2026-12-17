@@ -1,8 +1,15 @@
-import { ACADEMY_MAX_SCHOLARS, FOOTPRINT, SCHOLARSHIP_LIMIT, SKILL_MAX } from '@csp/balance'
+import {
+  ACADEMY_MAX_SCHOLARS,
+  FOOTPRINT,
+  LEVEL_COST_GROWTH,
+  LEVEL_GAIN_SHRINK,
+  SCHOLARSHIP_LIMIT,
+  SKILL_MAX,
+} from '@csp/balance'
 import { goods } from './names.js'
 import { Table } from './parts.js'
 import { buildCosts, duration, num, pct } from './wiki-view.js'
-import { TOPICS, TOPIC_NAMES, topicLabel } from '../research/research-view.js'
+import { TOPICS, TOPIC_NAMES, isImprovement, topicLabel } from '../research/research-view.js'
 
 /** Research (`docs/context/research.md`): Academies, scholars, topics and their cost. */
 export function ResearchSection() {
@@ -22,11 +29,21 @@ export function ResearchSection() {
         many topics at once as it has Academies at work, but never one topic in two of them.
       </p>
       <p>
-        <b>Research:</b> a grown resident standing on a finished Academy of their realm researches
-        there with the Research task: <i>Research</i> on the Academy's card, a Research step in a
-        queue, or a script's <code>research("mining")</code>. Naming a topic sets the Academy's
-        topic for all its scholars; without one they research the topic it has, and with none they
-        wait and say so. A scholar makes no goods meanwhile.
+        <b>Research:</b> a grown resident standing on a finished Academy researches there with the
+        Research task: <i>Research</i> on the Academy's card, a Research step in a queue, or a
+        script's <code>research("mining")</code>. Naming a topic sets the Academy's topic for all
+        its scholars; without one they research the topic it has, and with none they wait and say
+        so. A scholar makes no goods meanwhile. Like a workplace an Academy has no owner: it
+        researches for the realm whose scholars are at it, and another realm's residents can't join
+        them there.
+      </p>
+      <p>
+        <b>The tree:</b> a topic can need others known first, and can't be begun before. An{' '}
+        <b>unlocking topic</b> lets a realm build or make something new, researched once. An{' '}
+        <b>improvement topic</b> has levels without end: each costs {pct(LEVEL_COST_GROWTH - 1)}{' '}
+        more work and goods than the one before and gives {pct(LEVEL_GAIN_SHRINK)} of what the one
+        before gave, and its Academy goes on to the next level by itself. A realm never researches
+        one topic in two Academies at once.
       </p>
       <p>
         <b>Cost:</b> a topic takes scholars' time and goods, used up as a smelter uses ore: one unit
@@ -58,9 +75,13 @@ export function ResearchSection() {
               <tr key={t}>
                 <td>{spec.label}</td>
                 <td>{spec.needs.length ? spec.needs.map(topicLabel).join(', ') : '—'}</td>
-                <td>{spec.gives}</td>
+                <td>
+                  {spec.gives}
+                  {isImprovement(t) && `: ${pct(spec.gain)} more at the first level`}
+                </td>
                 <td>
                   {goods(spec.goods)} and {duration(spec.work)} of one average scholar's work
+                  {isImprovement(t) && ', the first level'}
                 </td>
               </tr>
             )
