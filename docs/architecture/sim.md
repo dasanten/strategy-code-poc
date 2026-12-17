@@ -192,7 +192,8 @@ no blow has to wake the city with `Why::Changed` itself.**
 17. `step_punishments`: the Trade Organization punishes.
 18. `step_npc_cities`: every NPC city's planning pass and orders (`npc_behaviour`).
 19. `equipment::settle_all`: so scripts see the slots the cities filled.
-20. `run_npc_scripts`: the NPC residents' scripts.
+20. `run_npc_scripts`: the NPC residents' scripts; one whose order is under way decides every
+    `NPC_DECIDE_TICKS` ticks.
 21. `keep_down_still`: an order the cities gave someone Down ends.
 22. `step_moves_and_fights`: `FINE_STEPS` times (`fine_steps`, ADR 0049), everyone walks at most a
     tile (the Walking part; nobody moves without it) and then fights, the list below.
