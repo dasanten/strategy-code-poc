@@ -9,6 +9,7 @@ import type { CityTrader } from "./CityTrader.js";
 import type { NodeTaking } from "./NodeTaking.js";
 import type { ScoutTrip } from "./ScoutTrip.js";
 import type { Tile } from "./Tile.js";
+import type { Topic } from "./Topic.js";
 
 /**
  * What a city the game runs decided at its last planning pass (`CityPlan`).
@@ -36,4 +37,9 @@ siteEscort?: Array<string>,
  * Its soldiers marching on a city of the Organization it retaliates against
  * (`CONTEXT.md`: Retaliating).
  */
-march?: CityMarch, };
+march?: CityMarch, 
+/**
+ * The topic its planner picked for its Academy (`docs/context/research.md`: NPC cities
+ * research): its scholars make it the Academy's.
+ */
+research?: Topic, };

@@ -224,7 +224,12 @@ pub fn lacks_past_party(world: &WorldState, city: &City, project: &CityProject) 
     use crate::queries::building::{build_materials_of, materials_needed};
     use csp_shared::balance::NPC_WALL_TILES_PER_TRIP;
     let CityProject::Build { building, x, y, material } = project else { return Vec::new() };
+    // Its farms and its workplaces for Wood and Stone never wait; nor its Academy while research is
+    // the way to a good it is short of and can't make yet (`docs/context/research.md`: NPC cities
+    // research; T135.9, Daniel to confirm).
     if matches!(building, BuildingKind::Farm | BuildingKind::LumberCamp | BuildingKind::Quarry)
+        || (*building == BuildingKind::Academy
+            && crate::npc_research::researches_for_short(world, city))
         || kept_for_party(world, city).is_none()
     {
         return Vec::new();
@@ -1266,6 +1271,7 @@ pub fn found_daughter(world: &mut WorldState, city_id: &str) -> Option<String> {
     // it (`daughter_supplied`; Daniel, 2026-11-19, #1438).
     plan.full_since = None;
     crate::temperament::inherit_temperament(world, city_id, &daughter);
+    crate::npc_research::inherit_knowledge(world, city_id, &daughter);
     raise_standing_both_ways(world, city_id, &daughter, NPC_FOUND_STANDING);
     Some(daughter)
 }

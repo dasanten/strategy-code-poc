@@ -345,6 +345,8 @@ fn counts_no_founding_material_short_while_anything_else_is() {
 /// A full town staged at `residents`, with a site ready and full since `days` ago (`fullFor`).
 fn full_for(residents: usize, days: f64) -> Town {
     let mut t = full_town(1300);
+    // Its Academy up, else it builds it (`docs/context/research.md`).
+    crate::npc_research::give_academy(&mut t.world, &t.terrain, &t.city.clone());
     let mut m = Mulberry32::new(13.0);
     let home = t.home();
     let city = t.city.clone();

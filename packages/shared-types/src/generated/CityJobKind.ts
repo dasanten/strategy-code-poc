@@ -3,4 +3,4 @@
 /**
  * What a game-run city's plan has one of its residents do (`CityJob.kind`).
  */
-export type CityJobKind = "soldier" | "teach" | "train" | "farm" | "work" | "build" | "road" | "trade" | "found" | "revive" | "scout" | "feed" | "idle";
+export type CityJobKind = "soldier" | "teach" | "train" | "farm" | "work" | "build" | "road" | "trade" | "found" | "revive" | "scout" | "feed" | "research" | "idle";

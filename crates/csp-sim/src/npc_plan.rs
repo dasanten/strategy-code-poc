@@ -217,6 +217,7 @@ pub fn plan_city(
         taking: None,
         site_escort: None,
         march: None,
+        research: None,
     });
     plan.planned_at = tick;
     let Some(city) = city_by_id(world, city_id).cloned() else {
@@ -244,6 +245,8 @@ pub fn plan_city(
             pair_adults(world, &city, &adults);
         }
     }
+    // Its Academy's topic first: what the topic still takes is in its reserve (`npc_research`).
+    crate::npc_research::plan_topic(world, &city, terrain.map_or(MAP_SIZE, |t| t.size));
     let home = npc_home(world, city_id).cloned();
     // With Food short it builds nothing but what ends that: a first farm, or another with every
     // farm full.
@@ -356,6 +359,8 @@ pub fn plan_city(
                     .is_some_and(|j| j.kind == CityJobKind::Trade || j.kind == CityJobKind::Feed)
             })
             .collect();
+        // Scholars come from those spare hands (`npc_research`); they stay spare to its founding.
+        crate::npc_research::plan_scholars(world, &city, &left, &mut jobs, &old_jobs, short);
         let city_now = city_by_id(world, city_id).cloned().unwrap_or(city.clone());
         plan_founding(
             world,

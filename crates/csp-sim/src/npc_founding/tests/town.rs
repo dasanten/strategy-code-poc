@@ -42,5 +42,7 @@ pub(super) fn full_town_laid_out(size: i32, seed: f64) -> Town {
             b.material = Some(csp_shared::world::WallMaterial::Stone);
         }
     }
+    // Knowing what its Iron and Spears take (`docs/context/research.md`).
+    crate::npc_research::know_unlocking(&mut t.world, &t.city);
     t
 }

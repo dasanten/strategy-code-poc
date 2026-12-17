@@ -89,6 +89,14 @@ export function ResearchSection() {
         </tbody>
       </Table>
       <p>
+        <b>NPC cities</b> research too, each a realm of its own. Once its Food is above its reserve
+        it builds an Academy and puts spare hands in it as scholars, never while its Food runs short.
+        It picks first the way to a good it is short of and can't make, then what suits its
+        stance and temperament, then improvement levels. A daughter city knows what its mother knew
+        at its founding; a city that becomes self-managed knows what its realm knew. The Trade
+        Organization knows every unlocking topic and researches nothing.
+      </p>
+      <p>
         Nothing is locked yet: every realm still builds and makes everything while the topics are
         being added.
       </p>

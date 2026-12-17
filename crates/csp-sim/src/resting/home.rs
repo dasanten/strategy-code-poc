@@ -180,6 +180,7 @@ fn sent_out(plan: &CityPlan) -> Vec<String> {
         | CityJobKind::Road
         | CityJobKind::Revive
         | CityJobKind::Feed
+        | CityJobKind::Research
         | CityJobKind::Idle => false,
     };
     let jobs = plan.jobs.iter().filter(|(_, j)| leaves(j.kind));

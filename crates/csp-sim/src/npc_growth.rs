@@ -745,7 +745,8 @@ fn wanted(
                 || (b.kind == BuildingKind::TrainingGround
                     && city.trade_org.is_none()
                     && is_big_npc_city(world, city)
-                    && in_area(b)))
+                    && in_area(b))
+                || (b.kind == BuildingKind::Academy && city.trade_org.is_none() && in_area(b)))
     };
     // A farm already begun is finished before anything else (`CONTEXT.md`: NPC city). One waiting
     // on a material the town has no way to get no longer comes first (#1487): it waits, begun,
@@ -912,6 +913,15 @@ fn wanted(
     {
         if ok(&second) {
             return Some(second);
+        }
+    }
+    // Its Academy, in its City layout (`docs/context/research.md`: NPC cities research).
+    if crate::npc_research::wants_academy(world, city, size) {
+        let t = house_tile(world, city, home, terrain, rings, BuildingKind::Academy);
+        if let Some(p) = at(BuildingKind::Academy, t) {
+            if ok(&p) {
+                return Some(p);
+            }
         }
     }
     if wants_training_ground(world, city, size) {

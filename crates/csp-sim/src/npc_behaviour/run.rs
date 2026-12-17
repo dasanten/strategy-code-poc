@@ -152,6 +152,8 @@ fn run_city(
     // One whose way out turned out long or slow gets the far Food (#1892), as does a daughter's far
     // from their mother's storage (#1933).
     far_food_by_the_way(world, city_id, &adults, storage, terrain);
+    // Its Food short, its scholars stop at once (`npc_research`).
+    let research_halted = crate::npc_research::research_halted(world, &city);
     for &i in &adults {
         // On alarm, they get back to all this when their Alarm script hands back.
         if world.residents[i].script.as_ref().is_some_and(|s| s.task == Some(Task::Alarm)) {
@@ -248,6 +250,14 @@ fn run_city(
         let exploring =
             world.residents[i].script.as_ref().is_some_and(|s| s.task == Some(Task::Explore));
         if exploring && passed && job.as_ref().is_none_or(|j| j.kind != CityJobKind::Scout) {
+            stop_work(&mut world.residents[i]);
+        }
+        // Off research, its Food short, or its Academy on another topic than the plan's
+        // (`npc_research`).
+        let r = &world.residents[i];
+        if (research_halted && crate::npc_research::researches(r))
+            || (passed && crate::npc_research::stops_research(world, &city, r, job.as_ref()))
+        {
             stop_work(&mut world.residents[i]);
         }
         if job.as_ref().is_some_and(|j| j.kind == CityJobKind::Revive) {
@@ -484,6 +494,11 @@ fn run_city(
             }
         }
         if !soldier {
+            if let Some(j) = job.as_ref().filter(|j| j.kind == CityJobKind::Research) {
+                if crate::npc_research::start_research(world, &city, i, j) {
+                    continue;
+                }
+            }
             if let Some(j) = job.as_ref().filter(|j| j.kind == CityJobKind::Feed) {
                 if start_feeding(world, &city, i, j) {
                     continue;

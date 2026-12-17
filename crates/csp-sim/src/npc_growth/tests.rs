@@ -195,9 +195,10 @@ fn builds_a_house_inside_its_wall_when_it_has_a_food_surplus_and_no_free_housing
     set_stock(&mut v, &[(Good::Food, 400.0), (Good::Wood, 400.0), (Good::Stone, 200.0)]);
     let (x, y) = build_at(&project(&v), BuildingKind::House);
     assert!(((x - v.home.x).abs().max((y - v.home.y).abs())) < f64::from(WALL - 1));
-    // With room in its houses it builds none.
+    // With room in its houses it builds none: lacking nothing, it builds its Academy instead
+    // (`docs/context/research.md`: NPC cities research).
     v.world.residents.pop();
-    assert_eq!(project(&v), None);
+    build_at(&project(&v), BuildingKind::Academy);
 }
 
 #[test]

@@ -62,6 +62,12 @@ pub fn city_plans_sound(world: &WorldState) -> Vec<InvariantViolation> {
             if home && crate::npc_founding::called_home(job) {
                 continue;
             }
+            // A scholar at a finished Academy (`npc_research`).
+            if job.kind == csp_shared::world::CityJobKind::Research
+                && crate::research::is_academy(b)
+            {
+                continue;
+            }
             let ids = vec![city_id.clone(), resident_id.clone(), b.id.clone()];
             if max_workers(b.kind).is_none() || b.site.is_some() {
                 let site = if b.site.is_some() { "site of a " } else { "" };

@@ -457,6 +457,10 @@ pub fn end_realm(world: &mut WorldState, realm_id: &str, size: i32) {
         c.realm_id = None;
         c.layout = Some(pick_layout(seed, &c.id));
     }
+    // Each goes on with its realm's knowledge (`docs/context/research.md`: NPC cities research).
+    for c in &cities {
+        crate::npc_research::inherit_knowledge(world, realm_id, c);
+    }
     crate::standing::remember_former_player(world, &cities, user_id);
     for i in 0..world.residents.len() {
         if world.residents[i].owner.as_deref() != Some(realm_id) {

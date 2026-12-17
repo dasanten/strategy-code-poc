@@ -335,7 +335,7 @@ sell, swap, horse market), `offers` (offers and direct offers), `trade_org_army`
 planning pass, ADR 0016), `npc_scores` (what a job is worth), `npc_chain` (what the reserve is
 short of), `npc_piles` (goods on the ground it has fetched), `npc_supply`, `npc_coins`,
 `npc_growth`, `npc_founding`, `npc_roads`, `npc_scouts`,
-`npc_trader`, `npc_escort`, `npc_stable`, `npc_revive`, `npc_repair`, `npc_mending`,
+`npc_trader`, `npc_escort`, `npc_stable`, `npc_revive`, `npc_repair`, `npc_mending`, `npc_research` (its Academy, scholars and topic),
 `npc_inner_wall`, `npc_stone_walls`, `npc_towers`, `npc_training`, `npc_posts`, `npc_patrols`,
 `npc_defence`, `npc_hire`, `lent` (lent residents and their lender), `temperament`, `npc_stance`,
 `npc_threat`, `npc_acting_first`, `npc_retaliate`, `npc_hunts`, `npc_take_node`, `npc_demands`.
