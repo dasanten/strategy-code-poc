@@ -377,4 +377,5 @@ running_orders! {
     Throw,
     Gather,
     Rally,
+    Research,
 }

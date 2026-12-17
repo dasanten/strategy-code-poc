@@ -8,7 +8,7 @@ import { HOUSING_ROOM } from '../../world/narrowed.js'
 import { SHARES_A_TILE, MAX_WORKERS, isStone, isSiegeSite } from '../../building/building.js'
 import { NODE_GOOD, NODE_WORKPLACE } from '@csp/shared-types'
 import { unhitchProblem, repairable } from '@csp/lang-wasm'
-import { GOODS, isDown } from '../../world/world.js'
+import { isDown } from '../../world/world.js'
 import { MAP_SIZE, STABLE_CAPACITY } from '@csp/balance'
 import { carriagePulledBy } from '../../transport/carriages.js'
 import { riderOf } from '../../transport/horse-rules.js'
@@ -21,6 +21,8 @@ import { BUILDING_NAMES } from '../../map/palette.js'
 import { regionLine } from '../../map/land.js'
 import { lastSeenText } from '../../building/last-seen.js'
 import { describeOccupation } from '../../city/city-view.js'
+import { goodsIn } from '../../ui/goods-grid.js'
+import { academyLines } from '../../research/research-view.js'
 import { besideVessel } from '../../transport/vessels.js'
 import {
   boardVesselProblems,
@@ -153,7 +155,10 @@ export function describeTile(t: TileThings, goodLabels: Record<string, string>):
     }
     // A workplace has no owner: its card says who works it instead (`CONTEXT.md`: Holding a
     // workplace).
-    const workplace = !rel && !building.site && MAX_WORKERS[building.kind] !== undefined
+    const workplace =
+      !rel &&
+      !building.site &&
+      (MAX_WORKERS[building.kind] !== undefined || building.kind === 'academy')
     lines.push(
       rel ? RELATIONSHIP_NAMES[rel] : workplace && live ? workedByLine(live, t) : 'Nobody’s',
     )
@@ -186,11 +191,15 @@ export function describeTile(t: TileThings, goodLabels: Record<string, string>):
       // A finished training ground teaches what its teacher set, and nothing while nobody
       // teaches there (`CONTEXT.md`: Training ground, Teacher).
       if (building.kind === 'trainingGround') lines.push(...trainingLines(building, t))
+      // An Academy the realm's scholars hold: its topic, scholars, progress and what it lacks
+      // (`docs/context/research.md`: Academy).
+      if (building.kind === 'academy')
+        lines.push(...academyLines(t.research, building.id, goodLabels))
       // What is inside a building as the goods grid, a stable's Food as a meter.
       if (building.stock && stable) {
         stableFood = stableFoodMeter(building.stock.food ?? 0, horsesHere)
         const rest: Stock = { ...building.stock, food: 0 }
-        if (GOODS.some((g) => (rest[g] ?? 0) > 0)) lists.push(goodsList('Goods', rest, ''))
+        if (goodsIn(rest).length > 0) lists.push(goodsList('Goods', rest, ''))
       } else if (building.stock) lists.push(goodsList('Goods', building.stock, 'Nothing in it'))
       const coming = live?.stock && onTheWayList(live, t, goodLabels)
       if (coming) lists.push(coming)
@@ -518,7 +527,7 @@ export function describeTile(t: TileThings, goodLabels: Record<string, string>):
   const onTile = here(t.residents ?? [])
   const takers = onTile.filter((r) => !isDown(r) && !t.strangers.some((s) => s.id === r.id))
   const downGoods = onTile
-    .filter((r) => isDown(r) && Object.values(r.carried).some((n) => n > 0))
+    .filter((r) => isDown(r) && Object.values(r.carried).some((n) => (n ?? 0) > 0))
     .map((r) => ({ residentId: r.id, name: r.name, goods: r.carried, takers }))
   return {
     ...(card ?? {

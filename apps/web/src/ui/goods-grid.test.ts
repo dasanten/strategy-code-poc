@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { GOODS } from '../world/world.js'
+import { bookGood, bookOf, GOODS, isBook } from '../world/world.js'
 import { OWN_FOOD } from '@csp/balance'
 import {
-  GOOD_ART,
+  goodArt,
   GOOD_FILES,
-  GOOD_LABELS,
+  goodLabel,
   carriedItems,
   goodsAmount,
   goodsItems,
@@ -13,13 +13,13 @@ import {
 describe('goods icons', () => {
   it('has an SVG icon and a name for every good kind', () => {
     for (const good of GOODS) {
-      expect(GOOD_FILES[GOOD_ART[good]]?.trimStart().startsWith('<svg'), good).toBe(true)
-      expect(GOOD_LABELS[good], good).toBeTruthy()
+      expect(GOOD_FILES[goodArt(good)]?.trimStart().startsWith('<svg'), good).toBe(true)
+      expect(goodLabel(good), good).toBeTruthy()
     }
   })
 
   it('draws each good with its own icon', () => {
-    expect(new Set(GOODS.map((g) => GOOD_ART[g])).size).toBe(GOODS.length)
+    expect(new Set(GOODS.map((g) => goodArt(g))).size).toBe(GOODS.length)
   })
 })
 
@@ -71,5 +71,35 @@ describe('carriedItems', () => {
       ownFood: 0,
     })
     expect(carriedItems(undefined)).toEqual({ items: [], ownFood: 0 })
+  })
+})
+
+describe('Books (`docs/context/research.md`: Book)', () => {
+  it('names a Book by its topic and level, and draws every Book alike', () => {
+    expect(goodLabel('book:mining:1')).toBe('Book of Mining')
+    expect(goodLabel('book:forestry:2')).toBe('Book of Forestry level 2')
+    expect(GOOD_FILES[goodArt('book:ships:1')]?.trimStart().startsWith('<svg')).toBe(true)
+  })
+
+  it('reads a Book from its name, and nothing else as one', () => {
+    expect(bookOf('book:deepMining:12')).toEqual({ topic: 'deepMining', level: 12 })
+    for (const bad of [
+      'book:mining:0',
+      'book:mining:01',
+      'book:mining',
+      'book:nonsense:1',
+      'wood',
+    ]) {
+      expect(bookOf(bad), bad).toBeNull()
+    }
+    expect(bookGood('steel', 1)).toBe('book:steel:1')
+    expect(isBook('book:steel:1')).toBe(true)
+    expect(isBook('steel')).toBe(false)
+  })
+
+  it('shows a stock’s Books after its plain goods, each title in a cell of its own', () => {
+    const items = goodsItems({ 'book:mining:1': 2, wood: 3, 'book:arms:1': 1 })
+    expect(items.map((i) => i.good)).toEqual(['wood', 'book:arms:1', 'book:mining:1'])
+    expect(items[2]?.amount).toBe(2)
   })
 })

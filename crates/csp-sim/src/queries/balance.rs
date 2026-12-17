@@ -39,6 +39,7 @@ pub fn skill_value(values: &SkillValues, skill: SkillName) -> f64 {
         SkillName::Combat => values.combat,
         SkillName::Driving => values.driving,
         SkillName::Seafaring => values.seafaring,
+        SkillName::Scholarship => values.scholarship,
     }
 }
 
@@ -57,6 +58,7 @@ pub fn subject_parts(subject: TrainingSubject) -> Result<StatName, SkillName> {
         TrainingSubject::Farming => Err(SkillName::Farming),
         TrainingSubject::Combat => Err(SkillName::Combat),
         TrainingSubject::Driving => Err(SkillName::Driving),
+        TrainingSubject::Scholarship => Err(SkillName::Scholarship),
     }
 }
 

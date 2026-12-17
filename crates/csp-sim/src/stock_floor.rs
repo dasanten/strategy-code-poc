@@ -34,6 +34,11 @@ pub fn step_stock_floor(world: &mut WorldState, made: &mut GoodsMade) {
             }
             b.stock.get_or_insert_with(Stock::new).insert(good, min);
             made.note(&Stock::from([(good, min - have)]));
+            // A Book it tops up is written here, as the Trade Organization knows every unlocking
+            // topic (`docs/context/research.md`), and counted as one (`books-only-written`).
+            if good.book().is_some() {
+                *world.books_written.entry(good).or_insert(0) += (min - have).ceil() as u32;
+            }
         }
     }
 }
@@ -108,6 +113,34 @@ mod tests {
     fn to_day_end(world: &mut WorldState) {
         let day = TICKS_PER_GAME_DAY as u64;
         world.tick = world.tick / day * day + day - 1;
+    }
+
+    /// The HQ's goods warehouse keeps a Book of every unlocking topic, as the Trade Organization
+    /// knows them all, and tops them up as other goods; each one it adds is counted as written, so
+    /// the books invariant holds (`docs/context/research.md`: The Trade Organization, T135.8).
+    #[test]
+    fn tops_up_a_book_of_every_unlocking_topic_at_the_hq_and_counts_it_written() {
+        use crate::research::books::{book, unlocking_books};
+        use csp_shared::balance::BOOK_WAREHOUSE_FLOOR;
+        use csp_shared::world::Topic;
+        let (mut world, _, goods) = hq();
+        let f = floor(&world, &goods);
+        let mining = book(Topic::Mining, 1);
+        assert_eq!(f.get(&mining), Some(&(BOOK_WAREHOUSE_FLOOR * HQ_FLOOR_FACTOR)));
+        assert!(!f.contains_key(&book(Topic::Forestry, 1)), "no improvement topic's");
+        assert_eq!(
+            unlocking_books().filter(|b| f.contains_key(b)).count(),
+            unlocking_books().count()
+        );
+        let mut made = GoodsMade::default();
+        to_day_end(&mut world);
+        step_stock_floor(&mut world, &mut made);
+        let want = (BOOK_WAREHOUSE_FLOOR * HQ_FLOOR_FACTOR) as u32;
+        assert_eq!(held_in(stock(&world, &goods).as_ref(), mining), f64::from(want));
+        assert_eq!(world.books_written.get(&mining), Some(&want));
+        let terrain = plains(640);
+        let broken = crate::invariants::check_all(&world, &terrain);
+        assert!(broken.iter().all(|v| v.invariant != "books-only-written"), "{broken:?}");
     }
 
     #[test]

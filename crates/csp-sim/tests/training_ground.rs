@@ -45,6 +45,14 @@ fn setup(x: f64, y: f64) -> Setup {
     world.realms.push(
         serde_json::from_value(json!({ "id": "r1", "userId": 7, "leaderId": "w1" })).unwrap(),
     );
+    world.research.entry("r1".into()).or_default().known.extend([
+        (csp_shared::world::Topic::Mining, 1),
+        (csp_shared::world::Topic::Smelting, 1),
+        (csp_shared::world::Topic::Smithing, 1),
+        (csp_shared::world::Topic::Arms, 1),
+        (csp_shared::world::Topic::Steel, 1),
+        (csp_shared::world::Topic::Drill, 1),
+    ]);
     let mut m = Mulberry32::new(1.0);
     let fields = NewResident { id: "w1", owner: Some("r1"), city_id: None, x, y, tick: 0.0 };
     let mut r = new_resident(&mut || m.next(), &fields, None);

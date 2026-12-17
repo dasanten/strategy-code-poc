@@ -115,7 +115,7 @@ describe('Add step', () => {
       }),
     )
     // Working, building, tearing down, hauling and lines are planned as tasks, as the card gives them.
-    const asTasks = ['build', 'tearDown', 'workAt', 'haul', 'roadLine', 'wallLine']
+    const asTasks = ['build', 'tearDown', 'workAt', 'haul', 'roadLine', 'wallLine', 'research']
     expect([...kinds].sort()).toEqual(QUEUE_STEP_KINDS.filter((k) => !asTasks.includes(k)).sort())
   })
 

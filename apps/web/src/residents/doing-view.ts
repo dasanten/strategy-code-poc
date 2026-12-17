@@ -24,7 +24,7 @@ import type {
 } from '@csp/shared-types'
 import { BUILDING_NAMES } from '../city/city-view.js'
 import { selectedWay } from '../map/way.js'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { GOOD_LABELS, goodLabel } from '../ui/goods-grid.js'
 import { orderDoing } from './order-doing.js'
 import { queueSteps } from '../queue/queue.js'
 import type { BuildingKind, Queue } from '@csp/shared-types'
@@ -216,6 +216,7 @@ const WORK: ReadonlySet<ResidentOrder['kind']> = new Set([
   'gather',
   'teach',
   'train',
+  'research',
   'breed',
 ])
 
@@ -314,6 +315,7 @@ const TASK_ORDER: Record<Task, ResidentOrder['kind'] | undefined> = {
   explore: undefined,
   alarm: undefined,
   gather: 'gather',
+  research: 'research',
 }
 
 /**
@@ -346,6 +348,7 @@ function taskLine(task: Task, building: SeenScript['building'], site?: true): st
   if (task === 'haul') return 'Hauling'
   if (task === 'explore') return 'Exploring'
   if (task === 'gather') return 'Gathering'
+  if (task === 'research') return 'Researching'
   return task satisfies never
 }
 
@@ -403,7 +406,7 @@ function storing(
 /** "10 wood and iron": units where the order names them. */
 function goodsLine(goods: GoodsWanted): string {
   const parts = Object.entries(goods).map(([good, units]) => {
-    const name = GOOD_LABELS[good as keyof typeof GOOD_LABELS].toLowerCase()
+    const name = goodLabel(good as keyof typeof GOOD_LABELS).toLowerCase()
     return units == null ? name : `${units} ${name}`
   })
   if (parts.length === 0) return 'goods'

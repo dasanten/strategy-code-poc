@@ -1162,6 +1162,9 @@ mod tools {
     fn with_nothing_short_its_spare_hands_forge_tools_once_its_soldiers_are_armed() {
         let mut p = armed_village(0.0);
         add_smithy(&mut p);
+        // Its Academy up, else its spare hands build it (`docs/context/research.md`).
+        let city = p.city.clone();
+        crate::npc_research::give_academy(&mut p.world, &p.terrain, &city);
         let s = p.building(BuildingKind::Storage);
         let stock = p.world.buildings[s].stock.get_or_insert_with(Stock::new);
         let spears = stock.insert(Good::Spear, 0.0).unwrap_or(0.0);
@@ -1243,6 +1246,7 @@ mod tools {
 /// armed with spears from it.
 fn village_with_smithy() -> (Place, Runner) {
     let mut p = village();
+    crate::test_world::know_all(&mut p.world, &p.city.clone());
     let hall = p.at(BuildingKind::TownHall);
     let smithy =
         crate::test_support::building("smithy", BuildingKind::Smithy, None, hall.x + 3.0, hall.y);

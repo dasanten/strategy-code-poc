@@ -3,6 +3,7 @@
 
 import * as B from '@csp/balance'
 import { Recipe } from '@csp/lang-wasm'
+import type { PlainGood } from './world.js'
 import type { BuildingKind, Good, HorseStats, SkillName, Stock, Weapon } from '@csp/shared-types'
 
 /** An average horse's stats: the middle of the range, what horses from before stats got. */
@@ -42,7 +43,11 @@ export const CHILD_GOODS = B.CHILD_GOODS as unknown as readonly Good[]
  * (`RECIPES`): an average resident (30 kg) in armour with a sword and a shield has half
  * their room left for food.
  */
-export const GOOD_WEIGHT = B.GOOD_WEIGHT as unknown as Record<Good, number>
+export const GOOD_WEIGHT = B.GOOD_WEIGHT as unknown as Record<PlainGood, number>
+
+/** What one unit of any good weighs, in kg: a Book `BOOK_WEIGHT`, whatever its title. */
+export const unitWeight = (g: Good): number =>
+  g.startsWith('book:') ? B.BOOK_WEIGHT : GOOD_WEIGHT[g as PlainGood]
 
 /**
  * Residents each kind of building houses (`CONTEXT.md`: House, Free housing). Only houses so far;
@@ -65,7 +70,7 @@ export const RECIPES = B.RECIPES as unknown as Partial<Record<BuildingKind, read
  * nothing at a post; the HQ's warehouses top up to `HQ_FLOOR_FACTOR` times this each game day. Half
  * of what a post starts with, so a fresh post is well above it.
  */
-export const WAREHOUSE_FLOOR = B.WAREHOUSE_FLOOR as unknown as Record<Good, number>
+export const WAREHOUSE_FLOOR = B.WAREHOUSE_FLOOR as unknown as Record<PlainGood, number>
 
 /**
  * Attack each weapon adds to a resident's blow (`CONTEXT.md`: Weapons and armour, Combat). A

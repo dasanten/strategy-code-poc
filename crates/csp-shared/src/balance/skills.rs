@@ -17,6 +17,7 @@ pub struct SkillValues {
     pub combat: f64,
     pub driving: f64,
     pub seafaring: f64,
+    pub scholarship: f64,
 }
 
 balance! {
@@ -48,6 +49,7 @@ pub const SKILL_MAX: SkillValues = SkillValues {
     combat: COMBAT_SKILL_LIMIT / COMBAT_SKILL_EFFECT,
     driving: DRIVING_SKILL_LIMIT / DRIVING_SKILL_EFFECT,
     seafaring: SEAFARING_SKILL_LIMIT / SEAFARING_SKILL_EFFECT,
+    scholarship: SCHOLARSHIP_LIMIT / SCHOLARSHIP_EFFECT,
 };
 
 /// Each skill learned by doing, in points per game day for a learner of average Intellect. Combat
@@ -63,5 +65,7 @@ pub const SKILL_PER_DAY: SkillValues = SkillValues {
     combat: SKILL_MAX.combat / (TICKS_PER_GAME_YEAR / TICKS_PER_GAME_DAY),
     driving: DRIVING_SKILL_PER_DAY,
     seafaring: SEAFARING_SKILL_PER_DAY,
+    // Scholarship (`docs/context/research.md`) is learned at the pace of a work skill.
+    scholarship: WORK_SKILL_PER_DAY,
 };
 }

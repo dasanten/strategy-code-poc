@@ -125,8 +125,7 @@ pub fn road_tiles(world: &WorldState, size: i32) -> HashSet<usize> {
         .collect()
 }
 
-/// What a kind of workplace turns into what (`RECIPES[kind] ?? []`); empty for one that processes
-/// nothing.
+/// What a kind of workplace turns into what (`RECIPES[kind] ?? []`); empty if it makes nothing.
 pub fn recipes_of(kind: BuildingKind) -> &'static [Recipe] {
     match kind.spec().workplace {
         Some(Workplace { processing: Some(p), .. }) => p.recipes,
@@ -137,11 +136,6 @@ pub fn recipes_of(kind: BuildingKind) -> &'static [Recipe] {
 /// Whether a kind of workplace turns goods into other goods (`PROCESSING`).
 pub fn processes(kind: BuildingKind) -> bool {
     !recipes_of(kind).is_empty()
-}
-
-/// The good a recipe makes (`recipeGood`): its first output.
-pub fn recipe_good(recipe: &Recipe) -> &'static str {
-    recipe.output.0[0].0
 }
 
 /// The recipe a worker follows at a workplace that processes goods (`recipeFor`): the one that
@@ -258,9 +252,8 @@ pub fn ship_site_at(world: &WorldState, x: i32, y: i32) -> Option<&Building> {
     first_of_kind_at(world, x, y, BuildingKind::Ship).map(|i| &world.buildings[i])
 }
 
-/// Where in `world.buildings` what of `kind` stands on a tile is (`constructionAt`): its road
-/// for a road, its carriage, boat or ship site for a carriage, boat or ship, else its building
-/// (on the whole map).
+/// Where in `world.buildings` what of `kind` stands on a tile is (`constructionAt`), on the whole
+/// map: its road for a road, its carriage, boat or ship site for one of those, else its building.
 pub fn construction_index_at(
     world: &WorldState,
     x: i32,
@@ -294,7 +287,8 @@ pub fn construction_index_at(
         | BuildingKind::Boat
         | BuildingKind::Ship
         | BuildingKind::Ram
-        | BuildingKind::Catapult => building_index_at(world, x, y, MAP_SIZE),
+        | BuildingKind::Catapult
+        | BuildingKind::Academy => building_index_at(world, x, y, MAP_SIZE),
     }
 }
 
@@ -644,6 +638,11 @@ pub fn build_at_problem_of(
     }) {
         return None;
     }
+    // Joining a site begun already needs no topic; beginning one does (`docs/context/
+    // research.md`: Starting set).
+    if let Some(problem) = crate::research::locks::build_lock_of(world, r, kind, material) {
+        return Some(problem);
+    }
     build_problem_for(world, at.0, at.1, kind, material, terrain.map(|t| t as &dyn TerrainLookup))
 }
 
@@ -695,16 +694,6 @@ pub fn richness_factor(world: &WorldState, workplace: &Building) -> f64 {
 /// of two nodes about as far the richer one wins.
 pub fn node_pick_distance(distance: f64, node: &ResourceNode) -> f64 {
     distance / (1.0 + RICHER_NODE_REACH).powi(i32::from(node.richness.rank()))
-}
-
-/// The goods a recipe's batch uses up, in its order.
-pub fn recipe_input(recipe: &Recipe) -> Vec<(Good, f64)> {
-    recipe.input.0.iter().filter_map(|(g, n)| good_of(g).map(|g| (g, *n))).collect()
-}
-
-/// The goods a recipe's batch makes, in its order.
-pub fn recipe_output(recipe: &Recipe) -> Vec<(Good, f64)> {
-    recipe.output.0.iter().filter_map(|(g, n)| good_of(g).map(|g| (g, *n))).collect()
 }
 
 /// The goods a processing workplace can use up for its next batches (`inputAt`), in the order
@@ -889,12 +878,15 @@ pub fn work_problem(
     } else if makes.is_some() {
         return Some(format!("nothing to choose at a {name}"));
     }
-    if workplace_good(world, here, makes).is_none() {
+    let Some(good) = workplace_good(world, here, makes) else {
         // A mine stands only on a node, or where one ran dry (`CONTEXT.md`: Running dry).
         if here.kind == BuildingKind::Mine && here.site.is_none() {
             return Some(VEIN_RAN_DRY.into());
         }
         return Some("there is no workplace to work here".into());
+    };
+    if let Some(problem) = crate::research::locks::make_lock(world, resident, here, good) {
+        return Some(problem);
     }
     if here.site.is_some() {
         return Some("it is still a construction site".into());
@@ -979,7 +971,8 @@ pub fn line_building(o: &ResidentOrder) -> Option<BuildingKind> {
         | ResidentOrder::Ram(_)
         | ResidentOrder::Throw(_)
         | ResidentOrder::Gather(_)
-        | ResidentOrder::Rally(_) => None,
+        | ResidentOrder::Rally(_)
+        | ResidentOrder::Research(_) => None,
     }
 }
 
@@ -1139,6 +1132,9 @@ pub fn line_to_build(
         })
         .collect()
 }
+
+mod recipes;
+pub use recipes::{recipe_good, recipe_input, recipe_output};
 
 #[cfg(test)]
 mod tests {

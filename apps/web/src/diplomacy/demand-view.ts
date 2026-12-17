@@ -1,6 +1,6 @@
 import { OUTWEIGH_HOLD_DAYS, TICKS_PER_GAME_DAY } from '@csp/balance'
 import { aboutTime } from '../residents/estimates.js'
-import { GOODS } from '../world/world.js'
+import { goodsIn } from '../ui/goods-grid.js'
 import { TRADE_ORG } from '@csp/shared-types'
 import { goodsToHandOver, transferLoadsFee } from '@csp/lang-wasm'
 import type { DemandTerms, DemandView, Good, RealmLabel, SeenCity, Stock } from '@csp/shared-types'
@@ -100,7 +100,8 @@ export function handOverQuestion(
 
 /** What the storage holds of what was demanded, where it holds too little: `3 of 5 Food`. */
 function shortLine(goods: Partial<Record<Good, number>>, going: Stock): string {
-  return GOODS.filter((g) => (going[g] ?? 0) < (goods[g] ?? 0))
+  return goodsIn(goods)
+    .filter((g) => (going[g] ?? 0) < (goods[g] ?? 0))
     .map((g) => `${going[g] ?? 0} of ${goodsLine({ [g]: goods[g] })}`)
     .join(', ')
 }

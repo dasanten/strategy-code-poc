@@ -251,6 +251,12 @@ pub fn rule(name: &str, json: &str) -> Result<String, String> {
             let (value,): (Value,) = args(name, json)?;
             json!(csp_sim::script_api::is_param_number(&value))
         }
+        // Research (`docs/context/research.md`: Cost of a topic, Improvement topic).
+        "topicLevel" => {
+            let (topic, level): (csp_shared::world::Topic, u32) = args(name, json)?;
+            let (work, goods) = csp_sim::research::level_cost(topic, level);
+            json!({ "work": work, "goods": goods })
+        }
         // Time and places.
         "gameTime" => {
             let (tick,): (f64,) = args(name, json)?;
@@ -379,6 +385,18 @@ pub fn rule(name: &str, json: &str) -> Result<String, String> {
         "madePerDay" => {
             let (r, kind, good, tick): (Value, BuildingKind, Good, f64) = args(name, json)?;
             json!(csp_sim::queries::balance::made_per_day(&resident_arg(r)?, kind, good, tick))
+        }
+        // What a realm's known topics multiply by (`docs/context/research.md`, T135.5): the
+        // client passes its realm's levels.
+        "researchFactors" => {
+            let (known,): (std::collections::HashMap<csp_shared::world::Topic, u32>,) =
+                args(name, json)?;
+            let levels = |t| known.get(&t).copied().unwrap_or(0);
+            json!(csp_sim::research::effects::research_factors(&levels))
+        }
+        "topicGain" => {
+            let (topic, level): (csp_shared::world::Topic, u32) = args(name, json)?;
+            json!(csp_sim::research::effects::topic_gain(topic, level))
         }
         "subjectValue" => {
             let (r, subject, tick): (Value, TrainingSubject, f64) = args(name, json)?;

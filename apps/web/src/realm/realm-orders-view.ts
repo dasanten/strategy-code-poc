@@ -1,4 +1,4 @@
-import { GOODS } from '../world/world.js'
+import { goodsIn } from '../ui/goods-grid.js'
 import { covers } from '../building/footprint.js'
 import { relocateRoom } from '../residents/relocate.js'
 import type {
@@ -58,9 +58,9 @@ export function storePlaceAt(
   return k && { id: k.id, name: 'carriage', x, y, holds: k.load ?? {} }
 }
 
-/** The goods a place holds, at least one unit of each, to pick one to fetch. */
+/** The goods a place holds, Books too, at least one unit of each, to pick one to fetch. */
 export function heldGoods(holds: Stock): Good[] {
-  return GOODS.filter((g) => (holds[g] ?? 0) > 0)
+  return goodsIn(holds)
 }
 
 /** A realm order a tile's card starts in realm control mode. */

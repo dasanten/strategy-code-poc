@@ -1,4 +1,4 @@
-import { GOODS } from '../world/world.js'
+import { goodsIn } from '../ui/goods-grid.js'
 import { buildingRealm } from '../city/city.js'
 import { carriageCapacity } from '../transport/carriages.js'
 import { carriedFeesOver, quoteOffer, handsOf, loadOf, transferLoad } from '@csp/lang-wasm'
@@ -173,7 +173,7 @@ export function carriedPreview(
 export function setAsideLine(b: Pick<SeenBuilding, 'offers'>, labels: Labels): string | undefined {
   const aside: Stock = {}
   for (const o of b.offers ?? []) aside[o.gives] = (aside[o.gives] ?? 0) + o.times * o.givesUnits
-  const parts = GOODS.filter((g) => (aside[g] ?? 0) > 0).map((g) => amount(aside[g]!, g, labels))
+  const parts = goodsIn(aside).map((g) => amount(aside[g]!, g, labels))
   return parts.length > 0 ? `Set aside for offers: ${parts.join(', ')}` : undefined
 }
 

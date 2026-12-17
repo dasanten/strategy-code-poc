@@ -40,9 +40,7 @@ use crate::pathfinding::{
 use crate::queries::army::army_spot;
 use crate::queries::carriages::{horse_for, passengers_of};
 use crate::queries::driving::carriage_can_go_to;
-use crate::queries::pace::{
-    drive_speed, driving_learned, ride_speed, row_speed, sail_speed, walk_speed,
-};
+use crate::queries::pace::{drive_speed, ride_speed, row_speed, sail_speed, walk_speed};
 use crate::queries::residents::is_down;
 use crate::queries::riding::horse_ridden;
 use crate::storing::place_tile;
@@ -642,12 +640,12 @@ impl Walking {
                         sail_speed(&crew.iter().map(|&c| &world.residents[c]).collect::<Vec<_>>())
                             / FINE;
                     for c in crew {
-                        learn_seafaring(&mut world.residents[c], tick);
+                        learn_seafaring(world, c, tick);
                     }
                     gain
                 } else {
                     let gain = row_speed(r, tick) / FINE;
-                    learn_seafaring(&mut world.residents[i], tick);
+                    learn_seafaring(world, i, tick);
                     gain
                 };
                 let r = &mut world.residents[i];
@@ -703,7 +701,7 @@ impl Walking {
                 match horse {
                     Some(h) if !is_down(h.down_until) => {
                         gain = drive_speed(r, &h.stats, ground);
-                        learned = driving_learned(r, tick);
+                        learned = crate::research::effects::driving_taught(world, r, tick);
                     }
                     _ => {
                         steps.push(StepAction {
@@ -721,7 +719,7 @@ impl Walking {
             } else if let Some(h) = riding {
                 // The horse sets the pace, and riding trains Driving too (`CONTEXT.md`: Riding).
                 gain = ride_speed(r, h, ground);
-                learned = driving_learned(r, tick);
+                learned = crate::research::effects::driving_taught(world, r, tick);
             } else {
                 gain = walk_speed(r, ground, tick);
             }

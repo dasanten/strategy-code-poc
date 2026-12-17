@@ -7,9 +7,10 @@ use build_common::{building, new_resident, player, realm};
 use csp_shared::balance::{RECIPES, WORK_SKILL_MAX};
 use csp_shared::terrain::{Terrain, TerrainMap};
 use csp_shared::time::TICKS_PER_GAME_DAY;
-use csp_shared::world::{BuildingKind, Good, Pile, ResourceKind, ResourceNode, Stat, Stock};
+use csp_shared::world::{BuildingKind, Good, Pile, ResourceKind, ResourceNode, Stat, Stock, Topic};
 use csp_sim::orders::{order_kinds, OrderQueue, OrderReply};
 use csp_sim::queries::balance::{made_per_day, workplace_skill};
+use csp_sim::research::effects::output_factor;
 use csp_sim::tick::Scratch;
 use csp_sim::world::{create_world, step_world};
 use serde_json::{json, Value};
@@ -44,13 +45,34 @@ fn a_worker_makes_that_much_a_game_day(
     good: Good,
     makes: Option<&str>,
 ) {
+    a_worker_of_a_realm_that_knows_makes_that_much(kind_name, kind, good, makes, &[], DAYS);
+}
+
+/// As `a_worker_makes_that_much_a_game_day`, for a realm that knows `known` at those levels, over
+/// `days`: what is made matches the card's amount with the realm's factor in (T135.5).
+pub fn a_worker_of_a_realm_that_knows_makes_that_much(
+    kind_name: &str,
+    kind: BuildingKind,
+    good: Good,
+    makes: Option<&str>,
+    known: &[(Topic, u32)],
+    days: u64,
+) -> f64 {
     let terrain = terrain();
     let mut world = create_world(&terrain, 1);
     world.realms.push(realm("r1", 7, "w1"));
-    if kind == BuildingKind::Mine {
+    build_common::know_all(&mut world, "r1");
+    world.research.entry("r1".into()).or_default().known.extend(known.iter().copied());
+    let nodes = [
+        (BuildingKind::Mine, ResourceKind::IronOre),
+        (BuildingKind::Quarry, ResourceKind::Stone),
+        (BuildingKind::LumberCamp, ResourceKind::Forest),
+    ];
+    let node = nodes.iter().find(|(k, _)| *k == kind).map(|&(_, n)| n);
+    if let Some(node) = node {
         world.nodes.push(ResourceNode {
             id: "n1".into(),
-            kind: ResourceKind::IronOre,
+            kind: node,
             x: 2.0,
             y: 2.0,
             richness: Default::default(),
@@ -82,12 +104,14 @@ fn a_worker_makes_that_much_a_game_day(
     };
     assert_eq!(order_of(&world)["kind"], "workAt");
     assert_eq!(order_of(&world)["buildingId"], "b1");
-    let per_day = made_per_day(&world.residents[0], kind, good, world.tick as f64);
+    // The card's amount: the worker's pace and the realm's factor (`building-lines.ts`).
+    let per_day = made_per_day(&world.residents[0], kind, good, world.tick as f64)
+        * output_factor(&world, &world.residents[0], kind);
 
     // What lands on the pile is taken off at once, so Food doesn't spoil before it is counted.
     let mut scratch = Scratch::default();
     let mut made = 0.0;
-    for _ in 0..DAYS * TICKS_PER_GAME_DAY as u64 {
+    for _ in 0..days * TICKS_PER_GAME_DAY as u64 {
         world.residents[0].hunger = 100.0;
         step_world(&mut world, &terrain, &mut scratch, None, None);
         // `pileAt(world, 2, 2)`.
@@ -95,16 +119,19 @@ fn a_worker_makes_that_much_a_game_day(
             made += pile.goods.shift_remove(&good).unwrap_or(0.0);
         }
     }
+    // What the worker keeps in hand of it (their own Food) is made too.
+    made += world.residents[0].carried.get(&good).copied().unwrap_or(0.0);
 
     assert_eq!(order_of(&world)["kind"], "workAt");
     assert_eq!(order_of(&world)["buildingId"], "b1");
     // Whole units or batches at a time: up to a batch short of the pace, never over it.
     let batch =
         recipe_for(kind_name, good).and_then(|r| r.output.get(&name_of(good))).unwrap_or(1.0);
-    let days = DAYS as f64;
+    let days = days as f64;
     assert!(made <= per_day * days + 1e-6, "{kind_name}: made {made}, pace {per_day}/day");
     assert!(made >= per_day * days - batch - 1e-6, "{kind_name}: made {made}, pace {per_day}/day");
     assert!(per_day > 0.0);
+    made
 }
 
 #[test]

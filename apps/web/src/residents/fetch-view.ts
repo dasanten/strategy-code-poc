@@ -3,7 +3,7 @@
 
 import type { Good, Resident, Stock } from '@csp/shared-types'
 import { CHILD_GOODS } from '../world/narrowed.js'
-import { GOODS } from '../world/world.js'
+import { goodsIn } from '../ui/goods-grid.js'
 import { wrapDistance } from '../world/terrain.js'
 
 /** A storage of the realm to fetch from, as the panel lists it. */
@@ -34,7 +34,6 @@ export function fetchChoices(
   adult: boolean,
   storages: readonly FetchStorage[],
 ): FetchChoice[] {
-  const allowed: readonly Good[] = adult ? GOODS : CHILD_GOODS
   return [...storages]
     .map((s) => ({ s, d: wrapDistance(size, r, s) }))
     .sort((a, b) => a.d - b.d)
@@ -42,7 +41,8 @@ export function fetchChoices(
       id: s.id,
       // Short enough for a phone's select: "Dunmere (346, 310) · 15 tiles".
       label: `${s.city ?? 'Storage'} (${s.x}, ${s.y}) · ${Math.round(d)} tiles`,
-      goods: allowed
+      goods: goodsIn(s.stock ?? undefined)
+        .filter((good) => adult || CHILD_GOODS.includes(good))
         .map((good) => ({ good, amount: Math.floor(s.stock?.[good] ?? 0) }))
         .filter((g) => g.amount > 0),
     }))

@@ -105,6 +105,7 @@ fn stabled() -> (Village, String) {
         ruined_at: None,
         repair: None,
         material: None,
+        topic: None,
     };
     stable.stock = Some(stock(&[(Good::Food, 500.0)]));
     v.world.buildings.push(stable);
@@ -594,6 +595,7 @@ mod a_daughter_with_no_horse {
             ruined_at: None,
             repair: None,
             material: None,
+            topic: None,
         };
         b.stock = None;
         v.world.buildings.push(b);

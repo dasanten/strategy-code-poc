@@ -1,10 +1,10 @@
-import { ROAD_LINE_MAX_TILES } from '@csp/balance'
+import { ROAD_LINE_MAX_TILES, statValue } from '@csp/balance'
 import { CARRYING_A_CHILD } from '@csp/shared-types'
-import { GOODS, isDown } from '../world/world.js'
+import { isDown } from '../world/world.js'
 import { putAwayUnits, unitsThatFit } from '@csp/lang-wasm'
 import { wrapDelta } from '../world/terrain.js'
 import type { Resident } from '@csp/shared-types'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel, goodsIn } from '../ui/goods-grid.js'
 import { MAX_WORKERS, roadLine } from '../building/building.js'
 import { BUILDING_NAMES } from '../map/palette.js'
 import { groupSkip, type GroupOrder, type GroupSeen } from '../residents/group-orders.js'
@@ -13,11 +13,12 @@ import { subjectLabel } from '../residents/Residents.js'
 import { drivenCarriageId } from '../transport/carriages.js'
 import { DOWN_NO_ORDERS } from '../screen/selection/resident-orders.js'
 import type { VehicleGroupOrder } from '../transport/vehicle-orders.js'
+import { topicLabel } from '../research/research-view.js'
 
 /**
  * The who-list (`CONTEXT.md`: Who-list): the last step of a realm order, listing the realm's
- * residents who could take it, the nearest to the target first, with the nearest idle ones
- * ticked. Only the UI (ADR 0041): confirming sends those ticked what the group card sends.
+ * residents who could take it, the nearest to the target first (for Research the highest
+ * Intellect), with the first idle ones ticked. Only the UI (ADR 0041): confirming sends those ticked what the group card sends.
  */
 
 /** A resident as the who-list needs them: what a group order checks, and what they do. */
@@ -60,6 +61,8 @@ export const WHO_SUGGESTS: Record<WhoOrder['kind'], number> = {
   breed: 1,
   teach: 1,
   train: 1,
+  // Scholars share a topic and each one speeds it (`docs/context/research.md`: Scholar).
+  research: 3,
   // A road or wall line is shared tile by tile (`CONTEXT.md`: Build line): a third hand helps.
   line: 3,
   // One goes to look, explores, runs a script, moves or fetches; two of those carrying
@@ -123,6 +126,11 @@ export interface WhoRow {
   ticks?: number
   /** Why they can't take the order; such a row is greyed out and can't be ticked. */
   why?: string
+  /**
+   * For Research, their Intellect, which sets a scholar's pace (`research_work`): the list puts
+   * the highest first (Daniel, 2026-12-17).
+   */
+  intellect?: number
 }
 
 /**
@@ -153,7 +161,7 @@ export function whoTitle(
     case 'store':
       return `Store at the ${order.to?.name ?? 'nearest storage'}`
     case 'fetch':
-      return `Fetch ${GOOD_LABELS[order.good]} from the ${order.from?.name ?? 'nearest storage'}`
+      return `Fetch ${goodLabel(order.good)} from the ${order.from?.name ?? 'nearest storage'}`
     case 'line': {
       const tiles = lineTiles(order, size).length
       const name = `${order.material === 'stone' ? 'stone ' : ''}${order.building}`
@@ -176,6 +184,8 @@ export function whoTitle(
       return `Teach ${subjectLabel(order.subject)}`
     case 'train':
       return 'Train at the training ground'
+    case 'research':
+      return order.topic ? `Research ${topicLabel(order.topic)}` : 'Research at the Academy'
     case 'haul':
       return `Haul with the carriage to ${order.x}, ${order.y}`
     case 'drive':
@@ -228,7 +238,7 @@ export function whyNot(
     if (drivenCarriageId({ order: r.order ?? null })) return 'the driver can’t board'
   }
   // Their own Food stays in their hands (`CONTEXT.md`: Own food).
-  if (order.kind === 'store' && !GOODS.some((g) => putAwayUnits(g, r.carried[g] ?? 0) > 0))
+  if (order.kind === 'store' && !goodsIn(r.carried).some((g) => putAwayUnits(g, r.carried[g] ?? 0) > 0))
     return 'carries nothing to store'
   if (order.kind === 'relocate') {
     if (r.carrying) return CARRYING_A_CHILD
@@ -257,6 +267,7 @@ function first(order: WhoOrder, r: WhoResident, tick: number): boolean {
  */
 export function whoWhere(order: WhoOrder, at: WhoAt): string {
   if (at.near) return `nearest ${at.near} first`
+  if (order.kind === 'research') return `at ${at.x}, ${at.y} · highest Intellect first`
   if (order.kind === 'line')
     return `from ${order.from.x}, ${order.from.y} to ${order.to.x}, ${order.to.y}`
   return `at ${at.x}, ${at.y}`
@@ -324,10 +335,15 @@ function crowTiles(a: { x: number; y: number }, b: { x: number; y: number }, siz
   return Math.max(Math.abs(wrapDelta(a.x, b.x, size)), Math.abs(wrapDelta(a.y, b.y, size)))
 }
 
+/** A resident's Intellect as it counts now, old age included (`statValue`), to one decimal. */
+const intellectOf = (r: WhoResident, tick: number) =>
+  Math.round(statValue(r as Resident, 'intellect', tick) * 10) / 10
+
 /**
  * The who-list's rows (`CONTEXT.md`: Who-list): those who can take the order first, nearest to
- * `at` first (for Fetch, those with room ahead of those without), then those who can't, greyed
- * out with why, nearest first too. As near, by name.
+ * `at` first (for Fetch, those with room ahead of those without; for Research, the highest
+ * Intellect first, as near by that the nearest), then those who can't, greyed out with why,
+ * nearest first too. As near, by name.
  */
 export function whoRows(
   order: WhoOrder,
@@ -353,20 +369,25 @@ export function whoRows(
       tiles: known ? known.tiles : crowTiles(r, target, ctx.size),
       ...(known?.ticks !== undefined ? { ticks: known.ticks } : {}),
       ...(why ? { why } : {}),
+      ...(order.kind === 'research' && r.stats ? { intellect: intellectOf(r, ctx.tick) } : {}),
     }
   })
+  const cleverer = (a: WhoRow, b: WhoRow) =>
+    a.why === undefined && b.why === undefined ? (b.intellect ?? 0) - (a.intellect ?? 0) : 0
   return rows.sort(
     (a, b) =>
       Number(a.why !== undefined) - Number(b.why !== undefined) ||
       Number(!a.first) - Number(!b.first) ||
+      cleverer(a, b) ||
       a.tiles - b.tiles ||
       a.name.localeCompare(b.name),
   )
 }
 
 /**
- * The game's suggestion (`CONTEXT.md`: Who-list): the nearest `n` idle residents who can take
- * the order, in the rows' order; none when nobody is idle.
+ * The game's suggestion (`CONTEXT.md`: Who-list): the first `n` idle residents who can take
+ * the order, in the rows' order (the nearest; for Research the highest Intellect); none when
+ * nobody is idle.
  */
 export function suggested(rows: readonly WhoRow[], n: number): string[] {
   return rows
@@ -465,14 +486,19 @@ export function tickedHidden(ticked: readonly string[], shown: readonly Pick<Who
  */
 export function whoSuggests(
   order: WhoOrder,
-  residents: readonly { order?: Resident['order'] | null; script?: { params?: { workplace?: unknown } } | null }[],
+  residents: readonly {
+    order?: Resident['order'] | null
+    script?: { params?: { workplace?: unknown } } | null
+  }[],
 ): number {
   if (order.kind !== 'work') return WHO_SUGGESTS[order.kind]
   const max = MAX_WORKERS[order.workplace.kind]
   if (max === undefined) return WHO_SUGGESTS.work
   const id = order.workplace.id
   const crew = residents.filter(
-    (r) => (r.order?.kind === 'workAt' && r.order.buildingId === id) || r.script?.params?.workplace === id,
+    (r) =>
+      (r.order?.kind === 'workAt' && r.order.buildingId === id) ||
+      r.script?.params?.workplace === id,
   ).length
   return Math.max(0, max - crew)
 }

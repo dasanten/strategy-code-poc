@@ -777,18 +777,28 @@ mod stock_floor {
         goods.iter().copied().filter(|&g| floor(g) > 0.0).collect()
     }
 
+    /// Those goods and a Book of every unlocking topic, which a Trade Org warehouse keeps too (T135.8).
+    fn with_books(goods: Vec<Good>) -> Vec<Good> {
+        goods.into_iter().chain(csp_sim::research::books::unlocking_books()).collect()
+    }
+
     #[test]
     fn is_every_good_at_a_trading_post_coins_in_the_hq_coin_warehouse_and_the_rest_in_the_other() {
         let (world, warehouse) = post();
-        assert_eq!(warehouse_keeps(&world, &warehouse), ALL_GOODS);
-        let all: Stock = traded(&ALL_GOODS).into_iter().map(|g| (g, floor(g))).collect();
+        assert_eq!(warehouse_keeps(&world, &warehouse), with_books(ALL_GOODS.to_vec()));
+        let book_floor = csp_shared::balance::BOOK_WAREHOUSE_FLOOR;
+        let all: Stock = traded(&ALL_GOODS)
+            .into_iter()
+            .map(|g| (g, floor(g)))
+            .chain(csp_sim::research::books::unlocking_books().map(|b| (b, book_floor)))
+            .collect();
         assert_eq!(stock_floor(&world, &warehouse), all);
         let (world, coins, goods) = hq();
         let want: Stock =
             [(Good::Coins, floor(Good::Coins) * HQ_FLOOR_FACTOR)].into_iter().collect();
         assert_eq!(stock_floor(&world, &coins), want);
         let keys: Vec<Good> = stock_floor(&world, &goods).keys().copied().collect();
-        assert_eq!(keys, traded(&PRICED_GOODS));
+        assert_eq!(keys, with_books(traded(&PRICED_GOODS)));
         assert_eq!(stock_floor(&world, &goods)[&Good::Wood], floor(Good::Wood) * HQ_FLOOR_FACTOR);
     }
 
@@ -856,9 +866,9 @@ mod stock_floor {
             warehouse_prices(world, b).iter().map(|x| x.good).collect()
         };
         let (world, warehouse) = post();
-        assert_eq!(goods_of(&world, &warehouse), traded(&PRICED_GOODS));
+        assert_eq!(goods_of(&world, &warehouse), with_books(traded(&PRICED_GOODS)));
         let (world, coins, goods) = hq();
         assert!(warehouse_prices(&world, &coins).is_empty());
-        assert_eq!(goods_of(&world, &goods), traded(&PRICED_GOODS));
+        assert_eq!(goods_of(&world, &goods), with_books(traded(&PRICED_GOODS)));
     }
 }

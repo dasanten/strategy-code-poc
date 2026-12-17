@@ -720,6 +720,18 @@ fn grounded(world: &mut WorldState) {
     add(world, json!({ "id": "g1", "kind": "trainingGround", "cityId": null, "x": 3, "y": 3 }));
 }
 
+/// An Academy of c1 at (3, 3) in place of the farm, its topic Mining and its pile `pile`.
+fn academy(world: &mut WorldState, pile: Value) {
+    world.buildings.retain(|b| b.id != "farm");
+    add(
+        world,
+        json!({ "id": "ac", "kind": "academy", "cityId": "c1", "x": 3, "y": 3, "topic": "mining" }),
+    );
+    world.piles.push(
+        serde_json::from_value(json!({ "id": "acp", "x": 3, "y": 3, "goods": pile })).unwrap(),
+    );
+}
+
 /// Road sites on every tile of the line, w1 on the first, building it while `building`.
 fn road_sites(world: &mut WorldState, building: bool) {
     for x in 4..=12 {
@@ -1049,6 +1061,31 @@ fn keeps_every_default_at_most_a_quarter_of_a_residents_budget() {
             }),
             case(training.clone(), |world| {
                 grounded(world);
+                world.residents[0].x = 9.0;
+            }),
+        ],
+    ));
+    let research = json!({ "academyId": "ac" });
+    cases.push((
+        Task::Research,
+        vec![
+            // Starting with the goods there; researching; Stone run out, fetching it from the
+            // nearest of many storages; away getting Food, walking back.
+            case(research.clone(), |world| {
+                academy(world, json!({ "food": 5, "wood": 5, "stone": 5 }))
+            }),
+            case(research.clone(), |world| {
+                academy(world, json!({ "food": 5, "wood": 5, "stone": 5 }));
+                world.residents[0].order = Some(from(
+                    json!({ "kind": "research", "buildingId": "ac", "at": { "x": 3, "y": 3 } }),
+                ));
+            }),
+            case(research.clone(), |world| {
+                academy(world, json!({ "food": 5, "wood": 5 }));
+                many_storages(world, "stone", "food", |i| (5 + 2 * i, 12));
+            }),
+            case(research.clone(), |world| {
+                academy(world, json!({ "food": 5, "wood": 5, "stone": 5 }));
                 world.residents[0].x = 9.0;
             }),
         ],

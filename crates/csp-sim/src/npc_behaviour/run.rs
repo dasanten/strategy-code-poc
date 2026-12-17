@@ -152,6 +152,8 @@ fn run_city(
     // One whose way out turned out long or slow gets the far Food (#1892), as does a daughter's far
     // from their mother's storage (#1933).
     far_food_by_the_way(world, city_id, &adults, storage, terrain);
+    // Its Food short, its scholars stop at once (`npc_research`).
+    let research_halted = crate::npc_research::research_halted(world, &city);
     for &i in &adults {
         // On alarm, they get back to all this when their Alarm script hands back.
         if world.residents[i].script.as_ref().is_some_and(|s| s.task == Some(Task::Alarm)) {
@@ -248,6 +250,14 @@ fn run_city(
         let exploring =
             world.residents[i].script.as_ref().is_some_and(|s| s.task == Some(Task::Explore));
         if exploring && passed && job.as_ref().is_none_or(|j| j.kind != CityJobKind::Scout) {
+            stop_work(&mut world.residents[i]);
+        }
+        // Off research, its Food short, or its Academy on another topic than the plan's
+        // (`npc_research`).
+        let r = &world.residents[i];
+        if (research_halted && crate::npc_research::researches(r))
+            || (passed && crate::npc_research::stops_research(world, &city, r, job.as_ref()))
+        {
             stop_work(&mut world.residents[i]);
         }
         if job.as_ref().is_some_and(|j| j.kind == CityJobKind::Revive) {
@@ -484,6 +494,11 @@ fn run_city(
             }
         }
         if !soldier {
+            if let Some(j) = job.as_ref().filter(|j| j.kind == CityJobKind::Research) {
+                if crate::npc_research::start_research(world, &city, i, j) {
+                    continue;
+                }
+            }
             if let Some(j) = job.as_ref().filter(|j| j.kind == CityJobKind::Feed) {
                 if start_feeding(world, &city, i, j) {
                     continue;
@@ -725,52 +740,6 @@ fn carries_materials(r: &csp_shared::world::Resident, city: &City) -> bool {
     })
 }
 
-/// Two fed horses of the city in a stable a resident there can breed (`breedingPair`).
-fn breeding_pair(world: &WorldState, stable: &Building, city_id: &str) -> Option<[String; 2]> {
-    let [a, b] =
-        crate::queries::breeding::breeding_pair(world, stable, HorseOwner::City(city_id), None)?;
-    Some([a.id.clone(), b.id.clone()])
-}
-
-/// Has one of the city's residents breed its horses (`breedHorses`). Whether they were given it.
-fn breed_horses(world: &mut WorldState, city: &City, i: usize) -> bool {
-    if city.trade_org.is_some() || food_short(world, city) {
-        return false;
-    }
-    let horses = world.horses.iter().filter(|h| owns_horse(HorseOwner::City(&city.id), h)).count();
-    let foals = city_residents(world, &city.id)
-        .iter()
-        .filter(|x| x.script.as_ref().is_some_and(|s| s.task == Some(Task::Breed)))
-        .count();
-    if (horses + foals) as f64 >= npc_horses_wanted(world, city) {
-        return false;
-    }
-    let stables: Vec<Building> = city_buildings(world, &city.id)
-        .filter(|b| b.kind == BuildingKind::Stable && b.site.is_none())
-        .cloned()
-        .collect();
-    for stable in &stables {
-        let tending = world.residents.iter().any(|x| {
-            x.script.as_ref().is_some_and(|s| {
-                s.task == Some(Task::Breed)
-                    && s.memory.get("stableId").and_then(Value::as_str) == Some(stable.id.as_str())
-            })
-        });
-        let breeding = world
-            .residents
-            .iter()
-            .any(|x| matches!(&x.order, Some(ResidentOrder::Breed(o)) if o.stable_id == stable.id));
-        if tending || breeding {
-            continue;
-        }
-        let Some(pair) = breeding_pair(world, stable, &city.id) else { continue };
-        let memory = json!({ "stableId": stable.id, "horseIds": pair });
-        world.residents[i].script = Some(default_script(Task::Breed, memory));
-        return true;
-    }
-    false
-}
-
 /// A Trade Org city's carrier takes the load to the warehouse that keeps it (`sendToWarehouse`).
 fn send_to_warehouse(world: &mut WorldState, city: &City, i: usize) {
     if city.trade_org.is_none() {
@@ -870,3 +839,6 @@ fn take_input(
 fn processes(kind: BuildingKind) -> bool {
     csp_shared::balance::RECIPES.get(kind_name(kind)).is_some()
 }
+
+mod breeding;
+use breeding::breed_horses;

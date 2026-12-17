@@ -8,6 +8,7 @@ use csp_shared::world::{BuildingKind, RealmEventWhat, ResourceKind, WorldState};
 use crate::queries::city::has_food_surplus;
 use crate::queries::city_area::in_city_area;
 use crate::queries::names::kind_name;
+use crate::research::{academy_holder, is_academy};
 
 /// Whether a Stone node lies on a tile the Player has explored.
 pub fn found_stone(world: &WorldState, explored: impl Fn(i32, i32) -> bool) -> bool {
@@ -74,6 +75,28 @@ pub fn food_surplus(world: &WorldState, realm_id: &str) -> bool {
         .is_some_and(|ci| has_food_surplus(world, &world.cities[ci]))
 }
 
+/// Whether the realm has an Academy (`docs/context/research.md`: Academy): a site it laid out, or a
+/// finished one of its cities or with its scholars in it. A finished Academy belongs to nobody, so
+/// the site is what usually tells; the server looks often enough to see it.
+pub fn has_academy(world: &WorldState, realm_id: &str) -> bool {
+    let own = |city: &Option<String>| {
+        city.as_deref().is_some_and(|c| {
+            world.cities.iter().any(|x| x.id == c && x.realm_id.as_deref() == Some(realm_id))
+        })
+    };
+    world.buildings.iter().filter(|b| b.kind == BuildingKind::Academy).any(|b| {
+        (b.site.is_some() && b.realm_id.as_deref() == Some(realm_id))
+            || (is_academy(b)
+                && (own(&b.city_id) || academy_holder(world, b).as_deref() == Some(realm_id)))
+    })
+}
+
+/// Whether the realm has begun a topic (`docs/context/research.md`: Progress, Knowing a topic): its
+/// scholars put work into one, or it knows one.
+pub fn began_research(world: &WorldState, realm_id: &str) -> bool {
+    world.research.get(realm_id).is_some_and(|r| !r.progress.is_empty() || !r.known.is_empty())
+}
+
 /// Whether a resident or army of the realm runs a script of the Player's own: one with no task,
 /// The library scripts the realm's residents and armies run now, by id, each once: whether one
 /// is the Player's own and not their version of a task's default, only their script library
@@ -132,6 +155,41 @@ mod tests {
         assert!(!food_surplus(&w, "r"));
         assert!(running_script_ids(&w, "r").is_empty());
         assert!(!traded(&w, 7));
+        assert!(!has_academy(&w, "r"));
+        assert!(!began_research(&w, "r"));
+    }
+
+    #[test]
+    fn an_academy_counts_laid_out_by_the_realm_or_finished_in_its_city() {
+        let mut w = world();
+        let a = building(&mut w, "a", BuildingKind::Academy, None, 140.0, 50.0);
+        assert!(!has_academy(&w, "r"), "nobody's, in no city of the realm");
+        w.buildings[a].realm_id = Some("x".into());
+        w.buildings[a].site = Some(ConstructionSite { delivered: Default::default(), work: 0.0 });
+        assert!(!has_academy(&w, "r"), "another realm's site");
+        w.buildings[a].realm_id = Some("r".into());
+        assert!(has_academy(&w, "r"));
+        building(&mut w, "b", BuildingKind::Academy, Some("c"), 60.0, 50.0);
+        w.buildings.remove(a);
+        assert!(has_academy(&w, "r"), "finished in the realm's city");
+        let b = w.buildings.iter().position(|x| x.id == "b").unwrap();
+        w.buildings[b].city_id = None;
+        assert!(!has_academy(&w, "r"));
+    }
+
+    #[test]
+    fn research_is_begun_once_work_went_into_a_topic_or_one_is_known() {
+        use csp_shared::world::{Research, Topic, TopicProgress};
+        let mut w = world();
+        w.research.insert("r".into(), Research::default());
+        assert!(!began_research(&w, "r"));
+        let progress = TopicProgress { work: 1.0, used: Default::default() };
+        w.research.get_mut("r").unwrap().progress.insert(Topic::Mining, progress);
+        assert!(began_research(&w, "r"));
+        let mut known = Research::default();
+        known.known.insert(Topic::Mining, 1);
+        w.research.insert("r".into(), known);
+        assert!(began_research(&w, "r"));
     }
 
     #[test]

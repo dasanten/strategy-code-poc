@@ -2,12 +2,15 @@ import { REALM_LOG_LENGTH } from '@csp/balance'
 import { TRADE_ORG_NAME } from '@csp/shared-types'
 import { timeLeft } from '../residents/estimates.js'
 import { gameTime } from '@csp/lang-wasm'
-import type { DeliveryView, RallyEndWhy, RealmEvent, StandingMove } from '@csp/shared-types'
+import type { RallyEndWhy, RealmEvent, StandingMove } from '@csp/shared-types'
 import { BUILDING_NAMES } from '../city/city-view.js'
 import { NODE_NAMES } from '../map/palette.js'
 import { formatMove } from '../diplomacy/standing-view.js'
 import { debtLine, punishedLine } from './realm-log-trade-org.js'
+export { describeDelivery } from './realm-log-trade-org.js'
 import { heirLapsedText } from './heir-lines.js'
+import { goodText } from './realm-log-goods.js'
+import { researchLine } from './realm-log-research.js'
 
 /** How bad an event is, for its colour in the log. */
 type EventTone = 'bad' | 'warn' | 'info'
@@ -671,6 +674,8 @@ export function describeEvent(e: RealmEvent, realmId?: string): EventLine {
         places: [{ name, x: e.x, y: e.y }],
       }
     }
+    case 'topicLearned':
+      return researchLine(e)
     case 'citySeen':
       return {
         text: `${e.by ?? 'Your realm'} saw ${e.city} for the first time: ${citySeenWhose(e)}.`,
@@ -1018,25 +1023,9 @@ function cap(text: string): string {
   return text[0]!.toUpperCase() + text.slice(1)
 }
 
-/** A good's name in a sentence: `ironOre` is "iron ore". */
 /** How far a trade moved standing, as the end of its line (`CONTEXT.md`: Trade section). */
 function standingMoved(moved: StandingMove | undefined): string {
   return moved ? ` Standing with ${moved.name} ${formatMove(moved.by)}.` : ''
-}
-
-function goodText(good: string): string {
-  return good.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`)
-}
-
-/**
- * An open delivery or pick-up in the game's words (`CONTEXT.md`: Delivery), for the list above
- * the realm log.
- */
-export function describeDelivery(d: DeliveryView): string {
-  const what = `${d.units} ${goodText(d.good)}`
-  const job = d.kind === 'delivery' ? `${what} to ${d.city}` : `up to ${what} from ${d.city}`
-  const state = d.underway ? 'a caravan is on it' : 'waiting for a caravan at the warehouse'
-  return `${d.kind === 'delivery' ? 'Delivery' : 'Pick-up'} of ${job}: ${state}.`
 }
 
 /** Who holds a town hall or took a city, by the name the log has for them: most are a realm. */

@@ -25,6 +25,8 @@ const HOME_DAYS: f64 = 1.3;
 /// soldiers, four farmers, six at home and two scouts far out.
 fn with_its_scouts_out() -> (Town, Vec<usize>) {
     let mut t = full_town_laid_out(1300, 16.0);
+    // Its Academy up, else its spare hands build it rather than scout (`docs/context/research.md`).
+    crate::npc_research::give_academy(&mut t.world, &t.terrain, &t.city.clone());
     let people = hands(&t);
     for &i in &people[..npc_soldier_target(people.len() as f64) as usize] {
         t.world.residents[i].carried.insert(Good::Spear, 1.0);

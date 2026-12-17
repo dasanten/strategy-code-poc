@@ -26,7 +26,7 @@ use crate::invariants::violation;
 use crate::new_veins::vein_unseen_by;
 use crate::order_meta::OrderMeta;
 use crate::order_sender::{ordered_resident, OrderSender};
-use crate::queries::balance::{gather_output, skill_of, work_learned};
+use crate::queries::balance::{gather_output, skill_of};
 use crate::queries::building::CARRYING_A_CHILD;
 use crate::queries::names::{good_of, kind_name, placed};
 use crate::queries::residents::{can_work, carry_capacity, good_weight, stock_weight};
@@ -67,7 +67,8 @@ pub fn gathered_on(good: Good) -> Option<(Terrain, SkillName)> {
         | Good::Tools
         | Good::Bow
         | Good::Crossbow
-        | Good::Arrows => None,
+        | Good::Arrows
+        | Good::Book(_) => None,
     }
 }
 
@@ -383,7 +384,7 @@ pub fn resolve_gathering(world: &mut WorldState, ids: &[String], terrain: &Terra
         }
         gathered += 1;
         let gain = gather_output(r, good, skill, tick);
-        let learned = work_learned(r, skill, tick);
+        let learned = crate::research::effects::work_taught(world, r, skill, tick);
         let had = skill_of(r, skill);
         world.residents[ri].skills.insert(skill, had + learned);
         crate::wear::wear_tools(world, ri);

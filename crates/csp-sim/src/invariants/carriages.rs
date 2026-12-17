@@ -3,9 +3,7 @@
 use crate::world_index::{horse_by_id, resident_by_id};
 use std::collections::{HashMap, HashSet};
 
-use csp_shared::balance::{
-    carriage_can_enter, CARRIAGE_CAPACITY, CARRIAGE_MAX_CAPACITY, GOOD_WEIGHT, PASSENGER_WEIGHT,
-};
+use csp_shared::balance::{carriage_can_enter, CARRIAGE_CAPACITY, GOOD_WEIGHT, PASSENGER_WEIGHT};
 use csp_shared::terrain::{terrain_at, Terrain, TerrainMap};
 use csp_shared::world::{HaulPhase, HaulStop, ResidentOrder, WorldState};
 
@@ -40,11 +38,11 @@ pub fn carriages_in_place(world: &WorldState, terrain: &TerrainMap) -> Out {
             fail(&k.id, format!("stands where no carriage can go at ({x}, {y})"), &[]);
         }
         let kg = stock_weight(&k.load);
-        if kg > CARRIAGE_MAX_CAPACITY + 1e-9 {
+        if kg > crate::queries::carriages::most_carriage_capacity() + 1e-9 {
             let m = format!(
                 "holds {} kg, more than any carriage can ({} kg)",
                 js_number(kg),
-                js_number(CARRIAGE_MAX_CAPACITY)
+                js_number(crate::queries::carriages::most_carriage_capacity())
             );
             fail(&k.id, m, &[]);
         }
@@ -224,7 +222,7 @@ pub fn passengers_aboard(world: &WorldState, _: &TerrainMap) -> Out {
     for k in &world.carriages {
         let people = aboard.get(k.id.as_str()).copied().unwrap_or(0.0);
         let kg = stock_weight(&k.load) + people * PASSENGER_WEIGHT;
-        if kg > CARRIAGE_MAX_CAPACITY + 1e-9 {
+        if kg > crate::queries::carriages::most_carriage_capacity() + 1e-9 {
             let m = format!(
                 "carriage {} holds {} kg of goods and passengers, more than any can",
                 k.id,

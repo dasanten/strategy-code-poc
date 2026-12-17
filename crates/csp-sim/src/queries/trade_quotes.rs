@@ -19,19 +19,19 @@ use super::horse_market::{
     npc_horse_buy_price, npc_horse_price, npc_horse_purchase_problem, npc_horse_sale_problem,
 };
 use super::horses::{owns_horse, HorseOwner};
-use super::names::{held, held_in, placed, PRICED_GOODS};
+use super::names::{held, held_in, placed};
 use super::npc_trade::{npc_city_stock, npc_price_for, npc_reserve, standing_swing, NpcCityPrice};
 use super::residents::{can_work, good_weight, stock_weight};
 use super::trade_org::{trade_org_refuses, NO_TRADE_IN_THE_INNER_RING};
 use super::trader_trade::{trader_standing, trader_stock};
-use super::warehouse::{in_hqs_inner_ring, price_for, stock_floor, trade_coin_warehouse};
+use super::warehouse::{
+    has_price, in_hqs_inner_ring, price_for, stock_floor, trade_coin_warehouse,
+};
 use super::warehouse_trade::{
-    carriage_named, good_in, hands_of, is_given, is_integer, js_number, quote_at_prices,
+    carriage_named, hands_of, is_given, is_integer, js_number, priced_good, quote_at_prices,
     trading_warehouse_at, TradeHolder, TradeLimit, TradeQuote,
 };
-use csp_shared::balance::{TRADER_FLOOR_SHARE, WAREHOUSE_FLOOR};
-
-use super::names::good_name;
+use csp_shared::balance::TRADER_FLOOR_SHARE;
 
 fn at(p: (f64, f64), b: &Building) -> bool {
     is_at((p.0 as i32, p.1 as i32), placed(b), MAP_SIZE)
@@ -119,9 +119,17 @@ pub struct OfferTerms<'a> {
     pub wants_units: f64,
 }
 
+/// Whether an NPC city can weigh a good in an offer: Coins, or a good with a price (a Book too).
+pub fn offer_priced(good: Good) -> bool {
+    good == Good::Coins || has_price(good)
+}
+
 /// How many times over, up to `wanted`, an offer is at a rate at least as good as an NPC city's
 /// own prices (`npcOfferTimes`).
 pub fn npc_offer_times(world: &WorldState, city: &City, offer: &OfferTerms, wanted: f64) -> f64 {
+    if !offer_priced(offer.gives) || !offer_priced(offer.wants) {
+        return 0.0;
+    }
     let stock = npc_city_stock(world, city);
     let reserve = npc_reserve(world, city);
     let swing = standing_swing(world, city, Some(offer.realm_id));
@@ -216,7 +224,7 @@ pub fn npc_trade_problem(
     if !can_work(resident.born_at, world.tick as f64) {
         return Some("children can’t trade".into());
     }
-    let Some(good) = good_in(good, &PRICED_GOODS) else {
+    let Some(good) = priced_good(good) else {
         return Some("not a good cities trade".into());
     };
     if !whole_units(units) {
@@ -408,8 +416,7 @@ pub fn swap_problem(
     if !can_work(resident.born_at, world.tick as f64) {
         return Some("children can’t trade".into());
     }
-    let (Some(given), Some(got)) = (good_in(give, &PRICED_GOODS), good_in(want, &PRICED_GOODS))
-    else {
+    let (Some(given), Some(got)) = (priced_good(give), priced_good(want)) else {
         return Some("not goods that can be swapped".into());
     };
     if given == got {
@@ -470,7 +477,7 @@ pub fn quote_trader_trade(
 ) -> TradeQuote {
     let stock = held(&trader_stock(escorts, load), good);
     let room = 0f64.max(capacity - stock_weight(load));
-    let floor = WAREHOUSE_FLOOR.get(good_name(good)).expect("a floor for every good");
+    let floor = good.spec().warehouse_floor;
     quote_at_prices(
         stock,
         floor * TRADER_FLOOR_SHARE,
@@ -531,7 +538,7 @@ pub fn trader_trade_problem(
     if trader_standing_at(world, resident.x, resident.y).is_none() {
         return Some("no wandering trader stands here".into());
     }
-    let Some(good) = good_in(good, &PRICED_GOODS) else {
+    let Some(good) = priced_good(good) else {
         return Some("not a good traders trade".into());
     };
     if !whole_units(units) {

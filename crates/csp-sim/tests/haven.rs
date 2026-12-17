@@ -44,6 +44,7 @@ fn terrain() -> TerrainMap {
 fn setup() -> WorldState {
     let mut world = build_common::empty_world(&terrain());
     world.realms.push(realm("r1", 7, "w1"));
+    build_common::know_all(&mut world, "r1");
     world.realms.push(realm("r2", 8, "b1"));
     add_city(&mut world, "c1", Some("r1"), 2.0, 2.0);
     for (id, owner) in [("w1", "r1"), ("b1", "r2")] {

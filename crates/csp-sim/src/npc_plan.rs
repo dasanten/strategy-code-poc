@@ -9,7 +9,6 @@ use std::collections::{HashMap, HashSet};
 
 use csp_shared::balance::{
     FOOD_PER_DAY, MAP_SIZE, NPC_FOOD_REFILL_DAYS, NPC_FOOD_SHORT_DAYS, NPC_PLAN_TICKS,
-    WORK_OUTPUT_PER_DAY,
 };
 use csp_shared::terrain::TerrainMap;
 use csp_shared::world::{
@@ -40,7 +39,6 @@ use crate::queries::names::{held, held_in};
 use crate::queries::npc_trade::npc_storages;
 use crate::queries::residents::{can_work, is_armed};
 use crate::random::hash_str;
-use crate::sight::InvariantViolation;
 
 /// A job with its kind and building, if it has one.
 fn job_at(kind: CityJobKind, building_id: Option<&str>) -> CityJob {
@@ -217,6 +215,7 @@ pub fn plan_city(
         taking: None,
         site_escort: None,
         march: None,
+        research: None,
     });
     plan.planned_at = tick;
     let Some(city) = city_by_id(world, city_id).cloned() else {
@@ -244,6 +243,8 @@ pub fn plan_city(
             pair_adults(world, &city, &adults);
         }
     }
+    // Its Academy's topic first: what the topic still takes is in its reserve (`npc_research`).
+    crate::npc_research::plan_topic(world, &city, terrain.map_or(MAP_SIZE, |t| t.size));
     let home = npc_home(world, city_id).cloned();
     // With Food short it builds nothing but what ends that: a first farm, or another with every
     // farm full.
@@ -366,6 +367,8 @@ pub fn plan_city(
             terrain,
         );
         plan_training(world, &city_now, &adults, &mut jobs, size);
+        // Scholars come from the spare hands its founding party left (`npc_research`).
+        crate::npc_research::plan_scholars(world, &city, &left, &mut jobs, &old_jobs, short);
     }
     world.city_plans.get_mut(city_id).expect("a plan").jobs = jobs;
 }
@@ -377,7 +380,7 @@ pub fn plan_city(
 /// there).
 pub fn farmers_wanted(world: &WorldState, city: &City) -> f64 {
     let more: f64 = if has_food_surplus(world, city) { 0.0 } else { 1.0 };
-    feeders(city_residents(world, &city.id).len()) + more.max(refill_farmers(world, city))
+    farmers_to_feed(world, city) - more + more.max(refill_farmers(world, city))
 }
 
 /// The farmers who feed all an NPC city's residents, and one more while it has no food surplus
@@ -385,7 +388,7 @@ pub fn farmers_wanted(world: &WorldState, city: &City) -> f64 {
 /// on its farms (`farmers_dont_fit`), not for those who only refill it.
 pub fn farmers_to_feed(world: &WorldState, city: &City) -> f64 {
     let more = if has_food_surplus(world, city) { 0.0 } else { 1.0 };
-    feeders(city_residents(world, &city.id).len()) + more
+    feeders(world, city, city_residents(world, &city.id).len()) + more
 }
 
 /// The farmers more an NPC city keeps to win back what its Food lacks of its reserve
@@ -409,13 +412,14 @@ fn refill_farmers(world: &WorldState, city: &City) -> f64 {
     };
     let lacks = held(&npc_reserve(world, city), Good::Food) + first
         - held(&npc_city_stock(world, city), Good::Food);
-    let per = WORK_OUTPUT_PER_DAY.get("food").unwrap_or(1.0) * NPC_FOOD_REFILL_DAYS;
+    let per = crate::research::effects::farm_food_per_day(world, city) * NPC_FOOD_REFILL_DAYS;
     (lacks / per - 1e-9).ceil().max(0.0)
 }
 
-/// Farmers who feed `residents`, rounded up (`feeders`).
-fn feeders(residents: usize) -> f64 {
-    (residents as f64 * FOOD_PER_DAY / WORK_OUTPUT_PER_DAY.get("food").unwrap_or(1.0) - 1e-9).ceil()
+/// Farmers who feed `residents` of `city`, rounded up (`feeders`).
+fn feeders(world: &WorldState, city: &City, residents: usize) -> f64 {
+    let per = crate::research::effects::farm_food_per_day(world, city);
+    (residents as f64 * FOOD_PER_DAY / per - 1e-9).ceil()
 }
 
 /// The job of working a workplace (`workJob`): `farm` for a farm, `work` for the rest.
@@ -904,27 +908,6 @@ pub fn project_done(world: &WorldState, project: &CityProject) -> bool {
     }
 }
 
-/// Invariant `trade-org-sends-no-one` (`CONTEXT.md`: Trade Org HQ, Trading post; ADR 0004): no plan
-/// of the HQ or a trading post gives anyone a `trade` or `found` job.
-pub fn trade_org_sends_no_one(world: &WorldState) -> Vec<InvariantViolation> {
-    let mut out = Vec::new();
-    for city in world.cities.iter().filter(|c| c.trade_org.is_some()) {
-        let jobs = world.city_plans.get(&city.id).map(|p| &p.jobs);
-        for (id, job) in jobs.into_iter().flatten() {
-            if job.kind != CityJobKind::Trade && job.kind != CityJobKind::Found {
-                continue;
-            }
-            let kind = if job.kind == CityJobKind::Trade { "trade" } else { "found" };
-            out.push(InvariantViolation {
-                invariant: "trade-org-sends-no-one".into(),
-                message: format!("{}, of the Trade Organization, gives {id} a {kind} job", city.id),
-                entity_ids: vec![city.id.clone(), id.clone()],
-            });
-        }
-    }
-    out
-}
-
 mod invariants;
 mod places_weighed;
 
@@ -932,7 +915,7 @@ pub(crate) use invariants::violation;
 pub use invariants::{
     city_plans_sound, npc_called_home_sound, npc_farmers_kept, npc_founding_materials_kept,
     npc_founding_stone_kept, npc_leaves_dry_workplaces, npc_spare_hands_work, npc_surplus_capped,
-    npc_wall_stone_set_aside, npc_workplaces_bounded,
+    npc_wall_stone_set_aside, npc_workplaces_bounded, trade_org_sends_no_one,
 };
 pub use places_weighed::next_for;
 use places_weighed::{short_place, Weighs};

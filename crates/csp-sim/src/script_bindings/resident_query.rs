@@ -9,7 +9,7 @@ use serde_json::{json, Value as Json};
 use crate::explored_edge::{compass, explored_edge, EdgeSearch};
 use crate::queries::building::{carriage_can_go_to, input_to_fetch, recipe_for};
 use crate::queries::horses::HorseOwner;
-use crate::queries::names::{good_name, good_of};
+use crate::queries::names::good_of;
 use crate::script_deps::breeding_pair;
 use crate::script_deps::{crew_tile, free_stock, units_that_fit};
 use crate::walk_time::{walk_time, way_food};
@@ -48,7 +48,10 @@ impl<'a> ScriptBindings<'a> {
                     return Ok(Json::Array(vec![]));
                 }
                 let makes = arg(1).and_then(Value::as_str);
-                let load = if makes == Some(crate::mending::MEND) {
+                let load = if b.kind == BuildingKind::Academy {
+                    // What its topic lacks (`docs/context/research.md`: Fetching for an Academy).
+                    crate::research::input_to_fetch(world, b, r)
+                } else if makes == Some(crate::mending::MEND) {
                     crate::mending::mend_input_to_fetch(world, b)
                 } else {
                     let Some(recipe) = recipe_for(b.kind, makes) else {
@@ -56,11 +59,7 @@ impl<'a> ScriptBindings<'a> {
                     };
                     input_to_fetch(world, b, recipe, r)
                 };
-                Json::Array(
-                    load.iter()
-                        .map(|(g, u)| json!({ "good": good_name(*g), "units": u }))
-                        .collect(),
-                )
+                Json::Array(load.iter().map(|(g, u)| json!({ "good": g, "units": u })).collect())
             }
             "breedingPair" => {
                 let Some(b) = self.building_of(arg(0)).filter(|b| b.kind == BuildingKind::Stable)

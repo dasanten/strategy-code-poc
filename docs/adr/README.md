@@ -47,6 +47,8 @@ States: **in force**; **amended by** (a later ADR changes part of it, the rest s
 - [0043](0043-creative-mode-is-local-only.md) Creative mode is local only: in force.
 - [0046](0046-tasks-run-default-scripts.md) UI tasks run default scripts in the game language: in
   force (numbered 0009 until T124.4).
+- [0050](0050-research-gates-what-a-realm-can-build.md) Research gates what a realm can build: in
+  force; sets 0006 aside once more.
 
 ## Simulation and server
 

@@ -5,14 +5,16 @@ use csp_shared::footprint::Placed;
 pub use csp_shared::goods::{ALL_GOODS, PRICED_GOODS};
 use csp_shared::world::{Building, BuildingKind, Good, Stock};
 
-/// The good's name (`Good::name`).
+/// The name of the good's kind (`Good::name`): `book` for every Book, whose full name is
+/// `Good::key`.
 pub fn good_name(g: Good) -> &'static str {
     g.name()
 }
 
-/// The good a TypeScript name names, if any.
+/// The good a TypeScript name names, if any: a plain good's name, or a Book's
+/// `book:<topic>:<level>` (`Good::key`).
 pub fn good_of(name: &str) -> Option<Good> {
-    ALL_GOODS.into_iter().find(|g| good_name(*g) == name)
+    Good::parse(name)
 }
 
 /// The building kind's name (`BuildingKind::name`).

@@ -80,6 +80,9 @@ and "below" in an entry can mean another file of the same section.
 - [Water](docs/context/water.md): Water, Haven, Boat, Vessel, Building a boat, Beside a vessel,
   Seafaring, Rowing, No ferrying by itself, Vessels in sight, Fighting at a vessel, Haul route by
   water, Ship, Building a ship, Docked, Crew, Sailing, What vessels carry.
+- [Research](docs/context/research.md): Topic, Starting set, Academy, Scholar, Cost of a topic,
+  Knowing a topic, Book, Unlocking topic, Improvement topic, Topic tree, Progress, Scholarship, NPC
+  cities research, Starting from zero, Use, not build, Fetching for an Academy, Research tab, Topics.
 - [Starting city](docs/context/starting-city.md): Starting site, Starting city.
 - [Control: orders and scripts](docs/context/control.md) (orders, scripts, default, defence and
   alarm scripts, actions and ticks): Order, Script, Waiting, Deleting versions, Library cap,
@@ -96,6 +99,6 @@ and "below" in an entry can mean another file of the same section.
   notices): Sidebar, Cities tab, Realm log, Screen, Pixel frontier, Resident card, Art style,
   Goods on cards, Motion on the map, Way on the map, Places of the picked, Planned building,
   Picking a target, Picking on the map, Control mode, Unit control mode, Realm control mode, Realm
-  order, Who-list, Build menu, Residents list, Notices, First day, First hour, Pairing prompt,
+  order, Who-list, Build menu, Residents list, Notices, First day, First hour, Pairing prompt, Research prompt,
   Food prompt, Work here, Goods in the top bar, Food outlook, Minimap, Region map, Roads far out,
   Waypoint, Overview, City view.

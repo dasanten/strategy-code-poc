@@ -79,8 +79,8 @@ pub fn first_difference(want: &Value, got: &Value, at: &str) -> Option<String> {
     }
 }
 
-/// `v` with Coal, Steel and the steel weapons and armour, Tools, and the Bow, Crossbow and Arrows,
-/// left out (`CONTEXT.md`: Coal, Tools, Ranged combat; T101.3, T101.4, T101.5, T97.3, T108.1): the
+/// `v` with Coal, Steel and the steel weapons and armour, Tools, the Bow, Crossbow and Arrows, and
+/// every Book left out (`CONTEXT.md`: Coal, Tools, Ranged combat; T101.3, T101.4, T101.5, T97.3, T108.1): the
 /// frozen TypeScript knew none of them, so a comparison with its fixtures leaves out every such key
 /// and every list entry of them (the good itself, `{ good: "coal", … }` or `["coal", …]`). Rust
 /// tests of these goods check them instead.
@@ -96,7 +96,9 @@ pub fn without_coal(v: &Value) -> Value {
         "crossbow",
         "arrows",
     ];
-    let new = |g: &Value| NEW.iter().any(|n| g == n);
+    // And every Book (`book:<topic>:<level>`, T135.6, T135.8), which the TypeScript knew nothing of.
+    let book = |g: &Value| g.as_str().is_some_and(|s| s.starts_with("book:"));
+    let new = |g: &Value| NEW.iter().any(|n| g == n) || book(g);
     let is_coal = |e: &Value| new(e) || e.get("good").is_some_and(new) || e.get(0).is_some_and(new);
     match v {
         Value::Array(a) => {
@@ -104,7 +106,7 @@ pub fn without_coal(v: &Value) -> Value {
         }
         Value::Object(o) => Value::Object(
             o.iter()
-                .filter(|(k, _)| !NEW.contains(&k.as_str()))
+                .filter(|(k, _)| !NEW.contains(&k.as_str()) && !k.starts_with("book:"))
                 .map(|(k, v)| (k.clone(), without_coal(v)))
                 .collect(),
         ),

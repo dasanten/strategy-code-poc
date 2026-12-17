@@ -22,8 +22,9 @@ import {
   type TradersView,
   type WarehouseView,
 } from './city-view.js'
-import { GOOD_LABELS } from '../residents/Residents.js'
+import { GOOD_LABELS, goodLabel } from '../residents/Residents.js'
 import { GoodIcon } from '../ui/GoodsGrid.js'
+import { tradeLabel } from '../research/own-research.js'
 import { carriedShort } from '../residents/residents-view.js'
 import { gatesShutTo } from '../world/world-rules.js'
 
@@ -108,7 +109,7 @@ export function PriceList({
             <td>
               <span className="good-label">
                 <GoodIcon good={l.good} />
-                {GOOD_LABELS[l.good]}
+                {tradeLabel(l.good)}
               </span>
             </td>
             {units && <td className="n">{l.units ?? ''}</td>}
@@ -236,19 +237,15 @@ export function Trading({
         {rate && (
           <p className="rate-picked">
             To swap{' '}
-            {rateText(
-              rate,
-              GOOD_LABELS[rate.give].toLowerCase(),
-              GOOD_LABELS[rate.want].toLowerCase(),
-            )}
-            , send someone there with the {GOOD_LABELS[rate.give].toLowerCase()}.
+            {rateText(rate, goodLabel(rate.give).toLowerCase(), goodLabel(rate.want).toLowerCase())}
+            , send someone there with the {goodLabel(rate.give).toLowerCase()}.
           </p>
         )}
         <Sending warehouse={warehouse} place={place} {...sending} />
       </div>
     )
   }
-  const label = GOOD_LABELS[picked].toLowerCase()
+  const label = goodLabel(picked).toLowerCase()
   const quote = preview(resident, carriage, picked, units)
   const trade = (side: TradeSide) =>
     onTrade({
@@ -316,7 +313,7 @@ export function Trading({
             <select value={picked} onChange={(e) => setGood(e.target.value as PricedGood)}>
               {goods.map((g) => (
                 <option key={g} value={g}>
-                  {GOOD_LABELS[g]}
+                  {tradeLabel(g)}
                 </option>
               ))}
             </select>
@@ -450,7 +447,7 @@ function Swapping({
           <select value={want} onChange={(e) => setWant(e.target.value as PricedGood)}>
             {goods.map((g) => (
               <option key={g} value={g}>
-                {GOOD_LABELS[g]}
+                {tradeLabel(g)}
               </option>
             ))}
           </select>
@@ -471,7 +468,7 @@ function Swapping({
           <select value={give} onChange={(e) => setGive(e.target.value as PricedGood)}>
             {gives.map((g) => (
               <option key={g} value={g}>
-                {GOOD_LABELS[g]} ({Math.floor(holds[g] ?? 0)} held)
+                {goodLabel(g)} ({Math.floor(holds[g] ?? 0)} held)
               </option>
             ))}
           </select>
@@ -483,7 +480,7 @@ function Swapping({
         disabled={quote.units === 0}
         onClick={() => onSwap(give, want, units)}
       >
-        {swapText(GOOD_LABELS[give].toLowerCase(), GOOD_LABELS[want].toLowerCase(), quote)}
+        {swapText(goodLabel(give).toLowerCase(), goodLabel(want).toLowerCase(), quote)}
       </button>
     </div>
   )
@@ -523,7 +520,7 @@ function Rates({
               onClick={() => onPick(r)}
             >
               <GoodIcon good={r.give} />
-              {rateText(r, GOOD_LABELS[r.give].toLowerCase(), GOOD_LABELS[r.want].toLowerCase())}
+              {rateText(r, goodLabel(r.give).toLowerCase(), goodLabel(r.want).toLowerCase())}
               <GoodIcon good={r.want} />
             </button>
           </li>

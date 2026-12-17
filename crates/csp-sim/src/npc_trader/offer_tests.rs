@@ -9,8 +9,8 @@ use csp_shared::balance::{
 use csp_shared::terrain::{Terrain, TerrainMap};
 use csp_shared::time::TICKS_PER_GAME_DAY;
 use csp_shared::world::{
-    Building, BuildingKind, CityTrader, CityTraderOffer, DirectOfferTerms, Good, Offer, Realm,
-    Resident, Stock, TraderLeg, WorldState,
+    BookOf, Building, BuildingKind, CityTrader, CityTraderOffer, DirectOfferTerms, Good, Offer,
+    Realm, Resident, Stock, Topic, TraderLeg, WorldState,
 };
 use serde_json::json;
 
@@ -74,6 +74,10 @@ fn village(
     let city = found_npc_city(world, terrain, &NPC_VILLAGE, x, y, &mut || m.next(), None);
     let storage = npc_home(world, &city).expect("a storage").id.clone();
     *stock_mut(world, &storage) = Stock::from([(Good::Food, 400.0)]);
+    // It knows Mining: its Wood and Stone over its reserve would pay for it (T135.12), and
+    // researching its way to Iron is not what these tests are about.
+    let known = &mut world.research.entry(city.clone()).or_default().known;
+    known.insert(csp_shared::world::Topic::Mining, 1);
     let reserve = reserve_of(world, &city);
     let stock = stock_mut(world, &storage);
     stock.insert(Good::Food, held(&reserve, Good::Food) + 5.0);
@@ -543,4 +547,61 @@ fn the_trade_organization_sends_nobody_to_an_offer_but_its_army() {
         food_for_coins: true,
     });
     assert_eq!(trade_org_only_buys_food(&world, &scratch.offers).len(), 1);
+}
+
+/// A Book of Mining, written once (so the books invariant holds), put in `storage`.
+fn book_in(world: &mut WorldState, storage: &str) -> Good {
+    let book = Good::Book(BookOf { topic: Topic::Mining, level: 1 });
+    *world.books_written.entry(book).or_insert(0) += 1;
+    stock_mut(world, storage).insert(book, 1.0);
+    book
+}
+
+/// A Book has a price (T135.8): an NPC city that holds one prices it from its stock, as any good,
+/// and takes an offer that pays it at least its own price.
+#[test]
+fn an_npc_city_takes_an_offer_that_wants_a_book_it_holds_at_its_price() {
+    let mut s = setup();
+    let storage = s.storage.clone();
+    let book = book_in(&mut s.world, &storage);
+    let reserve = s.reserve();
+    let sells = npc_price_for(book, 1.0, &reserve, 0.0).sell;
+    let pays = npc_price_for(Good::Iron, s.held(&s.storage, Good::Iron) + 1.0, &reserve, 0.0).buy;
+    assert!(sells.is_finite() && sells > pays * 5.0, "{sells} for a Book, {pays} for Iron");
+    let times = |s: &Setup, gives_units: f64| {
+        let city = s.world.cities.iter().find(|c| c.id == s.city).unwrap();
+        let terms = OfferTerms {
+            realm_id: "r1",
+            gives: Good::Coins,
+            gives_units,
+            wants: book,
+            wants_units: 1.0,
+        };
+        npc_offer_times(&s.world, city, &terms, 1.0)
+    };
+    assert_eq!(times(&s, sells - 1.0), 0.0);
+    assert_eq!(times(&s, sells), 1.0);
+}
+
+/// Answering an offer that gives a Book it weighs the Book at its price, as any good; but its plan
+/// sends no trader for one, as it keeps none in reserve and so never lacks one.
+#[test]
+fn an_npc_city_weighs_a_book_offered_at_its_price_but_sends_no_trader_for_one() {
+    let mut s = setup();
+    let theirs = s.theirs.clone();
+    let book = book_in(&mut s.world, &theirs);
+    post(&mut s.world, &theirs, book, 1.0, Good::Wood, 1.0, 1.0);
+    let city = s.world.cities.iter().find(|c| c.id == s.city).unwrap();
+    let terms = OfferTerms {
+        realm_id: "r1",
+        gives: book,
+        gives_units: 1.0,
+        wants: Good::Wood,
+        wants_units: 1.0,
+    };
+    assert_eq!(npc_offer_times(&s.world, city, &terms, 1.0), 1.0);
+    assert_eq!(s.plan(), None);
+    run(&mut s.world, &s.terrain, 1, |w, _| trader_of(w, &s.city).is_some());
+    assert_eq!(s.trader(), None);
+    assert_eq!(s.held(&theirs, book), 1.0);
 }

@@ -123,6 +123,8 @@ home, and noted in `MeasuredDay::loads`: as the days are added, `resting::loads`
 until it is a full load, and brings home what was in somebody's hands, as played in full (#1837). `Scratch::reaches`
 keeps the cities' reaches: a step that changes in place what a building is to them (finished, ruined,
 rebuilt, on a city's books) calls `resting::reaches::places_changed`. Debug builds check that.
+`resting::research` counts the work its Academies' scholars put in (`CityCount::research`), adds it
+by the day and ends the rest the day before a level would be finished.
 
 A day that nothing was otherwise in (`measure::otherwise`) sends its city to rest: `rest` is the one way in, and
 **`resting::wake(world, scratch, city, why)` the one way out**, whatever the cause (`Why`). A cause
@@ -256,7 +258,8 @@ walked and woke the resting cities they came to (`resting::visits::met`).
 18. `new_veins::step_new_veins`: a node that ran dry has a new one elsewhere. Needs: work done.
 19. `gathering::request_gathering`, `gathering::resolve_gathering`: gathering by hand. Needs:
     after new veins, so no node can come up on a gatherer's tile this tick.
-20. `step_teaching`, `step_training`: training grounds.
+20. `step_teaching`, `step_training`, `research::step_research`: training grounds; scholars at
+    Academies (`docs/context/research.md`).
 21. `request_breeding`, `resolve_breeding`: breeding horses.
 22. `request_births`, `resting::changes::child_on_the_way`, `resolve_births`: pairing and children; the
     city of a pair that starts carrying wakes first.
@@ -335,7 +338,7 @@ sell, swap, horse market), `offers` (offers and direct offers), `trade_org_army`
 planning pass, ADR 0016), `npc_scores` (what a job is worth), `npc_chain` (what the reserve is
 short of), `npc_piles` (goods on the ground it has fetched), `npc_supply`, `npc_coins`,
 `npc_growth`, `npc_founding`, `npc_roads`, `npc_scouts`,
-`npc_trader`, `npc_escort`, `npc_stable`, `npc_revive`, `npc_repair`, `npc_mending`,
+`npc_trader`, `npc_escort`, `npc_stable`, `npc_revive`, `npc_repair`, `npc_mending`, `npc_research` (its Academy, scholars and topic),
 `npc_inner_wall`, `npc_stone_walls`, `npc_towers`, `npc_training`, `npc_posts`, `npc_patrols`,
 `npc_defence`, `npc_hire`, `lent` (lent residents and their lender), `temperament`, `npc_stance`,
 `npc_threat`, `npc_acting_first`, `npc_retaliate`, `npc_hunts`, `npc_take_node`, `npc_demands`.
@@ -349,7 +352,8 @@ contracts).
 
 **People and residents.** `leader`, `heir`, `zeal`, `rally` (ADR 0042), `residents`, `aging`,
 `survival`, `reviving`, `pairing`, `walk_home` (a carrier or builder left outside the city area
-walks back in, #1914), `drifters`, `teaching`, `training`, `explore_food` (an
+walks back in, #1914), `drifters`, `teaching`, `training`, `research` (Academies, scholars and what a realm knows; `research::effects`, the factors known topics give the rules,
+`docs/context/research.md`), `explore_food` (an
 explorer's Food, put back once home), `creative` (creative mode's actions, ADR 0043).
 
 **Transport and water.** `horses`, `horse_grant`, `breeding`, `riding`, `driving`, `passengers`,

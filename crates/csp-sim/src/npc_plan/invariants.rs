@@ -62,6 +62,12 @@ pub fn city_plans_sound(world: &WorldState) -> Vec<InvariantViolation> {
             if home && crate::npc_founding::called_home(job) {
                 continue;
             }
+            // A scholar at a finished Academy (`npc_research`).
+            if job.kind == csp_shared::world::CityJobKind::Research
+                && crate::research::is_academy(b)
+            {
+                continue;
+            }
             let ids = vec![city_id.clone(), resident_id.clone(), b.id.clone()];
             if max_workers(b.kind).is_none() || b.site.is_some() {
                 let site = if b.site.is_some() { "site of a " } else { "" };
@@ -97,7 +103,7 @@ pub fn npc_farmers_kept(world: &WorldState) -> Vec<InvariantViolation> {
             continue;
         }
         let born = city_residents(world, &city.id).iter().filter(|r| r.born_at < tick).count();
-        let wanted = feeders(born);
+        let wanted = feeders(world, city, born);
         let farmers = plan.jobs.values().filter(|j| j.kind == CityJobKind::Farm).count();
         if farmers as f64 >= wanted {
             continue;
@@ -533,6 +539,27 @@ pub fn npc_called_home_sound(world: &WorldState) -> Vec<InvariantViolation> {
                     vec![city_id.clone(), resident_id.clone()],
                 ));
             }
+        }
+    }
+    out
+}
+
+/// Invariant `trade-org-sends-no-one` (`CONTEXT.md`: Trade Org HQ, Trading post; ADR 0004): no plan
+/// of the HQ or a trading post gives anyone a `trade` or `found` job.
+pub fn trade_org_sends_no_one(world: &WorldState) -> Vec<InvariantViolation> {
+    let mut out = Vec::new();
+    for city in world.cities.iter().filter(|c| c.trade_org.is_some()) {
+        let jobs = world.city_plans.get(&city.id).map(|p| &p.jobs);
+        for (id, job) in jobs.into_iter().flatten() {
+            if job.kind != CityJobKind::Trade && job.kind != CityJobKind::Found {
+                continue;
+            }
+            let kind = if job.kind == CityJobKind::Trade { "trade" } else { "found" };
+            out.push(InvariantViolation {
+                invariant: "trade-org-sends-no-one".into(),
+                message: format!("{}, of the Trade Organization, gives {id} a {kind} job", city.id),
+                entity_ids: vec![city.id.clone(), id.clone()],
+            });
         }
     }
     out

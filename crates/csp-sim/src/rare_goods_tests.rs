@@ -238,6 +238,11 @@ fn a_heartland_npc_village_fills_its_war_chest_by_trade() {
     assert!(short_goods(&world, &village, size, None).contains(&Good::Coins));
 
     // It sends a trader with its Wood to its heartland's trading post, to bring Coins home.
+    // Its soldiers' starting Spears (T135.10) would keep them on guard and leave this village of
+    // a few no spare hand: unarmed, as before, one is free to trade.
+    for r in world.residents.iter_mut().filter(|r| r.city_id.as_ref() == Some(&village.id)) {
+        r.carried.shift_remove(&Good::Spear);
+    }
     plan_city(&mut world, &village.id, Some(terrain), None, None);
     let runs = |w: &WorldState| w.city_plans.get(&village.id).and_then(|p| p.traders.clone());
     let run = runs(&world).and_then(|r| r.into_iter().next()).expect("a trader sent");

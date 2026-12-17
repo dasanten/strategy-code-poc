@@ -11,6 +11,10 @@
 //! - **Residents and horses:** add a Resident (age, stats and skills picked) or a horse to a realm
 //!   on a tile; heal a Resident, grow a child up, or kill one by a normal death.
 //! - **Move:** a Resident or a group stands on a tile at once, their way and work dropped.
+//! - **Know a topic:** a realm knows a topic now (`topics`).
+
+mod topics;
+pub use topics::know_topic;
 
 use crate::world_index::{building_index, city_by_id, horse_mut, resident_index};
 use csp_shared::balance::{
@@ -85,7 +89,8 @@ fn holder(world: &WorldState, id: &str) -> Result<Holder, String> {
 }
 
 /// Gives `amount` units of `good` to the storage or carriage `id`, from nothing. A carriage takes
-/// no more than it holds. Answers the units given.
+/// no more than it holds. A Book given counts as written, as the stock floor's do. Answers the
+/// units given.
 pub fn give_goods(
     world: &mut WorldState,
     id: &str,
@@ -109,6 +114,9 @@ pub fn give_goods(
         }
     };
     *stock.entry(good).or_insert(0.0) += units;
+    if good.book().is_some() {
+        *world.books_written.entry(good).or_insert(0) += units as u32;
+    }
     Ok(units)
 }
 
@@ -262,7 +270,10 @@ fn finish_line_tile(
     let i = match joins {
         Some(i) => i,
         None => {
-            if build_problem_for(world, tx, ty, kind, line.material, lookup).is_some() {
+            let r = &world.residents[line.resident];
+            if build_problem_for(world, tx, ty, kind, line.material, lookup).is_some()
+                || crate::research::locks::build_lock_of(world, r, kind, line.material).is_some()
+            {
                 return None;
             }
             let id = lay_out_site(world, line.resident, (x, y), kind, line.material, size);
@@ -317,7 +328,7 @@ fn train_to_the_end(
 
 /// The creative actions as the server's creative route names them: none is an order kind or a
 /// script call.
-pub const CREATIVE_ACTIONS: [&str; 9] = [
+pub const CREATIVE_ACTIONS: [&str; 10] = [
     "giveGoods",
     "takeGoods",
     "finishNow",
@@ -327,6 +338,7 @@ pub const CREATIVE_ACTIONS: [&str; 9] = [
     "growUp",
     "kill",
     "moveResidents",
+    "knowTopic",
 ];
 
 /// Who a creative Resident or horse joins: a city and its realm. A Player's city gives them to its

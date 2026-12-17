@@ -50,6 +50,7 @@ import { GameMap } from './map/GameMap.js'
 import { GameContexts } from './screen/GameContexts.js'
 import { GameHud } from './screen/GameHud.js'
 import { GameSidebar, residentGroups } from './screen/GameSidebar.js'
+import { showsCreativeBar } from './creative/creative-bar.js'
 import { GameNotices } from './screen/GameNotices.js'
 import { GameDialogs } from './screen/GameDialogs.js'
 import { TileCardSheet } from './screen/TileCardSheet.js'
@@ -322,8 +323,9 @@ function Game({ account, onLoggedOut }: { account: Account; onLoggedOut: () => v
         />
         <GameSidebar
           {...{ seen, phone, tabs, panels, selection, selected, select, openArmy, picker, orders }}
-          {...{ sendOrder, ground, city, cityView, mapFocus }}
+          {...{ sendOrder, ground, city, cityView, mapFocus, realm, switchControlMode }}
           marks={notices.marks}
+          creative={showsCreativeBar(account)}
         />
         {/* The script workshop, a screen over the map that the Scripts tab opens (ADR 0044).
             Mounted before the world arrives too, and while closed: it loads the scripts the

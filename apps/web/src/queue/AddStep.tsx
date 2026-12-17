@@ -1,6 +1,6 @@
 import { Fragment, useContext, useState, type ReactNode } from 'react'
 import { FEED_UNITS, HAUL_KEEP_FOOD } from '@csp/balance'
-import { GOODS } from '../world/world.js'
+import { orderableGoods } from '../research/own-research.js'
 import { GEAR } from '../residents/equipment-view.js'
 import type {
   BuildingKind,
@@ -15,7 +15,7 @@ import { CustomiseButton, taskStart } from '../script/Customise.js'
 import { HorsePick } from '../transport/HorsePick.js'
 import { ConditionEditor } from './ConditionEditor.js'
 import type { ConditionNames } from './condition-view.js'
-import { GOOD_LABELS, SubjectPicker } from '../residents/Residents.js'
+import { goodLabel, SubjectPicker } from '../residents/Residents.js'
 import {
   makesAt,
   nextPick,
@@ -150,7 +150,7 @@ export function AddStep({
           <div className="order-buttons">
             {makesAt(plan.picked[0]!).map((makes) => (
               <button type="button" key={makes} onClick={() => onAnswer({ ask, makes })}>
-                Make {GOOD_LABELS[makes].toLowerCase()}
+                Make {goodLabel(makes).toLowerCase()}
               </button>
             ))}
           </div>
@@ -190,7 +190,7 @@ export function AddStep({
           <div className="order-buttons">
             {GEAR.map((good) => (
               <button type="button" key={good} onClick={() => onAnswer({ ask, good })}>
-                Put on {GOOD_LABELS[good].toLowerCase()}
+                Put on {goodLabel(good).toLowerCase()}
               </button>
             ))}
           </div>
@@ -373,9 +373,9 @@ function GoodsAsk({ onAnswer }: { onAnswer: (goods: Stock) => void }) {
   const picked = Object.values(units).some((n) => (n ?? 0) > 0)
   return (
     <>
-      {GOODS.map((g) => (
+      {orderableGoods().map((g) => (
         <label className="goods-row small" key={g}>
-          <span>{GOOD_LABELS[g]}</span>
+          <span>{goodLabel(g)}</span>
           <input
             type="number"
             min={0}
@@ -504,14 +504,14 @@ function HaulAsk({
         <div key={String(back)}>
           <span className="small muted">{back ? 'Back from there' : 'To the other stop'}</span>
           <div className="chips">
-            {GOODS.map((g) => (
+            {orderableGoods().map((g) => (
               <label className="chip" key={g}>
                 <input
                   type="checkbox"
                   checked={(back ? returnGoods : goods).includes(g)}
                   onChange={() => toggle(g, back)}
                 />{' '}
-                {GOOD_LABELS[g]}
+                {goodLabel(g)}
               </label>
             ))}
           </div>

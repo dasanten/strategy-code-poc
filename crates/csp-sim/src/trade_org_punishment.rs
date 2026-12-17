@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use csp_shared::balance::{
     trip_food, ARMY_SPREAD, CARRIAGE_STOLEN_WORTH, DIRECTIVE_PUNISH_WORTH, FOOD_PER_DAY,
     HORSE_STOLEN_WORTH, OWN_FOOD, TRADE_ORG_DEBT_TRIPS, TRADE_ORG_LOSS, TRADE_ORG_PUNISH,
-    TRADE_ORG_PUNISHES_BELOW, WALK_TICKS_PER_TILE, WAREHOUSE_BASE_PRICE,
+    TRADE_ORG_PUNISHES_BELOW, WALK_TICKS_PER_TILE,
 };
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::wrap_distance;
@@ -65,9 +65,9 @@ fn xy(r: &Resident) -> (f64, f64) {
     (r.x, r.y)
 }
 
-/// The warehouse base price of a good (`WAREHOUSE_BASE_PRICE[good]`).
+/// The warehouse base price of a good (`Good::base_price`): a Book's by its topic; 0 for Coins.
 fn base_price(g: Good) -> f64 {
-    WAREHOUSE_BASE_PRICE.get(good_name(g)).unwrap_or(0.0)
+    g.base_price().unwrap_or(0.0)
 }
 
 /// What goods are worth in Coins (`worthOf`): a Coin one, any other good its warehouse base price.

@@ -39,7 +39,7 @@ use crate::script_views::ScriptType;
 use crate::queries::driving::carriage_can_go_to;
 use crate::queries::names::{held, placed};
 use crate::queries::residents::{can_work, is_down};
-use crate::queries::walls::{broken_returns, foreign_wall, wall_strength, wall_strength_left};
+use crate::queries::walls::{broken_returns, foreign_wall, wall_strength_left};
 use crate::survival::drop_goods;
 
 /// The machine's name, as the Player reads it.

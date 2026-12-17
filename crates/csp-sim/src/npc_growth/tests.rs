@@ -195,9 +195,10 @@ fn builds_a_house_inside_its_wall_when_it_has_a_food_surplus_and_no_free_housing
     set_stock(&mut v, &[(Good::Food, 400.0), (Good::Wood, 400.0), (Good::Stone, 200.0)]);
     let (x, y) = build_at(&project(&v), BuildingKind::House);
     assert!(((x - v.home.x).abs().max((y - v.home.y).abs())) < f64::from(WALL - 1));
-    // With room in its houses it builds none.
+    // With room in its houses it builds none: lacking nothing, it builds its Academy instead
+    // (`docs/context/research.md`: NPC cities research).
     v.world.residents.pop();
-    assert_eq!(project(&v), None);
+    build_at(&project(&v), BuildingKind::Academy);
 }
 
 #[test]
@@ -496,6 +497,7 @@ fn own_site(v: &mut Village, id: &str, kind: &str, at: (f64, f64), node: Option<
 fn finishes_the_begun_quarry_a_begun_mine_waits_on_for_its_stone() {
     // T100.8: the mine came first and waited for ever on Stone from a quarry that was a site.
     let mut v = village(None);
+    crate::test_world::know_all(&mut v.world, &v.city.clone());
     fill_houses(&mut v.world, &v.city, &v.home);
     set_stock(&mut v, &[(Good::Food, 400.0), (Good::Wood, 400.0)]);
     let (hx, hy) = (v.home.x, v.home.y);
@@ -508,6 +510,7 @@ fn finishes_the_begun_quarry_a_begun_mine_waits_on_for_its_stone() {
 fn finishes_the_begun_mine_whose_ore_a_begun_smithys_iron_waits_on() {
     // T100.8: a smithy needs Iron, which its finished smelter makes only from the begun mine's ore.
     let mut v = village(None);
+    crate::test_world::know_all(&mut v.world, &v.city.clone());
     fill_houses(&mut v.world, &v.city, &v.home);
     let goods = [(Good::Food, 400.0), (Good::Wood, 400.0), (Good::Stone, 400.0)];
     set_stock(&mut v, &goods);
@@ -746,6 +749,7 @@ fn saving_for_its_founding_party_a_begun_smithy_waits_until_it_holds_the_partys_
     use crate::queries::names::held;
     use crate::queries::npc_trade::{npc_founding_party_size, npc_reserve};
     let mut v = village(None);
+    crate::test_world::know_all(&mut v.world, &v.city.clone());
     fill_houses(&mut v.world, &v.city, &v.home);
     let (hx, hy) = (v.home.x, v.home.y);
     own_site(&mut v, "smithy", "smithy", (hx + 6.0, hy + 6.0), None);

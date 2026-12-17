@@ -53,6 +53,8 @@ pub enum SkillName {
     Combat = "combat",
     Driving = "driving",
     Seafaring = "seafaring",
+    /// What scholars use and learn (`docs/context/research.md`: Scholarship).
+    Scholarship = "scholarship",
 }
 }
 
@@ -72,6 +74,7 @@ pub enum TrainingSubject {
     Farming,
     Combat,
     Driving,
+    Scholarship,
 }
 
 /// A person living in the world (`CONTEXT.md`: Resident).

@@ -34,10 +34,23 @@ describe('the first-hour card', () => {
     expect(firstHourOpen(all, dayDone)).toBe(false)
   })
 
+  it('leads to an Academy and a first topic first, then to Stone', () => {
+    const order = firstHourView(fresh).steps.map((s) => s.step)
+    expect(order.slice(0, 5)).toEqual([
+      'academy',
+      'research',
+      'findStone',
+      'buildAway',
+      'storageAway',
+    ])
+    const research = firstHourView(fresh).steps.find((s) => s.step === 'research')!
+    expect(research.label).toBe('Research a topic')
+  })
+
   it('says why each step matters and where to click, and which is next', () => {
-    const view = firstHourView({ done: ['findStone', 'pair'], hidden: false })
+    const view = firstHourView({ done: ['academy', 'pair'], hidden: false })
     expect(view.ticked).toBe(2)
-    expect(view.next).toBe('buildAway')
+    expect(view.next).toBe('research')
     for (const s of view.steps) {
       expect(s.why.length).toBeGreaterThan(0)
       expect(s.where.length).toBeGreaterThan(0)

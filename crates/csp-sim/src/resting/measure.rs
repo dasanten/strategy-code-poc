@@ -67,6 +67,7 @@ pub fn count_cities(
         if b.stock.is_some() || count != BuildingCount::default() {
             c.buildings.insert(b.id.clone(), count);
         }
+        c.research.extend(super::research::count(world, b));
         count_wear(&b.id, c);
     }
     for p in &world.piles {
@@ -330,6 +331,8 @@ pub fn otherwise(
         _ if stores_nothing && !now.residents.is_empty() => Some("it has nothing in store"),
         _ if start.standing != now.standing => Some("a building finished or fell"),
         _ if start.sites != now.sites => Some("a site was begun or finished"),
+        _ if super::research::changed(start, now) => Some("a topic was finished or switched"),
+        _ if books_of(start) != books_of(now) => Some("a Book was written or moved"),
         _ if !same_hands(&start.jobs, &now.jobs) => Some("its hands were shared out anew"),
         _ if now.buildings.iter().any(repaired) => Some("a building was repaired"),
         _ if !same_keys(&start.residents, &now.residents) => Some("its people changed"),
@@ -337,6 +340,34 @@ pub fn otherwise(
         _ if !now.residents.keys().all(steady) => Some("somebody starved, fell or grew up"),
         _ => None,
     }
+}
+
+/// Where each Book in the count lies, by place and title (`otherwise`): a Book is only written
+/// (`books-only-written`), so a day in which one was written, carried or put down is no day the
+/// next can go like; repeated, it would copy the Book (T135.12).
+fn books_of(count: &CityCount) -> Vec<(String, Good, f64)> {
+    let mut out = Vec::new();
+    let mut add = |at: String, stock: &Stock| {
+        for (&g, &n) in stock {
+            if g.book().is_some() && n != 0.0 {
+                out.push((at.clone(), g, n));
+            }
+        }
+    };
+    for (id, b) in &count.buildings {
+        add(format!("b/{id}"), &b.stock);
+        add(format!("d/{id}"), &b.delivered);
+    }
+    for (id, s) in &count.piles {
+        add(format!("p/{id}"), s);
+    }
+    for (id, s) in &count.carriages {
+        add(format!("c/{id}"), s);
+    }
+    for (id, r) in &count.residents {
+        add(format!("r/{id}"), &r.carried);
+    }
+    out
 }
 
 /// The day `m` measured, with what the city holds `now` (`CONTEXT.md`: Measured day).
@@ -549,5 +580,6 @@ pub fn change(before: &CityCount, now: &CityCount) -> CityCount {
         residents: each(&before.residents, &now.residents, &nobody, resident),
         horses: each(&before.horses, &now.horses, &no_horse, horse),
         wear: each(&before.wear, &now.wear, &IndexMap::new(), less),
+        research: each(&before.research, &now.research, &0.0, |n, b| n - b),
     }
 }

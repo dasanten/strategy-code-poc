@@ -3,7 +3,7 @@ import { STAT_NAMES } from '@csp/shared-types'
 import { ageInYears, stockWeight } from '@csp/lang-wasm'
 import { bestWeapon, wornProtection } from './stats.js'
 import type { Resident, SkillName, StatName } from '@csp/shared-types'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { GOOD_LABELS, goodLabel } from '../ui/goods-grid.js'
 import { SKILL_LABELS } from './resident-labels.js'
 import { carryLine, goodsShort, type ResidentGroup } from './residents-view.js'
 
@@ -76,7 +76,7 @@ export function learnedSkills(r: Pick<Resident, 'skills'>): { skill: SkillName; 
 export function gearLine(r: Pick<Resident, 'equipped'>): string {
   const weapon = bestWeapon(r)
   const worn = wornProtection(r)
-  return [...(weapon ? [weapon] : []), ...worn].map((g) => GOOD_LABELS[g]).join(', ')
+  return [...(weapon ? [weapon] : []), ...worn].map((g) => goodLabel(g)).join(', ')
 }
 
 /**

@@ -574,7 +574,7 @@ describe('queue steps read from the order kinds (T121.8)', () => {
   it('never end on their own for work, haul routes and teaching, as before', () => {
     for (const kind of QUEUE_STEP_KINDS) {
       const order = { kind } as OrderRequest
-      expect([kind, neverEnds(order)]).toEqual([kind, ['workAt', 'haul', 'teach'].includes(kind)])
+      expect([kind, neverEnds(order)]).toEqual([kind, ['workAt', 'haul', 'teach', 'research'].includes(kind)])
     }
   })
 

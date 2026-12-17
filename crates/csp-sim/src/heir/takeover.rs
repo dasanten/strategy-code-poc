@@ -124,6 +124,7 @@ pub fn heir_takes_over(world: &mut WorldState, realm_id: &str, heir_id: &str, si
         c.temperament.get_or_insert_with(|| crate::temperament::pick_temperament(seed, &c.id));
     }
     for c in &others {
+        crate::npc_research::inherit_knowledge(world, realm_id, c);
         change_standing(world, c, realm_id, FORMER_PLAYER_STANDING);
     }
     for (i, fate, homeless) in &residents {

@@ -83,11 +83,10 @@ three ride the reset (ADR 0035) and write no migration, and the release waits fo
 The open epics. A finished epic's row moves to the table in `docs/log.md`; a new epic takes the
 number one above the highest in either table (`docs/coordination.md`: Epic numbers).
 
-| #   | Epic                                                                                | State           |
-| --- | ----------------------------------------------------------------------------------- | --------------- |
-| 16  | [Bandits](https://github.com/dasanten/strategy-code-poc/issues/144)                 | scope only      |
-| 132 | [A faster clock](https://github.com/dasanten/strategy-code-poc/issues/1774)         | tickets written |
-| 133 | [Overview and city view](https://github.com/dasanten/strategy-code-poc/issues/1780) | tickets written |
+| #   | Epic                                                                  | State           |
+| --- | --------------------------------------------------------------------- | --------------- |
+| 16  | [Bandits](https://github.com/dasanten/strategy-code-poc/issues/144)   | scope only      |
+| 135 | [Research](https://github.com/dasanten/strategy-code-poc/issues/1942) | tickets written |
 
 Live progress is on each epic (sub-issue progress bar); this table only changes when an epic gets
 its tickets or closes.

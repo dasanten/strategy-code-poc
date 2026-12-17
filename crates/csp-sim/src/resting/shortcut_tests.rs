@@ -47,7 +47,13 @@ fn town_by(seed: f64) -> (WorldState, TerrainMap) {
 /// The only city of a world, played in full for `warm` days and on until it goes to rest, then for
 /// `days` more, rested whenever it can be and in full, and compared after each of `at`. Returns
 /// how many of the days it rested.
-fn compare(world: WorldState, terrain: &TerrainMap, warm: u64, at: &[usize], food: &[f64]) -> f64 {
+pub(super) fn compare(
+    world: WorldState,
+    terrain: &TerrainMap,
+    warm: u64,
+    at: &[usize],
+    food: &[f64],
+) -> f64 {
     let mut before = Play::new(world, terrain, None, true);
     for _ in 0..warm * DAY {
         before.tick();

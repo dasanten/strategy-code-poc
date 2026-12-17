@@ -58,7 +58,8 @@ pub fn wall_or_tower_at(world: &WorldState, x: f64, y: f64) -> Option<&Building>
                     | BuildingKind::Boat
                     | BuildingKind::Ship
                     | BuildingKind::Ram
-                    | BuildingKind::Catapult => false,
+                    | BuildingKind::Catapult
+                    | BuildingKind::Academy => false,
                 }
         })
 }
@@ -128,7 +129,8 @@ pub fn wall_strength(b: &Building) -> f64 {
         | BuildingKind::Boat
         | BuildingKind::Ship
         | BuildingKind::Ram
-        | BuildingKind::Catapult => of.wall,
+        | BuildingKind::Catapult
+        | BuildingKind::Academy => of.wall,
     }
 }
 

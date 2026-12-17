@@ -1,0 +1,308 @@
+// Research (default): research at params.academy, or while none is picked
+// the Academy I stand on when I start, kept in memory.academyId; with none,
+// or once it is gone, I end. Away from it I walk there first.
+// memory.topic, set with the task, becomes the Academy's topic when I start.
+// While the Academy has no topic I wait there, my Doing line saying so.
+// Lacking a good its topic uses, one of us, picked at random, fetches a load
+// at the nearest storage of my realm holding it and puts it on the pile;
+// with none anywhere we wait, my Doing line saying what we lack ("Idle: no
+// stone"). Meals come from the Academy's pile on their own, without an
+// order. Below params.foodAt units of Food on me I get Food up to
+// params.foodTake at the nearest storage of my realm with Food, and come
+// back. foodAt 0 turns getting food off.
+// A Book we write lies on the pile until one of us, picked at random,
+// carries the Books there to the nearest storage of my realm, as other
+// output is, and comes back; with no storage in reach they stay there.
+// A Book of the topic we research, of a level my realm doesn't know yet,
+// makes it cost less: it stays on the pile, and lacking one there, one of us
+// fetches it from the nearest storage of my realm holding it, with the goods
+// the topic uses (inputToFetch lists it).
+param academy: building // the Academy; none: the one I stand on
+param foodAt: number = 1 // get Food below this many units on me; 0 never
+param foodTake: number = 3 // units of Food to take along
+
+if (!pickAcademy()) { return }
+let academy = building(memory.academyId)
+// Kept for when it is out of sight.
+if (academy != null) { memory.at = {x: academy.x, y: academy.y} }
+if (memory.at == null && params.academy != null) {
+  memory.at = {x: params.academy.x, y: params.academy.y}
+}
+if (memory.at == null || memory.stuck) { return }
+if (me.order != null && me.order.kind != "research") { return } // on my way
+
+if (storeBooks()) { return }
+if (walkBack()) { return }
+if (academy == null) { // here, and it isn't: torn down
+  end("the Academy is gone")
+  return
+}
+// With no Food anywhere, I research on.
+if (getFoodIfLow(null, academy)) { return }
+if (me.order == null) {
+  if (memory.input != null) { // back with a load: onto the pile
+    let load = carriedOf(me, memory.input)
+    memory.input = null
+    if (load != null && drop({kind: "ground"}, load) == null) { return }
+  }
+  let problem = research(memory.topic)
+  memory.topic = null // the Academy's now, and changed there from now on
+  if (problem != null) { end(problem) }
+  return
+}
+// Before waiting for a topic: a finished one leaves its Book and none.
+if (carryBooksOff(academy)) { return }
+if (academy.topic == null) {
+  sayDoing("Waiting: no topic")
+  return
+}
+fetchInputIfShort(academy)
+
+// Books on the pile go home: one of us, picked at random, picks them all up
+// to store them at the nearest storage of my realm, kept in memory.books
+// until stored, all but those that help with our topic. True once I pick
+// them up.
+fn carryBooksOff(academy) {
+  let pile = pileAt(academy.x, academy.y)
+  if (pile == null || pile.books == null) { return false }
+  let books = []
+  for (b of pile.books) {
+    if (!bookHelps(academy, b)) { books[books.length] = b }
+  }
+  if (books.length == 0) { return false }
+  let stores = storages(academy) // nearest first
+  if (stores.length == 0) { return false } // none in reach: they stay
+  if (pickBookCarrier(academy) != me.id) { return false }
+  let load = {}
+  let goods = []
+  for (b of books) {
+    load[b.good] = b.units
+    goods[goods.length] = b.good
+  }
+  if (pickUp({kind: "ground"}, load) != null) { return false }
+  memory.books = {storageId: stores[0].id, goods: goods}
+  return true
+}
+
+// Whether a Book helps with the topic the Academy researches: of that topic,
+// and of a level my realm doesn't know yet.
+fn bookHelps(academy, b) {
+  if (b.topic != academy.topic) { return false }
+  for (t of knownTopics()) {
+    if (t.topic == b.topic) { return b.level > t.level }
+  }
+  return true
+}
+
+// With the Books picked up: store them, then walk back. True once I set off.
+fn storeBooks() {
+  let carry = memory.books
+  if (carry == null) { return false }
+  if (carry.stored) {
+    memory.books = null
+    return false
+  }
+  carry.stored = true
+  if (store(carry.goods, carry.storageId) != null) {
+    memory.books = null
+    return false
+  }
+  wait() // until they are stored
+  let to = building(carry.storageId)
+  if (to != null) { log("carrying the Books we wrote to " + placeName(to)) }
+  return true
+}
+
+// Who carries the Books: one of us researching here, picked at random, so we
+// all pick the same one. Null while one of us carries them already.
+fn pickBookCarrier(academy) {
+  let scholars = []
+  for (r of withMemory("academyId", academy.id)) {
+    if (r.script.memory.books != null) { return null }
+    if (r.order != null && r.order.kind == "research") { scholars[scholars.length] = r }
+  }
+  let carrier = pickRandom(scholars)
+  if (carrier == null) { return null }
+  return carrier.id
+}
+
+// Which Academy I research at: the one picked, else the one I started on,
+// kept in memory.academyId. False once I end: neither is an Academy.
+fn pickAcademy() {
+  if (params.academy != null) {
+    if (!isAcademy(params.academy)) {
+      end("the " + params.academy.kind + " is no Academy")
+      return false
+    }
+    memory.academyId = params.academy.id
+  }
+  if (memory.academyId == null) {
+    let here = buildingAt(me.x, me.y)
+    if (!isAcademy(here)) {
+      end("no Academy on their tile")
+      return false
+    }
+    memory.academyId = here.id
+  }
+  return true
+}
+
+// A finished Academy.
+fn isAcademy(b) {
+  return b != null && b.kind == "academy" && b.site == null
+}
+
+// Off the Academy (not there yet, or back from fetching or getting food):
+// walk to it, once; with no way there I stay put. True until I am on it.
+fn walkBack() {
+  let here = buildingAt(me.x, me.y)
+  if (here != null && here.id == memory.academyId) {
+    if (memory.walked != null) { memory.walked = null }
+    return false
+  }
+  if (memory.walked == true) {
+    memory.stuck = true
+    log("no way to the Academy")
+  } else {
+    memory.walked = true
+    walkTo(memory.at.x, memory.at.y)
+  }
+  return true
+}
+
+// Fetching for an Academy: lacking a good its topic uses, one of us, picked
+// at random, fetches a load at the nearest storage of my realm holding it,
+// kept in memory.input until back, when I put it on the pile. With none
+// anywhere we wait, and my Doing line says what we lack.
+fn fetchInputIfShort(academy) {
+  let missing = inputToFetch(academy)
+  if (missing.length == 0) {
+    sayDoing(null)
+    return
+  }
+  let goods = goodsOf(missing)
+  let stores = storages(academy, goods) // nearest first, holding some
+  if (stores.length == 0) {
+    sayLacking(academy, goods)
+    return
+  }
+  sayDoing(null)
+  if (pickInputFetcher(academy) != me.id) { return }
+  let from = stores[0]
+  let load = {}
+  for (m of missing) { load[m.good] = m.units }
+  if (fetch(load, from.id) != null) { return }
+  wait() // until I have it
+  memory.input = missing
+  log("fetching up to " + goodsText(load, goods) + " from " + placeName(from))
+}
+
+// My Doing line while a good the topic uses is nowhere to be had and the
+// Academy has none left: what we lack, as "Idle: no stone, wood".
+fn sayLacking(academy, goods) {
+  let text = ""
+  let pile = pileAt(academy.x, academy.y)
+  for (g of goods) {
+    if (pile == null || pile[g] == null || pile[g] < 1) {
+      if (text != "") { text = text + ", " }
+      text = text + g
+    }
+  }
+  if (text == "") { sayDoing(null) } else { sayDoing("Idle: no " + text) }
+}
+
+// My Doing line: text, or null for the usual line; set only when it changes.
+fn sayDoing(text) {
+  if (memory.doing != text) { doing(text) }
+}
+
+// Who fetches: one of us researching here, picked at random, so we all pick
+// the same one. Null while one of us fetches already.
+fn pickInputFetcher(academy) {
+  let scholars = []
+  for (r of withMemory("academyId", academy.id)) {
+    if (r.script.memory.input != null) { return null }
+    if (r.order != null && r.order.kind == "research") { scholars[scholars.length] = r }
+  }
+  let fetcher = pickRandom(scholars)
+  if (fetcher == null) { return null }
+  return fetcher.id
+}
+
+// What someone carries of the missing goods; null if nothing.
+fn carriedOf(r, missing) {
+  let load = null
+  for (m of missing) {
+    let n = r.carried[m.good]
+    if (r.carried.books != null) { // a Book, by its name
+      for (b of r.carried.books) {
+        if (b.good == m.good) { n = b.units }
+      }
+    }
+    if (n != null && n > 0) {
+      if (m.good == "food") { n = n - params.foodTake } // my own Food stays with me
+      if (n > m.units) { n = m.units }
+      if (n >= 1) {
+        if (load == null) { load = {} }
+        load[m.good] = floor(n)
+      }
+    }
+  }
+  return load
+}
+
+// The goods of the missing list.
+fn goodsOf(missing) {
+  let goods = []
+  for (m of missing) { goods[goods.length] = m.good }
+  return goods
+}
+
+// Getting food: below params.foodAt units of Food on me, fetch Food up to
+// params.foodTake at from while it holds Food, else at the nearest storage of
+// my realm with Food from near. True once I set off, which I log; I wait
+// until I have it.
+fn getFoodIfLow(from, near) {
+  let food = me.carried.food
+  if (food == null) { food = 0 }
+  if (food >= params.foodAt) { return false }
+  let units = floor(params.foodTake - food) // fetch takes whole units
+  if (units < 1) { return false }
+  let at = from
+  if (at == null || !holdsFood(at)) {
+    at = null
+    let stores = storages(near, ["food"]) // nearest first, holding some
+    if (stores.length > 0) { at = stores[0] }
+  }
+  if (at == null || fetch({food: units}, at.id) != null) { return false }
+  wait() // until I have it
+  log("low on Food (" + floor(food) + "): fetching " + units + " at " + placeName(at))
+  return true
+}
+
+// Whether a storage, or a carriage, holds a whole unit of Food to fetch.
+fn holdsFood(at) {
+  let held = at.stock
+  if (held == null) { held = at.load } // a carriage
+  return held != null && held.food != null && held.food >= 1
+}
+
+// A building or carriage for my log: "the storage at 12,6".
+fn placeName(b) {
+  let kind = b.kind
+  if (kind == null) { kind = "carriage" }
+  return "the " + kind + " at " + b.x + "," + b.y
+}
+
+// The units of goods in load for my log: "10 stone, 4 wood".
+fn goodsText(load, goods) {
+  let text = ""
+  for (g of goods) {
+    let n = load[g]
+    if (n != null && n >= 1) {
+      if (text != "") { text = text + ", " }
+      text = text + floor(n) + " " + g
+    }
+  }
+  return text
+}

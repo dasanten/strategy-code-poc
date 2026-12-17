@@ -110,6 +110,7 @@ pub fn building(id: &str, kind: BuildingKind, x: f64, y: f64) -> Building {
         ruined_at: None,
         repair: None,
         material: None,
+        topic: None,
     }
 }
 
@@ -250,4 +251,17 @@ pub fn add_city(world: &mut WorldState, id: &str, realm_id: Option<&str>, x: f64
     }
     world.buildings.push(hall);
     world.cities.push(serde_json::from_value(city).unwrap());
+}
+
+/// `knower` (a realm's or NPC city's id) knows every unlocking topic that makes or builds
+/// something, none with an effect of its own (Crop rotation): what a
+/// test of a locked building or good starts from (`docs/context/research.md`: Starting set).
+pub fn know_all(world: &mut WorldState, knower: &str) {
+    let known = &mut world.research.entry(knower.into()).or_default().known;
+    for &t in csp_shared::world::Topic::ALL {
+        let s = t.spec();
+        if !s.improvement() && (!s.makes.is_empty() || !s.builds.is_empty()) {
+            known.insert(t, 1);
+        }
+    }
 }

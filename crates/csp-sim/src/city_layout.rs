@@ -301,7 +301,8 @@ fn quarter_of(kind: BuildingKind) -> Quarter {
         | BuildingKind::Boat
         | BuildingKind::Ship
         | BuildingKind::Ram
-        | BuildingKind::Catapult => Quarter::Workshops,
+        | BuildingKind::Catapult
+        | BuildingKind::Academy => Quarter::Workshops,
     }
 }
 

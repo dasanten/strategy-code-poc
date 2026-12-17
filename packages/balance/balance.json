@@ -774,6 +774,10 @@
       "wood": 30.0,
       "iron": 5.0,
       "stone": 10.0
+    },
+    "academy": {
+      "wood": 30.0,
+      "stone": 10.0
     }
   },
   "BUILD_WORK": {
@@ -798,7 +802,8 @@
     "boat": 360.0,
     "ship": 3600.0,
     "ram": 720.0,
-    "catapult": 720.0
+    "catapult": 720.0,
+    "academy": 1080.0
   },
   "STONE_BUILD_MATERIALS": {
     "wall": {
@@ -1031,7 +1036,8 @@
     "smithy": 43200.0,
     "trainingGround": 21600.0,
     "road": 10800.0,
-    "haven": 21600.0
+    "haven": 21600.0,
+    "academy": 28800.0
   },
   "DECAY_WORN": 0.25,
   "DECAY_NEARLY_RUIN": 0.75,
@@ -1101,7 +1107,8 @@
     "construction": 100.0,
     "combat": 20.0,
     "driving": 25.0,
-    "seafaring": 25.0
+    "seafaring": 25.0,
+    "scholarship": 100.0
   },
   "SKILL_PER_DAY": {
     "mining": 0.23809523809523808,
@@ -1112,8 +1119,429 @@
     "construction": 0.23809523809523808,
     "combat": 0.047619047619047616,
     "driving": 1.0,
-    "seafaring": 1.0
+    "seafaring": 1.0,
+    "scholarship": 0.23809523809523808
   },
+  "BOOK_WEIGHT": 1.0,
+  "BOOK_PRICE_PER_SCHOLAR_DAY": 50.0,
+  "BOOK_WAREHOUSE_FLOOR": 1.0,
+  "BOOK_COST_SHARE": 0.25,
+  "ACADEMY_MAX_SCHOLARS": 6.0,
+  "SCHOLARSHIP_EFFECT": 0.01,
+  "SCHOLARSHIP_LIMIT": 1.0,
+  "LEVEL_COST_GROWTH": 1.5,
+  "LEVEL_GAIN_SHRINK": 0.8,
+  "CROP_ROTATION_FOOD_GAIN": 0.2,
+  "IRON_PLOUGHS_FOOD_GAIN": 0.2,
+  "TOPIC_SPECS": {
+    "mining": {
+      "label": "Mining",
+      "gives": "mines: iron ore, gold ore and coal",
+      "needs": [],
+      "goods": {
+        "food": 40.0,
+        "wood": 10.0,
+        "stone": 10.0
+      },
+      "work": 2160.0,
+      "builds": [
+        "mine"
+      ],
+      "makes": [
+        "ironOre",
+        "goldOre",
+        "coal"
+      ],
+      "gain": 0.0
+    },
+    "smelting": {
+      "label": "Smelting",
+      "gives": "the smelter: Iron from iron ore",
+      "needs": [
+        "mining"
+      ],
+      "goods": {
+        "food": 60.0,
+        "stone": 20.0,
+        "ironOre": 20.0
+      },
+      "work": 2880.0,
+      "builds": [
+        "smelter"
+      ],
+      "makes": [
+        "iron"
+      ],
+      "gain": 0.0
+    },
+    "smithing": {
+      "label": "Smithing",
+      "gives": "the smithy: Spears and Tools",
+      "needs": [
+        "smelting"
+      ],
+      "goods": {
+        "food": 80.0,
+        "wood": 20.0,
+        "iron": 15.0
+      },
+      "work": 3600.0,
+      "builds": [
+        "smithy"
+      ],
+      "makes": [
+        "spear",
+        "tools"
+      ],
+      "gain": 0.0
+    },
+    "arms": {
+      "label": "Arms",
+      "gives": "iron Swords, Shields and Armour",
+      "needs": [
+        "smithing"
+      ],
+      "goods": {
+        "food": 100.0,
+        "iron": 25.0
+      },
+      "work": 4320.0,
+      "builds": [],
+      "makes": [
+        "sword",
+        "shield",
+        "armour"
+      ],
+      "gain": 0.0
+    },
+    "steel": {
+      "label": "Steel",
+      "gives": "Steel, and steel Swords, Shields and Armour",
+      "needs": [
+        "arms"
+      ],
+      "goods": {
+        "food": 120.0,
+        "iron": 30.0,
+        "coal": 30.0
+      },
+      "work": 5760.0,
+      "builds": [],
+      "makes": [
+        "steel",
+        "steelSword",
+        "steelShield",
+        "steelArmour"
+      ],
+      "gain": 0.0
+    },
+    "minting": {
+      "label": "Minting",
+      "gives": "the mint: Coins from gold ore",
+      "needs": [
+        "smelting"
+      ],
+      "goods": {
+        "food": 80.0,
+        "goldOre": 20.0
+      },
+      "work": 3600.0,
+      "builds": [
+        "mint"
+      ],
+      "makes": [
+        "coins"
+      ],
+      "gain": 0.0
+    },
+    "archery": {
+      "label": "Archery",
+      "gives": "Bows and Arrows",
+      "needs": [
+        "smithing"
+      ],
+      "goods": {
+        "food": 80.0,
+        "wood": 30.0,
+        "iron": 10.0
+      },
+      "work": 3600.0,
+      "builds": [],
+      "makes": [
+        "bow",
+        "arrows"
+      ],
+      "gain": 0.0
+    },
+    "crossbows": {
+      "label": "Crossbows",
+      "gives": "the Crossbow",
+      "needs": [
+        "archery",
+        "arms"
+      ],
+      "goods": {
+        "food": 100.0,
+        "wood": 30.0,
+        "iron": 20.0
+      },
+      "work": 5040.0,
+      "builds": [],
+      "makes": [
+        "crossbow"
+      ],
+      "gain": 0.0
+    },
+    "drill": {
+      "label": "Drill",
+      "gives": "the training ground",
+      "needs": [],
+      "goods": {
+        "food": 40.0,
+        "wood": 30.0
+      },
+      "work": 2160.0,
+      "builds": [
+        "trainingGround"
+      ],
+      "makes": [],
+      "gain": 0.0
+    },
+    "masonry": {
+      "label": "Masonry",
+      "gives": "stone walls and gates",
+      "needs": [],
+      "goods": {
+        "food": 40.0,
+        "stone": 40.0
+      },
+      "work": 2160.0,
+      "builds": [
+        "wall",
+        "gate"
+      ],
+      "makes": [],
+      "gain": 0.0
+    },
+    "towers": {
+      "label": "Towers",
+      "gives": "towers, of wood or stone",
+      "needs": [
+        "masonry"
+      ],
+      "goods": {
+        "food": 60.0,
+        "wood": 30.0,
+        "stone": 30.0
+      },
+      "work": 2880.0,
+      "builds": [
+        "tower"
+      ],
+      "makes": [],
+      "gain": 0.0
+    },
+    "siege": {
+      "label": "Siege",
+      "gives": "the ram",
+      "needs": [
+        "smithing"
+      ],
+      "goods": {
+        "food": 100.0,
+        "wood": 40.0,
+        "iron": 15.0
+      },
+      "work": 4320.0,
+      "builds": [
+        "ram"
+      ],
+      "makes": [],
+      "gain": 0.0
+    },
+    "catapults": {
+      "label": "Catapults",
+      "gives": "the catapult",
+      "needs": [
+        "siege",
+        "masonry"
+      ],
+      "goods": {
+        "food": 120.0,
+        "wood": 40.0,
+        "stone": 40.0,
+        "iron": 20.0
+      },
+      "work": 5760.0,
+      "builds": [
+        "catapult"
+      ],
+      "makes": [],
+      "gain": 0.0
+    },
+    "boats": {
+      "label": "Boats",
+      "gives": "the haven and the boat",
+      "needs": [],
+      "goods": {
+        "food": 40.0,
+        "wood": 40.0
+      },
+      "work": 2160.0,
+      "builds": [
+        "haven",
+        "boat"
+      ],
+      "makes": [],
+      "gain": 0.0
+    },
+    "ships": {
+      "label": "Ships",
+      "gives": "the ship",
+      "needs": [
+        "boats",
+        "smithing"
+      ],
+      "goods": {
+        "food": 100.0,
+        "wood": 60.0,
+        "iron": 20.0
+      },
+      "work": 5040.0,
+      "builds": [
+        "ship"
+      ],
+      "makes": [],
+      "gain": 0.0
+    },
+    "cropRotation": {
+      "label": "Crop rotation",
+      "gives": "more Food per farmer",
+      "needs": [],
+      "goods": {
+        "food": 60.0,
+        "wood": 30.0
+      },
+      "work": 2880.0,
+      "builds": [],
+      "makes": [],
+      "gain": 0.0
+    },
+    "ironPloughs": {
+      "label": "Iron ploughs",
+      "gives": "more Food per farmer again",
+      "needs": [
+        "cropRotation",
+        "smithing"
+      ],
+      "goods": {
+        "food": 100.0,
+        "iron": 20.0,
+        "tools": 10.0
+      },
+      "work": 4320.0,
+      "builds": [],
+      "makes": [],
+      "gain": 0.0
+    },
+    "forestry": {
+      "label": "Forestry",
+      "gives": "more Wood from a lumber camp",
+      "needs": [
+        "smithing"
+      ],
+      "goods": {
+        "food": 60.0,
+        "wood": 30.0,
+        "tools": 5.0
+      },
+      "work": 2880.0,
+      "builds": [],
+      "makes": [],
+      "gain": 0.1
+    },
+    "deepMining": {
+      "label": "Deep mining",
+      "gives": "more from quarries and mines",
+      "needs": [
+        "mining",
+        "smelting"
+      ],
+      "goods": {
+        "food": 80.0,
+        "stone": 30.0,
+        "iron": 10.0
+      },
+      "work": 3600.0,
+      "builds": [],
+      "makes": [],
+      "gain": 0.1
+    },
+    "buildingMethods": {
+      "label": "Building methods",
+      "gives": "faster building, tearing down and repairing",
+      "needs": [],
+      "goods": {
+        "food": 60.0,
+        "wood": 30.0,
+        "stone": 30.0
+      },
+      "work": 2880.0,
+      "builds": [],
+      "makes": [],
+      "gain": 0.1
+    },
+    "fortification": {
+      "label": "Fortification",
+      "gives": "stronger walls, gates and towers",
+      "needs": [
+        "masonry",
+        "steel"
+      ],
+      "goods": {
+        "food": 80.0,
+        "stone": 40.0,
+        "steel": 10.0
+      },
+      "work": 4320.0,
+      "builds": [],
+      "makes": [],
+      "gain": 0.1
+    },
+    "wagonMaking": {
+      "label": "Wagon making",
+      "gives": "carriages carry more",
+      "needs": [
+        "smelting"
+      ],
+      "goods": {
+        "food": 60.0,
+        "wood": 30.0,
+        "iron": 10.0
+      },
+      "work": 2880.0,
+      "builds": [],
+      "makes": [],
+      "gain": 0.1
+    },
+    "teaching": {
+      "label": "Teaching",
+      "gives": "skills learned faster, by doing and by training",
+      "needs": [
+        "drill"
+      ],
+      "goods": {
+        "food": 80.0,
+        "coins": 50.0
+      },
+      "work": 3600.0,
+      "builds": [],
+      "makes": [],
+      "gain": 0.1
+    }
+  },
+  "NPC_SCHOLAR_SHARE": 0.2,
+  "NPC_SCHOLAR_START_DAYS": 3.0,
   "ARMY_SPREAD": 4.0,
   "CONTRACT_MAX_DAYS": 480.0,
   "TRADE_ORG_ARMY": {
@@ -1232,6 +1660,7 @@
     "boat": 1,
     "ship": 1,
     "ram": 1,
-    "catapult": 1
+    "catapult": 1,
+    "academy": 2
   }
 }

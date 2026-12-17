@@ -77,7 +77,7 @@ import {
   NPC_FOOD_REFILL_DAYS,
 } from '@csp/balance'
 import { NPC_SMITHY_WEAPON } from '@csp/shared-types'
-import { GOOD_LABELS } from '../residents/Residents.js'
+import { goodLabel } from '../residents/Residents.js'
 import { Table } from './parts.js'
 import { goodName } from './names.js'
 import { days, num, pct, priceAt, realTimeOf } from './wiki-view.js'
@@ -184,9 +184,9 @@ export function TradeSection() {
       <p>
         An NPC city keeps a reserve: {days(NPC_TRADE.reserveFoodDays)} of Food for everyone; the
         materials for a house and {num(NPC_TRADE.reserveWallStretches)} tiles of wall; a{' '}
-        {GOOD_LABELS[NPC_SMITHY_WEAPON].toLowerCase()} for each soldier it keeps and hasn't armed
-        yet ({pct(NPC_SOLDIER_SHARE)} of its adults), with the Iron and Wood to forge them (a city
-        that knows of a coal node keeps the steel gear instead, under Coal); and{' '}
+        {goodLabel(NPC_SMITHY_WEAPON).toLowerCase()} for each soldier it keeps and hasn't armed yet
+        ({pct(NPC_SOLDIER_SHARE)} of its adults), with the Iron and Wood to forge them (a city that
+        knows of a coal node keeps the steel gear instead, under Coal); and{' '}
         {num(NPC_WAR_CHEST_PER_RESIDENT)} coins a resident as its war chest. Coins below the war
         chest count as short only for a city that can earn them: one with a mint or gold mine, Gold
         ore in its storage, a gold node it knows of, a trading post within {num(NPC_TRADER_REACH)}{' '}
@@ -255,14 +255,14 @@ export function TradeSection() {
         safe work on another good. Farming while Food is short is never weighed down. Without a
         workplace for that good, the city builds one: on the nearest fitting resource node it knows
         of, or a smelter, smithy or mint in its area like a house. When another NPC city begins its
-        workplace on that node first, the node is no longer free: the city leaves it to the other, its
-        builders there go home, and it builds on the next nearest. With every workplace of another
-        short good at its full crew and someone idle, it opens another of them, however many it has.
-        It doesn't begin a building whose materials it has no way to get: a material it holds too
-        little of must come from a workplace of its own, a node it knows of, or a Trade Org
-        warehouse within its trader's reach. A town with no iron in reach builds no smithy, however
-        much Iron its first stock held, and a building it can't finish waits, begun, without holding
-        up its other building.
+        workplace on that node first, the node is no longer free: the city leaves it to the other,
+        its builders there go home, and it builds on the next nearest. With every workplace of
+        another short good at its full crew and someone idle, it opens another of them, however many
+        it has. It doesn't begin a building whose materials it has no way to get: a material it
+        holds too little of must come from a workplace of its own, a node it knows of, or a Trade
+        Org warehouse within its trader's reach. A town with no iron in reach builds no smithy,
+        however much Iron its first stock held, and a building it can't finish waits, begun, without
+        holding up its other building.
       </p>
       <p>
         Those with nothing to do, those carrying a child and its children stand at a house of the
@@ -332,10 +332,10 @@ export function TradeSection() {
         Short of a good with none of it in store, a city also sends somebody to fetch what lies on a
         pile within {num(NPC_NODE_REACH)} tiles or at one of its workplaces, the nearest it finds a
         way to first. It leaves what lies on another city's ground or at anyone else's building, and
-        what a workplace's own workers use there. Whoever goes carries the Food for the way they walk
-        there and back, round water and slowly over mountains, or takes it from the storage first;
-        with too little for it, nobody goes. Out of Food, it fetches and eats even the fodder lying
-        by its horses.
+        what a workplace's own workers use there. Whoever goes carries the Food for the way they
+        walk there and back, round water and slowly over mountains, or takes it from the storage
+        first; with too little for it, nobody goes. Out of Food, it fetches and eats even the fodder
+        lying by its horses.
       </p>
       <p>
         The others stay at or go to one of the city's workplaces and work for surplus, past its
@@ -343,13 +343,13 @@ export function TradeSection() {
         {num(NPC_SURPLUS_CAP.food ?? 0)} Food, {num(NPC_SURPLUS_CAP.wood ?? 0)} Wood,{' '}
         {num(NPC_SURPLUS_CAP.stone ?? 0)} Stone, {num(NPC_SURPLUS_CAP.ironOre ?? 0)} each of Iron
         ore, Iron and Gold ore, {num(NPC_SURPLUS_CAP.coins ?? 0)} coins and{' '}
-        {num(NPC_SURPLUS_CAP[NPC_SMITHY_WEAPON] ?? 0)}{' '}
-        {GOOD_LABELS[NPC_SMITHY_WEAPON].toLowerCase()}s above what it keeps. A smelter, smithy or
-        mint is worked for surplus only from input above the reserve. Once every good they could
-        work for is at its cap they work on past it, the good least far past first, up to{' '}
-        {num(NPC_SURPLUS_PAST_CAP)} times its cap, farms aside; only past that are they idle. What
-        is short, its trader and a founding party still take them first, the next time it thinks. So
-        its workplaces stay busy, and its trader has more to sell.
+        {num(NPC_SURPLUS_CAP[NPC_SMITHY_WEAPON] ?? 0)} {goodLabel(NPC_SMITHY_WEAPON).toLowerCase()}s
+        above what it keeps. A smelter, smithy or mint is worked for surplus only from input above
+        the reserve. Once every good they could work for is at its cap they work on past it, the
+        good least far past first, up to {num(NPC_SURPLUS_PAST_CAP)} times its cap, farms aside;
+        only past that are they idle. What is short, its trader and a founding party still take them
+        first, the next time it thinks. So its workplaces stay busy, and its trader has more to
+        sell.
       </p>
       <p>
         With nothing short, a big city whose one lumber camp, quarry or mine has its crew full and
@@ -456,18 +456,19 @@ export function TradeSection() {
         of its reserve that it has no node for (never Food or a weapon) as far as their coins and
         arms allow, and walk home to the storage. The Food they take goes by the way they walk: one
         whose way crosses mountains or hills, slower than the crow's line at plains pace, takes what
-        it eats there and back before they leave the city, putting back first what is not for the run, then some of the load, for room. A
-        city has one trader out for each {num(NPC_RESIDENTS_PER_TRADER)} of its residents, and a
-        village keeps one; they spread over the goods with surplus, and only with no other good to
-        sell does one take a second load of a good already on the road. With no trading post that
-        near it keeps its surplus. None go while Food runs short or armed outsiders stand in its
-        area. A city of {num(NPC_ESCORT_TOWN_RESIDENTS)} residents or more, a town, sends{' '}
-        {num(NPC_TRADER_ESCORTS)} soldier with each trader as their escort, of the soldiers beyond
-        those on its town hall and at its gates; a village's trader goes alone. The escort keeps
-        pace with the trader: the trader waits for an escort fallen behind, and one gone ahead waits
-        for the trader. It fights whoever goes for them and comes home with them. Nothing else
-        protects them on the way; a trader not back after {days(NPC_TRADER_GIVE_UP_DAYS)} is given
-        up, and the city may send another.
+        it eats there and back before they leave the city, putting back first what is not for the
+        run, then some of the load, for room. A city has one trader out for each{' '}
+        {num(NPC_RESIDENTS_PER_TRADER)} of its residents, and a village keeps one; they spread over
+        the goods with surplus, and only with no other good to sell does one take a second load of a
+        good already on the road. With no trading post that near it keeps its surplus. None go while
+        Food runs short or armed outsiders stand in its area. A city of{' '}
+        {num(NPC_ESCORT_TOWN_RESIDENTS)} residents or more, a town, sends {num(NPC_TRADER_ESCORTS)}{' '}
+        soldier with each trader as their escort, of the soldiers beyond those on its town hall and
+        at its gates; a village's trader goes alone. The escort keeps pace with the trader: the
+        trader waits for an escort fallen behind, and one gone ahead waits for the trader. It fights
+        whoever goes for them and comes home with them. Nothing else protects them on the way; a
+        trader not back after {days(NPC_TRADER_GIVE_UP_DAYS)} is given up, and the city may send
+        another.
       </p>
       <p>
         The same trader goes to a Player's offer within {num(NPC_OFFER_REACH)} tiles, ahead of any
@@ -520,8 +521,8 @@ export function TradeSection() {
         while the town hall is going up they join the party, and once the daughter stands they carry
         what it still lacks to it, until its storage stands. Until then the daughter's own builders
         also fetch what it lacks from the mother's storage, with Food for the way, and that is no
-        theft; far from it, they go there for Food while they still have what the walk eats, as
-        from a far site. Like the party, they stay as the daughter's residents. Hands sent back from far
+        theft; far from it, they go there for Food while they still have what the walk eats, as from
+        a far site. Like the party, they stay as the daughter's residents. Hands sent back from far
         workplaces leave them, and none of them goes back to work there while called home. One too
         full for their own Food puts down what crowds it out at the storage first, so nobody sets
         out without it. The party builds the town hall, which founds the daughter: an NPC city of

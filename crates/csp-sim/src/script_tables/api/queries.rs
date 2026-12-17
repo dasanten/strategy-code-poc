@@ -137,7 +137,7 @@ pub(super) const QUERIES: &[ScriptBinding] = &[
         is: Is::Query,
         params: &["workplace", "makes?"],
         cost: 1.0,
-        description: "At a smelter, mint or smithy I see, the goods it lacks for a batch of its recipe (the one making `makes`, else its only one; at a smithy with `makes` \"mend\", what mending its most worn piece takes) in its pile and its workers’ hands: of each, as many batches’ worth as fit in my hands, as a list like [{good: \"ironOre\", units: 24}]; empty while it has a batch’s, when none fits, and for any other building.",
+        description: "At a smelter, mint or smithy I see, the goods it lacks for a batch of its recipe (the one making `makes`, else its only one; at a smithy with `makes` \"mend\", what mending its most worn piece takes) in its pile and its workers’ hands: of each, as many batches’ worth as fit in my hands, as a list like [{good: \"ironOre\", units: 24}]; empty while it has a batch’s, when none fits, and for any other building. At an Academy, the goods its topic still uses of which it holds less than a unit, each up to what the topic still uses, as much as fits in my hands; and, while none is there, a Book of its topic that makes it cost less (`docs/context/research.md`: Book), one of those in my realm's storages.",
         returns: ScriptType::List(&ScriptType::View("material")),
     },
     ScriptBinding {

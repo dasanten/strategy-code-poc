@@ -45,7 +45,7 @@ export const CLIENT_FIRST_DAY_LINES = ["pickResident","openWiki"] as const;
 export const FIRST_HOUR_PATH = "/api/first-hour";
 
 /** The first hour card's steps, in its order. */
-export const FIRST_HOUR_STEPS = ["findStone","buildAway","storageAway","pair","foodSurplus","script","trade"] as const;
+export const FIRST_HOUR_STEPS = ["academy","research","findStone","buildAway","storageAway","pair","foodSurplus","script","trade"] as const;
 
 /** Where an admin loads the map they draw: its seed and size (`MapInfo`). */
 export const ADMIN_MAP_INFO_PATH = "/api/admin/map";
@@ -159,7 +159,7 @@ export const STAT_NAMES = ["strength","endurance","agility","intellect"] as cons
 export const HORSE_STAT_NAMES = ["speed","strength","endurance"] as const;
 
 /** Every skill, in the order they are declared. */
-export const SKILL_NAMES: readonly SkillName[] = ["mining","woodcutting","smelting","smithing","construction","farming","combat","driving","seafaring"];
+export const SKILL_NAMES: readonly SkillName[] = ["mining","woodcutting","smelting","smithing","construction","farming","combat","driving","seafaring","scholarship"];
 
 /** Every kind of condition, in the order the condition editor offers them. */
 export const CONDITION_KINDS: readonly Condition['kind'][] = ["carries","load","stock","need","mounted","aboard","hour"];
@@ -183,7 +183,7 @@ export const NODE_WORKPLACE: Record<ResourceKind, BuildingKind> = {"forest":"lum
 export const LINE_BUILDING: Record<'roadLine' | 'wallLine', 'road' | 'wall'> = {"roadLine":"road","wallLine":"wall"};
 
 /** The param each task's default script takes its target in (`CONTEXT.md`: Default script, Started directly). */
-export const TARGET_PARAMS: Partial<Readonly<Record<Task, string>>> = {"work":"workplace","build":"site","haul":"carriage","tearDown":"building","repair":"building","breed":"stable","feedStable":"stable","train":"ground"};
+export const TARGET_PARAMS: Partial<Readonly<Record<Task, string>>> = {"work":"workplace","build":"site","haul":"carriage","tearDown":"building","repair":"building","breed":"stable","feedStable":"stable","train":"ground","research":"academy"};
 
 /** The param a work script is given its workplace in: the Work default's target param. */
 export const WORKPLACE_PARAM = "workplace";

@@ -44,6 +44,7 @@ impl Town {
             None,
         );
         let home = npc_home(&world, &city).expect("a home").clone();
+        crate::test_world::know_all(&mut world, &city);
         if stone {
             for b in world.buildings.iter_mut().filter(|b| {
                 b.city_id.as_ref() == Some(&city)

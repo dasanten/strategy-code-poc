@@ -493,7 +493,12 @@ pub fn next_project(
     };
     // What those that wait lack, the most wanted's first.
     let waiting: RefCell<Vec<Good>> = RefCell::default();
+    // Nothing it can't begin yet, nor what that would take (`docs/context/research.md`).
+    let locked = |p: &CityProject| crate::research::locks::project_locked(world, &city.id, p);
     let ok = |p: &CityProject| {
+        if locked(p) || locked(&first(p.clone())) {
+            return false;
+        }
         let lacks = crate::npc_founding::lacks_past_party(world, city, &first(p.clone()));
         let goes = lacks.is_empty();
         waiting.borrow_mut().extend(lacks);
@@ -515,7 +520,7 @@ pub fn next_project(
         .filter_map(|good| {
             chain_project(world, city, home, terrain, rings.as_ref(), good, &mut HashSet::new())
         })
-        .find(|p| !crate::npc_founding::waits_for_party(world, city, p))
+        .find(|p| !crate::npc_founding::waits_for_party(world, city, p) && !locked(p))
 }
 
 /// How many of a city's adults build at once (`npcBuilders`): `NPC_BUILDERS` for each step of an
@@ -703,22 +708,6 @@ pub fn food_below_reserve(world: &WorldState, city: &City) -> bool {
     held(&npc_city_stock(world, city), Good::Food) < held(&npc_reserve(world, city), Good::Food)
 }
 
-/// Whether an NPC city wants more Food than it holds (`CONTEXT.md`: NPC city, Full city): it is
-/// short of its reserve, or nothing else keeps it from being full and it doesn't yet hold the Food
-/// surplus that comes before its founding party's materials (`holds_food_first`). With every farm
-/// full it then builds another.
-pub fn wants_food(world: &WorldState, city: &City, home: &Building, size: i32) -> bool {
-    use crate::npc_founding::{founding_party, holds_food_first, short_for_founding};
-    if food_below_reserve(world, city) {
-        return true;
-    }
-    city.trade_org.is_none()
-        && !no_storage_yet(world, city)
-        && founding_party(world.city_plans.get(&city.id)).is_empty()
-        && !holds_food_first(world, city)
-        && short_for_founding(world, city, Some(home), size).is_empty()
-}
-
 /// What the city wants built most, where (`wanted`).
 fn wanted(
     world: &WorldState,
@@ -745,7 +734,8 @@ fn wanted(
                 || (b.kind == BuildingKind::TrainingGround
                     && city.trade_org.is_none()
                     && is_big_npc_city(world, city)
-                    && in_area(b)))
+                    && in_area(b))
+                || (b.kind == BuildingKind::Academy && city.trade_org.is_none() && in_area(b)))
     };
     // A farm already begun is finished before anything else (`CONTEXT.md`: NPC city). One waiting
     // on a material the town has no way to get no longer comes first (#1487): it waits, begun,
@@ -912,6 +902,15 @@ fn wanted(
     {
         if ok(&second) {
             return Some(second);
+        }
+    }
+    // Its Academy, in its City layout (`docs/context/research.md`: NPC cities research).
+    if crate::npc_research::wants_academy(world, city, size) {
+        let t = house_tile(world, city, home, terrain, rings, BuildingKind::Academy);
+        if let Some(p) = at(BuildingKind::Academy, t) {
+            if ok(&p) {
+                return Some(p);
+            }
         }
     }
     if wants_training_ground(world, city, size) {
@@ -1178,52 +1177,6 @@ fn wants_stable(world: &WorldState, city: &City, size: i32) -> bool {
 /// A footprint of `kind` at (x, y).
 fn at_kind(kind: BuildingKind, x: i32, y: i32) -> Placed<'static> {
     Placed { kind: kind_name(kind), x, y }
-}
-
-/// Where an NPC city puts its stable (`stableTile`): over its horses when one fits there, off its
-/// streets unless they stand on one; else where it would put a house.
-pub fn stable_tile(
-    world: &WorldState,
-    city: &City,
-    home: &Building,
-    terrain: &TerrainMap,
-    rings: Option<&Rings>,
-) -> Option<(i32, i32)> {
-    let size = terrain.size;
-    let horses: Vec<_> =
-        world.horses.iter().filter(|h| owns_horse(HorseOwner::City(&city.id), h)).collect();
-    if let Some(first) = horses.first() {
-        let area: HashSet<(i32, i32)> =
-            city_area_tiles(world, &city.id, size).into_iter().collect();
-        let ground = Ground::new(world, terrain, []);
-        let side = FOOTPRINT.get("stable").expect("a footprint");
-        let middle = side / 2;
-        let far = side - 1;
-        let (fx, fy) = (first.x as i32, first.y as i32);
-        let mut corners = vec![(wrap(fx - middle, size), wrap(fy - middle, size))];
-        corners.extend(footprint_tiles(at_kind(BuildingKind::Stable, fx - far, fy - far), size));
-        let over: Vec<(i32, i32)> = corners
-            .into_iter()
-            .filter(|&(x, y)| {
-                horses.iter().all(|h| {
-                    covers(at_kind(BuildingKind::Stable, x, y), h.x as i32, h.y as i32, size)
-                })
-            })
-            .collect();
-        let lanes = layout_plan(world, city, home, rings.map(Rings::gate_at), size);
-        let in_area = |tx: i32, ty: i32| area.contains(&(tx, ty));
-        let off_street =
-            |tx: i32, ty: i32| in_area(tx, ty) && !lanes.as_ref().is_some_and(|l| l.street(tx, ty));
-        let allowed: [&dyn Fn(i32, i32) -> bool; 2] = [&off_street, &in_area];
-        for allowed in allowed {
-            for &(x, y) in &over {
-                if ground.fits(BuildingKind::Stable, x, y, Some(allowed)) {
-                    return Some((x, y));
-                }
-            }
-        }
-    }
-    house_tile(world, city, home, terrain, rings, BuildingKind::Stable)
 }
 
 pub use crate::starting_city::resident_tiles;
@@ -1564,6 +1517,11 @@ pub fn farm_tile(
     }
     None
 }
+
+mod stable_tile;
+mod wants_food;
+pub use stable_tile::stable_tile;
+pub use wants_food::wants_food;
 
 #[cfg(test)]
 mod dry_tests;

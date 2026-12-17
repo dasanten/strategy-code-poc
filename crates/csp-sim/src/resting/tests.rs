@@ -536,6 +536,21 @@ fn a_day_a_city_with_nothing_in_store_lived_from_its_peoples_hands_does_not_coun
     assert!(!counts(empty));
 }
 
+/// Found by T135.12's season runs: a day in which a scholar carried the Book just written to the
+/// storage was rested on, and each day at rest put another copy of it there.
+#[test]
+fn a_day_in_which_a_book_is_carried_to_the_storage_does_not_count() {
+    let carried = |v: &mut Village| {
+        let s = v.storage();
+        let book = Good::Book(csp_shared::world::BookOf {
+            topic: csp_shared::world::Topic::Mining,
+            level: 1,
+        });
+        v.world.buildings[s].stock.get_or_insert_with(Stock::new).insert(book, 1.0);
+    };
+    assert!(!counts(carried));
+}
+
 #[test]
 fn a_day_in_which_a_child_grows_up_does_not_count() {
     let grown = |v: &mut Village| {

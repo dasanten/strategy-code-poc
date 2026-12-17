@@ -425,6 +425,7 @@ const SUBJECTS: &[&str] = &[
     "farming",
     "combat",
     "driving",
+    "scholarship",
 ];
 
 /// A value of the wrong kind, as a careless client might send.

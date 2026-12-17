@@ -22,6 +22,7 @@ pub(crate) mod npc_cities;
 pub(crate) mod npc_fighting;
 pub(crate) mod npc_founding;
 pub(crate) mod realms;
+pub(crate) mod research;
 pub(crate) mod residents;
 pub(crate) mod resting;
 pub(crate) mod scripts;
@@ -149,6 +150,7 @@ pub const DOMAINS: &[(&str, &[Invariant])] = &[
     ("npc_fighting", npc_fighting::INVARIANTS),
     ("scripts", scripts::INVARIANTS),
     ("resting", resting::INVARIANTS),
+    ("research", research::INVARIANTS),
 ];
 
 /// Every world invariant, domain by domain.

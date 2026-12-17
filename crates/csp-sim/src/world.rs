@@ -102,6 +102,8 @@ pub fn create_world(terrain: &TerrainMap, seed: i64) -> WorldState {
         drifter_waits: Default::default(),
         drifters: Vec::new(),
         zeal: Default::default(),
+        research: Default::default(),
+        books_written: Default::default(),
         city_rests: Default::default(),
         rest_changes: 0,
         which: Default::default(),
@@ -336,6 +338,8 @@ fn step_rest(
     crate::gathering::resolve_gathering(world, &gathering, terrain);
     step_teaching(world, size);
     step_training(world, size);
+    // Research, after training (`docs/context/research.md`).
+    crate::research::step_research(world, scratch);
     let breeding = request_breeding(world);
     let breeding_len = breeding.len();
     resolve_breeding(world, &breeding, size);

@@ -6,7 +6,8 @@ use csp_lang::Value;
 use csp_shared::protocol::SeenEntity;
 use csp_shared::terrain::Terrain;
 use csp_shared::world::{
-    AlarmScriptId, Resident, ResidentOrder, SkillName, Stat, StatRecord, Struck, WorldState,
+    AlarmScriptId, Good, Resident, ResidentOrder, SkillName, Stat, StatRecord, Stock, Struck,
+    WorldState,
 };
 use indexmap::IndexMap;
 use serde_json::{json, Map, Value as Json};
@@ -166,6 +167,44 @@ pub(super) fn numbers_view<K: Copy>(
     }))
 }
 
+/// A stock as the `goods` view: each plain good's units, `null` for none, and its Books as the
+/// `books` list of `book` views (`docs/context/research.md`: Book), `null` for none.
+pub(super) fn goods_view(stock: &Stock) -> Value {
+    let fields = script_view("goods").map_or(&[][..], |v| v.fields);
+    Value::frozen_fields(fields.iter().map(|f| {
+        if f.name == "books" {
+            return (f.name, books_list(stock.iter().map(|(g, n)| (*g, *n))));
+        }
+        let n = stock.iter().find(|(g, _)| g.book().is_none() && g.name() == f.name);
+        (f.name, n.map_or(Value::Null, |(_, n)| number(*n)))
+    }))
+}
+
+/// The Books among goods as a list of `book` views, `null` for none.
+fn books_list(goods: impl Iterator<Item = (Good, f64)>) -> Value {
+    let fields = script_view("book").map_or(&[][..], |v| v.fields);
+    let books: Vec<Value> = goods
+        .filter_map(|(g, n)| Some((g, g.book()?, n)))
+        .map(|(g, b, n)| {
+            Value::frozen_fields(fields.iter().map(|f| {
+                let value = match f.name {
+                    "good" => Value::string(&g.key()),
+                    "topic" => Value::string(b.topic.name()),
+                    "level" => number(f64::from(b.level)),
+                    "units" => number(n),
+                    _ => Value::Null,
+                };
+                (f.name, value)
+            }))
+        })
+        .collect();
+    if books.is_empty() {
+        Value::Null
+    } else {
+        Value::frozen_list(books)
+    }
+}
+
 /// A resident's slots as their `equipment` view: the good in each as the rules count it
 /// (`CONTEXT.md`: Equipment), `null` for an empty slot.
 pub(super) fn equipment_view(r: &Resident) -> Value {
@@ -283,7 +322,7 @@ pub(super) fn resident_view(
             "lifespan" => number(r.lifespan),
             "stats" => stats_view(&r.stats),
             "skills" => numbers_view("skills", &r.skills, SkillName::name),
-            "carried" => numbers_view("goods", &r.carried, good_name),
+            "carried" => goods_view(&r.carried),
             "equipped" => equipment_view(r),
             "condition" if carries_gear_of(r, side) => condition_view(world, r),
             "reach" => crate::queries::combat::shot_reach(world, r).map_or(Value::Null, number),
@@ -414,6 +453,10 @@ pub(super) fn view_value_in(data: &Json, ty: ScriptType, land: Option<&TileLand<
                     ("tile", "regionKind") => {
                         region.map_or(Value::Null, |r| Value::string(region_kind_word(r.kind)))
                     }
+                    // Goods written out by name: their Books are the keys naming one.
+                    ("goods", "books") => books_list(record.iter().filter_map(|(k, n)| {
+                        Some((Good::parse(k).filter(|g| g.book().is_some())?, n.as_f64()?))
+                    })),
                     _ => view_value_in(record.get(f.name).unwrap_or(&Json::Null), f.r#type, land),
                 };
                 (f.name, value)

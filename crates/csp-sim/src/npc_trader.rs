@@ -34,7 +34,7 @@ use crate::queries::city::{city_residents, in_city_area, npc_city_refuses};
 use crate::queries::names::{good_name, held, held_in, placed, PRICED_GOODS};
 use crate::queries::npc_trade::{npc_city_stock, npc_reserve, npc_storages};
 use crate::queries::residents::{carry_capacity, good_weight, is_armed};
-use crate::queries::trade_quotes::{npc_offer_times, quote_with_trader, OfferTerms};
+use crate::queries::trade_quotes::{npc_offer_times, offer_priced, quote_with_trader, OfferTerms};
 use crate::queries::trader_trade::{trader_prices, trader_standing, trader_stock};
 use crate::queries::walls::wall_side;
 use crate::queries::warehouse::{nearest_pricing, stock_floor};
@@ -453,7 +453,7 @@ fn visit_deal(
 }
 
 /// How many times over the city's trader would take an offer `tiles` from its storage
-/// (`offerTimes`); 0 when it doesn't suit.
+/// (`offerTimes`); 0 when it doesn't suit, or names a weapon or a good with no price (a Book).
 #[allow(clippy::too_many_arguments)]
 fn offer_times(
     world: &WorldState,
@@ -465,7 +465,7 @@ fn offer_times(
     tiles: f64,
     spoken: &SpokenFor,
 ) -> f64 {
-    if is_weapon(offer.gives) || is_weapon(offer.wants) {
+    if [offer.gives, offer.wants].iter().any(|g| is_weapon(*g) || !offer_priced(*g)) {
         return 0.0;
     }
     let stock = npc_city_stock(world, city);

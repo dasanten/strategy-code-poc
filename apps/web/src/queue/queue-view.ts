@@ -31,8 +31,10 @@ import type {
   ScriptSummary,
   TrainingSubject,
 } from '@csp/shared-types'
+import { orderableGoods } from '../research/own-research.js'
+import { goodsIn } from '../ui/goods-grid.js'
 import { BUILDING_NAMES } from '../city/city-view.js'
-import { GOOD_LABELS, subjectLabel } from '../residents/Residents.js'
+import { goodLabel, subjectLabel } from '../residents/Residents.js'
 import { gonePlace } from './saved-queues.js'
 import {
   find,
@@ -67,11 +69,18 @@ type Tile = { x: number; y: number }
 const TICKS_PER_GAME_MINUTE = TICKS_PER_GAME_HOUR / 60
 
 /** The Store order the card gives: everything carried, keeping their own Food. */
-export const STORE_ALL = { kind: 'store', goods: [...GOODS] } satisfies OrderRequest
+export const STORE_ALL = { kind: 'store', goods: [...GOODS] as Good[] } satisfies OrderRequest
 
-/** `STORE_ALL` for this resident: a child stores only the goods children may (`CONTEXT.md`: Child). */
-export function storeAll(r: Pick<Resident, 'bornAt'>, tick: number): typeof STORE_ALL {
-  return canWork(r as Resident, tick) ? STORE_ALL : { kind: 'store', goods: [...CHILD_GOODS] }
+/**
+ * `STORE_ALL` for this resident, with the Books the realm holds and those they carry: a child
+ * stores only the goods children may (`CONTEXT.md`: Child).
+ */
+export function storeAll(
+  r: Pick<Resident, 'bornAt' | 'carried'>,
+  tick: number,
+): typeof STORE_ALL {
+  if (!canWork(r as Resident, tick)) return { kind: 'store', goods: [...CHILD_GOODS] }
+  return { kind: 'store', goods: [...new Set([...orderableGoods(), ...goodsIn(r.carried)])] }
 }
 
 /**
@@ -372,11 +381,7 @@ function queueRequest(
 }
 
 /** The order editing the resident's queue to these steps. */
-function editRequest(
-  r: Pick<Resident, 'id'>,
-  steps: PlanItem[],
-  loop?: boolean,
-): OrderRequest {
+function editRequest(r: Pick<Resident, 'id'>, steps: PlanItem[], loop?: boolean): OrderRequest {
   return { kind: 'editQueue', residentId: r.id, steps, ...(loop === undefined ? {} : { loop }) }
 }
 
@@ -550,6 +555,8 @@ export function stepLabel(
       return `Work ${building(order.buildingId)}`
     case 'teach':
       return `Teach ${subjectLabel(order.subject as TrainingSubject)} at ${building(order.buildingId)}`
+    case 'research':
+      return `Research at ${building(order.buildingId)}`
     case 'haul':
       return 'Haul'
     case 'roadLine':
@@ -565,7 +572,7 @@ export function stepLabel(
     case 'feed':
       return `Feed: ${String(order.units)} Food`
     case 'equip':
-      return `Put on ${GOOD_LABELS[order.good as Good] ?? 'gear'}`
+      return `Put on ${goodLabel(order.good as Good) ?? 'gear'}`
     case 'takeOff':
       return `Take off the ${String(order.slot)}`
     case 'waitUntil':
@@ -587,6 +594,7 @@ export function stepLabel(
         return `Feed ${building(order.stableId)}${feedsOnce(order) ? ' once' : ''}`
       if (order.task === 'breed') return `Breed horses at ${building(order.stableId)}`
       if (order.task === 'train') return `Train at ${building(order.groundId)}`
+      if (order.task === 'research') return `Research at ${building(order.academyId)}`
       if (order.task === 'explore') return 'Explore'
       if (order.task === 'gather') {
         const good = (order.params as Record<string, unknown> | undefined)?.good
@@ -618,7 +626,7 @@ function goodsLine(goods: unknown): string {
     ? goods.map((g) => [g as string, null])
     : Object.entries((goods ?? {}) as Record<string, unknown>)
   const parts = entries.map(([good, units]) => {
-    const name = (GOOD_LABELS[good as Good] ?? good).toLowerCase()
+    const name = (goodLabel(good as Good) ?? good).toLowerCase()
     return typeof units === 'number' ? `${units} ${name}` : name
   })
   if (parts.length === 0) return 'goods'

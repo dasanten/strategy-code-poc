@@ -33,7 +33,7 @@ import { rememberLastScript } from '../script/script-run-view.js'
 import { interruptedLine, scriptLine, doingLine } from './doing-view.js'
 import { InTheirDay } from './in-their-day.js'
 import { type OrderPanelSpec, CommandBar, OrderGrid } from '../screen/CommandBar.js'
-import { GOOD_LABELS, carriedItems } from '../ui/goods-grid.js'
+import { goodLabel, carriedItems } from '../ui/goods-grid.js'
 import { GoodsGrid } from '../ui/GoodsGrid.js'
 import {
   carryCapacity,
@@ -307,7 +307,7 @@ export function ResidentCard(card: ResidentCardProps) {
     relocate: `from ${home}`,
     rename: 'free, at once',
     walls: 'break or climb',
-    attack: weapon ? `fights with a ${GOOD_LABELS[weapon].toLowerCase()}` : 'unarmed',
+    attack: weapon ? `fights with a ${goodLabel(weapon).toLowerCase()}` : 'unarmed',
     work: building && !building.site && MAX_WORKERS[building.kind] !== undefined && (
       <span className="mono">
         {workers} / {MAX_WORKERS[building.kind]} workers

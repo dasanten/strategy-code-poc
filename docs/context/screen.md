@@ -1,7 +1,7 @@
 # Control: the screen
 
 - **Sidebar:** the sidebar on the left (Screen) groups its tabs as People (Residents, Horses,
-  Armies), Diplomacy and Realm (Cities, Waypoints, Scripts, Realm log). Diplomacy is one tab with
+  Armies), Diplomacy and Realm (Cities, Waypoints, Research, Scripts, Realm log). Diplomacy is one tab with
   a tab each for Contracts, Demands, Direct offers, Alliance and Standing. A tab's button on the
   strip and a Diplomacy tab show a mark while they hold something the Player hasn't seen: what a
   notice would announce, and new lines of the realm log. _Avoid:_ tool rail, drawer (the old
@@ -143,8 +143,10 @@
   the target's tile (work, board, …), a ticked resident who is elsewhere gets a queue, walk there
   and then the order, instead of being skipped.
 - **Who-list:** the last step of a realm order: the realm's residents who could take it, the
-  nearest to the target first, each with what they are doing and how long their way is. The game
-  **suggests** by ticking the nearest idle ones: for Work here as many as the workplace has free
+  nearest to the target first, each with what they are doing and how long their way is. For
+  Research the highest Intellect comes first instead, of as clever the nearest, and each row shows
+  the Intellect; the list says what it sorts by (Daniel, 2026-12-17). The game
+  **suggests** by ticking the first idle ones in that order: for Work here as many as the workplace has free
   places (its crew, at work or away on its errands, counted), for other orders a number of their
   own; the Player changes the ticks or just confirms.
   With nobody ticked, Confirm is off; with nobody idle, nobody is ticked and the list says so.
@@ -183,8 +185,10 @@
   the card goes for good once all are ticked or the Player dismisses it. Kept per Player, not per
   realm: a Player who dismissed it never sees it again, also after a Leader death.
 - **First hour:** once the first-day card is done or dismissed, a second checklist card carries a
-  new Player through their first hour (Daniel, 2026-12-12, from the first-hour play test): find
-  Stone (a Stone node on ground they explored), build a workplace away from the city (a site of a
+  new Player through their first hour (Daniel, 2026-12-12, from the first-hour play test):
+  build an Academy (a site of one the realm laid out, or a finished one of its cities or with its
+  scholars in it; first, as a starting city pays for it at once), research a topic (its scholars put
+  work into one, or it knows one; T135.11), find Stone (a Stone node on ground they explored), build a workplace away from the city (a site of a
   workplace the realm laid out outside its cities' areas), build a storage beside a far workplace
   (a storage of the realm outside its cities' areas, laid out or finished, within a balance number
   of tiles of a workplace there; Daniel, 2026-12-12: its workers and builders otherwise walk home
@@ -198,6 +202,10 @@
   step is ticked. Kept per Player on their account, as the first-day card. Only the UI.
 - **Pairing prompt:** after the first day, a notice when nobody of the realm is paired or carrying
   a child and two grown residents of one city could pair; its button pairs them. Only the UI.
+- **Research prompt:** after the first day, a notice when grown residents of the realm stand idle
+  while it has no Academy or one of its Academies has room for more scholars, and one when an
+  Academy of the realm has no topic. Each leads to the Research tab, and comes up and goes as the
+  Food prompt does. Only the UI (T135.11).
 - **Food prompt:** after the first day, a notice when the Leader's city has no Food surplus, so no
   drifters come, or Food for fewer than `FOOD_LOW_DAYS` game days. A prompt comes up at most once
   a game day: dismissed, or gone because its reason went, it is back the next game day at the

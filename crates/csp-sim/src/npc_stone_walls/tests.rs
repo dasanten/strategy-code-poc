@@ -38,6 +38,7 @@ impl Town {
         let mut m = Mulberry32::new(7.0);
         let city = found_npc_city(&mut world, &terrain, &NPC_TOWN, 40, 40, &mut || m.next(), None);
         let home = npc_home(&world, &city).expect("a home").clone();
+        crate::test_world::know_all(&mut world, &city);
         Town { world, terrain, city, home }
     }
 
@@ -219,6 +220,7 @@ fn the_inner_ring_follows_once_the_outer_one_is_stone() {
 #[test]
 fn growing_moves_a_stone_wall_out_as_stone() {
     let mut v: Village = village(None);
+    crate::test_world::know_all(&mut v.world, &v.city.clone());
     fill_inside(&mut v.world, &mut v.terrain, &v.home);
     fill_houses(&mut v.world, &v.city, &v.home);
     let i = v.storage();

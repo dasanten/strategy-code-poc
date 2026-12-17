@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from 'react'
-import { GOODS } from '../world/world.js'
+import { GOODS, isBook } from '../world/world.js'
 import { offerOpenTo, wantsNothing } from './offer-rules.js'
 import type { Good, Resident, SeenBuilding, SeenHorse, SeenOffer } from '@csp/shared-types'
 import type { TradersView } from '../city/city-view.js'
 import { GOOD_LABELS } from '../residents/Residents.js'
+import { goodsIn } from '../ui/goods-grid.js'
+import { tradeLabel, wantableBooks } from '../research/own-research.js'
 import {
   acceptPreview,
   freeAtStorage,
@@ -35,7 +37,7 @@ export interface AcceptOfferRequest {
 const goodOptions = (goods: readonly Good[]) =>
   goods.map((g) => (
     <option key={g} value={g}>
-      {GOOD_LABELS[g]}
+      {tradeLabel(g)}
     </option>
   ))
 
@@ -221,9 +223,12 @@ export function PostOffer({
   onPost: (offer: PostOfferRequest) => void
 }) {
   const free = freeAtStorage(storage)
-  const held = carried ? GOODS : GOODS.filter((g) => (free[g] ?? 0) > 0)
+  // The Books held free here too, and any Book of those an offer can want (T135.8).
+  const freeBooks = goodsIn(free).filter(isBook)
+  const held: readonly Good[] = carried ? [...GOODS, ...freeBooks] : goodsIn(free)
+  const wantable = [...GOODS, ...wantableBooks()]
   const [picked, setGives] = useState<Good | ''>('')
-  const gives = picked !== '' && held.includes(picked) ? picked : held[0]
+  const gives = picked !== '' && (held as readonly Good[]).includes(picked) ? picked : held[0]
   const [givesUnits, setGivesUnits] = useState(10)
   const [wants, setWants] = useState<Good>('coins')
   const [wantsUnits, setWantsUnits] = useState(5)
@@ -273,7 +278,7 @@ export function PostOffer({
               aria-label="Good wanted"
               onChange={(e) => setWants(e.target.value as Good)}
             >
-              {goodOptions(GOODS)}
+              {goodOptions(wantable)}
             </select>
           </span>
         </label>

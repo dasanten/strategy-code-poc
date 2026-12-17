@@ -408,7 +408,9 @@ fn place_planned(
         }
         let mut search = |rand: &mut Rand| {
             let (x, y) = find_npc_city_site_in(world, terrain, land, kind, *id, rand)?;
-            Some(found_npc_city(world, terrain, kind, x, y, rand, None))
+            let city = found_npc_city(world, terrain, kind, x, y, rand, None);
+            crate::npc_cities::arm_soldiers(world, &city);
+            Some(city)
         };
         let first = if missed.contains(&here) { None } else { search(&mut *rand) };
         let city = first.or_else(|| {

@@ -3,10 +3,11 @@ import type { Good } from "./Good.js";
 import type { HorseStats } from "./HorseStats.js";
 import type { SkillName } from "./SkillName.js";
 import type { StatRecord } from "./StatRecord.js";
+import type { Topic } from "./Topic.js";
 
 /**
  * A creative action an admin gives by hand from a card (`CONTEXT.md`: Creative mode, Creative
  * actions): sent to [`crate::app::CREATIVE_ACT_PATH`], done between ticks through `with_game`,
  * never an order kind or a script call (ADR 0043). Later actions add their variants here.
  */
-export type CreativeAction = { "action": "giveGoods", holderId: string, good: Good, amount: number, } | { "action": "takeGoods", holderId: string, good: Good, amount: number, } | { "action": "finishNow", buildingId: string, } | { "action": "addResident", cityId: string, x: number, y: number, age?: number, stats?: StatRecord<number>, skills?: { [key in SkillName]?: number }, } | { "action": "addHorse", cityId: string, x: number, y: number, age?: number, stats?: HorseStats, } | { "action": "heal", residentId: string, } | { "action": "growUp", residentId: string, } | { "action": "kill", residentId: string, } | { "action": "moveResidents", residentIds: Array<string>, x: number, y: number, };
+export type CreativeAction = { "action": "giveGoods", holderId: string, good: Good, amount: number, } | { "action": "takeGoods", holderId: string, good: Good, amount: number, } | { "action": "finishNow", buildingId: string, } | { "action": "addResident", cityId: string, x: number, y: number, age?: number, stats?: StatRecord<number>, skills?: { [key in SkillName]?: number }, } | { "action": "addHorse", cityId: string, x: number, y: number, age?: number, stats?: HorseStats, } | { "action": "heal", residentId: string, } | { "action": "growUp", residentId: string, } | { "action": "kill", residentId: string, } | { "action": "moveResidents", residentIds: Array<string>, x: number, y: number, } | { "action": "knowTopic", knower: string, topic: Topic, };

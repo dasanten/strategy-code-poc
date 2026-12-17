@@ -29,6 +29,7 @@ import type {
   ServerMessage,
   VeinWord,
   DrifterCard,
+  ResearchCard,
   OnTheWay,
   WorkplaceSettings,
   Waypoint,
@@ -40,6 +41,7 @@ import { decodeExploredCounts } from '../map/chunk-codec.js'
 import { lastSeenByKind, type LastSeen } from '../building/last-seen.js'
 import { CityWatch, type WatchEnded } from './city-watch.js'
 import { feedMirror } from './world-mirror.js'
+import { setOwnResearch, updateOwnResearch } from '../research/own-research.js'
 
 /**
  * `throttled`: the server closed the socket for sending too much; it reconnects after a wait.
@@ -117,6 +119,8 @@ export interface ClientWorld {
   drifters: DrifterCard | null
   /** The goods on their way to the realm's storages (`CONTEXT.md`: Goods in the top bar). */
   onTheWay: OnTheWay
+  /** The realm's research (`docs/context/research.md`): what it knows, its progress, its Academies. */
+  research: ResearchCard
 }
 
 /** Sorts what is in sight by kind, dropping the tag. */
@@ -233,6 +237,7 @@ export function useWorld(onLoggedOut: () => void) {
               answer(undefined)
             }
           }
+          setOwnResearch(msg.home.realmId, msg.research)
           entities = new Map(msg.entities.map((e) => [e.id, e]))
           remembered = new Map(msg.lastSeen.map((e) => [e.id, e]))
           const exploredCounts = decodeExploredCounts(msg.exploredCounts ?? [])
@@ -259,6 +264,7 @@ export function useWorld(onLoggedOut: () => void) {
             veins: msg.veins,
             drifters: msg.drifters,
             onTheWay: msg.onTheWay,
+            research: msg.research,
             ...byKind(entities.values()),
             lastSeen: lastSeenByKind(remembered.values()),
           })
@@ -285,6 +291,7 @@ export function useWorld(onLoggedOut: () => void) {
           answers.current.delete(msg.requestId)
           answer?.(msg.type === 'rejected' ? msg.reason : undefined)
         } else if (msg.type === 'tick') {
+          updateOwnResearch(msg.research)
           for (const e of msg.changed) entities.set(e.id, e)
           for (const id of msg.gone) entities.delete(id)
           const changed = msg.changed.length > 0 || msg.gone.length > 0
@@ -329,6 +336,7 @@ export function useWorld(onLoggedOut: () => void) {
               veins: msg.veins ?? w.veins,
               drifters: msg.drifters !== undefined ? msg.drifters : w.drifters,
               onTheWay: msg.onTheWay ?? w.onTheWay,
+              research: msg.research ?? w.research,
               waypoints: msg.waypoints ?? w.waypoints,
             }
           })

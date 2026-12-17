@@ -13,8 +13,7 @@ use super::{
 };
 
 /// What happened, by kind (`RealmEventWhat`); the rest of a `RealmEvent` says when and for whom.
-/// Script events name who ran the script by `resident_id` or `army_id` (`ScriptRunBy`), exactly
-/// one of the two.
+/// Script events name who ran the script by `resident_id` or `army_id` (`ScriptRunBy`), just one.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(
     tag = "kind",
@@ -797,4 +796,5 @@ pub enum RealmEventWhat {
         #[ts(optional)]
         handed_over: Option<DemandHandedOver>,
     },
+    TopicLearned(super::TopicLearned),
 }

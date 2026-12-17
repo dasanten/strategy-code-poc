@@ -516,7 +516,8 @@ pub fn place_of(o: &ResidentOrder) -> Option<&GoodsPlace> {
         | ResidentOrder::Ram(_)
         | ResidentOrder::Throw(_)
         | ResidentOrder::Gather(_)
-        | ResidentOrder::Rally(_) => None,
+        | ResidentOrder::Rally(_)
+        | ResidentOrder::Research(_) => None,
     }
 }
 

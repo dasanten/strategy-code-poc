@@ -549,6 +549,17 @@ pub enum ResidentOrder {
     /// The Leader rallying the crew of the workplace or site they are at (`CONTEXT.md`: Rallying
     /// the crew). Given by the Player by hand only (ADR 0042).
     Rally(RallyOrder),
+    /// Researching the topic of the Academy they stand on, as one of its scholars
+    /// (`docs/context/research.md`: Scholar).
+    Research(ResearchOrder),
+}
+
+/// Researching at an Academy (`docs/context/research.md`: Scholar): the topic is the Academy's.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ResearchOrder {
+    pub building_id: String,
+    pub at: Tile,
 }
 
 /// Rallying the crew of a workplace or construction site (`CONTEXT.md`: Rallying the crew).
@@ -675,6 +686,7 @@ tag_first! {
     Throw(ThrowOrder) = "throw",
     Gather(GatherOrder) = "gather",
     Rally(RallyOrder) = "rally",
+    Research(ResearchOrder) = "research",
 }
 
 #[cfg(test)]
@@ -699,6 +711,10 @@ mod tag_first_tests {
                 progress: 0.0,
             }),
             ResidentOrder::Rally(RallyOrder { building_id: "b1".into(), worked_at: Some(3.0) }),
+            ResidentOrder::Research(ResearchOrder {
+                building_id: "ac".into(),
+                at: Tile { x: 6.0, y: 6.0 },
+            }),
         ];
         for o in orders {
             let text = serde_json::to_string(&o).expect("an order writes");

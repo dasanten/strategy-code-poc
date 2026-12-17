@@ -1,7 +1,7 @@
 # Resources and goods
 
 - **Good:** any physical thing that can be carried, stored, traded or stolen. Every good has
-  weight. PoC goods: Food, Wood, Stone, Iron ore, Iron, Gold ore, Coal, Steel, Coins. Goods are always
+  weight. PoC goods: Food, Wood, Stone, Iron ore, Iron, Gold ore, Coal, Steel, Coins, Books (Research). Goods are always
   somewhere: in a storage, carried by a resident or carriage, or in a pile.
 - **Pile:** goods lying on the ground on one tile, for anyone to take.
 - **Resource node:** a spot on the map that yields a good (forest, stone, iron ore, gold ore,

@@ -17,7 +17,7 @@ use crate::awake;
 use crate::cities::update_city_membership;
 use crate::order_meta::{OrderMeta, StepGroup};
 use crate::order_sender::{ordered_resident, OrderSender};
-use crate::queries::balance::{build_work, construction_learned, skill_of};
+use crate::queries::balance::skill_of;
 use crate::queries::building::build_at_problem_of;
 use crate::queries::building::{
     build_problem_for, construction_index_at, is_stone, line_building, line_kind_at,
@@ -125,7 +125,8 @@ pub fn building_part(o: Option<&ResidentOrder>) -> Option<BuildingPart> {
         | ResidentOrder::Ram(_)
         | ResidentOrder::Throw(_)
         | ResidentOrder::Gather(_)
-        | ResidentOrder::Rally(_) => None,
+        | ResidentOrder::Rally(_)
+        | ResidentOrder::Research(_) => None,
     }
 }
 
@@ -398,6 +399,13 @@ pub fn resolve_building(
                 set_site_id(&mut world.residents[ri].order, id);
             } else if build_problem_for(world, rx, ry, part.building, part.material, lookup)
                 .is_some()
+                || crate::research::locks::build_lock_of(
+                    world,
+                    &world.residents[ri],
+                    part.building,
+                    part.material,
+                )
+                .is_some()
             {
                 next_tile(&mut world.residents[ri]);
             } else {
@@ -422,8 +430,12 @@ pub fn resolve_building(
             let under = terrain.map(|t| terrain_at(t, bx as i32, by as i32));
             let total = work_of(&world.buildings[si]);
             let r = &world.residents[ri];
-            let work = site_work_of(build_work(r, tick), kind, under);
-            let learned = construction_learned(r, tick);
+            let work = site_work_of(
+                crate::research::effects::known_build_work(world, r, tick),
+                kind,
+                under,
+            );
+            let learned = crate::research::effects::construction_taught(world, r, tick);
             let had = skill_of(r, SkillName::Construction);
             let site_id = world.buildings[si].id.clone();
             let work = work * crate::rally::rallied_pace(world, ri, &site_id);
@@ -476,6 +488,7 @@ pub fn lay_out_site(
         repair: None,
         // Only stone is written down: none is wood.
         material: is_stone(kind, material).then_some(WallMaterial::Stone),
+        topic: None,
     };
     world.buildings.push(site.clone());
     gather_pile(world, &site, size);

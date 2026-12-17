@@ -14,7 +14,7 @@ use serde_json::{json, Map, Value as Json};
 
 use crate::crimes::known_thieves;
 use crate::queries::building::{teacher_at, trainees_of};
-use crate::queries::names::{good_name, kind_name};
+use crate::queries::names::kind_name;
 use crate::queries::offers::{offers_at, seen_offer};
 use crate::script_deps::occupation_ticks_left;
 use crate::script_deps::{building_realm, free_stock, pile_at};
@@ -24,7 +24,7 @@ use crate::vein_stands::vein_seen_by;
 
 use super::args::{field, tile};
 use super::values::{
-    as_view, field_value, merge, number, numbers_view, seen_is, text, to_json, untagged,
+    as_view, field_value, goods_view, merge, number, seen_is, text, to_json, untagged,
 };
 use super::ScriptBindings;
 
@@ -155,6 +155,25 @@ impl<'a> ScriptBindings<'a> {
         Some(m)
     }
 
+    /// Who researches at an Academy, and how far the side's realm has come on its topic
+    /// (`docs/context/research.md`: Academy): the progress only for the side's own.
+    pub(super) fn academy_at(&self, id: &str) -> Option<Map<String, Json>> {
+        let world = self.world();
+        let academy = building_by_id(world, id).filter(|b| b.kind == BuildingKind::Academy)?;
+        let scholars: Vec<Json> =
+            crate::research::scholars_of(world, academy).iter().map(|r| json!(r.id)).collect();
+        let mut m = Map::new();
+        m.insert("scholars".into(), Json::Array(scholars));
+        let progress = match (academy.topic, self.side.as_deref()) {
+            (Some(topic), Some(side)) if self.own_building(academy) => {
+                crate::research::progress_share(world, side, topic)
+            }
+            _ => None,
+        };
+        m.insert("progress".into(), progress.map_or(Json::Null, |p| json!(p)));
+        Some(m)
+    }
+
     /// The realm's own Workplace settings for a building (`settingsAt`).
     pub(super) fn settings_at(&self, id: &str) -> Option<Map<String, Json>> {
         let side = self.side.as_ref().filter(|_| !self.npc())?;
@@ -219,6 +238,7 @@ impl<'a> ScriptBindings<'a> {
 
     pub(super) fn building_extras(&self, id: &str) -> Map<String, Json> {
         let mut m = self.teaching_at(id).unwrap_or_default();
+        m = merge(m, self.academy_at(id));
         m = merge(m, self.settings_at(id));
         m = merge(m, self.vein_at(id));
         if !self.world().offers.is_empty() {
@@ -234,6 +254,7 @@ impl<'a> ScriptBindings<'a> {
     pub(super) fn as_seen_building(&self, b: &Building) -> Option<Json> {
         if self.own_building(b) {
             let m = merge(merge(to_json(b), self.settings_at(&b.id)), self.offers_of(b));
+            let m = merge(m, self.academy_at(&b.id));
             let m = merge(merge(m, self.vein_at(&b.id)), Self::condition_at(b));
             return Some(Json::Object(m));
         }
@@ -269,6 +290,7 @@ impl<'a> ScriptBindings<'a> {
             .filter(|_| !self.npc())
             .and_then(|side| self.world().workplace_settings.get(side)?.get(&b.id));
         let fields = script_view("building").map_or(&[][..], |v| v.fields);
+        let academy = self.academy_at(&b.id).unwrap_or_default();
         Some(Value::frozen_fields(fields.iter().map(|f| {
             let value = match f.name {
                 "id" => Value::string(&b.id),
@@ -277,14 +299,16 @@ impl<'a> ScriptBindings<'a> {
                 "realmId" => text(b.realm_id.as_ref()),
                 "x" => number(b.x),
                 "y" => number(b.y),
-                "stock" => {
-                    b.stock.as_ref().map_or(Value::Null, |s| numbers_view("goods", s, good_name))
-                }
+                "stock" => b.stock.as_ref().map_or(Value::Null, goods_view),
                 "site" => field_value(&b.site, f.r#type),
                 "teardown" => b.teardown.map_or(Value::Null, number),
                 "closed" => b.closed.map_or(Value::Null, Value::Bool),
                 "damage" => b.damage.map_or(Value::Null, number),
                 "workSettings" => settings.map_or(Value::Null, |s| field_value(s, f.r#type)),
+                "topic" => b.topic.map_or(Value::Null, |t| Value::string(t.name())),
+                "scholars" | "progress" => {
+                    academy.get(f.name).map_or(Value::Null, |v| field_value(v, f.r#type))
+                }
                 "vein" => self.vein_word_at(b).map_or(Value::Null, |w| Value::string(w.name())),
                 "condition" => {
                     crate::repair::condition_of(b).map_or(Value::Null, |c| Value::string(c.name()))
@@ -317,7 +341,7 @@ impl<'a> ScriptBindings<'a> {
                     return Value::Null;
                 }
                 pile_at(self.world(), f64::from(at.0), f64::from(at.1), self.size())
-                    .map_or(Value::Null, |p| numbers_view("goods", &p.goods, good_name))
+                    .map_or(Value::Null, |p| goods_view(&p.goods))
             })),
             _ => None,
         }

@@ -44,6 +44,10 @@ use crate::trade_org::hq_layout;
 use crate::trader_stops::{calls_on_the_way, run_stops};
 use crate::trading_posts::trading_posts;
 
+mod even_out;
+
+pub use even_out::even_out_load;
+
 fn tile(x: f64, y: f64) -> (i32, i32) {
     (x as i32, y as i32)
 }
@@ -171,52 +175,6 @@ pub fn put_hq_on_loops(world: &mut WorldState, size: i32) {
             world.traders[ti].r#loop = stops;
         }
     }
-}
-
-/// What evens out a trader's load with a warehouse holding `there` (`evenOutLoad`, `CONTEXT.md`:
-/// Wandering trader), every good including Food and Coins: of each it means to carry on half way
-/// between its load and the warehouse, leaving what it has over that and taking what it has under.
-/// When the carriage can't hold all that (`capacity`), each good's half way is cut by the same
-/// share, so every good travels. The Food the crew keep on board (`keep_food`) is not load, but it
-/// takes up room. So does the Food it wants before it leaves the HQ or a post (`food_to_hold`: what
-/// the way to its next stop eats), of which it
-/// takes what it lacks, as far as the warehouse has it.
-pub fn even_out_load(
-    there: &Stock,
-    load: &Stock,
-    keep_food: f64,
-    capacity: f64,
-    food_to_hold: f64,
-) -> TraderPlan {
-    let carried = |g: Good| 0f64.max(held(load, g) - if g == Good::Food { keep_food } else { 0.0 });
-    let mut half_way = Stock::new();
-    for g in ALL_GOODS {
-        half_way.insert(g, 0f64.max((carried(g) + held(there, g)) / 2.0));
-    }
-    let on_board = held(load, Good::Food);
-    let kept = on_board.min(keep_food).max(food_to_hold);
-    let room = 0f64.max(capacity - stock_weight(&Stock::from([(Good::Food, kept)])));
-    let share = 1f64.min(room / stock_weight(&half_way).max(1e-9));
-    let mut leave = Stock::new();
-    let mut takes = Stock::new();
-    for g in ALL_GOODS {
-        let aim = held(&half_way, g) * share;
-        // Rounded so that what it ends up with fits, when it was cut to fit.
-        let over = carried(g) - aim;
-        let more = if share < 1.0 { (over - 1e-9).ceil() } else { (over + 1e-9).floor() };
-        let less = (aim - carried(g) + 1e-9).floor();
-        if more > 0.0 {
-            leave.insert(g, more);
-        } else if less > 0.0 {
-            takes.insert(g, less);
-        }
-    }
-    let lacking = (food_to_hold - on_board).min(held(there, Good::Food)).floor();
-    if lacking > held(&takes, Good::Food) {
-        takes.insert(Good::Food, lacking);
-        leave.shift_remove(&Good::Food);
-    }
-    TraderPlan { leave, take: takes }
 }
 
 /// Whether the trader's place now is the HQ (`atTheHq`): it is sent from there, or has come round
@@ -501,7 +459,8 @@ pub(crate) fn run_trader(world: &mut WorldState, ti: usize, ri: usize, ki: usize
     if world.traders[ti].plan.is_none() {
         let coins = trade_coin_warehouse(world, b);
         let mut spare = Stock::new();
-        for g in ALL_GOODS {
+        let books = stock.keys().copied().filter(|g| g.book().is_some());
+        for g in ALL_GOODS.into_iter().chain(books) {
             let had = if g == Good::Coins {
                 held_in(coins.and_then(|w| w.stock.as_ref()), Good::Coins)
             } else {

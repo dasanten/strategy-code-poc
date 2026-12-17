@@ -12,7 +12,7 @@ use csp_shared::balance::{
     BUILD_MATERIALS, CITY_PRICE_STANDING_SWING, HORSE_FOOD_PER_DAY, MAP_SIZE, NPC_ARCHER_ARROWS,
     NPC_ARCHER_SHARE, NPC_HORSES_BASE, NPC_RESIDENTS_PER_HORSE, NPC_RESIDENTS_PER_NEEDS_STEP,
     NPC_SOLDIER_SHARE, NPC_STEEL_KIT, NPC_TOOLS_SPARE, NPC_TRADE, NPC_WAR_CHEST_PER_RESIDENT,
-    STABLE_CAPACITY, STABLE_FEED_DAYS, STANDING_RANGE, WAREHOUSE_FLOOR,
+    STABLE_CAPACITY, STABLE_FEED_DAYS, STANDING_RANGE,
 };
 use csp_shared::goods::WEAPONS;
 use csp_shared::world::npc_trade::ShownNpcCityPrice;
@@ -28,7 +28,7 @@ use super::names::{good_name, good_of, held, held_in, PRICED_GOODS};
 use super::persuasion::respect_seen_by;
 use super::residents::{can_work, is_armed};
 use super::standing::standing_of;
-use super::warehouse::{price_for, Price};
+use super::warehouse::{has_price, price_for, Price, NO_PRICE};
 use crate::npc_behaviour::npc_home;
 use crate::npc_chain::{chain_good, reserve_lacks};
 use crate::npc_scouts::knows_node_of;
@@ -68,10 +68,10 @@ pub fn npc_city_good_stock(world: &WorldState, city: &City) -> Stock {
 pub const NPC_SMITHY_WEAPON: Good = Good::Spear;
 
 /// Whether an NPC city goes for Steel (`CONTEXT.md`: NPC reserve): it knows of a coal node
-/// (`knows_node`). Then its soldiers want the steel kit (`NPC_STEEL_KIT`), and it mines Coal,
+/// (`knows_node`) and knows Steel. Then its soldiers want the steel kit (`NPC_STEEL_KIT`), and it mines Coal,
 /// smelts Steel and forges steel. Never a Trade Org city or a Player's.
 pub fn npc_makes_steel(world: &WorldState, city: &City) -> bool {
-    if !for_sale(city) {
+    if !for_sale(city) || !crate::research::locks::can_make(world, &city.id, Good::Steel) {
         return false;
     }
     let Some(home) = npc_home(world, &city.id) else { return false };
@@ -207,7 +207,10 @@ pub fn is_npc_archer(r: &Resident) -> bool {
 /// finished smithy (`npc_smithy`), `NPC_ARCHER_SHARE` of the soldiers it keeps for its `adults`,
 /// rounded down; none without one, and none for the Trade Org's cities or a Player's.
 pub fn npc_archer_target(world: &WorldState, city: &City, adults: f64) -> f64 {
-    if !for_sale(city) || npc_smithy(world, city).is_none() {
+    if !for_sale(city)
+        || npc_smithy(world, city).is_none()
+        || !crate::research::locks::can_make(world, &city.id, Good::Bow)
+    {
         return 0.0;
     }
     (npc_city_soldier_target(city, adults) * NPC_ARCHER_SHARE).floor()
@@ -378,6 +381,10 @@ pub fn npc_reserve(world: &WorldState, city: &City) -> Stock {
             add(&mut reserve, recipe.input.0.iter().copied(), (forge / batch).ceil());
         }
     }
+    // What its Academy's topic still takes (`docs/context/research.md`: NPC cities research).
+    for (good, n) in crate::npc_research::topic_goods(world, city) {
+        *reserve.entry(good).or_insert(0.0) += n;
+    }
     if !residents.is_empty() {
         reserve.insert(Good::Coins, residents.len() as f64 * NPC_WAR_CHEST_PER_RESIDENT);
     }
@@ -387,7 +394,7 @@ pub fn npc_reserve(world: &WorldState, city: &City) -> Stock {
 /// The floor an NPC city prices a good from (`priceFloor`): its reserve of it, or a trading
 /// post's floor when that is more.
 fn price_floor(good: Good, reserve: &Stock) -> f64 {
-    let floor = WAREHOUSE_FLOOR.get(good_name(good)).expect("a floor for every priced good");
+    let floor = good.spec().warehouse_floor;
     floor.max(held(reserve, good))
 }
 
@@ -403,6 +410,9 @@ pub fn standing_swing(world: &WorldState, city: &City, trader_id: Option<&str>) 
 /// An NPC city's price for one unit of a good with `stock` of it in its storages
 /// (`npcPriceFor`): a warehouse's price from that stock and its floor, moved by standing.
 pub fn npc_price_for(good: Good, stock: f64, reserve: &Stock, swing: f64) -> Price {
+    if !has_price(good) {
+        return NO_PRICE; // Coins
+    }
     let base = price_for(good, stock, price_floor(good, reserve));
     let sell = 2f64.max(js_round(base.sell * (1.0 - swing)));
     let buy = 1f64.max((sell - 1.0).min(js_round(base.buy * (1.0 + swing))));
@@ -450,8 +460,11 @@ pub fn npc_city_prices(
     let stock = npc_city_stock(world, city);
     let reserve = npc_reserve(world, city);
     let swing = standing_swing(world, city, trader_id);
+    // The Books it holds too, each by its title (T135.8).
+    let books: Vec<Good> = stock.keys().copied().filter(|g| g.book().is_some()).collect();
     PRICED_GOODS
         .iter()
+        .chain(books.iter())
         .map(|&good| {
             let have = held(&stock, good);
             let keep = held(&reserve, good);
@@ -483,7 +496,7 @@ pub fn npc_hire_price(world: &WorldState, city: &City, hirer_id: &str) -> f64 {
 fn spare_hand(job: Option<&CityJob>, workplace_short: impl Fn(&str) -> bool) -> bool {
     let Some(job) = job else { return true };
     match job.kind {
-        CityJobKind::Idle | CityJobKind::Road | CityJobKind::Scout => true,
+        CityJobKind::Idle | CityJobKind::Road | CityJobKind::Scout | CityJobKind::Research => true,
         CityJobKind::Work => job.building_id.as_deref().is_some_and(|b| !workplace_short(b)),
         CityJobKind::Soldier
         | CityJobKind::Teach

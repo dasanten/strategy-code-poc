@@ -15,7 +15,7 @@ use csp_shared::world::{
 use crate::awake;
 use crate::order_meta::OrderMeta;
 use crate::order_sender::{npc_training_problem, ordered_resident, OrderSender};
-use crate::queries::balance::{skill_of, skill_value, subject_parts, training_gain};
+use crate::queries::balance::{skill_of, skill_value, subject_parts};
 use crate::queries::building::{building_at, teacher_at, train_problem, trainees_of};
 use crate::queries::names::placed;
 use crate::queue::field_str as str_field;
@@ -105,7 +105,7 @@ pub fn lesson(
 ) -> (Option<TrainingSubject>, f64) {
     let Some(teacher) = teacher_at(ground, &world.residents, size) else { return (None, 0.0) };
     let Some(ResidentOrder::Teach(o)) = &teacher.order else { return (None, 0.0) };
-    let gain = training_gain(r, teacher, o.subject, world.tick as f64);
+    let gain = crate::research::effects::training_taught(world, r, teacher, o.subject);
     ((gain > 0.0).then_some(o.subject), gain)
 }
 

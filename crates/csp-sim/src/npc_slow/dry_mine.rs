@@ -23,8 +23,10 @@ use crate::tick::Scratch;
 /// A game season: a quarter of a game year.
 const SEASON_DAYS: usize = (GAME_DAYS_PER_YEAR / 4.0) as usize;
 
-/// Game days a full crew takes to empty the vein the staged city starts on.
-const VEIN_DAYS_LEFT: f64 = 15.0;
+/// Game days a full crew takes to empty the vein the staged city starts on. Short enough that it
+/// runs dry mid-season while the city researches: its scholars and its topic's reserve leave its
+/// mine about a third of its crew until then (15 days ran dry on day 96, too late to see it move on).
+const VEIN_DAYS_LEFT: f64 = 7.0;
 
 /// The first game day the city counts as settled from its staging, everyone free at home.
 const SETTLED_FROM_DAY: f64 = 5.0;

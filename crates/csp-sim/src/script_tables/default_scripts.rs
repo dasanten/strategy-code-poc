@@ -20,4 +20,5 @@ pub static DEFAULT_SCRIPTS: &[(Task, &str, &str)] = &[
     (Task::Explore, "Explore", include_str!("default_scripts/explore.script")),
     (Task::Alarm, "Alarm", include_str!("default_scripts/alarm.script")),
     (Task::Gather, "Gather", include_str!("default_scripts/gather.script")),
+    (Task::Research, "Research", include_str!("default_scripts/research.script")),
 ];

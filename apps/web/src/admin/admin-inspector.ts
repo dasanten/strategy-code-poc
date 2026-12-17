@@ -1,6 +1,6 @@
 import { workOfKind, stockWeight } from '@csp/lang-wasm'
 import { CARRIAGE_CAPACITY, MAX_HEALTH, MAX_HUNGER } from '@csp/balance'
-import { GOODS } from '../world/world.js'
+import { goodsIn } from '../ui/goods-grid.js'
 import { HORSE_STAT_NAMES, STAT_NAMES } from '@csp/shared-types'
 import type {
   AdminInspectTarget,
@@ -18,7 +18,7 @@ import type {
 import type { JumpEntry, JumpKind } from './admin-jump.js'
 import { buildingCount } from '../city/city-view.js'
 import { BUILDING_NAMES } from '../map/palette.js'
-import { GOOD_LABELS, orderDoing } from '../residents/Residents.js'
+import { goodLabel, orderDoing } from '../residents/Residents.js'
 import { horseAgeText } from '../screen/selection-view.js'
 
 /*
@@ -93,8 +93,8 @@ export interface InspectorCard {
 
 /** Goods in words: "4 iron ore, 2 wood", or "nothing". */
 function goodsText(stock: Stock | undefined): string {
-  const parts = GOODS.filter((g) => (stock?.[g] ?? 0) > 0).map(
-    (g) => `${stock![g]} ${GOOD_LABELS[g].toLowerCase()}`,
+  const parts = goodsIn(stock).map(
+    (g) => `${stock![g]} ${goodLabel(g).toLowerCase()}`,
   )
   return parts.length > 0 ? parts.join(', ') : 'nothing'
 }

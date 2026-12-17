@@ -216,6 +216,7 @@ mod an_npc_resident_carrying_a_child {
             ruined_at: None,
             repair: None,
             material: None,
+            topic: None,
         });
         world.cities.iter_mut().find(|c| c.id == city).unwrap().workplace_ids =
             Some(vec!["smithy".into()]);

@@ -1,4 +1,5 @@
-import { GOODS } from '../world/world.js'
+import { isBook, type PlainGood } from '../world/world.js'
+import { goodLabel, goodsIn } from '../ui/goods-grid.js'
 import { TICKS_PER_GAME_DAY, TRAINING_GROUND_MAX_TRAINEES } from '@csp/balance'
 import { buildingInfo, materialsNeeded, workNeeded } from '@csp/lang-wasm'
 import { footprintTiles } from './footprint.js'
@@ -27,14 +28,14 @@ export function buildingNodeKind(
 
 /** The names the ⓘ's lines use for goods and skills. */
 export interface InfoLabels {
-  goods: Record<Good, string>
+  goods: Record<PlainGood, string>
   skills: Record<SkillName, string>
 }
 
 /** Goods in words, in the usual order: "40 stone, 20 wood". */
 function goodsText(stock: Stock, labels: Record<Good, string>): string {
-  return GOODS.filter((g) => (stock[g] ?? 0) > 0)
-    .map((g) => `${stock[g]} ${labels[g].toLowerCase()}`)
+  return goodsIn(stock)
+    .map((g) => `${stock[g]} ${(isBook(g) ? goodLabel(g) : labels[g]).toLowerCase()}`)
     .join(', ')
 }
 
@@ -57,7 +58,7 @@ export function buildingInfoLines(
   { node, site }: { node?: ResourceKind; site?: Building } = {},
 ): string[] {
   const info = buildingInfo(kind, node)
-  const good = (g: Good) => labels.goods[g].toLowerCase()
+  const good = (g: Good) => (isBook(g) ? goodLabel(g) : labels.goods[g]).toLowerCase()
   const lines = [info.purpose]
   for (const r of info.recipes)
     lines.push(`${goodsText(r.input, labels.goods)} → ${goodsText(r.output, labels.goods)}`)

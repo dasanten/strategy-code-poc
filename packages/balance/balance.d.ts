@@ -880,6 +880,11 @@ export interface Balance {
       stone: number
       [key: string]: number
     }
+    academy: {
+      wood: number
+      stone: number
+      [key: string]: number
+    }
     [key: string]: {
       wood: number
       stone: number
@@ -937,6 +942,7 @@ export interface Balance {
     ship: number
     ram: number
     catapult: number
+    academy: number
     [key: string]: number
   }
   readonly STONE_BUILD_MATERIALS: {
@@ -1552,6 +1558,7 @@ export interface Balance {
     trainingGround: number
     road: number
     haven: number
+    academy: number
     [key: string]: number
   }
   readonly DECAY_WORN: number
@@ -1625,6 +1632,7 @@ export interface Balance {
     combat: number
     driving: number
     seafaring: number
+    scholarship: number
     [key: string]: number
   }
   readonly SKILL_PER_DAY: {
@@ -1637,8 +1645,886 @@ export interface Balance {
     combat: number
     driving: number
     seafaring: number
+    scholarship: number
     [key: string]: number
   }
+  readonly BOOK_WEIGHT: number
+  readonly BOOK_PRICE_PER_SCHOLAR_DAY: number
+  readonly BOOK_WAREHOUSE_FLOOR: number
+  readonly BOOK_COST_SHARE: number
+  readonly ACADEMY_MAX_SCHOLARS: number
+  readonly SCHOLARSHIP_EFFECT: number
+  readonly SCHOLARSHIP_LIMIT: number
+  readonly LEVEL_COST_GROWTH: number
+  readonly LEVEL_GAIN_SHRINK: number
+  readonly CROP_ROTATION_FOOD_GAIN: number
+  readonly IRON_PLOUGHS_FOOD_GAIN: number
+  readonly TOPIC_SPECS: {
+    mining: {
+      label: string
+      gives: string
+      needs: never[]
+      goods: {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: string[]
+      gain: number
+      [key: string]: string | never[] | {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      } | number | string[]
+    }
+    smelting: {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        stone: number
+        ironOre: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: string[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        stone: number
+        ironOre: number
+        [key: string]: number
+      } | number
+    }
+    smithing: {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: string[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      } | number
+    }
+    arms: {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: string[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        iron: number
+        [key: string]: number
+      } | number | never[]
+    }
+    steel: {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        iron: number
+        coal: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: string[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        iron: number
+        coal: number
+        [key: string]: number
+      } | number | never[]
+    }
+    minting: {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        goldOre: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: string[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        goldOre: number
+        [key: string]: number
+      } | number
+    }
+    archery: {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: string[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      } | number | never[]
+    }
+    crossbows: {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: string[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      } | number | never[]
+    }
+    drill: {
+      label: string
+      gives: string
+      needs: never[]
+      goods: {
+        food: number
+        wood: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: never[]
+      gain: number
+      [key: string]: string | never[] | {
+        food: number
+        wood: number
+        [key: string]: number
+      } | number | string[]
+    }
+    masonry: {
+      label: string
+      gives: string
+      needs: never[]
+      goods: {
+        food: number
+        stone: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: never[]
+      gain: number
+      [key: string]: string | never[] | {
+        food: number
+        stone: number
+        [key: string]: number
+      } | number | string[]
+    }
+    towers: {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      } | number | never[]
+    }
+    siege: {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      } | number | never[]
+    }
+    catapults: {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        stone: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        stone: number
+        iron: number
+        [key: string]: number
+      } | number | never[]
+    }
+    boats: {
+      label: string
+      gives: string
+      needs: never[]
+      goods: {
+        food: number
+        wood: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: never[]
+      gain: number
+      [key: string]: string | never[] | {
+        food: number
+        wood: number
+        [key: string]: number
+      } | number | string[]
+    }
+    ships: {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      } | number | never[]
+    }
+    cropRotation: {
+      label: string
+      gives: string
+      needs: never[]
+      goods: {
+        food: number
+        wood: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: never[]
+      gain: number
+      [key: string]: string | never[] | {
+        food: number
+        wood: number
+        [key: string]: number
+      } | number
+    }
+    ironPloughs: {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        iron: number
+        tools: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        iron: number
+        tools: number
+        [key: string]: number
+      } | number | never[]
+    }
+    forestry: {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        tools: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        tools: number
+        [key: string]: number
+      } | number | never[]
+    }
+    deepMining: {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        stone: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        stone: number
+        iron: number
+        [key: string]: number
+      } | number | never[]
+    }
+    buildingMethods: {
+      label: string
+      gives: string
+      needs: never[]
+      goods: {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: never[]
+      gain: number
+      [key: string]: string | never[] | {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      } | number
+    }
+    fortification: {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        stone: number
+        steel: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        stone: number
+        steel: number
+        [key: string]: number
+      } | number | never[]
+    }
+    wagonMaking: {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      } | number | never[]
+    }
+    teaching: {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        coins: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        coins: number
+        [key: string]: number
+      } | number | never[]
+    }
+    [key: string]: {
+      label: string
+      gives: string
+      needs: never[]
+      goods: {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: string[]
+      gain: number
+      [key: string]: string | never[] | {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      } | number | string[]
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        stone: number
+        ironOre: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: string[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        stone: number
+        ironOre: number
+        [key: string]: number
+      } | number
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: string[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      } | number
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: string[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        iron: number
+        [key: string]: number
+      } | number | never[]
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        iron: number
+        coal: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: string[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        iron: number
+        coal: number
+        [key: string]: number
+      } | number | never[]
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        goldOre: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: string[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        goldOre: number
+        [key: string]: number
+      } | number
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: string[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      } | number | never[]
+    } | {
+      label: string
+      gives: string
+      needs: never[]
+      goods: {
+        food: number
+        wood: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: never[]
+      gain: number
+      [key: string]: string | never[] | {
+        food: number
+        wood: number
+        [key: string]: number
+      } | number | string[]
+    } | {
+      label: string
+      gives: string
+      needs: never[]
+      goods: {
+        food: number
+        stone: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: never[]
+      gain: number
+      [key: string]: string | never[] | {
+        food: number
+        stone: number
+        [key: string]: number
+      } | number | string[]
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      } | number | never[]
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      } | number | never[]
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        stone: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        stone: number
+        iron: number
+        [key: string]: number
+      } | number | never[]
+    } | {
+      label: string
+      gives: string
+      needs: never[]
+      goods: {
+        food: number
+        wood: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: never[]
+      gain: number
+      [key: string]: string | never[] | {
+        food: number
+        wood: number
+        [key: string]: number
+      } | number
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        iron: number
+        tools: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        iron: number
+        tools: number
+        [key: string]: number
+      } | number | never[]
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        tools: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        tools: number
+        [key: string]: number
+      } | number | never[]
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        stone: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        stone: number
+        iron: number
+        [key: string]: number
+      } | number | never[]
+    } | {
+      label: string
+      gives: string
+      needs: never[]
+      goods: {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: never[]
+      gain: number
+      [key: string]: string | never[] | {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      } | number
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        stone: number
+        steel: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        stone: number
+        steel: number
+        [key: string]: number
+      } | number | never[]
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      } | number | never[]
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        coins: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        coins: number
+        [key: string]: number
+      } | number | never[]
+    }
+  }
+  readonly NPC_SCHOLAR_SHARE: number
+  readonly NPC_SCHOLAR_START_DAYS: number
   readonly ARMY_SPREAD: number
   readonly CONTRACT_MAX_DAYS: number
   readonly TRADE_ORG_ARMY: {
@@ -1761,6 +2647,7 @@ export interface Balance {
     ship: number
     ram: number
     catapult: number
+    academy: number
     [key: string]: number
   }
 }

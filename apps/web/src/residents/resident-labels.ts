@@ -6,22 +6,21 @@ import type {
   Resident,
   ScriptSummary,
 } from '@csp/shared-types'
-import { GOODS } from '../world/world.js'
-import { GOOD_LABELS } from '../ui/goods-grid.js'
+import { goodLabel, goodsIn as goodsOf } from '../ui/goods-grid.js'
 import { STAT_BASE_MAX, TRAINED_CAP_SHARE } from '@csp/balance'
 import { bornIn } from './estimates.js'
 
 /** A weight in kg, to one decimal (coins weigh little). */
 export const kg = (weight: number) => `${Math.round(weight * 10) / 10} kg`
 
-/** The goods in a stock that are there, in the usual order. */
+/** The goods in a stock that are there with their units, in the usual order, its Books last. */
 export const goodsIn = (stock: Stock | undefined) =>
-  GOODS.filter((g) => (stock?.[g] ?? 0) > 0).map((g) => [g, stock![g]!] as const)
+  goodsOf(stock).map((g) => [g, stock![g]!] as const)
 
 /** Some goods in words, each times `times`: "4 iron ore". */
 export const stockText = (stock: Stock, times = 1) =>
   goodsIn(stock)
-    .map(([g, n]) => `${n * times} ${GOOD_LABELS[g].toLowerCase()}`)
+    .map(([g, n]) => `${n * times} ${goodLabel(g).toLowerCase()}`)
     .join(', ')
 
 export const STAT_LABELS: Record<StatName, string> = {
@@ -42,6 +41,7 @@ export const SKILL_LABELS: Record<SkillName, string> = {
   combat: 'Combat',
   driving: 'Driving',
   seafaring: 'Seafaring',
+  scholarship: 'Scholarship',
 }
 
 /** A stat or skill a training ground teaches, as the UI names it: "Strength", "Combat". */

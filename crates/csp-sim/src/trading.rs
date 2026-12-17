@@ -4,7 +4,7 @@
 
 use crate::world_index::{city_index, horse_index, resident_index};
 use csp_shared::balance::{
-    DELIVERY_LOAD, GOOD_WEIGHT, MAP_SIZE, NPC_HORSES_KEPT, STANDING_TRADE_COINS_PER_POINT,
+    DELIVERY_LOAD, MAP_SIZE, NPC_HORSES_KEPT, STANDING_TRADE_COINS_PER_POINT,
 };
 use csp_shared::footprint::is_at;
 use csp_shared::terrain::wrap_distance;
@@ -283,8 +283,7 @@ fn horse_order(world: &mut WorldState, order: &OrderRequest, buy: bool) {
         Some(if buy { ResidentOrder::BuyHorse(t) } else { ResidentOrder::SellHorse(t) });
 }
 
-/// One trade carried out this tick, with the goods and coins of everyone in it before and after
-/// (`TradeRecord`).
+/// One trade this tick, with everyone's goods and coins before and after it (`TradeRecord`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TradeRecord {
     pub resident_id: String,
@@ -414,7 +413,8 @@ pub fn resolve_trades(world: &mut WorldState, size: i32, ledger: &mut TradeLedge
             | ResidentOrder::Ram(_)
             | ResidentOrder::Throw(_)
             | ResidentOrder::Gather(_)
-            | ResidentOrder::Rally(_) => continue,
+            | ResidentOrder::Rally(_)
+            | ResidentOrder::Research(_) => continue,
         }
         world.residents[ri].order = None;
         let (x, y) = (world.residents[ri].x, world.residents[ri].y);
@@ -1073,7 +1073,7 @@ fn order_delivery(
             quote_pick_up(world, wb, o.good, o.units, free, tiles, budget)
         }
     };
-    let weight = GOOD_WEIGHT.get(good_name(o.good)).expect("a weight for every good");
+    let weight = o.good.spec().weight;
     let units = if o.side == TradeSide::Buy || q.units == 0.0 {
         q.units
     } else {

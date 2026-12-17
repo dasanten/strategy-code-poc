@@ -59,7 +59,7 @@ describe('the sidebar', () => {
     expect(Object.fromEntries(groups.map((g) => [g.label, g.tabs.map((t) => t.label)]))).toEqual({
       People: ['Residents', 'Horses', 'Armies'],
       Diplomacy: ['Diplomacy'],
-      Realm: ['Cities', 'Waypoints', 'Scripts', 'Realm log'],
+      Realm: ['Cities', 'Waypoints', 'Research', 'Scripts', 'Realm log'],
     })
   })
 

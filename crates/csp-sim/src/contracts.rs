@@ -51,9 +51,8 @@ fn npc_city<'w>(world: &'w WorldState, id: Option<&str>) -> Option<&'w csp_share
     id.and_then(|id| city_by_id(world, id)).filter(|c| for_sale(c))
 }
 
-/// The side whose storage it is (`storageRealm`): the realm of a finished storage's city or of an
-/// outpost storage, the city itself for an NPC city's, `TRADE_ORG` for a finished warehouse of a
-/// Trade Org city.
+/// The side whose storage it is (`storageRealm`): the realm of a finished storage's city or an
+/// outpost storage, the city for an NPC city's, `TRADE_ORG` for a Trade Org city's warehouse.
 fn storage_realm(world: &WorldState, storage_id: Option<&str>) -> Option<String> {
     let b = storage_id.and_then(|id| building_by_id(world, id))?;
     if b.site.is_some() {
@@ -89,7 +88,8 @@ fn storage_realm(world: &WorldState, storage_id: Option<&str>) -> Option<String>
         | BuildingKind::Boat
         | BuildingKind::Ship
         | BuildingKind::Ram
-        | BuildingKind::Catapult => None,
+        | BuildingKind::Catapult
+        | BuildingKind::Academy => None,
     }
 }
 

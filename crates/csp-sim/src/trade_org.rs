@@ -314,6 +314,7 @@ fn new_building(
         ruined_at: None,
         repair: None,
         material: None,
+        topic: None,
     }
 }
 

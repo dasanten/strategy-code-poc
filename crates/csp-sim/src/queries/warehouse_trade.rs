@@ -16,7 +16,7 @@ use ts_rs::TS;
 use super::building::KEEPS_GOODS;
 use super::command::commands_carriage;
 use super::goods::free_stock;
-use super::names::{held, held_in, placed, PRICED_GOODS};
+use super::names::{held, held_in, placed};
 use super::residents::carry_capacity;
 use super::residents::{can_work, good_weight, stock_weight};
 use super::trade_org::{trade_org_hq, trade_org_refuses, NO_CARAVANS, NO_TRADE_IN_THE_INNER_RING};
@@ -215,6 +215,12 @@ pub fn good_in(v: Option<&Value>, goods: &[Good]) -> Option<Good> {
     goods.iter().copied().find(|g| super::names::good_name(*g) == name)
 }
 
+/// The good with a price a value names (`has_price`): any good but Coins, a Book by its name too
+/// (`book:mining:1`, T135.8).
+pub fn priced_good(v: Option<&Value>) -> Option<Good> {
+    Good::parse(v?.as_str()?).filter(|g| super::warehouse::has_price(*g))
+}
+
 /// The carriage a plain id names (`world.carriages.find((x) => x.id === id)`).
 pub fn carriage_named<'w>(world: &'w WorldState, id: Option<&Value>) -> Option<&'w Carriage> {
     let id = id?.as_str()?;
@@ -251,7 +257,7 @@ pub fn trade_problem(
     if in_hqs_inner_ring(world, warehouse, MAP_SIZE) {
         return Some(NO_TRADE_IN_THE_INNER_RING.into());
     }
-    let Some(good) = good_in(good, &PRICED_GOODS) else {
+    let Some(good) = priced_good(good) else {
         return Some("not a good warehouses trade".into());
     };
     if !stock_floor(world, warehouse).contains_key(&good) {
