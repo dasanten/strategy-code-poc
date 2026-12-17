@@ -132,11 +132,12 @@ export async function controlMode(page: Page, mode: 'Unit' | 'Realm') {
 
 /**
  * Who to pick (`pickResident`) when picking them must go into their city's view: one at work on the
- * city's farm. The first resident can be anywhere: the flows before have sent them walking, each
+ * city's farm, or a scholar at its Academy, where the research flows may have sent the last farmer
+ * who isn't the Leader. The first resident can be anywhere: the flows before have sent them walking, each
  * from where the last one left them, and picking someone beyond the view's edge rightly stays in
  * the overview (`CONTEXT.md`: City view; #1810).
  */
-export const IN_REACH = { doing: 'Working the farm' }
+export const IN_REACH = { doing: /Working the farm|Researching|Waiting: no topic/ }
 
 /**
  * Picks a resident from the Residents tab, the `nth` who isn't the Leader (rows keep the list's
@@ -145,7 +146,7 @@ export const IN_REACH = { doing: 'Working the farm' }
  */
 export async function pickResident(
   page: Page,
-  { nth = 0, doing }: { nth?: number; doing?: string } = {},
+  { nth = 0, doing }: { nth?: number; doing?: string | RegExp } = {},
 ): Promise<string> {
   await controlMode(page, 'Unit')
   await openTab(page, 'Residents')
