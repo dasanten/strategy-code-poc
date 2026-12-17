@@ -696,3 +696,36 @@ fn creates_and_loses_nothing_and_the_invariant_catches_a_swap_that_does() {
         trades_keep_goods(&s.scratch.trades).into_iter().map(|v| v.invariant).collect();
     assert_eq!(broken, ["trades-keep-goods"]);
 }
+
+/// An NPC city sells a Book it holds at its price, as any good, keeping none in reserve, so it
+/// buys none (`docs/context/research.md`: Book; T135.8).
+#[test]
+fn an_npc_city_sells_a_book_it_holds_and_buys_none() {
+    use csp_shared::world::{BookOf, Topic};
+    let mut s = npc_city();
+    let mining = Good::Book(BookOf { topic: Topic::Mining, level: 1 });
+    *s.place_stock() = stock(&[(mining, 1.0), (Good::Coins, 2000.0)]);
+    s.world.books_written.insert(mining, 1);
+    assert_eq!(s.reserve(mining), 0.0);
+    let line =
+        npc_city_prices(&s.world, s.npc(), Some("r1")).into_iter().find(|l| l.good == mining);
+    let line = line.expect("a price line for the Book it holds");
+    assert_eq!(line.for_sale, 1.0);
+    s.set_carried(stock(&[(Good::Coins, line.sell)]));
+    let order = |s: &mut Setup, kind: &str| {
+        let o = json!({ "kind": kind, "residentId": "p1", "good": "book:mining:1", "units": 1 });
+        let mut queue = OrderQueue::new(order_kinds(), Some(s.terrain.clone()));
+        let answer = queue.receive(&s.world, &player(), &json!("q"), &o);
+        queue.apply_all(&mut s.world);
+        matches!(answer, OrderReply::Ack { .. })
+    };
+    assert!(order(&mut s, "buy"));
+    s.run();
+    assert_eq!(s.carried(mining), 1.0);
+    assert_eq!(s.held(mining), 0.0);
+    assert!(order(&mut s, "sell"));
+    s.run();
+    // It buys only what it lacks, and keeps no Book in reserve: it takes none back.
+    assert_eq!(s.carried(mining), 1.0);
+    assert_eq!(s.held(mining), 0.0);
+}
