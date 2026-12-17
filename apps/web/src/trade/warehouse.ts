@@ -3,7 +3,7 @@
 // client asks them per frame or per row.
 
 import { townHallOf } from '../city/city.js'
-import { GOOD_WEIGHT, unitWeight, WAREHOUSE_FLOOR } from '../world/narrowed.js'
+import { unitWeight, WAREHOUSE_FLOOR } from '../world/narrowed.js'
 import { GOODS, type PlainGood } from '../world/world.js'
 import {
   BOOK_WAREHOUSE_FLOOR,
