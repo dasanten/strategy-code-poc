@@ -42,6 +42,8 @@ the game works out each tick: it works out only what is awake.
   with them. What they take from the city or bring to it does end it, but for their own gear and the
   Food they take along for their way or still have when they come home (Daniel, 2026-12-11): that
   is their own, and the city's Food is put right for it, as for what they ate.
+  How (T135.12): a day in which a Book is written, carried or put down ends it too, as a Book is
+  only ever written once.
 - **Waking:** a resting city wakes, with every resident where they stood when it went to rest and
   its goods as the days since have left them, when
   - a Player enters its city view (Watching);

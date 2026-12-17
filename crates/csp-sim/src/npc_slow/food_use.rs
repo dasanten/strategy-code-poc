@@ -237,9 +237,11 @@ fn trace(world: &WorldState, city: &str, plan: &csp_shared::world::CityPlan) {
         .map(|b| format!("{:?}{}", b.kind, if b.site.is_some() { "(site)" } else { "" }))
         .collect();
     eprintln!(
-        "day {:.0}: Food {:.0} short {} below reserve {}; plan topic {:?}; academy {state}; jobs {kinds:?}; built {built:?}",
+        "day {:.0}: Food {:.0} (stored {:.0}, reserve {:.0}) short {} below reserve {}; plan topic {:?}; academy {state}; jobs {kinds:?}; built {built:?}",
         world.tick as f64 / TICKS_PER_GAME_DAY,
         held_by(world, city, Good::Food),
+        crate::queries::names::held(&crate::queries::npc_trade::npc_city_stock(world, c), Good::Food),
+        crate::queries::names::held(&crate::queries::npc_trade::npc_reserve(world, c), Good::Food),
         food_short(world, c),
         food_below_reserve(world, c),
         plan.research,
