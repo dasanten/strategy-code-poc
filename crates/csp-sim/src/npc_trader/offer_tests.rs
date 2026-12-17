@@ -74,6 +74,10 @@ fn village(
     let city = found_npc_city(world, terrain, &NPC_VILLAGE, x, y, &mut || m.next(), None);
     let storage = npc_home(world, &city).expect("a storage").id.clone();
     *stock_mut(world, &storage) = Stock::from([(Good::Food, 400.0)]);
+    // It knows Mining: its Wood and Stone over its reserve would pay for it (T135.12), and
+    // researching its way to Iron is not what these tests are about.
+    let known = &mut world.research.entry(city.clone()).or_default().known;
+    known.insert(csp_shared::world::Topic::Mining, 1);
     let reserve = reserve_of(world, &city);
     let stock = stock_mut(world, &storage);
     stock.insert(Good::Food, held(&reserve, Good::Food) + 5.0);

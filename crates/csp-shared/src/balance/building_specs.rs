@@ -645,10 +645,11 @@ const ACADEMY: BuildingSpec = BuildingSpec {
     build: Some(BuildSpec {
         menu: BuildMenu::City,
         menu_place: 5,
-        // An Academy (`docs/context/research.md`: Academy): a hall of timber on a stone floor, a
-        // little dearer than a training ground and buildable from the first day, as it is in the
-        // starting set.
-        materials: Table(&[("wood", 50.0), ("stone", 30.0)]),
+        // An Academy (`docs/context/research.md`: Academy): a hall of timber on a stone floor,
+        // buildable from the first minute: a starting city's Wood and Stone (`START_WOOD`,
+        // `START_STONE`) pay for it and leave Mining's, so its first topic can be done within the
+        // first hour of play (T135.12).
+        materials: Table(&[("wood", 30.0), ("stone", 10.0)]),
         work: 3.0 * TICKS_PER_GAME_DAY,
         stone: None,
     }),

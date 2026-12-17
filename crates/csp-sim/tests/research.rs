@@ -146,7 +146,7 @@ pub(crate) fn learned(world: &WorldState) -> Vec<(Topic, u32)> {
 #[test]
 fn three_scholars_research_mining_with_the_goods_on_the_pile_and_the_realm_knows_it() {
     let (mut world, terrain) = academy_world();
-    pile(&mut world, json!({ "food": 40, "wood": 30, "stone": 30 }));
+    pile(&mut world, json!({ "food": 80, "wood": 30, "stone": 30 }));
     let mut q = Queue::new(&terrain);
     for (id, x) in [("s1", 6.0), ("s2", 7.0), ("s3", 6.0)] {
         add(&mut world, id, x, if id == "s3" { 7.0 } else { 6.0 });
@@ -182,9 +182,10 @@ fn three_scholars_research_mining_with_the_goods_on_the_pile_and_the_realm_knows
     assert_eq!(learned(&world), vec![(Topic::Mining, 1)]);
     assert_eq!(research_card(&world, "r1").known.get(&Topic::Mining), Some(&1));
     // Every good it takes, used up from the pile; Food the scholars ate there aside.
-    assert!((on_pile(&world, Good::Wood) - 10.0).abs() < 1e-6);
-    assert!((on_pile(&world, Good::Stone) - 10.0).abs() < 1e-6);
-    assert!(on_pile(&world, Good::Food) <= 20.0 + 1e-6);
+    let cost = |g: Good| goods.get(&g).copied().unwrap_or(0.0);
+    assert!((on_pile(&world, Good::Wood) - (30.0 - cost(Good::Wood))).abs() < 1e-6);
+    assert!((on_pile(&world, Good::Stone) - (30.0 - cost(Good::Stone))).abs() < 1e-6);
+    assert!(on_pile(&world, Good::Food) <= 80.0 - cost(Good::Food) + 1e-6);
     // Researching taught them Scholarship.
     let r = world.residents.iter().find(|r| r.id == "s1").unwrap();
     assert!(skill_of(r, SkillName::Scholarship) > 0.0);
@@ -413,6 +414,7 @@ fn the_research_default_sets_the_topic_and_fetches_what_the_academy_lacks() {
     assert!(knows(&world, "r1", Topic::Mining), "{:?} {logs:#?}", progress(&world, Topic::Mining));
     assert_eq!(most_fetchers, 1, "one fetcher at a time");
     let st = world.buildings.iter().find(|b| b.id == "st").unwrap().stock.clone().unwrap();
-    assert!(st[&Good::Stone] <= 180.0 + 1e-6, "the stone came from the storage");
+    let stone = level_cost(Topic::Mining, 1).1[&Good::Stone];
+    assert!(st[&Good::Stone] <= 200.0 - stone + 1e-6, "the stone came from the storage");
     assert_eq!(check_all(&world, &terrain), vec![]);
 }
