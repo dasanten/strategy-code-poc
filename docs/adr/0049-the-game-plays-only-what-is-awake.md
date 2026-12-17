@@ -727,9 +727,22 @@ go by what is kept between ticks (`docs/architecture/sim.md`). Two saved worlds 
 Played on for 20 game days, the cities fare as before: 5,006 residents against 5,005 and 4,970 against 4,962, 9 and 0
 starved both ways, and about as many cities at rest.
 
-**Tried and left out: NPC scripts deciding every 4th tick** while an order is under way. It takes a tick to
-about 105 ms, but a lone village then rests less: 1.0 of 5 days in a test that wants 1.9. A city has
-to decide on one tick together, as a crew's scripts each pick the same one at random to fetch.
+### NPC scripts decide every 4th tick (2026-12-17)
+
+A resident of an NPC city whose order is under way runs their script every `NPC_DECIDE_TICKS` (4)
+ticks instead of every tick (`docs/context/npc-cities.md`, Deciding). On the two worlds above
+a tick goes from 140 to 113 ms and from 136 to 100 ms (the means of two or three runs each, in turns).
+
+- **A city decides on one tick together,** the cities staggered by their id. A crew's scripts each
+  pick the same one of them at random to fetch; staggered by resident, nobody went.
+- **At once** decides who has no order, has just been given a task, was struck, defends or answers an alarm.
+- **No city rests less for it.** 64 villages and 64 towns founded with different seeds, each alone
+  for 120 days, every tick against every 4th: villages rested 52.0 days both ways (the difference
+  0.0 ± 0.6), towns 2.5 against 2.3 (−0.2 ± 0.4), with as many residents and buildings.
+- **How much one city rests says nothing about a rule.** A first try looked as if villages rested half
+  as much: one test's village lost a day, and with it 22 tests that began with its rest. Of 30 villages
+  it was the only one whose first rest moved. The tests now begin with one that rests early
+  either way (`village_that_rests`), and `villages_rest_a_share_of_their_month` asks many.
 
 ## Alternatives
 
