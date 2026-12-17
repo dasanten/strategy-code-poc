@@ -127,8 +127,7 @@ fn its_academys_topic_is_in_its_reserve_less_what_lies_there() {
     let (mut world, _terrain, id) = village_with(&[Forest, Stone, IronOre]);
     let before = npc_reserve(&world, &city(&world, &id));
     add_academy(&mut world, &id);
-    world.city_plans.entry(id.clone()).or_insert_with(|| empty_plan()).research =
-        Some(Topic::Mining);
+    world.city_plans.entry(id.clone()).or_insert_with(empty_plan).research = Some(Topic::Mining);
     let after = npc_reserve(&world, &city(&world, &id));
     let (_, goods) = level_cost(Topic::Mining, 1);
     for (g, n) in goods {

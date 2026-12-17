@@ -39,7 +39,6 @@ use crate::queries::npc_trade::{
 };
 use crate::queries::residents::{carry_capacity, good_weight, is_armed, stock_weight};
 use crate::random::{hash_str, Mulberry32};
-use crate::sight::InvariantViolation;
 use crate::standing::raise_standing_both_ways;
 
 /// The ids of a city's founding party (`foundingParty`): those whose job is `found`.
@@ -1276,28 +1275,6 @@ pub fn found_daughter(world: &mut WorldState, city_id: &str) -> Option<String> {
     Some(daughter)
 }
 
-/// Invariant `npc-cities-have-halls` (`CONTEXT.md`: Town hall, Founding; ADR 0004): every city of
-/// no realm, a daughter too, has its town hall, finished and its own.
-pub fn npc_cities_have_halls(world: &WorldState) -> Vec<InvariantViolation> {
-    world
-        .cities
-        .iter()
-        .filter(|c| c.realm_id.is_none())
-        .filter(|c| {
-            !building_by_id(world, &c.town_hall_id).is_some_and(|h| {
-                h.kind == BuildingKind::TownHall
-                    && h.site.is_none()
-                    && h.city_id.as_ref() == Some(&c.id)
-            })
-        })
-        .map(|c| InvariantViolation {
-            invariant: "npc-cities-have-halls".into(),
-            message: format!("{}, a city of no realm, has no town hall of its own", c.id),
-            entity_ids: vec![c.id.clone()],
-        })
-        .collect()
-}
-
 mod calling_home;
 mod invariants;
 mod joining;
@@ -1305,7 +1282,7 @@ use calling_home::call_home;
 pub use calling_home::{called_home, waits_for_hands, wake_for_scouts_home};
 pub use invariants::{
     founding_parties_sound, founding_party_sets_out_loaded, founding_site_clear,
-    founding_wave_sound, full_wait_sound, mother_fetch_sound,
+    founding_wave_sound, full_wait_sound, mother_fetch_sound, npc_cities_have_halls,
 };
 pub use joining::wake_founding_mothers;
 use joining::{daughter_to_found, join_daughter};

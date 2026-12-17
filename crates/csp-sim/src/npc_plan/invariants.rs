@@ -543,3 +543,24 @@ pub fn npc_called_home_sound(world: &WorldState) -> Vec<InvariantViolation> {
     }
     out
 }
+
+/// Invariant `trade-org-sends-no-one` (`CONTEXT.md`: Trade Org HQ, Trading post; ADR 0004): no plan
+/// of the HQ or a trading post gives anyone a `trade` or `found` job.
+pub fn trade_org_sends_no_one(world: &WorldState) -> Vec<InvariantViolation> {
+    let mut out = Vec::new();
+    for city in world.cities.iter().filter(|c| c.trade_org.is_some()) {
+        let jobs = world.city_plans.get(&city.id).map(|p| &p.jobs);
+        for (id, job) in jobs.into_iter().flatten() {
+            if job.kind != CityJobKind::Trade && job.kind != CityJobKind::Found {
+                continue;
+            }
+            let kind = if job.kind == CityJobKind::Trade { "trade" } else { "found" };
+            out.push(InvariantViolation {
+                invariant: "trade-org-sends-no-one".into(),
+                message: format!("{}, of the Trade Organization, gives {id} a {kind} job", city.id),
+                entity_ids: vec![city.id.clone(), id.clone()],
+            });
+        }
+    }
+    out
+}

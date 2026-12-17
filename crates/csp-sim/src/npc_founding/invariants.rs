@@ -1,9 +1,9 @@
 //! The founding invariants (ADR 0004).
 
-use crate::world_index::{city_by_id, resident_by_id};
+use crate::world_index::{building_by_id, city_by_id, resident_by_id};
 use std::collections::HashMap;
 
-use csp_shared::world::WorldState;
+use csp_shared::world::{BuildingKind, WorldState};
 
 use super::founding_party;
 use crate::npc_plan::violation;
@@ -171,4 +171,26 @@ pub fn mother_fetch_sound(world: &WorldState) -> Vec<InvariantViolation> {
         }
     }
     out
+}
+
+/// Invariant `npc-cities-have-halls` (`CONTEXT.md`: Town hall, Founding; ADR 0004): every city of
+/// no realm, a daughter too, has its town hall, finished and its own.
+pub fn npc_cities_have_halls(world: &WorldState) -> Vec<InvariantViolation> {
+    world
+        .cities
+        .iter()
+        .filter(|c| c.realm_id.is_none())
+        .filter(|c| {
+            !building_by_id(world, &c.town_hall_id).is_some_and(|h| {
+                h.kind == BuildingKind::TownHall
+                    && h.site.is_none()
+                    && h.city_id.as_ref() == Some(&c.id)
+            })
+        })
+        .map(|c| InvariantViolation {
+            invariant: "npc-cities-have-halls".into(),
+            message: format!("{}, a city of no realm, has no town hall of its own", c.id),
+            entity_ids: vec![c.id.clone()],
+        })
+        .collect()
 }

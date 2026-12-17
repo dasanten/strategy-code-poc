@@ -46,3 +46,10 @@ pub(super) fn full_town_laid_out(size: i32, seed: f64) -> Town {
     crate::npc_research::know_unlocking(&mut t.world, &t.city);
     t
 }
+
+/// The town with its Academy up, else it builds one (`docs/context/research.md`).
+pub(super) fn with_academy(mut t: Town) -> Town {
+    let city = t.city.clone();
+    crate::npc_research::give_academy(&mut t.world, &t.terrain, &city);
+    t
+}

@@ -39,7 +39,6 @@ use crate::queries::names::{held, held_in};
 use crate::queries::npc_trade::npc_storages;
 use crate::queries::residents::{can_work, is_armed};
 use crate::random::hash_str;
-use crate::sight::InvariantViolation;
 
 /// A job with its kind and building, if it has one.
 fn job_at(kind: CityJobKind, building_id: Option<&str>) -> CityJob {
@@ -909,27 +908,6 @@ pub fn project_done(world: &WorldState, project: &CityProject) -> bool {
     }
 }
 
-/// Invariant `trade-org-sends-no-one` (`CONTEXT.md`: Trade Org HQ, Trading post; ADR 0004): no plan
-/// of the HQ or a trading post gives anyone a `trade` or `found` job.
-pub fn trade_org_sends_no_one(world: &WorldState) -> Vec<InvariantViolation> {
-    let mut out = Vec::new();
-    for city in world.cities.iter().filter(|c| c.trade_org.is_some()) {
-        let jobs = world.city_plans.get(&city.id).map(|p| &p.jobs);
-        for (id, job) in jobs.into_iter().flatten() {
-            if job.kind != CityJobKind::Trade && job.kind != CityJobKind::Found {
-                continue;
-            }
-            let kind = if job.kind == CityJobKind::Trade { "trade" } else { "found" };
-            out.push(InvariantViolation {
-                invariant: "trade-org-sends-no-one".into(),
-                message: format!("{}, of the Trade Organization, gives {id} a {kind} job", city.id),
-                entity_ids: vec![city.id.clone(), id.clone()],
-            });
-        }
-    }
-    out
-}
-
 mod invariants;
 mod places_weighed;
 
@@ -937,7 +915,7 @@ pub(crate) use invariants::violation;
 pub use invariants::{
     city_plans_sound, npc_called_home_sound, npc_farmers_kept, npc_founding_materials_kept,
     npc_founding_stone_kept, npc_leaves_dry_workplaces, npc_spare_hands_work, npc_surplus_capped,
-    npc_wall_stone_set_aside, npc_workplaces_bounded,
+    npc_wall_stone_set_aside, npc_workplaces_bounded, trade_org_sends_no_one,
 };
 pub use places_weighed::next_for;
 use places_weighed::{short_place, Weighs};
