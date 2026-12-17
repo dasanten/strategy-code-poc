@@ -102,6 +102,14 @@ test('the Research tab: the tree, an Academy, scholars sent to Drill', async ({ 
   const drill = tab.getByRole('region', { name: 'Drill card' })
   await drill.getByRole('button', { name: 'Send scholars' }).click()
   await expect(order.getByRole('heading', { name: 'Research Drill' })).toBeVisible()
+  // For Research the cleverest come first, each row saying their Intellect (T135.11).
+  await expect(order.getByText(/highest Intellect first/)).toBeVisible()
+  const intellects = await order
+    .getByRole('list', { name: 'Who does it' })
+    .getByText(/^Intellect [\d.]+ · /)
+    .allInnerTexts()
+  const values = intellects.map((t) => Number(/^Intellect ([\d.]+)/.exec(t)![1]))
+  expect(values.length).toBeGreaterThan(0)
   // One scholar: the rest stay idle for the flows after this one on the same world.
   const ticked = order
     .getByRole('list', { name: 'Who does it' })

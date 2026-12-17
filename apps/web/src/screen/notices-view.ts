@@ -19,6 +19,8 @@ export const NOTICE_ORDER = [
   'traderVisit',
   'pairPrompt',
   'foodPrompt',
+  'scholarsPrompt',
+  'topicPrompt',
   'groupReport',
   'cityViewEnded',
 ] as const

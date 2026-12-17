@@ -21,16 +21,20 @@ pub enum FirstHourStep {
     FindStone,
     BuildAway,
     StorageAway,
+    Academy,
+    Research,
     Pair,
     FoodSurplus,
     Script,
     Trade,
 }
 
-pub const FIRST_HOUR_STEPS: [FirstHourStep; 7] = [
+pub const FIRST_HOUR_STEPS: [FirstHourStep; 9] = [
     FirstHourStep::FindStone,
     FirstHourStep::BuildAway,
     FirstHourStep::StorageAway,
+    FirstHourStep::Academy,
+    FirstHourStep::Research,
     FirstHourStep::Pair,
     FirstHourStep::FoodSurplus,
     FirstHourStep::Script,
@@ -43,6 +47,8 @@ impl FirstHourStep {
             FirstHourStep::FindStone => "findStone",
             FirstHourStep::BuildAway => "buildAway",
             FirstHourStep::StorageAway => "storageAway",
+            FirstHourStep::Academy => "academy",
+            FirstHourStep::Research => "research",
             FirstHourStep::Pair => "pair",
             FirstHourStep::FoodSurplus => "foodSurplus",
             FirstHourStep::Script => "script",
@@ -68,6 +74,8 @@ impl FirstHourStep {
             FirstHourStep::FindStone => seen::found_stone(world, explored),
             FirstHourStep::BuildAway => seen::away_workplace(world, realm_id, size),
             FirstHourStep::StorageAway => seen::storage_beside_far_workplace(world, realm_id, size),
+            FirstHourStep::Academy => seen::has_academy(world, realm_id),
+            FirstHourStep::Research => seen::began_research(world, realm_id),
             FirstHourStep::Pair => seen::has_pair(world, realm_id),
             FirstHourStep::FoodSurplus => seen::food_surplus(world, realm_id),
             // Only the script library tells (`scripts_to_look_up`, `wrote_one_of`).

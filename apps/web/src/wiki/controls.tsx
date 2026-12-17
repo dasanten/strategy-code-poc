@@ -31,7 +31,8 @@ export function ControlsSection() {
         a resident, give them an order, open this Wiki. Once it is done (or dismissed), the{' '}
         <b>first-hour card</b> takes its place, with what a new realm needs next and you would
         otherwise find on your own: find Stone, build a workplace away from the city and a storage
-        beside it, pair two residents, reach a Food surplus so drifters come, write a script and run
+        beside it, build an Academy and research a first topic there (Mining opens mines; see
+        Research), pair two residents, reach a Food surplus so drifters come, write a script and run
         it, and trade with an NPC city or a trading post. Each step ticks itself once the game sees
         it done in your realm, and stays ticked. Press a step to read why it matters and where to
         click. ✕ hides the card for now; <b>First hour</b> in the top bar (in the menu on a phone)
@@ -41,8 +42,10 @@ export function ControlsSection() {
         Once the first-day card is done (or dismissed), two gentle notices come up when they matter:
         one when nobody of your realm is paired and two could be (<b>Pair them</b> pairs them), and
         one when drifters stay away for want of a Food surplus, or Food lasts your city fewer than{' '}
-        {days(FOOD_LOW_DAYS)}. ✕ puts one away; it comes up again a game day later at the soonest,
-        while its reason holds.
+        {days(FOOD_LOW_DAYS)}. Two more lead to research: one when residents stand idle while you
+        have no Academy or one has room for more scholars, and one when an Academy has no topic;
+        each opens the Research tab. ✕ puts one away; it comes up again a game day later at the
+        soonest, while its reason holds.
       </p>
       <h3>Picking and orders</h3>
       <p>
@@ -144,9 +147,12 @@ export function ControlsSection() {
         who-list, as on a resident’s card. For Work the who-list ticks the nearest idle residents,
         as many as the workplace has free places (its crew, at work or away on its errands,
         counted); the nearest {num(WHO_SUGGESTS.feedStable)} idle resident for Feed the stable,
-        Breed, Teach and Train, and {num(WHO_SUGGESTS.tearDown)} for Tear down. A resident you tick
-        who stands elsewhere walks there first and then does it, with no second order from you; one
-        already there just starts.
+        Breed, Teach and Train, and {num(WHO_SUGGESTS.tearDown)} for Tear down. Research (an
+        Academy’s card, or Send scholars on the Research tab) lists the highest Intellect first, as
+        a scholar’s pace goes with it, each row showing it, and ticks the{' '}
+        {num(WHO_SUGGESTS.research)} cleverest idle ones. A resident you tick who stands elsewhere
+        walks there first and then does it, with no second order from you; one already there just
+        starts.
       </p>
       <p>
         The realm bar also has <b>Walk to</b> (tap where; those ticked spread over the free tiles

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FirstHour, FirstHourStep } from '@csp/shared-types'
 import { Icon } from '../ui/Icon.js'
-import { firstHourView } from './first-hour.js'
+import { firstHourView, type PromptKind } from './first-hour.js'
 
 /** A step's way in: a button that shows or opens where it is done. */
 export type FirstHourActions = Partial<Record<FirstHourStep, { label: string; run: () => void }>>
@@ -100,7 +100,7 @@ export function FirstHourCard({
 }
 
 /**
- * A gentle prompt after the first day (`CONTEXT.md`: Pairing prompt, Food prompt): one line, a
+ * A gentle prompt after the first day (`CONTEXT.md`: Pairing prompt, Food prompt, Research prompt): one line, a
  * button that does or shows it, and ✕, which puts it away until the next game day at the soonest.
  */
 export function PromptNotice({
@@ -109,7 +109,7 @@ export function PromptNotice({
   action,
   onDismiss,
 }: {
-  kind: 'pair' | 'food'
+  kind: PromptKind
   line: string
   action?: { label: string; run: () => void }
   onDismiss: () => void

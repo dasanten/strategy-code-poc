@@ -107,7 +107,10 @@ export function GameNotices(props: GameNoticesProps) {
     ...(showFarm ? { foodSurplus: showFarm } : {}),
     script: { label: 'Scripts', run: () => setOpenTab('scripts') },
     trade: { label: 'Cities', run: () => setOpenTab('cities') },
+    academy: { label: 'Research', run: () => setOpenTab('research') },
+    research: { label: 'Research', run: () => setOpenTab('research') },
   }
+  const toResearch = { label: 'Research', run: () => setOpenTab('research') }
   const pair = firstHour.pairPrompt
   return (
     <NoticeLane phone={phone}>
@@ -123,6 +126,8 @@ export function GameNotices(props: GameNoticesProps) {
         firstHour: world !== null && firstHourShown(world.firstHour, world.firstDay),
         pairPrompt: firstHour.pairPrompt !== undefined,
         foodPrompt: firstHour.foodPrompt !== undefined,
+        scholarsPrompt: firstHour.scholarsPrompt !== undefined,
+        topicPrompt: firstHour.topicPrompt !== undefined,
         cityAlarm: alarms.shown.length > 0,
         traderVisit: world?.traderVisits.some((v) => !dismissedVisits.has(visitKey(v))),
         groupReport: groupReport !== undefined,
@@ -210,6 +215,22 @@ export function GameNotices(props: GameNoticesProps) {
             line={firstHour.foodPrompt}
             action={showFarm}
             onDismiss={() => firstHour.dismissPrompt('food')}
+          />
+        ) : kind === 'scholarsPrompt' && firstHour.scholarsPrompt ? (
+          <PromptNotice
+            key={kind}
+            kind="scholars"
+            line={firstHour.scholarsPrompt}
+            action={toResearch}
+            onDismiss={() => firstHour.dismissPrompt('scholars')}
+          />
+        ) : kind === 'topicPrompt' && firstHour.topicPrompt ? (
+          <PromptNotice
+            key={kind}
+            kind="topic"
+            line={firstHour.topicPrompt}
+            action={toResearch}
+            onDismiss={() => firstHour.dismissPrompt('topic')}
           />
         ) : kind === 'cityAlarm' ? (
           alarms.shown.map((a) => (
