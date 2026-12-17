@@ -45,7 +45,7 @@ describe('the topic tree (T135.3)', () => {
       progress: { smelting: 0.42, masonry: 0.1 },
       academies: { a1: { ...academy, topic: 'smelting', scholars: 3 } },
     })
-    const places = academyPlaces(c, buildings, cities)
+    const places = academyPlaces(c, buildings.slice(0, 1), cities, 'r1')
     const row = (t: Parameters<typeof topicRow>[2]) => rowStatus(topicRow(c, places, t))
     expect(row('mining')).toBe('Known')
     expect(row('smelting')).toBe('Researching 42% at Academy in Ashford')
@@ -58,13 +58,27 @@ describe('the topic tree (T135.3)', () => {
 
   it('names an Academy by its city, and by its tile where the city has two', () => {
     const c = card({ academies: { a1: academy, a2: academy } })
-    expect(academyPlaces(c, buildings, cities).map((p) => p.name)).toEqual([
+    expect(academyPlaces(c, buildings, cities, 'r1').map((p) => p.name)).toEqual([
       'Academy in Ashford (4, 5)',
       'Academy in Ashford (9, 5)',
     ])
-    expect(academyPlaces(card({ academies: { a1: academy } }), buildings, cities)[0]!.name).toBe(
-      'Academy in Ashford',
-    )
+    expect(
+      academyPlaces(card({ academies: { a1: academy } }), buildings.slice(0, 1), cities, 'r1')[0]!
+        .name,
+    ).toBe('Academy in Ashford')
+  })
+})
+
+describe('the realm’s Academies', () => {
+  it('count one in its cities that no scholar holds yet, never a site or another realm’s', () => {
+    const more = [
+      ...buildings,
+      { id: 'a3', kind: 'academy', cityId: 'c2', x: 1, y: 1 },
+      { id: 'a4', kind: 'academy', cityId: 'c1', x: 2, y: 2, site: { work: 0 } },
+    ] as Building[]
+    const all = [...cities, { id: 'c2', name: 'Elsewhere', realmId: 'r2' }]
+    const ids = academyPlaces(card({}), more, all, 'r1').map((p) => p.id)
+    expect(ids).toEqual(['a1', 'a2'])
   })
 })
 
@@ -111,7 +125,7 @@ describe('sending scholars from the card', () => {
     known: { mining: 1 },
     academies: { a1: { ...academy, topic: 'smelting' }, a2: academy },
   })
-  const places = academyPlaces(c, buildings, cities)
+  const places = academyPlaces(c, buildings, cities, 'r1')
 
   it('offers the Academy on the topic first, else a free one', () => {
     expect(academyFor(c, places, 'smelting')!.id).toBe('a1')
@@ -130,7 +144,8 @@ describe('sending scholars from the card', () => {
 
 describe('what the realm holds', () => {
   it('adds up its finished storages and warehouses, out of sight as last seen', () => {
-    const b = (x: Partial<Building>) => ({ kind: 'storage', cityId: 'c1', x: 0, y: 0, ...x }) as Building
+    const b = (x: Partial<Building>) =>
+      ({ kind: 'storage', cityId: 'c1', x: 0, y: 0, ...x }) as Building
     const held = realmHolds(
       {
         buildings: [

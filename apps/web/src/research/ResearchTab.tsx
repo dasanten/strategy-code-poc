@@ -47,7 +47,12 @@ export interface ResearchTabProps {
  */
 export function ResearchTab(props: ResearchTabProps) {
   const { card, onSend } = props
-  const places = academyPlaces(card, [...props.buildings, ...props.lastSeen], props.cities)
+  const places = academyPlaces(
+    card,
+    [...props.buildings, ...props.lastSeen],
+    props.cities,
+    props.realmId,
+  )
   const tree = topicTree(card, places)
   const [picked, setPicked] = useState<Topic>()
   return (
@@ -55,9 +60,7 @@ export function ResearchTab(props: ResearchTabProps) {
       <PanelHead title="Research">{knownCount(card)}</PanelHead>
       {places.length === 0 && (
         <div className="sec research-none">
-          <p className="mu">
-            No Academy yet: scholars research at one. Build an Academy to begin.
-          </p>
+          <p className="mu">No Academy yet: scholars research at one. Build an Academy to begin.</p>
           <div className="fx">
             <button type="button" className="primary" onClick={props.onBuild}>
               Build an Academy
@@ -78,12 +81,7 @@ export function ResearchTab(props: ResearchTabProps) {
                     onPick={() => setPicked(picked === row.topic ? undefined : row.topic)}
                   />
                   {picked === row.topic && (
-                    <TopicCardView
-                      {...props}
-                      places={places}
-                      topic={row.topic}
-                      onSend={onSend}
-                    />
+                    <TopicCardView {...props} places={places} topic={row.topic} onSend={onSend} />
                   )}
                 </li>
               ))}
@@ -131,9 +129,7 @@ function TopicRowButton({
   )
 }
 
-function TopicCardView(
-  props: ResearchTabProps & { places: AcademyPlace[]; topic: Topic },
-) {
+function TopicCardView(props: ResearchTabProps & { places: AcademyPlace[]; topic: Topic }) {
   const { card, places, topic, realmId } = props
   const held = realmHolds(
     { buildings: props.buildings, lastSeen: props.lastSeen, cities: props.cities },
@@ -166,7 +162,9 @@ function TopicCardView(
           <p className="small">
             {c.nextGain !== undefined ? (
               <>
-                {c.row.level > 0 ? `Level ${c.row.level} known (${gainText(c.gainNow ?? 0)}). ` : ''}
+                {c.row.level > 0
+                  ? `Level ${c.row.level} known (${gainText(c.gainNow ?? 0)}). `
+                  : ''}
                 Next: {c.nextLabel}, {gainText(c.nextGain)}.
               </>
             ) : (
@@ -241,7 +239,9 @@ function TopicCardView(
           )}
         </>
       )}
-      {props.creative && <KnowTopic realmId={realmId} topic={topic} known={c.row.state === 'known'} />}
+      {props.creative && (
+        <KnowTopic realmId={realmId} topic={topic} known={c.row.state === 'known'} />
+      )}
     </div>
   )
 }

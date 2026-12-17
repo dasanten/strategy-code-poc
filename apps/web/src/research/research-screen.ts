@@ -56,16 +56,22 @@ function depth(t: Topic): number {
   return needs.length === 0 ? 0 : 1 + Math.max(...needs.map(depth))
 }
 
-/** The realm's finished Academies, named, from its research card and the buildings it knows. */
+/**
+ * The realm's finished Academies, named: those its scholars hold (its research card), and those
+ * standing in its cities that nobody holds yet, which the card leaves out.
+ */
 export function academyPlaces(
   card: ResearchCard,
-  buildings: readonly Pick<Building, 'id' | 'x' | 'y' | 'cityId'>[],
-  cities: readonly Pick<City, 'id' | 'name'>[],
+  buildings: readonly Pick<Building, 'id' | 'kind' | 'x' | 'y' | 'cityId' | 'realmId' | 'site'>[],
+  cities: readonly Pick<City, 'id' | 'name' | 'realmId'>[],
+  realmId: string,
 ): AcademyPlace[] {
-  const known = Object.keys(card.academies).flatMap((id) => {
-    const b = buildings.find((x) => x.id === id)
-    return b ? [b] : []
-  })
+  const ours = (b: (typeof buildings)[number]) =>
+    card.academies[b.id] !== undefined ||
+    (b.kind === 'academy' && !b.site && buildingRealm({ cities }, b) === realmId)
+  const known = buildings.filter(
+    (b, i) => ours(b) && buildings.findIndex((o) => o.id === b.id) === i,
+  )
   return known.map((b) => {
     const city = cities.find((c) => c.id === b.cityId)?.name
     const twins = known.filter((o) => o.cityId === b.cityId).length > 1

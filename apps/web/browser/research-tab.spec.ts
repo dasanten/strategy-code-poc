@@ -98,7 +98,11 @@ test('the Research tab: the tree, an Academy, scholars sent to Drill', async ({ 
   // The tree says where and how far.
   const researching = async () => {
     await openTab(page, 'Research')
-    return (await row('Drill').getByText(/^Researching [1-9]\d*% at Academy in /).count()) > 0
+    return (
+      (await row('Drill')
+        .getByText(/^Researching [1-9]\d*% at Academy in /)
+        .count()) > 0
+    )
   }
   await skipUntil(page, researching, 48)
   await page.screenshot({ path: join(shots, 'research-tab-drill.png') })

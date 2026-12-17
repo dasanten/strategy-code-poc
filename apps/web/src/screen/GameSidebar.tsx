@@ -261,6 +261,8 @@ export function GameSidebar(props: GameSidebarProps) {
             onBuild={() => {
               props.switchControlMode('realm')
               if (phone) foldSidebar()
+              // The Build menu shows in the dock in place of an open tile card.
+              setSelectedTile(undefined)
               props.realm.setRealmOrder({ step: 'menu' })
             }}
             onShow={(p) => showOnMap(p.x, p.y)}
