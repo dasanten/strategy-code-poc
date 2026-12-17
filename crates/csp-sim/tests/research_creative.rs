@@ -38,7 +38,10 @@ fn a_known_topic_brings_what_it_needs_drops_its_progress_and_frees_the_academy()
 #[test]
 fn an_improvement_topic_goes_up_a_level_and_an_unlocking_one_is_known_once() {
     let (mut world, _) = academy_world();
-    assert_eq!(know_topic(&mut world, "r1", Topic::BuildingMethods).unwrap(), "The realm knows Building methods level 1.");
+    assert_eq!(
+        know_topic(&mut world, "r1", Topic::BuildingMethods).unwrap(),
+        "The realm knows Building methods level 1."
+    );
     know_topic(&mut world, "r1", Topic::BuildingMethods).unwrap();
     assert_eq!(level_of(&world, "r1", Topic::BuildingMethods), 2);
     know_topic(&mut world, "r1", Topic::Drill).unwrap();
