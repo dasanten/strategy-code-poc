@@ -3,7 +3,7 @@
 
 import { ACADEMY_MAX_SCHOLARS, BOOK_COST_SHARE, TOPIC_SPECS } from '@csp/balance'
 import { topicGain } from '@csp/lang-wasm'
-import type { Good, ResearchCard, Topic } from '@csp/shared-types'
+import type { BuildingKind, Good, ResearchCard, Topic } from '@csp/shared-types'
 import { bookOf } from '../world/world.js'
 import { goodLabel } from '../ui/goods-grid.js'
 
@@ -18,6 +18,8 @@ export interface TopicInfo {
   goods: Partial<Record<Good, number>>
   /** The scholar-ticks of work its first level takes, at the average pace. */
   work: number
+  /** The buildings knowing it lets a realm begin: of a wall or gate only the stone one. */
+  builds: readonly BuildingKind[]
   /** The goods knowing an unlocking topic lets a realm make. */
   makes: readonly Good[]
   /** What an improvement topic's first level gives, as a share more; 0 for an unlocking topic. */

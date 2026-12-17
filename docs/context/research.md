@@ -53,6 +53,12 @@ people off the farms and uses up what they make too much of. It ships with a res
   it does, a workplace it takes over) works it, repairs it and makes there what it made before; it
   can't begin another until it knows the topic. A city that joins brings its Books, never its knowledge.
   Goods themselves need none: anyone may carry, trade, equip and use Steel or a bow they got.
+  How (T135.10): a realm may begin a building of a kind it couldn't have begun only by joining a
+  site begun already. "What it made before" is kept nowhere, so a workplace it took over makes what
+  its own kind is built for (a smithy taken over without Smithing: Spears and Tools, not Swords), and
+  any good whose topic the realm knows (Daniel to confirm). Joining a site needs no topic; laying
+  out a new one does. Its soldiers' Spears are given at world generation, to as many of its grown
+  residents as its soldier target.
 - **One topic per Academy** (Daniel, 2026-12-16): an Academy works on one topic at a time, with a
   most number of scholars (a balance number). A realm researches as many topics at once as it has
   Academies at work, but never one topic in two of them.

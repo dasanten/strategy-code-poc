@@ -61,6 +61,7 @@ pub fn a_worker_of_a_realm_that_knows_makes_that_much(
     let terrain = terrain();
     let mut world = create_world(&terrain, 1);
     world.realms.push(realm("r1", 7, "w1"));
+    build_common::know_all(&mut world, "r1");
     world.research.entry("r1".into()).or_default().known.extend(known.iter().copied());
     let nodes = [
         (BuildingKind::Mine, ResourceKind::IronOre),

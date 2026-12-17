@@ -1246,6 +1246,7 @@ mod tools {
 /// armed with spears from it.
 fn village_with_smithy() -> (Place, Runner) {
     let mut p = village();
+    crate::test_world::know_all(&mut p.world, &p.city.clone());
     let hall = p.at(BuildingKind::TownHall);
     let smithy =
         crate::test_support::building("smithy", BuildingKind::Smithy, None, hall.x + 3.0, hall.y);

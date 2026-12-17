@@ -49,6 +49,10 @@ fn a_town_upgrades_its_outer_wall_to_stone_gate_first_through_a_season() {
     let mut m = Mulberry32::new(11.0);
     let city = found_npc_city(&mut world, &terrain, &NPC_TOWN, 300, 300, &mut || m.next(), None);
     world.nodes.clear();
+    // It knows Masonry, which a stone wall needs (`docs/context/research.md`): this run is about the
+    // order it upgrades in, not the research before.
+    let known = &mut world.research.entry(city.clone()).or_default().known;
+    known.insert(csp_shared::world::Topic::Masonry, 1);
     let home = npc_home(&world, &city).expect("a home").clone();
     add_node(&mut world, &mut terrain, ResourceKind::Forest, home.x + 40.0, home.y);
     add_node(&mut world, &mut terrain, ResourceKind::Stone, home.x - 40.0, home.y);

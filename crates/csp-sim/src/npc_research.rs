@@ -23,11 +23,22 @@ use crate::world_index::building_index;
 /// The Academies, finished or begun, in the city's area: like a workplace an Academy has no owner
 /// and belongs to no city (`docs/context/research.md`: Academy), so its city finds it there, as
 /// it does its training ground. The map is the game's (`MAP_SIZE`): the reserve, which asks too,
-/// knows no other.
+/// knows no other. The city's buildings are read once for all Academies (`in_city_area` reads
+/// them for each): it is asked once a tick for each awake city (T135.10).
 fn academies<'w>(world: &'w WorldState, city: &City) -> impl Iterator<Item = &'w Building> {
-    let id = city.id.clone();
+    use crate::queries::city::is_city_building;
+    use csp_shared::balance::CITY_AREA_MARGIN;
+    use csp_shared::footprint::near_footprint;
+    let own: Vec<_> = crate::world_index::city_buildings(world, &city.id)
+        .filter(|b| is_city_building(b))
+        .map(crate::queries::names::placed)
+        .collect();
+    let margin = CITY_AREA_MARGIN as i32;
     crate::world_index::buildings_of_kinds(world, &[BuildingKind::Academy]).map(|(_, b)| b).filter(
-        move |b| crate::queries::city::in_city_area(world, &id, b.x as i32, b.y as i32, MAP_SIZE),
+        move |b| {
+            let at = (b.x as i32, b.y as i32);
+            own.iter().any(|&p| near_footprint(p, at, margin, MAP_SIZE))
+        },
     )
 }
 
@@ -183,6 +194,10 @@ pub fn pick_topic(world: &WorldState, city: &City, size: i32) -> Option<Topic> {
     if let Some(t) = current.filter(|&t| picker.takes(t)) {
         return Some(t);
     }
+    // A topic it holds a Book of, which costs it a fraction (`docs/context/research.md`: Book).
+    if let Some(t) = book_topic(world, city).filter(|&t| picker.takes(t)) {
+        return Some(t);
+    }
     let preferred = stance_topics(city.stance)
         .iter()
         .chain(temperament_topics(city.temperament))
@@ -201,6 +216,16 @@ pub fn pick_topic(world: &WorldState, city: &City, size: i32) -> Option<Topic> {
             cost(*a).total_cmp(&cost(*b))
         },
     )
+}
+
+/// A topic whose next level a Book in its storages helps with, the first in the order of `Topic`:
+/// an NPC city learns from the Books it holds (`docs/context/research.md`: NPC cities research).
+fn book_topic(world: &WorldState, city: &City) -> Option<Topic> {
+    let stock = crate::queries::npc_trade::npc_city_stock(world, city);
+    Topic::ALL.iter().copied().find(|&t| {
+        let level = next_level(world, &city.id, t);
+        stock.iter().any(|(&g, &n)| n >= 1.0 && crate::research::books::helps(g, t, level))
+    })
 }
 
 /// What its Academy's topic still takes, for its reserve (`docs/context/research.md`: NPC cities

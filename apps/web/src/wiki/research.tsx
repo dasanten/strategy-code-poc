@@ -193,8 +193,14 @@ export function ResearchSection() {
         Organization knows every unlocking topic and researches nothing.
       </p>
       <p>
-        Nothing is locked yet: every realm still builds and makes everything while the topics are
-        being added.
+        <b>Starting set:</b> without research a realm builds town halls, houses, storages, farms,
+        lumber camps, quarries, wooden walls and gates, roads, stables, carriages and the Academy,
+        and gathers by hand. Beginning anything else needs its topic (the table above says which),
+        and so does making a good: the Build menu and a smithy's list show what is locked and the
+        topic it needs. What stands is used, not built: a workplace the realm took over works on and
+        makes what it is built for, but a second can't be begun. Goods need no knowledge to carry,
+        trade or equip. In a new world NPC cities know the starting set only too; each of their
+        soldiers starts with an iron Spear.
       </p>
     </>
   )

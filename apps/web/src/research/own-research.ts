@@ -73,6 +73,9 @@ export function outputFactor(f: ResearchFactors, kind: string): number {
   }
 }
 
+/** The topics the Player's realm knows, with their levels, as last told (`research/locks.ts`). */
+export const ownKnown = (): ResearchCard['known'] => own.known
+
 /**
  * A good as the trade and offer forms name it: a Book by its topic and level, and whether the
  * realm knows it, as "Book of Mining (new to your realm)"; any other good by its label.

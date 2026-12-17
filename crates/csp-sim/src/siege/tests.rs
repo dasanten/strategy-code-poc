@@ -46,6 +46,7 @@ const CREW: [&str; 4] = ["w1", "c2", "c3", "c4"];
 /// with e1 at (12, 4); everyone carries their own Food.
 fn world() -> WorldState {
     let mut world = world_with_realm(&map());
+    crate::test_world::know_all(&mut world, "r1");
     world.realms.push(realm("r2", 8, "e1"));
     for id in CREW {
         world.residents.push(resident(id, Some("r1"), 4.0, 4.0));

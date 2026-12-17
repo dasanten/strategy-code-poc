@@ -1670,6 +1670,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: string[]
       makes: string[]
       gain: number
       [key: string]: string | never[] | {
@@ -1690,6 +1691,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: string[]
       makes: string[]
       gain: number
       [key: string]: string | string[] | {
@@ -1710,6 +1712,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: string[]
       makes: string[]
       gain: number
       [key: string]: string | string[] | {
@@ -1729,13 +1732,14 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: string[]
       gain: number
       [key: string]: string | string[] | {
         food: number
         iron: number
         [key: string]: number
-      } | number
+      } | number | never[]
     }
     steel: {
       label: string
@@ -1748,6 +1752,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: string[]
       gain: number
       [key: string]: string | string[] | {
@@ -1755,7 +1760,7 @@ export interface Balance {
         iron: number
         coal: number
         [key: string]: number
-      } | number
+      } | number | never[]
     }
     minting: {
       label: string
@@ -1767,6 +1772,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: string[]
       makes: string[]
       gain: number
       [key: string]: string | string[] | {
@@ -1786,6 +1792,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: string[]
       gain: number
       [key: string]: string | string[] | {
@@ -1793,7 +1800,7 @@ export interface Balance {
         wood: number
         iron: number
         [key: string]: number
-      } | number
+      } | number | never[]
     }
     crossbows: {
       label: string
@@ -1806,6 +1813,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: string[]
       gain: number
       [key: string]: string | string[] | {
@@ -1813,7 +1821,7 @@ export interface Balance {
         wood: number
         iron: number
         [key: string]: number
-      } | number
+      } | number | never[]
     }
     drill: {
       label: string
@@ -1825,13 +1833,14 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: string[]
       makes: never[]
       gain: number
       [key: string]: string | never[] | {
         food: number
         wood: number
         [key: string]: number
-      } | number
+      } | number | string[]
     }
     masonry: {
       label: string
@@ -1843,13 +1852,14 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: string[]
       makes: never[]
       gain: number
       [key: string]: string | never[] | {
         food: number
         stone: number
         [key: string]: number
-      } | number
+      } | number | string[]
     }
     towers: {
       label: string
@@ -1862,6 +1872,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: string[]
       makes: never[]
       gain: number
       [key: string]: string | string[] | {
@@ -1882,6 +1893,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: string[]
       makes: never[]
       gain: number
       [key: string]: string | string[] | {
@@ -1903,6 +1915,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: string[]
       makes: never[]
       gain: number
       [key: string]: string | string[] | {
@@ -1923,13 +1936,14 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: string[]
       makes: never[]
       gain: number
       [key: string]: string | never[] | {
         food: number
         wood: number
         [key: string]: number
-      } | number
+      } | number | string[]
     }
     ships: {
       label: string
@@ -1942,6 +1956,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: string[]
       makes: never[]
       gain: number
       [key: string]: string | string[] | {
@@ -1961,6 +1976,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: never[]
       gain: number
       [key: string]: string | never[] | {
@@ -1980,6 +1996,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: never[]
       gain: number
       [key: string]: string | string[] | {
@@ -2000,6 +2017,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: never[]
       gain: number
       [key: string]: string | string[] | {
@@ -2020,6 +2038,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: never[]
       gain: number
       [key: string]: string | string[] | {
@@ -2040,6 +2059,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: never[]
       gain: number
       [key: string]: string | never[] | {
@@ -2060,6 +2080,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: never[]
       gain: number
       [key: string]: string | string[] | {
@@ -2080,6 +2101,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: never[]
       gain: number
       [key: string]: string | string[] | {
@@ -2099,6 +2121,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: never[]
       gain: number
       [key: string]: string | string[] | {
@@ -2118,6 +2141,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: string[]
       makes: string[]
       gain: number
       [key: string]: string | never[] | {
@@ -2137,6 +2161,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: string[]
       makes: string[]
       gain: number
       [key: string]: string | string[] | {
@@ -2156,6 +2181,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: string[]
       makes: string[]
       gain: number
       [key: string]: string | string[] | {
@@ -2174,13 +2200,14 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: string[]
       gain: number
       [key: string]: string | string[] | {
         food: number
         iron: number
         [key: string]: number
-      } | number
+      } | number | never[]
     } | {
       label: string
       gives: string
@@ -2192,6 +2219,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: string[]
       gain: number
       [key: string]: string | string[] | {
@@ -2199,7 +2227,7 @@ export interface Balance {
         iron: number
         coal: number
         [key: string]: number
-      } | number
+      } | number | never[]
     } | {
       label: string
       gives: string
@@ -2210,6 +2238,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: string[]
       makes: string[]
       gain: number
       [key: string]: string | string[] | {
@@ -2220,6 +2249,26 @@ export interface Balance {
     } | {
       label: string
       gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: string[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      } | number | never[]
+    } | {
+      label: string
+      gives: string
       needs: never[]
       goods: {
         food: number
@@ -2227,6 +2276,105 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: string[]
+      makes: never[]
+      gain: number
+      [key: string]: string | never[] | {
+        food: number
+        wood: number
+        [key: string]: number
+      } | number | string[]
+    } | {
+      label: string
+      gives: string
+      needs: never[]
+      goods: {
+        food: number
+        stone: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: never[]
+      gain: number
+      [key: string]: string | never[] | {
+        food: number
+        stone: number
+        [key: string]: number
+      } | number | string[]
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        stone: number
+        [key: string]: number
+      } | number | never[]
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      } | number | never[]
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        stone: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: string[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        stone: number
+        iron: number
+        [key: string]: number
+      } | number | never[]
+    } | {
+      label: string
+      gives: string
+      needs: never[]
+      goods: {
+        food: number
+        wood: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
       makes: never[]
       gain: number
       [key: string]: string | never[] | {
@@ -2237,82 +2385,6 @@ export interface Balance {
     } | {
       label: string
       gives: string
-      needs: never[]
-      goods: {
-        food: number
-        stone: number
-        [key: string]: number
-      }
-      work: number
-      makes: never[]
-      gain: number
-      [key: string]: string | never[] | {
-        food: number
-        stone: number
-        [key: string]: number
-      } | number
-    } | {
-      label: string
-      gives: string
-      needs: string[]
-      goods: {
-        food: number
-        wood: number
-        stone: number
-        [key: string]: number
-      }
-      work: number
-      makes: never[]
-      gain: number
-      [key: string]: string | string[] | {
-        food: number
-        wood: number
-        stone: number
-        [key: string]: number
-      } | number | never[]
-    } | {
-      label: string
-      gives: string
-      needs: string[]
-      goods: {
-        food: number
-        wood: number
-        iron: number
-        [key: string]: number
-      }
-      work: number
-      makes: never[]
-      gain: number
-      [key: string]: string | string[] | {
-        food: number
-        wood: number
-        iron: number
-        [key: string]: number
-      } | number | never[]
-    } | {
-      label: string
-      gives: string
-      needs: string[]
-      goods: {
-        food: number
-        wood: number
-        stone: number
-        iron: number
-        [key: string]: number
-      }
-      work: number
-      makes: never[]
-      gain: number
-      [key: string]: string | string[] | {
-        food: number
-        wood: number
-        stone: number
-        iron: number
-        [key: string]: number
-      } | number | never[]
-    } | {
-      label: string
-      gives: string
       needs: string[]
       goods: {
         food: number
@@ -2321,6 +2393,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: never[]
       gain: number
       [key: string]: string | string[] | {
@@ -2340,6 +2413,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: never[]
       gain: number
       [key: string]: string | string[] | {
@@ -2359,6 +2433,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: never[]
       gain: number
       [key: string]: string | string[] | {
@@ -2378,6 +2453,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: never[]
       gain: number
       [key: string]: string | never[] | {
@@ -2397,12 +2473,33 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: never[]
       gain: number
       [key: string]: string | string[] | {
         food: number
         stone: number
         steel: number
+        [key: string]: number
+      } | number | never[]
+    } | {
+      label: string
+      gives: string
+      needs: string[]
+      goods: {
+        food: number
+        wood: number
+        iron: number
+        [key: string]: number
+      }
+      work: number
+      builds: never[]
+      makes: never[]
+      gain: number
+      [key: string]: string | string[] | {
+        food: number
+        wood: number
+        iron: number
         [key: string]: number
       } | number | never[]
     } | {
@@ -2415,6 +2512,7 @@ export interface Balance {
         [key: string]: number
       }
       work: number
+      builds: never[]
       makes: never[]
       gain: number
       [key: string]: string | string[] | {

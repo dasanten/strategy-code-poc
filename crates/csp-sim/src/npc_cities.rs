@@ -316,6 +316,26 @@ pub fn found_npc_city(
     id
 }
 
+/// Each soldier of an NPC city of a new world starts with an iron Spear equipped (`docs/context/research.md`:
+/// Starting from zero): as many of its grown residents as its soldier target, as a starting city's
+/// residents start with `START_SPEARS`. Not a Trade Org city, which knows the smithy.
+pub fn arm_soldiers(world: &mut WorldState, city_id: &str) {
+    use crate::queries::npc_trade::npc_city_soldier_target;
+    let Some(city) = city_by_id(world, city_id).filter(|c| c.trade_org.is_none()) else { return };
+    let tick = world.tick as f64;
+    let grown: Vec<usize> = (0..world.residents.len())
+        .filter(|&i| {
+            let r = &world.residents[i];
+            r.city_id.as_deref() == Some(city_id)
+                && crate::queries::residents::can_work(r.born_at, tick)
+        })
+        .collect();
+    let soldiers = npc_city_soldier_target(city, grown.len() as f64) as usize;
+    for &i in grown.iter().take(soldiers) {
+        world.residents[i].carried.insert(Good::Spear, csp_shared::balance::START_SPEARS);
+    }
+}
+
 /// Where a starting house goes by its city's layout (`startingHouseSpot`): the spot nearest its
 /// tile in a starting city's row, and no further from the home than that.
 fn starting_house_spot(

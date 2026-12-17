@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use super::*;
 use crate::time::TICKS_PER_GAME_DAY;
-use crate::world::{Good, Topic};
+use crate::world::{BuildingKind, Good, Topic};
 
 /// What a topic needs, costs and gives (`docs/context/research.md`: Topic, Cost of a topic).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -25,6 +25,9 @@ pub struct TopicSpec {
     /// The scholars' work it takes: one scholar of average Intellect and no Scholarship puts in 1
     /// a tick (`research_work`). For an improvement topic, its first level's.
     pub work: f64,
+    /// The buildings knowing it lets a realm begin (`docs/context/research.md`: Starting set): of a
+    /// wall or gate only the stone one, as a wooden one is in the starting set. None for the rest.
+    pub builds: &'static [BuildingKind],
     /// The goods knowing an unlocking topic lets a realm make; none for the rest (a building it
     /// lets a realm begin is in `gives`).
     pub makes: &'static [Good],
@@ -83,6 +86,7 @@ const MINING: TopicSpec = TopicSpec {
     needs: &[],
     goods: Table(&[("food", 20.0), ("wood", 20.0), ("stone", 20.0)]),
     work: 6.0 * TICKS_PER_GAME_DAY,
+    builds: &[BuildingKind::Mine],
     makes: &[Good::IronOre, Good::GoldOre, Good::Coal],
     gain: 0.0,
 };
@@ -95,6 +99,7 @@ const SMELTING: TopicSpec = TopicSpec {
     needs: &[Topic::Mining],
     goods: Table(&[("food", 30.0), ("stone", 20.0), ("ironOre", 20.0)]),
     work: 8.0 * TICKS_PER_GAME_DAY,
+    builds: &[BuildingKind::Smelter],
     makes: &[Good::Iron],
     gain: 0.0,
 };
@@ -107,6 +112,7 @@ const SMITHING: TopicSpec = TopicSpec {
     needs: &[Topic::Smelting],
     goods: Table(&[("food", 40.0), ("wood", 20.0), ("iron", 15.0)]),
     work: 10.0 * TICKS_PER_GAME_DAY,
+    builds: &[BuildingKind::Smithy],
     makes: &[Good::Spear, Good::Tools],
     gain: 0.0,
 };
@@ -119,6 +125,7 @@ const ARMS: TopicSpec = TopicSpec {
     needs: &[Topic::Smithing],
     goods: Table(&[("food", 50.0), ("iron", 25.0)]),
     work: 12.0 * TICKS_PER_GAME_DAY,
+    builds: &[],
     makes: &[Good::Sword, Good::Shield, Good::Armour],
     gain: 0.0,
 };
@@ -131,6 +138,7 @@ const STEEL: TopicSpec = TopicSpec {
     needs: &[Topic::Arms],
     goods: Table(&[("food", 60.0), ("iron", 30.0), ("coal", 30.0)]),
     work: 16.0 * TICKS_PER_GAME_DAY,
+    builds: &[],
     makes: &[Good::Steel, Good::SteelSword, Good::SteelShield, Good::SteelArmour],
     gain: 0.0,
 };
@@ -143,6 +151,7 @@ const MINTING: TopicSpec = TopicSpec {
     needs: &[Topic::Smelting],
     goods: Table(&[("food", 40.0), ("goldOre", 20.0)]),
     work: 10.0 * TICKS_PER_GAME_DAY,
+    builds: &[BuildingKind::Mint],
     makes: &[Good::Coins],
     gain: 0.0,
 };
@@ -155,6 +164,7 @@ const ARCHERY: TopicSpec = TopicSpec {
     needs: &[Topic::Smithing],
     goods: Table(&[("food", 40.0), ("wood", 30.0), ("iron", 10.0)]),
     work: 10.0 * TICKS_PER_GAME_DAY,
+    builds: &[],
     makes: &[Good::Bow, Good::Arrows],
     gain: 0.0,
 };
@@ -167,6 +177,7 @@ const CROSSBOWS: TopicSpec = TopicSpec {
     needs: &[Topic::Archery, Topic::Arms],
     goods: Table(&[("food", 50.0), ("wood", 30.0), ("iron", 20.0)]),
     work: 14.0 * TICKS_PER_GAME_DAY,
+    builds: &[],
     makes: &[Good::Crossbow],
     gain: 0.0,
 };
@@ -179,6 +190,7 @@ const DRILL: TopicSpec = TopicSpec {
     needs: &[],
     goods: Table(&[("food", 20.0), ("wood", 30.0)]),
     work: 6.0 * TICKS_PER_GAME_DAY,
+    builds: &[BuildingKind::TrainingGround],
     makes: &[],
     gain: 0.0,
 };
@@ -191,6 +203,7 @@ const MASONRY: TopicSpec = TopicSpec {
     needs: &[],
     goods: Table(&[("food", 20.0), ("stone", 40.0)]),
     work: 6.0 * TICKS_PER_GAME_DAY,
+    builds: &[BuildingKind::Wall, BuildingKind::Gate],
     makes: &[],
     gain: 0.0,
 };
@@ -203,6 +216,7 @@ const TOWERS: TopicSpec = TopicSpec {
     needs: &[Topic::Masonry],
     goods: Table(&[("food", 30.0), ("wood", 30.0), ("stone", 30.0)]),
     work: 8.0 * TICKS_PER_GAME_DAY,
+    builds: &[BuildingKind::Tower],
     makes: &[],
     gain: 0.0,
 };
@@ -215,6 +229,7 @@ const SIEGE: TopicSpec = TopicSpec {
     needs: &[Topic::Smithing],
     goods: Table(&[("food", 50.0), ("wood", 40.0), ("iron", 15.0)]),
     work: 12.0 * TICKS_PER_GAME_DAY,
+    builds: &[BuildingKind::Ram],
     makes: &[],
     gain: 0.0,
 };
@@ -227,6 +242,7 @@ const CATAPULTS: TopicSpec = TopicSpec {
     needs: &[Topic::Siege, Topic::Masonry],
     goods: Table(&[("food", 60.0), ("wood", 40.0), ("stone", 40.0), ("iron", 20.0)]),
     work: 16.0 * TICKS_PER_GAME_DAY,
+    builds: &[BuildingKind::Catapult],
     makes: &[],
     gain: 0.0,
 };
@@ -239,6 +255,7 @@ const BOATS: TopicSpec = TopicSpec {
     needs: &[],
     goods: Table(&[("food", 20.0), ("wood", 40.0)]),
     work: 6.0 * TICKS_PER_GAME_DAY,
+    builds: &[BuildingKind::Haven, BuildingKind::Boat],
     makes: &[],
     gain: 0.0,
 };
@@ -251,6 +268,7 @@ const SHIPS: TopicSpec = TopicSpec {
     needs: &[Topic::Boats, Topic::Smithing],
     goods: Table(&[("food", 50.0), ("wood", 60.0), ("iron", 20.0)]),
     work: 14.0 * TICKS_PER_GAME_DAY,
+    builds: &[BuildingKind::Ship],
     makes: &[],
     gain: 0.0,
 };
@@ -264,6 +282,7 @@ const CROP_ROTATION: TopicSpec = TopicSpec {
     needs: &[],
     goods: Table(&[("food", 30.0), ("wood", 30.0)]),
     work: 8.0 * TICKS_PER_GAME_DAY,
+    builds: &[],
     makes: &[],
     gain: 0.0,
 };
@@ -276,6 +295,7 @@ const IRON_PLOUGHS: TopicSpec = TopicSpec {
     needs: &[Topic::CropRotation, Topic::Smithing],
     goods: Table(&[("food", 50.0), ("iron", 20.0), ("tools", 10.0)]),
     work: 12.0 * TICKS_PER_GAME_DAY,
+    builds: &[],
     makes: &[],
     gain: 0.0,
 };
@@ -288,6 +308,7 @@ const FORESTRY: TopicSpec = TopicSpec {
     needs: &[Topic::Smithing],
     goods: Table(&[("food", 30.0), ("wood", 30.0), ("tools", 5.0)]),
     work: 8.0 * TICKS_PER_GAME_DAY,
+    builds: &[],
     makes: &[],
     gain: 0.1,
 };
@@ -300,6 +321,7 @@ const DEEP_MINING: TopicSpec = TopicSpec {
     needs: &[Topic::Mining, Topic::Smelting],
     goods: Table(&[("food", 40.0), ("stone", 30.0), ("iron", 10.0)]),
     work: 10.0 * TICKS_PER_GAME_DAY,
+    builds: &[],
     makes: &[],
     gain: 0.1,
 };
@@ -312,6 +334,7 @@ const BUILDING_METHODS: TopicSpec = TopicSpec {
     needs: &[],
     goods: Table(&[("food", 30.0), ("wood", 30.0), ("stone", 30.0)]),
     work: 8.0 * TICKS_PER_GAME_DAY,
+    builds: &[],
     makes: &[],
     gain: 0.1,
 };
@@ -324,6 +347,7 @@ const FORTIFICATION: TopicSpec = TopicSpec {
     needs: &[Topic::Masonry, Topic::Steel],
     goods: Table(&[("food", 40.0), ("stone", 40.0), ("steel", 10.0)]),
     work: 12.0 * TICKS_PER_GAME_DAY,
+    builds: &[],
     makes: &[],
     gain: 0.1,
 };
@@ -336,6 +360,7 @@ const WAGON_MAKING: TopicSpec = TopicSpec {
     needs: &[Topic::Smelting],
     goods: Table(&[("food", 30.0), ("wood", 30.0), ("iron", 10.0)]),
     work: 8.0 * TICKS_PER_GAME_DAY,
+    builds: &[],
     makes: &[],
     gain: 0.1,
 };
@@ -348,6 +373,7 @@ const TEACHING: TopicSpec = TopicSpec {
     needs: &[Topic::Drill],
     goods: Table(&[("food", 40.0), ("coins", 50.0)]),
     work: 10.0 * TICKS_PER_GAME_DAY,
+    builds: &[],
     makes: &[],
     gain: 0.1,
 };

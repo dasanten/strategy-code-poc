@@ -137,11 +137,6 @@ pub fn processes(kind: BuildingKind) -> bool {
     !recipes_of(kind).is_empty()
 }
 
-/// The good a recipe makes (`recipeGood`): its first output.
-pub fn recipe_good(recipe: &Recipe) -> &'static str {
-    recipe.output.0[0].0
-}
-
 /// The recipe a worker follows at a workplace that processes goods (`recipeFor`): the one that
 /// makes `makes`, or with none the workplace's first recipe, so a smelter makes Iron unless told
 /// Steel (`CONTEXT.md`: Coal). A smithy has no such default: its workers always say which weapon
@@ -642,6 +637,11 @@ pub fn build_at_problem_of(
     }) {
         return None;
     }
+    // Joining a site begun already needs no topic; beginning one does (`docs/context/
+    // research.md`: Starting set).
+    if let Some(problem) = crate::research::locks::build_lock_of(world, r, kind, material) {
+        return Some(problem);
+    }
     build_problem_for(world, at.0, at.1, kind, material, terrain.map(|t| t as &dyn TerrainLookup))
 }
 
@@ -693,16 +693,6 @@ pub fn richness_factor(world: &WorldState, workplace: &Building) -> f64 {
 /// of two nodes about as far the richer one wins.
 pub fn node_pick_distance(distance: f64, node: &ResourceNode) -> f64 {
     distance / (1.0 + RICHER_NODE_REACH).powi(i32::from(node.richness.rank()))
-}
-
-/// The goods a recipe's batch uses up, in its order.
-pub fn recipe_input(recipe: &Recipe) -> Vec<(Good, f64)> {
-    recipe.input.0.iter().filter_map(|(g, n)| good_of(g).map(|g| (g, *n))).collect()
-}
-
-/// The goods a recipe's batch makes, in its order.
-pub fn recipe_output(recipe: &Recipe) -> Vec<(Good, f64)> {
-    recipe.output.0.iter().filter_map(|(g, n)| good_of(g).map(|g| (g, *n))).collect()
 }
 
 /// Whether a resident works a workplace: holds a work-at order for it and stands at it.
@@ -903,12 +893,15 @@ pub fn work_problem(
     } else if makes.is_some() {
         return Some(format!("nothing to choose at a {name}"));
     }
-    if workplace_good(world, here, makes).is_none() {
+    let Some(good) = workplace_good(world, here, makes) else {
         // A mine stands only on a node, or where one ran dry (`CONTEXT.md`: Running dry).
         if here.kind == BuildingKind::Mine && here.site.is_none() {
             return Some(VEIN_RAN_DRY.into());
         }
         return Some("there is no workplace to work here".into());
+    };
+    if let Some(problem) = crate::research::locks::make_lock(world, resident, here, good) {
+        return Some(problem);
     }
     if here.site.is_some() {
         return Some("it is still a construction site".into());
@@ -1154,6 +1147,9 @@ pub fn line_to_build(
         })
         .collect()
 }
+
+mod recipes;
+pub use recipes::{recipe_good, recipe_input, recipe_output};
 
 #[cfg(test)]
 mod tests {

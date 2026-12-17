@@ -21,6 +21,8 @@ export interface BuildMenuKind {
   kind: BuildingKind
   name: string
   problem?: string
+  /** What the realm must research before it can begin one (`research/locks.ts`), if anything. */
+  locked?: string
   /** False for what never goes on this tile's ground: a node's workplace off it, others on one. */
   offered: boolean
 }
@@ -36,11 +38,13 @@ export interface BuildMenuGroup {
  * workplace is only offered standing on that node, as `buildMenu` says; roads, carriages, boats,
  * ships and rams go by `problem` alone. With `anywhere` no tile is picked yet (realm control
  * mode, `CONTEXT.md`: Realm order): every kind is offered, and judged once the tile is picked.
+ * `locked` says what the realm must research first (`research/locks.ts`): it wins over the rest.
  */
 export function buildMenuGroups(
   node: Pick<ResourceNode, 'kind'> | undefined,
   problem: (kind: BuildingKind) => string | undefined,
   anywhere = false,
+  locked: (kind: BuildingKind) => string | undefined = () => undefined,
 ): BuildMenuGroup[] {
   const offered: readonly BuildingKind[] = anywhere
     ? BUILD_GROUPS.flatMap((g) => g.kinds)
@@ -52,12 +56,15 @@ export function buildMenuGroups(
       const lower = name.toLowerCase()
       // The placement rule words a kind by its id ("a lumberCamp goes ..."), the menu by its name.
       const isOffered = offered.includes(kind)
+      const lock = locked(kind)
       const why =
+        lock ??
         problem(kind)?.replace(kind, lower) ??
         (isOffered ? undefined : `a ${lower} is built standing on its resource node`)
-      return why === undefined
-        ? { kind, name, offered: isOffered }
-        : { kind, name, problem: why, offered: isOffered }
+      const item: BuildMenuKind = { kind, name, offered: isOffered }
+      if (why !== undefined) item.problem = why
+      if (lock !== undefined) item.locked = lock
+      return item
     }),
   }))
 }

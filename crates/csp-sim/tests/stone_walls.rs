@@ -28,6 +28,7 @@ fn setup(carried: Stock) -> (WorldState, csp_shared::terrain::TerrainMap, Orders
     let terrain = plains(16);
     let mut world = empty_world(&terrain);
     world.realms.push(realm("r1", 7, "w1"));
+    build_common::know_all(&mut world, "r1");
     resident(&mut world, "w1", 4.0, 4.0);
     at(&mut world, "w1").carried = carried;
     (world, terrain, Orders::default())

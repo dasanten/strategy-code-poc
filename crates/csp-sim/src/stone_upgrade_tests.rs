@@ -28,6 +28,7 @@ fn setup() -> (WorldState, Arc<TerrainMap>) {
     let terrain = plains(SIZE);
     let mut world = crate::world::create_world(&terrain, 1);
     world.realms.push(realm("r1", 7, "a1"));
+    crate::test_world::know_all(&mut world, "r1");
     add_city(&mut world, "c1", Some("r1"), 8.0, 8.0);
     for i in 5..=11 {
         for (x, y) in [(i, 5), (i, 11), (5, i), (11, i)] {

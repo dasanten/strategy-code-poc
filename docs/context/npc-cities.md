@@ -80,7 +80,7 @@
   short good it can't make yet. It comes after its outer wall and a second workplace for surplus.
   Then it doesn't wait for its founding party's Wood and Stone (Full city); otherwise it does (Daniel
   to confirm). Its planner picks the topic once a game hour: the way to a short good it can't make
-  yet, else the topic it works on, else what suits its stance and then its temperament (Smithing
+  yet, else the topic it works on, else one it holds a Book of (T135.10), else what suits its stance and then its temperament (Smithing
   first), any other unlocking topic, then the improvement level that costs least; only a topic whose
   goods it holds or can get. Its **scholars** are spare hands: those already scholars, the idle, and
   of those working for surplus half at most, never one working for a good still below its reserve;
@@ -90,7 +90,10 @@
   its reserve, and none researches while its Food runs short. It keeps its topic's goods for the
   level at hand in reserve. A daughter knows what its mother knew at the founding. A city that
   becomes self-managed (its realm gone, or one its heir did not keep) knows what the realm knew. Trade Org
-  cities know every unlocking topic and research nothing. Nothing is locked yet (T135.10).
+  cities know every unlocking topic and research nothing. **Its locks** (T135.10): its planner wants
+  no project it can't begin yet, nor one whose materials' workplace it can't; it goes for Steel only
+  knowing Steel and keeps archers only knowing Archery. A good it can't make it may still buy.
+  In a new world each of its soldiers starts with an iron Spear.
 - **Goods on a pile:** an NPC city that is short of a good, has none of it in its stores and has
   some on a pile in its reach sends someone to fetch it (Daniel, 2026-12-10, #1814), one at a time.
   In its reach is a pile within its set reach of its home or at one of its workplaces. How the game
