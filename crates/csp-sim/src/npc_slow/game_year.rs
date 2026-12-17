@@ -220,9 +220,9 @@ impl Watch {
 /// The Players' side of a tick, as the server runs it (`run_tick`): their residents' queues move
 /// on and their scripts run before the world steps. Without it a starting city's stable hand never
 /// starts "Farm and feed" and starves on the farm (#1402).
-struct Players {
-    queues: QueueRunner,
-    scripts: DefaultScripts,
+pub(super) struct Players {
+    pub(super) queues: QueueRunner,
+    pub(super) scripts: DefaultScripts,
 }
 
 /// The Players' order senders, by user id (`QueueHost`).
@@ -235,7 +235,7 @@ impl QueueHost for Senders {
 }
 
 impl Players {
-    fn new(terrain: &TerrainMap, users: &[u64]) -> Self {
+    pub(super) fn new(terrain: &TerrainMap, users: &[u64]) -> Self {
         let terrain = Arc::new(terrain.clone());
         let senders: Vec<OrderSender> =
             users.iter().map(|&u| OrderSender::player(u, &format!("Player {u}"))).collect();
@@ -246,7 +246,7 @@ impl Players {
     }
 
     /// Moves the Players' queues on and runs their scripts, before the world steps.
-    fn step(&mut self, world: &mut WorldState, scratch: &mut Scratch) {
+    pub(super) fn step(&mut self, world: &mut WorldState, scratch: &mut Scratch) {
         self.queues.run_all(world, scratch);
         assert_eq!(self.scripts.run_all(world, scratch), [], "tick {}", world.tick);
     }
@@ -260,7 +260,7 @@ const COMPARED_AFTER: &[usize] = &[1, 5];
 /// The runner the runs step `world` with, as a server that loads it does (`Game::new`): its
 /// pathfinder finishes every search it is given, so a run comes out the same however busy the
 /// machine is, and a run resumed from a checkpoint is the run that wrote it.
-fn runner(world: &WorldState, terrain: &TerrainMap) -> Runner {
+pub(super) fn runner(world: &WorldState, terrain: &TerrainMap) -> Runner {
     let scratch = Scratch { waiting: Waiting::of(world), ..Scratch::default() };
     Runner::with(super::unhurried_walking(terrain), scratch)
 }

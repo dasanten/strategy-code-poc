@@ -775,8 +775,8 @@
       "stone": 10.0
     },
     "academy": {
-      "wood": 50.0,
-      "stone": 30.0
+      "wood": 30.0,
+      "stone": 10.0
     }
   },
   "BUILD_WORK": {
@@ -1138,9 +1138,9 @@
       "gives": "mines: iron ore, gold ore and coal",
       "needs": [],
       "goods": {
-        "food": 20.0,
-        "wood": 20.0,
-        "stone": 20.0
+        "food": 40.0,
+        "wood": 10.0,
+        "stone": 10.0
       },
       "work": 2160.0,
       "builds": [
@@ -1160,7 +1160,7 @@
         "mining"
       ],
       "goods": {
-        "food": 30.0,
+        "food": 60.0,
         "stone": 20.0,
         "ironOre": 20.0
       },
@@ -1180,7 +1180,7 @@
         "smelting"
       ],
       "goods": {
-        "food": 40.0,
+        "food": 80.0,
         "wood": 20.0,
         "iron": 15.0
       },
@@ -1201,7 +1201,7 @@
         "smithing"
       ],
       "goods": {
-        "food": 50.0,
+        "food": 100.0,
         "iron": 25.0
       },
       "work": 4320.0,
@@ -1220,7 +1220,7 @@
         "arms"
       ],
       "goods": {
-        "food": 60.0,
+        "food": 120.0,
         "iron": 30.0,
         "coal": 30.0
       },
@@ -1241,7 +1241,7 @@
         "smelting"
       ],
       "goods": {
-        "food": 40.0,
+        "food": 80.0,
         "goldOre": 20.0
       },
       "work": 3600.0,
@@ -1260,7 +1260,7 @@
         "smithing"
       ],
       "goods": {
-        "food": 40.0,
+        "food": 80.0,
         "wood": 30.0,
         "iron": 10.0
       },
@@ -1280,7 +1280,7 @@
         "arms"
       ],
       "goods": {
-        "food": 50.0,
+        "food": 100.0,
         "wood": 30.0,
         "iron": 20.0
       },
@@ -1296,7 +1296,7 @@
       "gives": "the training ground",
       "needs": [],
       "goods": {
-        "food": 20.0,
+        "food": 40.0,
         "wood": 30.0
       },
       "work": 2160.0,
@@ -1311,7 +1311,7 @@
       "gives": "stone walls and gates",
       "needs": [],
       "goods": {
-        "food": 20.0,
+        "food": 40.0,
         "stone": 40.0
       },
       "work": 2160.0,
@@ -1329,7 +1329,7 @@
         "masonry"
       ],
       "goods": {
-        "food": 30.0,
+        "food": 60.0,
         "wood": 30.0,
         "stone": 30.0
       },
@@ -1347,7 +1347,7 @@
         "smithing"
       ],
       "goods": {
-        "food": 50.0,
+        "food": 100.0,
         "wood": 40.0,
         "iron": 15.0
       },
@@ -1366,7 +1366,7 @@
         "masonry"
       ],
       "goods": {
-        "food": 60.0,
+        "food": 120.0,
         "wood": 40.0,
         "stone": 40.0,
         "iron": 20.0
@@ -1383,7 +1383,7 @@
       "gives": "the haven and the boat",
       "needs": [],
       "goods": {
-        "food": 20.0,
+        "food": 40.0,
         "wood": 40.0
       },
       "work": 2160.0,
@@ -1402,7 +1402,7 @@
         "smithing"
       ],
       "goods": {
-        "food": 50.0,
+        "food": 100.0,
         "wood": 60.0,
         "iron": 20.0
       },
@@ -1418,7 +1418,7 @@
       "gives": "more Food per farmer",
       "needs": [],
       "goods": {
-        "food": 30.0,
+        "food": 60.0,
         "wood": 30.0
       },
       "work": 2880.0,
@@ -1434,7 +1434,7 @@
         "smithing"
       ],
       "goods": {
-        "food": 50.0,
+        "food": 100.0,
         "iron": 20.0,
         "tools": 10.0
       },
@@ -1450,7 +1450,7 @@
         "smithing"
       ],
       "goods": {
-        "food": 30.0,
+        "food": 60.0,
         "wood": 30.0,
         "tools": 5.0
       },
@@ -1467,7 +1467,7 @@
         "smelting"
       ],
       "goods": {
-        "food": 40.0,
+        "food": 80.0,
         "stone": 30.0,
         "iron": 10.0
       },
@@ -1481,7 +1481,7 @@
       "gives": "faster building, tearing down and repairing",
       "needs": [],
       "goods": {
-        "food": 30.0,
+        "food": 60.0,
         "wood": 30.0,
         "stone": 30.0
       },
@@ -1498,7 +1498,7 @@
         "steel"
       ],
       "goods": {
-        "food": 40.0,
+        "food": 80.0,
         "stone": 40.0,
         "steel": 10.0
       },
@@ -1514,7 +1514,7 @@
         "smelting"
       ],
       "goods": {
-        "food": 30.0,
+        "food": 60.0,
         "wood": 30.0,
         "iron": 10.0
       },
@@ -1530,7 +1530,7 @@
         "drill"
       ],
       "goods": {
-        "food": 40.0,
+        "food": 80.0,
         "coins": 50.0
       },
       "work": 3600.0,
