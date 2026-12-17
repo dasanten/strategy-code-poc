@@ -53,6 +53,7 @@ pub mod vessels;
 pub mod walls;
 pub mod warehouse;
 pub mod warehouse_trade;
+mod workers;
 
 /// `Math.round`: halves round up, toward +âˆž (`Math.round(-2.5)` is -2), unlike `f64::round`.
 pub fn js_round(x: f64) -> f64 {
