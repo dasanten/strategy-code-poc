@@ -75,8 +75,8 @@ impl Topic {
 /// Mining (`docs/context/research.md`: Topics), an unlocking topic: the first topic, so cheap
 /// enough for a starting realm to finish within a few game days with a handful of scholars: four
 /// scholars take about a game day and a half; the Food is about what they eat meanwhile, the Wood
-/// and Stone a little under a storage's worth of what a starting city gathers in a day. Not
-/// exported: in `TOPIC_SPECS`.
+/// and Stone a little under a storage's worth of what a starting city gathers in a day.
+/// Not exported: in `TOPIC_SPECS`.
 const MINING: TopicSpec = TopicSpec {
     label: "Mining",
     gives: "mines: iron ore, gold ore and coal",
@@ -111,8 +111,8 @@ const SMITHING: TopicSpec = TopicSpec {
     gain: 0.0,
 };
 
-/// Arms (`docs/context/research.md`: Topics), an unlocking topic: iron gear past the Spear. Not
-/// exported: in `TOPIC_SPECS`.
+/// Arms (`docs/context/research.md`: Topics), an unlocking topic: iron gear past the Spear.
+/// Not exported: in `TOPIC_SPECS`.
 const ARMS: TopicSpec = TopicSpec {
     label: "Arms",
     gives: "iron Swords, Shields and Armour",
@@ -147,8 +147,8 @@ const MINTING: TopicSpec = TopicSpec {
     gain: 0.0,
 };
 
-/// Archery (`docs/context/research.md`: Topics), an unlocking topic: as dear as Smithing. Not
-/// exported: in `TOPIC_SPECS`.
+/// Archery (`docs/context/research.md`: Topics), an unlocking topic: as dear as Smithing.
+/// Not exported: in `TOPIC_SPECS`.
 const ARCHERY: TopicSpec = TopicSpec {
     label: "Archery",
     gives: "Bows and Arrows",
@@ -159,8 +159,8 @@ const ARCHERY: TopicSpec = TopicSpec {
     gain: 0.0,
 };
 
-/// Crossbows (`docs/context/research.md`: Topics), an unlocking topic: after two arms topics. Not
-/// exported: in `TOPIC_SPECS`.
+/// Crossbows (`docs/context/research.md`: Topics), an unlocking topic: after two arms topics.
+/// Not exported: in `TOPIC_SPECS`.
 const CROSSBOWS: TopicSpec = TopicSpec {
     label: "Crossbows",
     gives: "the Crossbow",
@@ -195,8 +195,8 @@ const MASONRY: TopicSpec = TopicSpec {
     gain: 0.0,
 };
 
-/// Towers (`docs/context/research.md`: Topics), an unlocking topic: a step past Masonry. Not
-/// exported: in `TOPIC_SPECS`.
+/// Towers (`docs/context/research.md`: Topics), an unlocking topic: a step past Masonry.
+/// Not exported: in `TOPIC_SPECS`.
 const TOWERS: TopicSpec = TopicSpec {
     label: "Towers",
     gives: "towers, of wood or stone",
@@ -219,8 +219,8 @@ const SIEGE: TopicSpec = TopicSpec {
     gain: 0.0,
 };
 
-/// Catapults (`docs/context/research.md`: Topics), an unlocking topic: as dear as Steel. Not
-/// exported: in `TOPIC_SPECS`.
+/// Catapults (`docs/context/research.md`: Topics), an unlocking topic: as dear as Steel.
+/// Not exported: in `TOPIC_SPECS`.
 const CATAPULTS: TopicSpec = TopicSpec {
     label: "Catapults",
     gives: "the catapult",
@@ -243,8 +243,8 @@ const BOATS: TopicSpec = TopicSpec {
     gain: 0.0,
 };
 
-/// Ships (`docs/context/research.md`: Topics), an unlocking topic: after Boats and Smithing. Not
-/// exported: in `TOPIC_SPECS`.
+/// Ships (`docs/context/research.md`: Topics), an unlocking topic: after Boats and Smithing.
+/// Not exported: in `TOPIC_SPECS`.
 const SHIPS: TopicSpec = TopicSpec {
     label: "Ships",
     gives: "the ship",
@@ -340,8 +340,8 @@ const WAGON_MAKING: TopicSpec = TopicSpec {
     gain: 0.1,
 };
 
-/// Teaching (`docs/context/research.md`: Topics), an improvement topic: paid in Coins. Not
-/// exported: in `TOPIC_SPECS`.
+/// Teaching (`docs/context/research.md`: Topics), an improvement topic: paid in Coins.
+/// Not exported: in `TOPIC_SPECS`.
 const TEACHING: TopicSpec = TopicSpec {
     label: "Teaching",
     gives: "skills learned faster, by doing and by training",

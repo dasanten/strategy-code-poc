@@ -66,6 +66,7 @@ pub fn researched_elsewhere(
     topic: Topic,
     academy_id: &str,
 ) -> bool {
+    // all: every Academy, resting or not.
     world.buildings.iter().any(|b| {
         b.id != academy_id
             && is_academy(b)
