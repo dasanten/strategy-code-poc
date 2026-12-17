@@ -7,7 +7,7 @@ import { researchFactors, type ResearchFactors } from '@csp/lang-wasm'
 import type { ResearchCard } from '@csp/shared-types'
 
 /** Every factor at 1: a realm that knows none of the topics. */
-export const NO_FACTORS: ResearchFactors = {
+const NO_FACTORS: ResearchFactors = {
   farm: 1,
   lumberCamp: 1,
   quarry: 1,
