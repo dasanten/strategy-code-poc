@@ -215,14 +215,14 @@ pub fn topic_goods(world: &WorldState, city: &City) -> Stock {
         return Stock::new();
     }
     let level = next_level(world, &city.id, topic);
-    let (total, _) = level_cost(topic, level);
+    let cost = crate::research::books::cost_at(world, academy, topic, level);
     let progress = world
         .research
         .get(&city.id)
         .and_then(|r| r.progress.get(&topic))
         .cloned()
         .unwrap_or_default();
-    goods_for(topic, level, &progress, total)
+    goods_for(&cost, &progress, cost.0)
         .into_iter()
         .map(|(g, n)| (g, (n - crate::research::held_at(world, academy, g)).max(0.0)))
         .filter(|&(_, n)| n > 0.0)
