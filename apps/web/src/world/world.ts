@@ -36,7 +36,8 @@ export interface BookOf {
 }
 
 /** Whether a good is a Book. */
-export const isBook = (g: Good): g is BookGood => g.startsWith('book:')
+// Order fields reach here unchecked, so a missing good is no Book either.
+export const isBook = (g: Good): g is BookGood => typeof g === 'string' && g.startsWith('book:')
 
 /** What a Book is about, from its name; null for another good or a name that is no Book. */
 export function bookOf(g: string): BookOf | null {
