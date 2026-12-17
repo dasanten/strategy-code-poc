@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import type { Locator } from '@playwright/test'
 import { expect, logIn, test } from './fixtures.js'
 import {
   clickSpot,
@@ -19,6 +20,9 @@ import {
 // topic's card sends scholars through the who-list, and the creative action makes the realm know a
 // topic. Drill is researched, not Mining, so the Academy flow (`research.spec.ts`) can still take
 // Mining up whichever runs first. The screenshots go beside the run folder.
+/** The Now buttons of the who-list rows of busy residents picked. */
+const nowButtons = (order: Locator) =>
+  order.getByRole('group', { name: /^When / }).getByRole('button', { name: 'Now' })
 const shots = join(import.meta.dirname, '..', '..', '..', '.browser-test')
 
 test('the Research tab: the tree, an Academy, scholars sent to Drill', async ({ page }) => {
@@ -72,13 +76,20 @@ test('the Research tab: the tree, an Academy, scholars sent to Drill', async ({ 
   const confirm = order.getByRole('button', { name: /^Confirm/ })
   const who = order.getByRole('list', { name: 'Who does it' }).getByRole('checkbox')
   if (await confirm.isDisabled()) await who.first().check()
+  // A busy resident picked does it now, not after research that never ends.
+  for (const now of await nowButtons(order).all()) await now.click()
   await confirm.click()
   await expect(page.getByRole('status', { name: 'Last group order' })).toContainText('Sent to')
-  await clickTile(page, spot.tile)
-  await dockCard(page)
+  // The site is laid once its builder is there, who may first walk from elsewhere.
+  const finishNow = dockCard(page)
     .getByRole('region', { name: 'Creative' })
     .getByRole('button', { name: 'Finish now', exact: true })
-    .click()
+  const laid = async () => {
+    await clickTile(page, spot.tile)
+    return (await finishNow.count()) > 0
+  }
+  await skipUntil(page, laid, 12)
+  await finishNow.click()
   const finished = async () => {
     await clickTile(page, spot.tile)
     return (await dockCard(page).getByRole('button', { name: 'Research', exact: true }).count()) > 0
@@ -91,7 +102,14 @@ test('the Research tab: the tree, an Academy, scholars sent to Drill', async ({ 
   const drill = tab.getByRole('region', { name: 'Drill card' })
   await drill.getByRole('button', { name: 'Send scholars' }).click()
   await expect(order.getByRole('heading', { name: 'Research Drill' })).toBeVisible()
+  // One scholar: the rest stay idle for the flows after this one on the same world.
+  const ticked = order
+    .getByRole('list', { name: 'Who does it' })
+    .getByRole('checkbox', { checked: true })
+  while ((await ticked.count()) > 1) await ticked.last().uncheck()
   if (await confirm.isDisabled()) await who.first().check()
+  // A busy resident picked does it now, not after research that never ends.
+  for (const now of await nowButtons(order).all()) await now.click()
   await confirm.click()
   await expect(page.getByRole('status', { name: 'Last group order' })).toContainText('Sent to')
 

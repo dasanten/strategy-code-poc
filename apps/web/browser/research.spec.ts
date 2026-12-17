@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import type { Locator } from '@playwright/test'
 import { expect, logIn, test } from './fixtures.js'
 import {
   clickSpot,
@@ -21,6 +22,9 @@ import {
 // Wood for an Academy and Mining both: the Creative section fills its storage and finishes the
 // site. The screenshots go beside the
 // run folder, so they stay when every flow passes.
+/** The Now buttons of the who-list rows of busy residents picked. */
+const nowButtons = (order: Locator) =>
+  order.getByRole('group', { name: /^When / }).getByRole('button', { name: 'Now' })
 const shots = join(import.meta.dirname, '..', '..', '..', '.browser-test')
 
 test('scholars at a new Academy research Mining', async ({ page }) => {
@@ -56,6 +60,8 @@ test('scholars at a new Academy research Mining', async ({ page }) => {
   const confirm = order.getByRole('button', { name: /^Confirm/ })
   const who = order.getByRole('list', { name: 'Who does it' }).getByRole('checkbox')
   if (await confirm.isDisabled()) await who.first().check()
+  // A busy resident picked does it now, not after research that never ends.
+  for (const now of await nowButtons(order).all()) await now.click()
   await confirm.click()
   await expect(page.getByRole('status', { name: 'Last group order' })).toContainText('Sent to')
 
@@ -63,11 +69,16 @@ test('scholars at a new Academy research Mining', async ({ page }) => {
     await clickTile(page, spot.tile)
     return (await dockCard(page).getByRole('button', { name: 'Research', exact: true }).count()) > 0
   }
-  await clickTile(page, spot.tile)
-  await dockCard(page)
+  // The site is laid once its builder is there, who may first walk from elsewhere.
+  const finishNow = dockCard(page)
     .getByRole('region', { name: 'Creative' })
     .getByRole('button', { name: 'Finish now', exact: true })
-    .click()
+  const laid = async () => {
+    await clickTile(page, spot.tile)
+    return (await finishNow.count()) > 0
+  }
+  await skipUntil(page, laid, 12)
+  await finishNow.click()
   await skipUntil(page, finished, 12)
 
   // Research, Mining picked, given to the three the who-list suggests.
@@ -80,6 +91,8 @@ test('scholars at a new Academy research Mining', async ({ page }) => {
     .click()
   await expect(order.getByRole('heading', { name: 'Research Mining' })).toBeVisible()
   if (await confirm.isDisabled()) await who.first().check()
+  // A busy resident picked does it now, not after research that never ends.
+  for (const now of await nowButtons(order).all()) await now.click()
   await confirm.click()
   await expect(page.getByRole('status', { name: 'Last group order' })).toContainText('Sent to')
 
