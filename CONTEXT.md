@@ -82,7 +82,7 @@ and "below" in an entry can mean another file of the same section.
   water, Ship, Building a ship, Docked, Crew, Sailing, What vessels carry.
 - [Research](docs/context/research.md): Topic, Starting set, Academy, Scholar, Cost of a topic,
   Knowing a topic, Book, Unlocking topic, Improvement topic, Topic tree, Progress, Scholarship, NPC
-  cities research, Starting from zero, Use, not build, Topics.
+  cities research, Starting from zero, Use, not build, Fetching for an Academy, Research tab, Topics.
 - [Starting city](docs/context/starting-city.md): Starting site, Starting city.
 - [Control: orders and scripts](docs/context/control.md) (orders, scripts, default, defence and
   alarm scripts, actions and ticks): Order, Script, Waiting, Deleting versions, Library cap,
