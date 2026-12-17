@@ -124,6 +124,8 @@ pub struct Fares {
     standing: f64,
     decay: f64,
     residents: f64,
+    /// The research work all realms put in, finished levels counted whole (`research_done`).
+    research: f64,
     /// When each resident was born, in days: their ages. But for who joined it, grown up, from
     /// elsewhere: which drifter comes hangs on the world's next id.
     born: Vec<i64>,
@@ -171,6 +173,7 @@ impl Fares {
             standing: world.buildings.iter().filter(|b| standing(b)).count() as f64,
             decay: world.buildings.iter().filter_map(|b| b.decay).sum(),
             residents: world.residents.len() as f64,
+            research: super::research::done(world),
             born,
         }
     }
@@ -354,6 +357,7 @@ pub fn apart(rested: &Fares, in_full: &[Vec<Fares>], day: usize) -> Worst {
     }
     check("skill", &|f| f.skills, 0.0, SKILL);
     check("residents", &|f| f.residents, 0.0, 0.0);
+    check("research", &|f| f.research, 0.0, SHARE);
     check("buildings", &|f| f.standing, 1.0, 0.0);
     check("decay", &|f| f.decay, 0.0, 0.01);
     for (i, whose) in ["at home", "away"].into_iter().enumerate() {
