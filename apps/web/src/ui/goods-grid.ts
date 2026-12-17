@@ -23,7 +23,7 @@ export function goodLabel(g: Good): string {
  * Which file in `assets/goods/` draws each good (`CONTEXT.md`: Goods on cards): white line art in
  * the map's style, stroked in `currentColor` so it takes the text colour around it.
  */
-export const GOOD_ART: Record<PlainGood, string> = {
+const GOOD_ART: Record<PlainGood, string> = {
   food: 'food.svg',
   wood: 'wood.svg',
   stone: 'stone.svg',

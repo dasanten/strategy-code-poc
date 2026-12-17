@@ -60,6 +60,7 @@ pub fn books_held(world: &WorldState) -> IndexMap<Good, f64> {
     for v in &world.vessels {
         add(&v.load);
     }
+    // all: a Book in the hands of someone resting is in the world too.
     for r in &world.residents {
         add(&r.carried);
     }
