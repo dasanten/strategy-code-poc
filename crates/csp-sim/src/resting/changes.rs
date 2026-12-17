@@ -2,8 +2,8 @@
 //! ([`changes_of`]), the edited scripts ([`script_edited`]), the admin's directives
 //! ([`directive`]), creative actions ([`changed`]), the pay of mercenaries ([`weeks_paid`]) and a
 //! child of a pair of which one is out in the land ([`child_on_the_way`]), a topic its realm comes to
-//! know ([`topic_known`]). Whom a rule of the tick
-//! sends away, whoever they are, `home::sent_away` finds.
+//! know ([`topic_known`]). Whom a rule of the tick sends away, whoever they are, `home::sent_away`
+//! finds.
 //!
 //! `invariants::rests_untouched` finds a change that is missing here: what of a resting city only
 //! its days may change is compared across each tick the invariants are checked in.
