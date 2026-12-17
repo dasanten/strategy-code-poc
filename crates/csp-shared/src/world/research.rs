@@ -16,6 +16,50 @@ named_enum! {
 pub enum Topic {
     /// Mines: iron ore, gold ore and coal (`docs/context/research.md`: Topics).
     Mining = "mining",
+    /// The smelter: Iron.
+    Smelting = "smelting",
+    /// The smithy: Spears and Tools.
+    Smithing = "smithing",
+    /// Iron Swords, Shields and Armour.
+    Arms = "arms",
+    /// Steel and its gear.
+    Steel = "steel",
+    /// The mint: Coins.
+    Minting = "minting",
+    /// Bows and Arrows.
+    Archery = "archery",
+    /// The Crossbow.
+    Crossbows = "crossbows",
+    /// The training ground.
+    Drill = "drill",
+    /// Stone walls and gates.
+    Masonry = "masonry",
+    /// Towers.
+    Towers = "towers",
+    /// The ram.
+    Siege = "siege",
+    /// The catapult.
+    Catapults = "catapults",
+    /// The haven and the boat.
+    Boats = "boats",
+    /// The ship.
+    Ships = "ships",
+    /// More Food per farmer.
+    CropRotation = "cropRotation",
+    /// More Food per farmer again.
+    IronPloughs = "ironPloughs",
+    /// Improvement: more Wood from a lumber camp.
+    Forestry = "forestry",
+    /// Improvement: more from quarries and mines.
+    DeepMining = "deepMining",
+    /// Improvement: faster building, tearing down and repairing.
+    BuildingMethods = "buildingMethods",
+    /// Improvement: stronger walls, gates and towers.
+    Fortification = "fortification",
+    /// Improvement: carriages carry more.
+    WagonMaking = "wagonMaking",
+    /// Improvement: skills learned faster.
+    Teaching = "teaching",
 }
 }
 

@@ -92,7 +92,7 @@ export function BuildingOrders({
       <section className="inspector-block" aria-label="Research">
         <TopicPicker
           action="Research"
-          topics={openTopics(research)}
+          topics={openTopics(research, building.id)}
           current={research?.academies[building.id]?.topic ?? building.topic ?? null}
           onPick={(topic) => give('research', topic ? { topic } : {})}
         />

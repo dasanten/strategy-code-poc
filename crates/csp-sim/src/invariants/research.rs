@@ -28,8 +28,8 @@ pub fn research_progress_sound(world: &WorldState, _: &TerrainMap) -> Out {
             if !(p.work >= 0.0 && p.work < total) {
                 problems.push(format!("has {} work of {total}", p.work));
             }
-            // Every topic is an unlocking one until improvement topics have levels (T135.2).
-            if level > 1 {
+            // An unlocking topic is researched once; an improvement topic's next level goes on.
+            if level > 1 && !topic.spec().improvement() {
                 problems.push("is known already".to_string());
             }
             for (&g, &n) in &goods {

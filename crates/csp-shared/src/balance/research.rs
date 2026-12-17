@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use super::*;
 use crate::time::TICKS_PER_GAME_DAY;
-use crate::world::Topic;
+use crate::world::{Good, Topic};
 
 /// What a topic needs, costs and gives (`docs/context/research.md`: Topic, Cost of a topic).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -23,8 +23,22 @@ pub struct TopicSpec {
     /// step with the work, each its share of the work put in.
     pub goods: Table<f64>,
     /// The scholars' work it takes: one scholar of average Intellect and no Scholarship puts in 1
-    /// a tick (`research_work`).
+    /// a tick (`research_work`). For an improvement topic, its first level's.
     pub work: f64,
+    /// The goods knowing an unlocking topic lets a realm make; none for the rest (a building it
+    /// lets a realm begin is in `gives`).
+    pub makes: &'static [Good],
+    /// What the first level of an improvement topic gives, as a share more (0.1: a tenth more);
+    /// each level after gives `LEVEL_GAIN_SHRINK` of the one before. 0 for an unlocking topic,
+    /// which is researched once (`docs/context/research.md`: Improvement topic).
+    pub gain: f64,
+}
+
+impl TopicSpec {
+    /// Whether it is an improvement topic, with levels without end.
+    pub const fn improvement(&self) -> bool {
+        self.gain > 0.0
+    }
 }
 
 impl Topic {
@@ -32,21 +46,310 @@ impl Topic {
     pub const fn spec(self) -> &'static TopicSpec {
         match self {
             Topic::Mining => &MINING,
+            Topic::Smelting => &SMELTING,
+            Topic::Smithing => &SMITHING,
+            Topic::Arms => &ARMS,
+            Topic::Steel => &STEEL,
+            Topic::Minting => &MINTING,
+            Topic::Archery => &ARCHERY,
+            Topic::Crossbows => &CROSSBOWS,
+            Topic::Drill => &DRILL,
+            Topic::Masonry => &MASONRY,
+            Topic::Towers => &TOWERS,
+            Topic::Siege => &SIEGE,
+            Topic::Catapults => &CATAPULTS,
+            Topic::Boats => &BOATS,
+            Topic::Ships => &SHIPS,
+            Topic::CropRotation => &CROP_ROTATION,
+            Topic::IronPloughs => &IRON_PLOUGHS,
+            Topic::Forestry => &FORESTRY,
+            Topic::DeepMining => &DEEP_MINING,
+            Topic::BuildingMethods => &BUILDING_METHODS,
+            Topic::Fortification => &FORTIFICATION,
+            Topic::WagonMaking => &WAGON_MAKING,
+            Topic::Teaching => &TEACHING,
         }
     }
 }
 
-/// Mining (`docs/context/research.md`: Topics): the first topic, so cheap enough for a starting
-/// realm to finish within a few game days with a handful of scholars: four scholars take about a
-/// game day and a half; the Food is about what they eat meanwhile, the Wood and Stone a little
-/// under a storage's worth of what a starting city gathers in a day. Not exported: in
-/// `TOPIC_SPECS`.
+/// Mining (`docs/context/research.md`: Topics), an unlocking topic: the first topic, so cheap
+/// enough for a starting realm to finish within a few game days with a handful of scholars: four
+/// scholars take about a game day and a half; the Food is about what they eat meanwhile, the Wood
+/// and Stone a little under a storage's worth of what a starting city gathers in a day.
+/// Not exported: in `TOPIC_SPECS`.
 const MINING: TopicSpec = TopicSpec {
     label: "Mining",
     gives: "mines: iron ore, gold ore and coal",
     needs: &[],
     goods: Table(&[("food", 20.0), ("wood", 20.0), ("stone", 20.0)]),
     work: 6.0 * TICKS_PER_GAME_DAY,
+    makes: &[Good::IronOre, Good::GoldOre, Good::Coal],
+    gain: 0.0,
+};
+
+/// Smelting (`docs/context/research.md`: Topics), an unlocking topic: a step past Mining, paid in
+/// the ore a first mine digs. Not exported: in `TOPIC_SPECS`.
+const SMELTING: TopicSpec = TopicSpec {
+    label: "Smelting",
+    gives: "the smelter: Iron from iron ore",
+    needs: &[Topic::Mining],
+    goods: Table(&[("food", 30.0), ("stone", 20.0), ("ironOre", 20.0)]),
+    work: 8.0 * TICKS_PER_GAME_DAY,
+    makes: &[Good::Iron],
+    gain: 0.0,
+};
+
+/// Smithing (`docs/context/research.md`: Topics), an unlocking topic: the gate to arms and most
+/// later topics. Not exported: in `TOPIC_SPECS`.
+const SMITHING: TopicSpec = TopicSpec {
+    label: "Smithing",
+    gives: "the smithy: Spears and Tools",
+    needs: &[Topic::Smelting],
+    goods: Table(&[("food", 40.0), ("wood", 20.0), ("iron", 15.0)]),
+    work: 10.0 * TICKS_PER_GAME_DAY,
+    makes: &[Good::Spear, Good::Tools],
+    gain: 0.0,
+};
+
+/// Arms (`docs/context/research.md`: Topics), an unlocking topic: iron gear past the Spear.
+/// Not exported: in `TOPIC_SPECS`.
+const ARMS: TopicSpec = TopicSpec {
+    label: "Arms",
+    gives: "iron Swords, Shields and Armour",
+    needs: &[Topic::Smithing],
+    goods: Table(&[("food", 50.0), ("iron", 25.0)]),
+    work: 12.0 * TICKS_PER_GAME_DAY,
+    makes: &[Good::Sword, Good::Shield, Good::Armour],
+    gain: 0.0,
+};
+
+/// Steel (`docs/context/research.md`: Topics), an unlocking topic: the deepest arms topic, the
+/// dearest unlocking one. Not exported: in `TOPIC_SPECS`.
+const STEEL: TopicSpec = TopicSpec {
+    label: "Steel",
+    gives: "Steel, and steel Swords, Shields and Armour",
+    needs: &[Topic::Arms],
+    goods: Table(&[("food", 60.0), ("iron", 30.0), ("coal", 30.0)]),
+    work: 16.0 * TICKS_PER_GAME_DAY,
+    makes: &[Good::Steel, Good::SteelSword, Good::SteelShield, Good::SteelArmour],
+    gain: 0.0,
+};
+
+/// Minting (`docs/context/research.md`: Topics), an unlocking topic: paid in the gold ore it turns
+/// into Coins. Not exported: in `TOPIC_SPECS`.
+const MINTING: TopicSpec = TopicSpec {
+    label: "Minting",
+    gives: "the mint: Coins from gold ore",
+    needs: &[Topic::Smelting],
+    goods: Table(&[("food", 40.0), ("goldOre", 20.0)]),
+    work: 10.0 * TICKS_PER_GAME_DAY,
+    makes: &[Good::Coins],
+    gain: 0.0,
+};
+
+/// Archery (`docs/context/research.md`: Topics), an unlocking topic: as dear as Smithing.
+/// Not exported: in `TOPIC_SPECS`.
+const ARCHERY: TopicSpec = TopicSpec {
+    label: "Archery",
+    gives: "Bows and Arrows",
+    needs: &[Topic::Smithing],
+    goods: Table(&[("food", 40.0), ("wood", 30.0), ("iron", 10.0)]),
+    work: 10.0 * TICKS_PER_GAME_DAY,
+    makes: &[Good::Bow, Good::Arrows],
+    gain: 0.0,
+};
+
+/// Crossbows (`docs/context/research.md`: Topics), an unlocking topic: after two arms topics.
+/// Not exported: in `TOPIC_SPECS`.
+const CROSSBOWS: TopicSpec = TopicSpec {
+    label: "Crossbows",
+    gives: "the Crossbow",
+    needs: &[Topic::Archery, Topic::Arms],
+    goods: Table(&[("food", 50.0), ("wood", 30.0), ("iron", 20.0)]),
+    work: 14.0 * TICKS_PER_GAME_DAY,
+    makes: &[Good::Crossbow],
+    gain: 0.0,
+};
+
+/// Drill (`docs/context/research.md`: Topics), an unlocking topic: a starting topic, as cheap as
+/// Mining. Not exported: in `TOPIC_SPECS`.
+const DRILL: TopicSpec = TopicSpec {
+    label: "Drill",
+    gives: "the training ground",
+    needs: &[],
+    goods: Table(&[("food", 20.0), ("wood", 30.0)]),
+    work: 6.0 * TICKS_PER_GAME_DAY,
+    makes: &[],
+    gain: 0.0,
+};
+
+/// Masonry (`docs/context/research.md`: Topics), an unlocking topic: a starting topic, paid in
+/// Stone. Not exported: in `TOPIC_SPECS`.
+const MASONRY: TopicSpec = TopicSpec {
+    label: "Masonry",
+    gives: "stone walls and gates",
+    needs: &[],
+    goods: Table(&[("food", 20.0), ("stone", 40.0)]),
+    work: 6.0 * TICKS_PER_GAME_DAY,
+    makes: &[],
+    gain: 0.0,
+};
+
+/// Towers (`docs/context/research.md`: Topics), an unlocking topic: a step past Masonry.
+/// Not exported: in `TOPIC_SPECS`.
+const TOWERS: TopicSpec = TopicSpec {
+    label: "Towers",
+    gives: "towers, of wood or stone",
+    needs: &[Topic::Masonry],
+    goods: Table(&[("food", 30.0), ("wood", 30.0), ("stone", 30.0)]),
+    work: 8.0 * TICKS_PER_GAME_DAY,
+    makes: &[],
+    gain: 0.0,
+};
+
+/// Siege (`docs/context/research.md`: Topics), an unlocking topic: as dear as Arms. Not exported:
+/// in `TOPIC_SPECS`.
+const SIEGE: TopicSpec = TopicSpec {
+    label: "Siege",
+    gives: "the ram",
+    needs: &[Topic::Smithing],
+    goods: Table(&[("food", 50.0), ("wood", 40.0), ("iron", 15.0)]),
+    work: 12.0 * TICKS_PER_GAME_DAY,
+    makes: &[],
+    gain: 0.0,
+};
+
+/// Catapults (`docs/context/research.md`: Topics), an unlocking topic: as dear as Steel.
+/// Not exported: in `TOPIC_SPECS`.
+const CATAPULTS: TopicSpec = TopicSpec {
+    label: "Catapults",
+    gives: "the catapult",
+    needs: &[Topic::Siege, Topic::Masonry],
+    goods: Table(&[("food", 60.0), ("wood", 40.0), ("stone", 40.0), ("iron", 20.0)]),
+    work: 16.0 * TICKS_PER_GAME_DAY,
+    makes: &[],
+    gain: 0.0,
+};
+
+/// Boats (`docs/context/research.md`: Topics), an unlocking topic: a starting topic, paid in Wood.
+/// Not exported: in `TOPIC_SPECS`.
+const BOATS: TopicSpec = TopicSpec {
+    label: "Boats",
+    gives: "the haven and the boat",
+    needs: &[],
+    goods: Table(&[("food", 20.0), ("wood", 40.0)]),
+    work: 6.0 * TICKS_PER_GAME_DAY,
+    makes: &[],
+    gain: 0.0,
+};
+
+/// Ships (`docs/context/research.md`: Topics), an unlocking topic: after Boats and Smithing.
+/// Not exported: in `TOPIC_SPECS`.
+const SHIPS: TopicSpec = TopicSpec {
+    label: "Ships",
+    gives: "the ship",
+    needs: &[Topic::Boats, Topic::Smithing],
+    goods: Table(&[("food", 50.0), ("wood", 60.0), ("iron", 20.0)]),
+    work: 14.0 * TICKS_PER_GAME_DAY,
+    makes: &[],
+    gain: 0.0,
+};
+
+/// Crop rotation (`docs/context/research.md`: Topics), an unlocking topic: a starting topic, a
+/// little dearer than the rest, as it feeds the surplus research uses up. Not exported: in
+/// `TOPIC_SPECS`.
+const CROP_ROTATION: TopicSpec = TopicSpec {
+    label: "Crop rotation",
+    gives: "more Food per farmer",
+    needs: &[],
+    goods: Table(&[("food", 30.0), ("wood", 30.0)]),
+    work: 8.0 * TICKS_PER_GAME_DAY,
+    makes: &[],
+    gain: 0.0,
+};
+
+/// Iron ploughs (`docs/context/research.md`: Topics), an unlocking topic: the second and last Food
+/// topic. Not exported: in `TOPIC_SPECS`.
+const IRON_PLOUGHS: TopicSpec = TopicSpec {
+    label: "Iron ploughs",
+    gives: "more Food per farmer again",
+    needs: &[Topic::CropRotation, Topic::Smithing],
+    goods: Table(&[("food", 50.0), ("iron", 20.0), ("tools", 10.0)]),
+    work: 12.0 * TICKS_PER_GAME_DAY,
+    makes: &[],
+    gain: 0.0,
+};
+
+/// Forestry (`docs/context/research.md`: Topics), an improvement topic: needs Smithing for its
+/// Tools (Daniel to confirm). Not exported: in `TOPIC_SPECS`.
+const FORESTRY: TopicSpec = TopicSpec {
+    label: "Forestry",
+    gives: "more Wood from a lumber camp",
+    needs: &[Topic::Smithing],
+    goods: Table(&[("food", 30.0), ("wood", 30.0), ("tools", 5.0)]),
+    work: 8.0 * TICKS_PER_GAME_DAY,
+    makes: &[],
+    gain: 0.1,
+};
+
+/// Deep mining (`docs/context/research.md`: Topics), an improvement topic: needs Smelting for its
+/// Iron (Daniel to confirm). Not exported: in `TOPIC_SPECS`.
+const DEEP_MINING: TopicSpec = TopicSpec {
+    label: "Deep mining",
+    gives: "more from quarries and mines",
+    needs: &[Topic::Mining, Topic::Smelting],
+    goods: Table(&[("food", 40.0), ("stone", 30.0), ("iron", 10.0)]),
+    work: 10.0 * TICKS_PER_GAME_DAY,
+    makes: &[],
+    gain: 0.1,
+};
+
+/// Building methods (`docs/context/research.md`: Topics), an improvement topic: a starting
+/// improvement. Not exported: in `TOPIC_SPECS`.
+const BUILDING_METHODS: TopicSpec = TopicSpec {
+    label: "Building methods",
+    gives: "faster building, tearing down and repairing",
+    needs: &[],
+    goods: Table(&[("food", 30.0), ("wood", 30.0), ("stone", 30.0)]),
+    work: 8.0 * TICKS_PER_GAME_DAY,
+    makes: &[],
+    gain: 0.1,
+};
+
+/// Fortification (`docs/context/research.md`: Topics), an improvement topic: needs Steel for its
+/// Steel (Daniel to confirm). Not exported: in `TOPIC_SPECS`.
+const FORTIFICATION: TopicSpec = TopicSpec {
+    label: "Fortification",
+    gives: "stronger walls, gates and towers",
+    needs: &[Topic::Masonry, Topic::Steel],
+    goods: Table(&[("food", 40.0), ("stone", 40.0), ("steel", 10.0)]),
+    work: 12.0 * TICKS_PER_GAME_DAY,
+    makes: &[],
+    gain: 0.1,
+};
+
+/// Wagon making (`docs/context/research.md`: Topics), an improvement topic: needs Smelting for its
+/// Iron (Daniel to confirm). Not exported: in `TOPIC_SPECS`.
+const WAGON_MAKING: TopicSpec = TopicSpec {
+    label: "Wagon making",
+    gives: "carriages carry more",
+    needs: &[Topic::Smelting],
+    goods: Table(&[("food", 30.0), ("wood", 30.0), ("iron", 10.0)]),
+    work: 8.0 * TICKS_PER_GAME_DAY,
+    makes: &[],
+    gain: 0.1,
+};
+
+/// Teaching (`docs/context/research.md`: Topics), an improvement topic: paid in Coins.
+/// Not exported: in `TOPIC_SPECS`.
+const TEACHING: TopicSpec = TopicSpec {
+    label: "Teaching",
+    gives: "skills learned faster, by doing and by training",
+    needs: &[Topic::Drill],
+    goods: Table(&[("food", 40.0), ("coins", 50.0)]),
+    work: 10.0 * TICKS_PER_GAME_DAY,
+    makes: &[],
+    gain: 0.1,
 };
 
 balance! {
@@ -61,6 +364,15 @@ pub const SCHOLARSHIP_EFFECT: f64 = WORK_SKILL_EFFECT;
 
 /// The most Scholarship adds to a scholar's pace, as a share of it.
 pub const SCHOLARSHIP_LIMIT: f64 = WORK_SKILL_LIMIT;
+
+/// How much more each level of an improvement topic costs than the one before, in work and in
+/// goods (`docs/context/research.md`: Improvement topic): clearly more, so the tenth level takes
+/// about 38 times the first.
+pub const LEVEL_COST_GROWTH: f64 = 1.5;
+
+/// What each level of an improvement topic gives, as a share of what the one before gave: the
+/// gains shrink, so all levels together give at most five times the first (`gain`).
+pub const LEVEL_GAIN_SHRINK: f64 = 0.8;
 
 /// Every topic's facts and numbers, by its name, in the order of `Topic` (`TopicSpec`).
 export TOPIC_SPECS = TopicSpecs;

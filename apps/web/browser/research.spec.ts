@@ -96,7 +96,8 @@ test('scholars at a new Academy research Mining', async ({ page }) => {
   await expect(dockCard(page).getByText(/^\d+ scholars?$/)).toBeVisible()
   await page.screenshot({ path: join(shots, 'academy-researching.png') })
 
-  // Finished, the realm knows Mining: the Academy has no topic again and offers none to pick.
+  // Finished, the realm knows Mining: the Academy has no topic again, and Mining no longer offered
+  // to pick, Smelting, which needs it, is (T135.2).
   const known = async () => {
     await clickTile(page, spot.tile)
     return (
@@ -109,8 +110,8 @@ test('scholars at a new Academy research Mining', async ({ page }) => {
   for (let day = 0; day < 10 && !(await known()); day++) await skipAhead(page, 1, 'days')
   expect(await known(), 'Mining known within ten game days').toBe(true)
   await dockCard(page).getByRole('button', { name: 'Research', exact: true }).click()
-  await expect(
-    dockCard(page).getByText('Your realm knows every topic it can research.'),
-  ).toBeVisible()
+  const picker = dockCard(page).getByRole('combobox', { name: 'Topic to research' })
+  await expect(picker.getByRole('option', { name: 'Smelting' })).toHaveCount(1)
+  await expect(picker.getByRole('option', { name: 'Mining' })).toHaveCount(0)
   await page.screenshot({ path: join(shots, 'academy-mining-known.png') })
 })
